@@ -66,16 +66,18 @@ async function publishedRepository(): Promise<{ root: string; repo: string }> {
   await git(repo, 'init', '--quiet', '--initial-branch', 'main')
   await git(repo, 'config', 'user.email', 'release@example.test')
   await git(repo, 'config', 'user.name', 'Release test')
+  await git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'Previous release')
+  await git(repo, 'remote', 'add', 'origin', join(root, 'origin.git'))
+  await git(repo, 'push', '--quiet', 'origin', 'main:stable')
+  await git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'Prepare next release')
   await git(repo, 'add', '.')
   await git(repo, 'commit', '--quiet', '-m', `Release ${VERSION}`)
   await git(repo, 'tag', `v${VERSION}`)
-  await git(repo, 'remote', 'add', 'origin', join(root, 'origin.git'))
-  await git(repo, 'push', '--quiet', 'origin', 'main', 'main:stable')
+  await git(repo, 'push', '--quiet', 'origin', 'main')
   return { root, repo }
 }
 
-async function finishPublishedRelease(ghStatus: number): Promise<ReleaseRun> {
-  const { root, repo } = await publishedRepository()
+async function runRelease({ root, repo }: { root: string; repo: string }, ghStatus = 0): Promise<ReleaseRun> {
   const env = {
     ...gitFreeEnv(),
     PATH: [join(root, 'bin'), process.env.PATH ?? ''].join(delimiter),
@@ -91,20 +93,57 @@ async function finishPublishedRelease(ghStatus: number): Promise<ReleaseRun> {
   return { ...result, notes, leftovers }
 }
 
-describe('release --push of an already published version', () => {
+describe('release --push', () => {
   afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
   })
 
   it('removes the release notes directory after creating the GitHub release', async () => {
-    const run = await finishPublishedRelease(0)
+    const run = await runRelease(await publishedRepository())
     expect(run).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
     expect(run.stdout).toContain(`done: videobook@${VERSION} is on npm, v${VERSION} is pushed, and the GitHub release exists`)
   })
 
   it('removes the release notes directory when gh release create fails', async () => {
-    const run = await finishPublishedRelease(1)
+    const run = await runRelease(await publishedRepository(), 1)
     expect(run).toMatchObject({ code: 1, notes: NOTES, leftovers: [] })
     expect(run.stderr).toContain(`gh release create v${VERSION} --title videobook ${VERSION} --notes-file`)
+  })
+
+  it.each(['HEAD', 'HEAD^'])('finishes a published release with local stable ahead of origin at %s', async (ref) => {
+    const fixture = await publishedRepository()
+    await git(fixture.repo, 'branch', 'stable', ref)
+    expect(await runRelease(fixture)).toMatchObject({ code: 0, notes: NOTES })
+    await git(fixture.repo, 'merge-base', '--is-ancestor', 'HEAD', 'origin/stable')
+  })
+
+  it('reaches the credential check on a gated retry with stable already at the release', async () => {
+    const fixture = await publishedRepository()
+    await git(fixture.repo, 'tag', '-d', `v${VERSION}`)
+    await git(fixture.repo, 'branch', 'stable', 'HEAD')
+    await executable(join(fixture.root, 'bin', 'npm'), '#!/bin/sh\nexit 1\n')
+    const run = await runRelease(fixture)
+    expect(run.code).toBe(1)
+    expect(run.stderr).toContain('Sign in to the 1Password CLI')
+  })
+
+  it('refuses to rewind a local stable containing commits beyond the published tag', async () => {
+    const fixture = await publishedRepository()
+    await git(fixture.repo, 'commit', '--quiet', '--allow-empty', '-m', 'Later work')
+    await git(fixture.repo, 'branch', 'stable', 'HEAD')
+    const run = await runRelease(fixture)
+    expect(run.code).toBe(1)
+    expect(run.stderr).toContain('Local stable')
+    await git(fixture.repo, 'merge-base', '--is-ancestor', 'HEAD', 'stable')
+  })
+
+  it('refuses to rewind origin/stable even when local stable matches the release', async () => {
+    const fixture = await publishedRepository()
+    await git(fixture.repo, 'branch', 'stable', 'HEAD')
+    await git(fixture.repo, 'commit', '--quiet', '--allow-empty', '-m', 'Newer remote release')
+    await git(fixture.repo, 'push', '--quiet', 'origin', 'main:stable')
+    const run = await runRelease(fixture)
+    expect(run.code).toBe(1)
+    expect(run.stderr).toContain('only moves by fast-forward')
   })
 })

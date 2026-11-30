@@ -90,21 +90,16 @@ async function verifyRepository(version) {
   return await output('git', ['rev-parse', 'HEAD'])
 }
 
-async function stableCommit() {
+async function verifyStableFastForward(commit) {
   await run('git', ['fetch', 'origin', STABLE])
   const remote = await outputOrNull('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${STABLE}^{commit}`])
   if (!remote) fail(`origin has no ${STABLE} branch; create it from the last release tag first.`)
-  const local = await outputOrNull('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${STABLE}^{commit}`])
-  if (local && local !== remote && await outputOrNull('git', ['merge-base', '--is-ancestor', local, remote]) === null) {
-    fail(`Local ${STABLE} (${local}) has commits that origin/${STABLE} (${remote}) lacks; reconcile ${STABLE} by hand.`)
+  if (await outputOrNull('git', ['merge-base', '--is-ancestor', remote, commit]) === null) {
+    fail(`origin/${STABLE} (${remote}) has diverged from ${commit}; ${STABLE} only moves by fast-forward from main.`)
   }
-  return remote
-}
-
-async function verifyStableFastForward(commit) {
-  const stable = await stableCommit()
-  if (await outputOrNull('git', ['merge-base', '--is-ancestor', stable, commit]) === null) {
-    fail(`${STABLE} (${stable}) has diverged from ${commit}; ${STABLE} only moves by fast-forward from main.`)
+  const local = await outputOrNull('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${STABLE}^{commit}`])
+  if (local && local !== remote && await outputOrNull('git', ['merge-base', '--is-ancestor', local, commit]) === null) {
+    fail(`Local ${STABLE} (${local}) has commits outside the release commit ${commit}; reconcile ${STABLE} by hand.`)
   }
 }
 
