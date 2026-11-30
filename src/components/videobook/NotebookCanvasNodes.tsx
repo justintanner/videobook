@@ -44,7 +44,7 @@ import {
 } from '@/videobook/notebook-cell-types'
 import { notebookGridTag, notebookGridAddress } from '@/videobook/notebook-grid'
 import type { CellRefDragPoint } from '@/videobook/cell-ref-drag'
-import { trackCellRefPointerDrag, type CellRefLift } from '@/videobook/cell-ref-pointer-drag'
+import { startsCellRefPointerDrag, trackCellRefPointerDrag, type CellRefLift } from '@/videobook/cell-ref-pointer-drag'
 import { CellRefDragOverlay } from '@/components/videobook/CellRefDragOverlay'
 import { notebookGenerationInputKind } from '../../../server/src/notebook-generation-contract'
 import type { AssetRecord } from '@/videobook/workspace-responses'
@@ -394,7 +394,7 @@ function CellRefAddress({
       className={`cell-ref-address cell-ref-address-draggable nodrag nopan${lift ? ' cell-ref-address-lifted' : ''}`}
       data-hint="Drag into an input"
       onPointerDown={(event) => {
-        if (event.button !== 0 || !event.isPrimary) return
+        if (!startsCellRefPointerDrag(event)) return
         trackCellRefPointerDrag(
           event.nativeEvent,
           event.currentTarget,

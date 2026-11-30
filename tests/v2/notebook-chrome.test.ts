@@ -416,3 +416,41 @@ describe('notebook chrome tokens', () => {
     expect(declaration(rule(mobile, '.app-shell'), '--app-gutter')).toBe(mobileGap)
   })
 })
+
+describe('notebook touch scrolling', () => {
+  const xyflowCss = readFileSync(new URL('../../node_modules/@xyflow/react/dist/style.css', import.meta.url), 'utf8')
+
+  function coarseNotebookBlock(): { block: string; at: number } {
+    const query = '@media (pointer: coarse) {'
+    for (let at = css.indexOf(query); at >= 0; at = css.indexOf(query, at + 1)) {
+      const block = braceBlock(css, at)
+      if (block.includes('.notebook-flow .react-flow__node')) return { block, at }
+    }
+    throw new Error('missing coarse pointer notebook block')
+  }
+
+  it('lets a touch on an empty square pan the scroll instead of the pane swallowing it', () => {
+    expect(declaration(rule(xyflowCss, '.react-flow__pane'), 'touch-action')).toBe('none')
+    expect(declaration(rule(css, '.notebook-flow .react-flow__pane'), 'touch-action')).toBe('pan-x pan-y')
+  })
+
+  it('keeps every layer under a coarse pointer scrollable in both axes', () => {
+    const { block, at } = coarseNotebookBlock()
+    expect(block).toContain('.notebook-flow,\n  .notebook-flow .react-flow__renderer,\n  .notebook-flow .react-flow__pane {')
+    expect(declaration(rule(block, '.notebook-flow .react-flow__pane'), 'touch-action')).toBe('pan-x pan-y')
+    expect(declaration(rule(block, '.notebook-flow .react-flow__node'), 'touch-action')).toBe('pan-x pan-y !important')
+    const address = rule(block, '.cell-ref-address-draggable')
+    expect(declaration(address, 'touch-action')).toBe('pan-x pan-y')
+    expect(declaration(address, 'cursor')).toBe('default')
+    expect(declaration(rule(block, '.notebook-horizontal-scroll'), '-webkit-overflow-scrolling')).toBe('touch')
+    expect(declaration(rule(css, '.cell-ref-address-draggable'), 'touch-action')).toBe('none')
+    expect(at).toBeGreaterThan(css.indexOf('.cell-ref-address-draggable {'))
+  })
+
+  it('lets a phone scroll the last column fully into view, outgoing badge included', () => {
+    const phone = braceBlock(css, css.indexOf('@media (max-width: 720px) {'))
+    expect(declaration(rule(phone, '.notebook-horizontal-scroll'), 'overflow-x')).toBe('auto')
+    expect(declaration(rule(phone, '.notebook-flow.react-flow'), 'overflow')).toBe('visible !important')
+    expect(css.indexOf('.notebook-flow.react-flow {')).toBe(css.indexOf('.notebook-flow.react-flow {', css.indexOf('@media (max-width: 720px) {')))
+  })
+})

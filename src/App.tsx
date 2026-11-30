@@ -9,6 +9,7 @@ import { ColdOpenBody } from '@/components/videobook/confirm/bodies/ColdOpenBody
 import { PostDeliveryBody } from '@/components/videobook/confirm/bodies/PostDeliveryBody'
 import { PostDeliveryProgress } from '@/components/videobook/confirm/bodies/PostDeliveryProgress'
 import { useIcloudSyncPoll } from '@/videobook/use-icloud-sync-poll'
+import { notebookFlowPointerProps, useCoarsePointer } from '@/videobook/use-coarse-pointer'
 import {
   copyWithCaption,
   defaultIcloudFolder,
@@ -1008,7 +1009,6 @@ const edgeTypes = { busRiver: BusRiverEdge }
 const flowProOptions = { hideAttribution: true }
 const notebookDefaultEdgeOptions = { selectable: false }
 const notebookMultiSelectionKeys = ['Shift', 'Control', 'Meta']
-const notebookPanOnDragButtons: number[] = []
 
 type AppProps = {
   initialWorkspace: InitialWorkspacePayload | null
@@ -1175,6 +1175,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const activeBookIdRef = useRef(bookId)
   activeBookIdRef.current = bookId
   const flowRef = useRef<ReactFlowInstance<CanvasNode, NotebookFlowEdge> | null>(null)
+  const notebookFlowPointer = notebookFlowPointerProps(useCoarsePointer())
   const bookMenuRequestRef = useRef(0)
   const imageSubjectMapRequestRef = useRef(0)
   const bookDataRequestRef = useRef(0)
@@ -11312,11 +11313,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                       defaultEdgeOptions={notebookDefaultEdgeOptions}
                       elementsSelectable
                       multiSelectionKeyCode={notebookMultiSelectionKeys}
-                      panOnDrag={notebookPanOnDragButtons}
+                      panOnDrag={notebookFlowPointer.panOnDrag}
                       panOnScroll={false}
+                      nodeDragThreshold={notebookFlowPointer.nodeDragThreshold}
+                      nodesDraggable={notebookFlowPointer.nodesDraggable}
+                      nodesConnectable={notebookFlowPointer.nodesConnectable}
                       selectionKeyCode={null}
                       selectionMode={SelectionMode.Partial}
-                      selectionOnDrag
+                      selectionOnDrag={notebookFlowPointer.selectionOnDrag}
                       selectNodesOnDrag={false}
                       zoomOnScroll={false}
                       zoomOnPinch={false}

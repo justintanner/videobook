@@ -64,6 +64,11 @@ and the package uses [Semantic Versioning](https://semver.org/).
   standard and US endpoints, and refuses `auto` before a run.
 - New HeyGen dubs made with captions off no longer include a partial subtitle
   track when you play or download the original MP4.
+- On phones and other touch screens, a one-finger swipe anywhere on the
+  notebook scrolls it sideways, up and down, and diagonally. A swipe no longer
+  moves a cell, draws a selection box or picks up an `@a1` reference. Tapping a
+  cell still selects it. The last column and its outgoing link badge now scroll
+  fully into view. With a mouse, a cell moves only after a 6px drag.
 
 ## [0.9.0] - 2026-11-26
 

@@ -1612,6 +1612,10 @@ textarea:focus-visible {
     #030907;
 }
 
+.notebook-flow .react-flow__pane {
+  touch-action: pan-x pan-y;
+}
+
 .notebook-flow .react-flow__pane.selection {
   cursor: crosshair;
 }
@@ -3301,6 +3305,27 @@ textarea:focus-visible {
 
 .cell-ref-address-lifted::after {
   display: none;
+}
+
+@media (pointer: coarse) {
+  .notebook-horizontal-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .notebook-flow,
+  .notebook-flow .react-flow__renderer,
+  .notebook-flow .react-flow__pane {
+    touch-action: pan-x pan-y;
+  }
+
+  .notebook-flow .react-flow__node {
+    touch-action: pan-x pan-y !important;
+  }
+
+  .cell-ref-address-draggable {
+    cursor: default;
+    touch-action: pan-x pan-y;
+  }
 }
 
 .cell-ref-address-lifted {
@@ -11848,6 +11873,10 @@ textarea:focus-visible {
 
   .notebook-horizontal-scroll {
     overflow-x: auto;
+  }
+
+  .notebook-flow.react-flow {
+    overflow: visible !important;
   }
 
   .brand-project-home {

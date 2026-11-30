@@ -86,6 +86,12 @@ function swallowNextClick(): void {
   window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0)
 }
 
+export function startsCellRefPointerDrag(
+  down: Pick<PointerEvent, 'button' | 'isPrimary' | 'pointerType'>,
+): boolean {
+  return down.button === 0 && down.isPrimary && down.pointerType !== 'touch'
+}
+
 export function trackCellRefPointerDrag(
   down: PointerEvent,
   source: HTMLElement,
