@@ -50,7 +50,7 @@ export function BookUsageCounter({ bookName, enabled, snapshot, stale, onRetry }
       <button ref={buttonRef} type="button" className="book-usage-trigger" popoverTarget={id} disabled={!enabled}
         aria-label={`Book usage: ${tokens} tokens, ${cost}${stale ? ', stale' : partial ? ', incomplete' : ''}`}
         title="Tokens and cost for this book">
-        <span>{tokens}<small> tokens</small></span>
+        <span className="book-usage-tokens">{tokens}<small> tokens</small></span>
         <span className="book-usage-divider" aria-hidden="true">·</span>
         <span>{cost}</span>
         {(stale || partial) && <span className="book-usage-indicator" aria-hidden="true" />}

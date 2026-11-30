@@ -521,3 +521,109 @@ describe('Move to slot chrome', () => {
     expect(pixelCount(declaration(cancel, 'min-height'))).toBeGreaterThanOrEqual(32)
   })
 })
+
+describe('compact mobile top bar', () => {
+  const usageCss = readFileSync(new URL('../../src/components/videobook/BookUsageCounter.css', import.meta.url), 'utf8')
+  const usageTsx = readFileSync(new URL('../../src/components/videobook/BookUsageCounter.tsx', import.meta.url), 'utf8')
+  const toolbarTsx = readFileSync(new URL('../../src/components/videobook/NotebookToolbar.tsx', import.meta.url), 'utf8')
+
+  function mediaBlocks(source: string, query: string): string[] {
+    const blocks: string[] = []
+    for (let at = source.indexOf(`${query} {`); at >= 0; at = source.indexOf(`${query} {`, at + 1)) {
+      blocks.push(braceBlock(source, at))
+    }
+    return blocks
+  }
+
+  function mediaRule(source: string, query: string, selector: string): string {
+    const found = mediaBlocks(source, query)
+      .filter((block) => block.includes(`${selector} {`))
+      .map((block) => rule(block, selector))
+    if (found.length !== 1) throw new Error(`expected one ${selector} rule in ${query}, found ${found.length}`)
+    return found[0] ?? ''
+  }
+
+  function inline(block: string, property: string): string {
+    const match = block.match(new RegExp(`(?:^|[\\n;])\\s*${property}:\\s*([^;]+);`))
+    if (!match?.[1]) throw new Error(`missing ${property}`)
+    return match[1].trim()
+  }
+
+  const phone = '@media (max-width: 720px)'
+
+  it('stacks the phone header in two slim rows: a 40px book and tools row over the canvas controls', () => {
+    expect(declaration(mediaRule(css, phone, '.topbar'), 'grid-template-rows')).toBe('40px auto')
+    expect(declaration(rule(braceBlock(css, css.indexOf('@media (max-width: 1280px) {')), '.topbar'), 'grid-template-columns'))
+      .toBe('minmax(0, 1fr) auto')
+    expect(mediaBlocks(css, '@media (max-width: 560px)').some((block) => block.includes('.topbar {'))).toBe(false)
+    expect(css).not.toContain('grid-template: 48px 48px auto')
+    expect(mediaBlocks(usageCss, '@media (max-width: 560px)').some((block) => block.includes('.topbar-tools'))).toBe(false)
+  })
+
+  it('keeps the phone header within 80px on the notebook and one 40px row elsewhere', () => {
+    const row = pixelCount(declaration(mediaRule(css, phone, '.topbar'), 'grid-template-rows').split(' ')[0] ?? '')
+    const toolbar = mediaRule(css, phone, '.canvas-toolbar')
+    expect(declaration(toolbar, 'padding')).toBe('2px var(--app-gutter)')
+    expect(declaration(toolbar, 'gap')).toBe('6px')
+    const controlHeight = Math.max(
+      pixelCount(declaration(rule(css, '.canvas-add-menu summary'), 'height')),
+      pixelCount(declaration(rule(css, '\n.canvas-auto-arrange'), 'height')),
+    )
+    const border = 1
+    const toolbarRow = 2 * 2 + controlHeight + border
+    expect(toolbarRow).toBe(37)
+    expect(border + row + toolbarRow + border).toBeLessThanOrEqual(80)
+    expect(border + row + border).toBeLessThanOrEqual(44)
+  })
+
+  it('gives every phone header control at least a 32px target', () => {
+    const navigation = mediaRule(css, phone, '.header-navigation button')
+    expect(pixelCount(declaration(navigation, 'width'))).toBe(32)
+    expect(pixelCount(declaration(navigation, 'height'))).toBe(32)
+    expect(mediaBlocks(css, phone).some((block) => block.includes('\n  .header-navigation {'))).toBe(false)
+    const home = mediaRule(css, phone, '.brand-project-home')
+    expect(pixelCount(declaration(home, 'min-width'))).toBe(32)
+    expect(declaration(home, 'padding')).toBe('0 6px 0 var(--app-gutter)')
+    const trigger = mediaRule(usageCss, phone, '.book-usage-trigger')
+    expect(pixelCount(inline(trigger, 'height'))).toBe(32)
+    expect(pixelCount(inline(trigger, 'min-width'))).toBe(32)
+    expect(inline(trigger, 'padding')).toBe('0 7px')
+    expect(inline(mediaRule(usageCss, phone, '.topbar-tools'), 'gap')).toBe('4px')
+  })
+
+  it('lets the book name take the free width of the first row', () => {
+    expect(declaration(mediaRule(css, phone, '.brand-project'), 'flex')).toBe('1 1 auto')
+    const toggle = mediaRule(css, phone, '.brand-project-menu-toggle')
+    expect(declaration(toggle, 'flex')).toBe('1 1 auto')
+    expect(declaration(toggle, 'justify-content')).toBe('flex-start')
+    expect(declaration(toggle, 'min-width')).toBe('0')
+    expect(declaration(toggle, 'max-width')).toBe('none')
+    expect(declaration(mediaRule(css, phone, '.brand-project-menu-toggle strong'), 'max-width')).toBe('none')
+    expect(css).not.toContain('max-width: 18vw')
+    const narrow = '@media (max-width: 560px)'
+    expect(declaration(mediaRule(css, narrow, '.brand-project-menu-toggle strong'), 'font-size')).toBe('13px')
+    expect(declaration(mediaRule(css, narrow, '.brand-project-menu-toggle .book-project-active-count'), 'display')).toBe('none')
+    expect(rule(css, '.brand-project-menu-toggle strong')).toContain('text-overflow: ellipsis')
+  })
+
+  it('shows only the cost in the phone usage pill and keeps tokens for the label and desktop', () => {
+    expect(usageTsx).toContain('<span className="book-usage-tokens">{tokens}<small> tokens</small></span>')
+    expect(usageTsx).toContain('aria-label={`Book usage: ${tokens} tokens, ${cost}')
+    expect(inline(mediaRule(usageCss, phone, '.book-usage-tokens, .book-usage-divider'), 'display')).toBe('none')
+    expect(usageCss.indexOf('.book-usage-tokens')).toBeGreaterThan(usageCss.indexOf(`${phone} {`))
+  })
+
+  it('drops the unlabeled Image and Video shortcuts on a phone and keeps them in Add cell', () => {
+    expect(declaration(mediaRule(css, phone, '.canvas-primary-actions .canvas-quick-add'), 'display')).toBe('none')
+    expect(css).not.toContain('.canvas-quick-add > span')
+    expect(css).not.toContain('@media (max-width: 360px) {\n  .canvas-quick-add')
+    expect(toolbarTsx.match(/className="canvas-auto-arrange canvas-quick-add"/gu)).toHaveLength(2)
+    expect(declaration(mediaRule(css, phone, '.canvas-primary-actions .canvas-auto-arrange > span'), 'display')).toBe('none')
+  })
+
+  it('starts the phone grid 6px under the header with the badge clearance still inside the scroll', () => {
+    expect(declaration(mediaRule(css, phone, '.canvas'), '--notebook-chrome-top')).toBe('6px')
+    expect(declaration(rule(css, '.canvas'), '--notebook-chrome-top')).toBe('20px')
+    expect(notebookGrid.badgeClearance).toBe(12)
+  })
+})

@@ -81,12 +81,12 @@
 @media (max-width: 1280px) {
   .topbar-tools { grid-column: 2; }
 }
+@media (max-width: 720px) {
+  .topbar-tools { gap: 4px; }
+  .book-usage-trigger { gap: 5px; height: 32px; min-width: 32px; padding: 0 7px; font-size: 11px; }
+  .book-usage-tokens, .book-usage-divider { display: none; }
+}
 @media (max-width: 560px) {
-  .topbar-tools { grid-row: 2; grid-column: 1; justify-content: space-between; gap: 4px; height: 48px; margin: 0; padding: 0 8px; border-top: 1px solid var(--line); }
-  .topbar-tools .header-navigation { border: 0; width: auto; flex: 0 0 auto; gap: 0; }
-  .topbar-tools .header-navigation button { width: 44px; flex: 0 0 44px; }
-  .book-usage-trigger { gap: 5px; padding: 0 7px; font-size: 11px; }
-  .book-usage-trigger small { font-size: 10px; }
   .book-usage-totals strong { font-size: 21px; }
 }
 .book-usage-quote { margin-bottom: 14px; }

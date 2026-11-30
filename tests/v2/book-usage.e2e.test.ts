@@ -168,6 +168,11 @@ describe('book usage counter in the real browser', () => {
       expect(popup!.x).toBeGreaterThanOrEqual(0)
       expect(popup!.x + popup!.width).toBeLessThanOrEqual(width!)
       expect(popup!.y + popup!.height).toBeLessThanOrEqual(height!)
+      expect(await trigger.getAttribute('aria-label')).toMatch(/^Book usage: \S+ tokens, ~\$13\.25/u)
+      const shown = await trigger.innerText()
+      expect(shown).toContain('~$13.25')
+      if (width! <= 720) expect(shown).not.toContain('tokens')
+      else expect(shown).toContain('tokens')
       expect(await panel.innerText()).toContain('1 request has an unavailable price')
       expect(await quote.innerText()).toContain('Partial: 2 of 3 calls settled, 1 call unpriced')
       if (width === 1440 || width === 390) {

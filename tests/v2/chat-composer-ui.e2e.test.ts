@@ -1512,6 +1512,11 @@ describe('chat composer browser flow', () => {
       const inspectorBounds = await page.locator('.command-composer .inspector').boundingBox()
       if (!headerBounds || !inspectorBounds) throw new Error('Header or inspector is missing')
       expect(inspectorBounds.y).toBeGreaterThanOrEqual(headerBounds.y + headerBounds.height)
+      if (width <= 720) {
+        expect(headerBounds.height).toBeLessThanOrEqual(80)
+        expect(await page.locator('.canvas-quick-add').evaluateAll((buttons) =>
+          buttons.every((button) => button.getBoundingClientRect().width === 0))).toBe(true)
+      }
     }
     await addCell.click()
     const menuBox = await page.locator('.canvas-add-popover').boundingBox()
@@ -1519,6 +1524,25 @@ describe('chat composer browser flow', () => {
     expect(menuBox.x).toBeGreaterThanOrEqual(0)
     expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(320)
     await addCellSearch.press('Escape')
+    for (const [width, height] of [[390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(async () => (await topbar.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(80)
+      expect(await page.locator('.notebook-horizontal-scroll').evaluate((scroll) => {
+        scroll.scrollTo(0, 0)
+        const top = scroll.getBoundingClientRect().top
+        return [...scroll.querySelectorAll('.cell-route-badge')].filter((badge) => {
+          const bounds = badge.getBoundingClientRect()
+          return bounds.height > 0 && bounds.top < top
+        }).length
+      })).toBe(0)
+      for (const screen of ['Jobs', 'Settings']) {
+        await page.getByLabel(`Open ${screen}`, { exact: true }).click()
+        await expect.poll(async () => await toolbar.count()).toBe(0)
+        await expect.poll(async () => (await topbar.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(44)
+      }
+      await page.locator('.brand-project-home').click()
+      await toolbar.waitFor({ state: 'visible' })
+    }
     await page.setViewportSize({ width: 1440, height: 1000 })
   }, 120_000)
 
