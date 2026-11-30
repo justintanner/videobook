@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
 ### Added
 
 - Twenty-one bundled CC0 (public domain) sound effects for `/sfx`,
@@ -32,7 +34,17 @@ and the package uses [Semantic Versioning](https://semver.org/).
   control book (default 40). A zero limit, missing OpenAI key, or lack of usable
   verdicts selects ranking by earned engagement. `trending_research op=status`
   shows the effective criteria, judge availability and limit.
-
+- An authentic-ranked research day book shows a funnel line (clips seen,
+  dropped by reason, checked, and fit to the brief) and Score, Shares and Why
+  columns, and each clip's notes give its verdict, score and engagement rates.
+  When the AI check did not run, the day book says the clips were ranked on
+  numbers.
+- With `OMKAR_API_KEY` set, new TikTok research schedules also sample the
+  `comedy`, `daily-life`, `animals` and `cars` Explore feeds after the country
+  trending feed. Choose others with `options.categories` on the `omkar`
+  source. A feed that fails no longer costs the clips the other feeds found,
+  and source health names failed feeds and unknown categories. The defaults
+  use 620 of the free plan's 1,000 requests a month.
 - Leave out a storyboard frame that neither clean-up model will clean (or that
   did not run) so it stops blocking the rest of the short. The Storyboard tab
   shows **Leave this frame out** on an uncleaned failed or not-run frame and
@@ -74,6 +86,15 @@ and the package uses [Semantic Versioning](https://semver.org/).
   hints beside the title. Once the Post is delivered, the published-link form
   becomes the next step under the caption. On phones the panels stack in one
   column.
+- A download or an image or video generation puts a placeholder cell on the
+  notebook at once, in the slot the result will land in, with the usual
+  DOWNLOADING or QUEUED clock. It goes away when the real cell arrives or the
+  request fails.
+- On phones (720 px wide and narrower) the top bar is two slim rows instead of
+  three: home, book name, Jobs, Settings and the cost over the canvas
+  controls. The usage pill shows only the cost, and the Image and Video
+  quick-add buttons are hidden; both are still in Add cell. Wider screens are
+  unchanged.
 
 ### Fixed
 
