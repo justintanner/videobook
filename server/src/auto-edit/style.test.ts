@@ -13,6 +13,8 @@ import {
   autoEditCuesSchema,
   autoEditCueSchema,
   autoEditSectionsSchema,
+  autoEditStyleBeat,
+  autoEditStyleSchema,
   buildAutoEditPlan,
   CRASH_REPLAY,
   DEFAULT_AUTO_EDIT_SECTIONS,
@@ -49,11 +51,12 @@ const REFERENCE_ANCHORS: AutoEditAnchors = {
 
 describe("crash replay auto-edit style", () => {
   it("reproduces the measured reference timeline, zooms, look, sound policies, and cues", () => {
-    expect(CRASH_REPLAY.replayZoomScale).toBe(1.9);
-    expect(CRASH_REPLAY.pushInZoomScale).toBe(2.0);
-    expect(CRASH_REPLAY.crashZoomScale).toBe(2.7);
-    expect(CRASH_REPLAY.crashSpeed).toBe(0.5);
-    expect(CRASH_REPLAY.crashRampFraction).toBe(0.55);
+    expect(autoEditStyleSchema.parse(CRASH_REPLAY)).toEqual(CRASH_REPLAY);
+    expect(autoEditStyleBeat(CRASH_REPLAY, "replay-2")?.zoom?.to.scale).toBe(1.9);
+    expect(autoEditStyleBeat(CRASH_REPLAY, "push-in")?.zoom?.to.scale).toBe(2.0);
+    expect(autoEditStyleBeat(CRASH_REPLAY, "crash")?.zoom?.to.scale).toBe(2.7);
+    expect(autoEditStyleBeat(CRASH_REPLAY, "crash")?.speed).toBe(0.5);
+    expect(autoEditStyleBeat(CRASH_REPLAY, "crash")?.zoom?.rampFraction).toBe(0.55);
 
     const parsedAnchors = autoEditAnchorsSchema.parse(REFERENCE_ANCHORS);
     const parsedSections = autoEditSectionsSchema.parse({});

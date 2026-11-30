@@ -41,13 +41,17 @@ import {
   autoEditAnchorsSchema,
   autoEditCuesSchema,
   autoEditSectionsSchema,
+  autoEditStyleSchema,
   buildAutoEditPlan,
+  CRASH_REPLAY,
   DEFAULT_AUTO_EDIT_SECTIONS,
   defaultAnchors,
   type AutoEditAnchors,
   type AutoEditCue,
   type AutoEditSections,
+  type AutoEditStyle,
 } from "./style.js";
+import { autoEditStyleSummaries, resolveAutoEditStyle, type AutoEditStyleSummary } from "./styles.js";
 
 export type AutoEditServiceErrorCode = "not_ready" | "invalid";
 
@@ -101,6 +105,7 @@ export interface AutoEditRenderRequest {
   notebookId: string | null;
   sourceHash: string;
   mode: "anchors" | "plan";
+  style: AutoEditStyle | null;
   anchors: AutoEditAnchors | null;
   sections: AutoEditSections | null;
   plan: SegmentPlan;
@@ -130,6 +135,8 @@ export interface AutoEditGetResponse {
   plan: SegmentPlan;
   cues: AutoEditCue[];
   changes: string[];
+  style: { id: string; name: string };
+  styles: AutoEditStyleSummary[];
   analysis: AutoEditAnalysisView;
   analysis_available: boolean;
   last_render: RenderRequestStatus | null;
@@ -318,7 +325,10 @@ export function readAutoEditRenderRequest(engine: Engine, requestId: string): Au
   const sections = raw.sections === null || raw.sections === undefined
     ? null
     : autoEditSectionsSchema.safeParse(raw.sections);
-  if ((anchors !== null && !anchors.success) || (sections !== null && !sections.success)) {
+  const style = raw.style === null || raw.style === undefined
+    ? null
+    : autoEditStyleSchema.safeParse(raw.style);
+  if ((anchors !== null && !anchors.success) || (sections !== null && !sections.success) || (style !== null && !style.success)) {
     return null;
   }
   return {
@@ -329,6 +339,7 @@ export function readAutoEditRenderRequest(engine: Engine, requestId: string): Au
     notebookId: typeof raw.notebookId === "string" ? raw.notebookId : null,
     sourceHash: typeof raw.sourceHash === "string" ? raw.sourceHash : "",
     mode,
+    style: style ? style.data : null,
     anchors: anchors ? anchors.data : null,
     sections: sections ? sections.data : null,
     plan: plan.data,
@@ -378,7 +389,12 @@ function checkAutoEditNotebook(engine: Engine, notebookId: string | null, source
   autoEditDestination(notebook.value, sourceArtifactId);
 }
 
-export async function readAutoEditGet(engine: Engine, artifactId: string): Promise<AutoEditGetResponse> {
+export async function readAutoEditGet(
+  engine: Engine,
+  artifactId: string,
+  styleId?: string,
+): Promise<AutoEditGetResponse> {
+  const style = resolveAutoEditStyle(engine, styleId);
   const source = await readAutoEditSource(engine, artifactId);
   const transcriptHashes = await autoEditTranscriptHashes(engine, artifactId);
   const analysisState = readAutoEditAnalysisState(engine, source.sourceHash, transcriptHashes);
@@ -387,7 +403,7 @@ export async function readAutoEditGet(engine: Engine, artifactId: string): Promi
   const matches = saved !== null && saved.sourceHash === source.sourceHash;
   const anchors = matches ? saved.anchors : defaultAnchors(segSource);
   const sections = matches ? saved.sections : { ...DEFAULT_AUTO_EDIT_SECTIONS };
-  const built = buildAutoEditPlan(segSource, anchors, sections);
+  const built = buildAutoEditPlan(segSource, anchors, sections, style);
   const changes = built.changes.length > 0 ? built.changes : (matches ? (saved.changes ?? []) : []);
   return {
     source: {
@@ -410,6 +426,8 @@ export async function readAutoEditGet(engine: Engine, artifactId: string): Promi
     plan: built.plan,
     cues: built.cues,
     changes,
+    style: { id: style.id, name: style.name },
+    styles: autoEditStyleSummaries(engine),
     analysis: autoEditAnalysisView(analysisState),
     analysis_available: Boolean(getApiKey("OPENAI_API_KEY")),
     last_render: latestAutoEditRender(engine, artifactId),
@@ -473,6 +491,7 @@ export interface AutoEditRenderArgs {
   notebookId: string | null;
   sourceHash: string;
   requestId: string;
+  styleId?: string;
   anchors?: AutoEditAnchors;
   sections?: AutoEditSections;
   plan?: SegmentPlan;
@@ -487,6 +506,10 @@ export async function requestAutoEditRender(
     throw new Error("Give either anchors or plan, not both.");
   }
   const mode: "anchors" | "plan" = input.plan !== undefined ? "plan" : "anchors";
+  if (mode === "plan" && input.styleId !== undefined) {
+    throw new Error("Give either a style or a plan, not both.");
+  }
+  const style = resolveAutoEditStyle(engine, input.styleId);
   const fingerprint = renderRequestFingerprint([
     input.sourceArtifactId,
     input.notebookId,
@@ -494,7 +517,7 @@ export async function requestAutoEditRender(
     mode,
     mode === "plan"
       ? { plan: input.plan, cues: input.cues ?? [] }
-      : { anchors: input.anchors ?? null, sections: input.sections ?? null },
+      : { anchors: input.anchors ?? null, sections: input.sections ?? null, style: input.styleId ?? null },
   ]);
 
   return withNotebookMutation(`auto-edit-render:${input.bookId}:${input.requestId}`, async () => {
@@ -539,7 +562,7 @@ export async function requestAutoEditRender(
       const draftMatches = existingDraft !== null && existingDraft.sourceHash === source.sourceHash;
       const baseAnchors = input.anchors ?? (draftMatches ? existingDraft.anchors : defaultAnchors(segSource));
       const baseSections = input.sections ?? (draftMatches ? existingDraft.sections : { ...DEFAULT_AUTO_EDIT_SECTIONS });
-      const built = buildAutoEditPlan(segSource, baseAnchors, baseSections);
+      const built = buildAutoEditPlan(segSource, baseAnchors, baseSections, style);
       const issues = checkSegmentPlan(built.plan);
       if (issues.length > 0) {
         throw new Error(issues[0]!.message);
@@ -574,6 +597,7 @@ export async function requestAutoEditRender(
       notebookId: input.notebookId,
       sourceHash: source.sourceHash,
       mode,
+      style: mode === "anchors" && style.id !== CRASH_REPLAY.id ? style : null,
       anchors: savedAnchors,
       sections: savedSections,
       plan: resolvedPlan,

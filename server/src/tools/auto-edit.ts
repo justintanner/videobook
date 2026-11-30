@@ -6,23 +6,25 @@ import {
   requestAutoEditAnalysis,
   requestAutoEditRender,
 } from "../auto-edit/drafts.js";
+import { requestAutoEditLearn } from "../auto-edit/learn-request.js";
 import { segmentPlanSchema } from "../auto-edit/plan.js";
 import {
   autoEditAnchorsSchema,
   autoEditCuesSchema,
   autoEditSectionsSchema,
 } from "../auto-edit/style.js";
+import { AutoEditStyleError } from "../auto-edit/styles.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 import { advertisedAs } from "./tool-json-schema.js";
 import { resolveVideoAssetReference } from "./video-source-reference.js";
 
-const AUTO_EDIT_OPS = ["get", "analyze", "render"] as const;
+const AUTO_EDIT_OPS = ["get", "analyze", "render", "learn"] as const;
 
 const schema = {
   book_id: z.string().uuid().describe("Book id"),
-  asset_id: z.string().min(1).describe("Source video artifact UUID or notebook address such as @a1"),
+  asset_id: z.string().min(1).describe("Source video artifact UUID or notebook address such as @a1; for learn, the reference edit to learn from"),
   notebook_id: z.string().uuid().optional().describe("Notebook that resolves an @address and receives the new cell"),
-  op: z.enum(AUTO_EDIT_OPS).optional().describe("get (default) reads the draft and plan; analyze finds the hook, moment and subject with AI; render queues a local render"),
+  op: z.enum(AUTO_EDIT_OPS).optional().describe("get (default) reads the draft and plan; analyze finds the hook, moment and subject with AI; render queues a local render; learn measures the reference edit (asset_id) against its raw source (source_id) locally and returns its segments and a style"),
   force: z.boolean().optional().describe("analyze: re-run analysis even when a cached result already exists"),
   anchors: advertisedAs(autoEditAnchorsSchema, {
     type: "object",
@@ -41,6 +43,9 @@ const schema = {
     description: "render: optional built-in sound cues for an explicit plan (up to 16)",
   }).optional(),
   source_hash: z.string().min(1).optional().describe("render: source_hash returned by get"),
+  source_id: z.string().min(1).optional().describe("learn: the raw source video the reference edit was cut from (artifact UUID or @address)"),
+  style_name: z.string().min(1).max(80).optional().describe("learn: save the learned style in this book under this name"),
+  style_id: z.string().min(1).optional().describe("get/render: apply this saved style (an id from get's styles) instead of Crash replay"),
   request_id: z.string().uuid().optional().describe("render: stable request UUID for idempotent retries"),
 };
 
@@ -51,7 +56,7 @@ function jsonResult(value: unknown): ToolResult {
 }
 
 function errorResult(error: unknown): ToolResult {
-  if (error instanceof AutoEditServiceError) {
+  if (error instanceof AutoEditServiceError || error instanceof AutoEditStyleError) {
     return {
       isError: true,
       content: [{ type: "text", text: JSON.stringify({ status: error.code, message: error.message }) }],
@@ -66,7 +71,7 @@ function errorResult(error: unknown): ToolResult {
 export function autoEditDef(engine: Engine): ToolDef {
   return {
     name: "auto_edit",
-    description: "Read a video's auto-edit draft, find the hook and best moment with AI analysis (paid), or render an auto-edit into a new cell locally for free without changing the source video.",
+    description: "Read a video's auto-edit draft, find the hook and best moment with AI analysis (paid), render an auto-edit into a new cell locally for free without changing the source video, or learn a style from a reference edit and its raw source locally.",
     annotations: { destructiveHint: false, readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     schema,
     handler: async (rawInput) => {
@@ -75,7 +80,18 @@ export function autoEditDef(engine: Engine): ToolDef {
         const sourceArtifactId = resolveVideoAssetReference(engine, args.asset_id, args.notebook_id);
         const op = args.op ?? "get";
         if (op === "get") {
-          return jsonResult(await readAutoEditGet(engine, sourceArtifactId));
+          return jsonResult(await readAutoEditGet(engine, sourceArtifactId, args.style_id));
+        }
+        if (op === "learn") {
+          if (!args.source_id) {
+            throw new Error("source_id is required for auto_edit learn.");
+          }
+          return jsonResult(await requestAutoEditLearn(engine, {
+            bookId: args.book_id,
+            referenceArtifactId: sourceArtifactId,
+            sourceArtifactId: resolveVideoAssetReference(engine, args.source_id, args.notebook_id),
+            styleName: args.style_name,
+          }));
         }
         if (op === "analyze") {
           return jsonResult(await requestAutoEditAnalysis(engine, args.book_id, sourceArtifactId, args.force === true));
@@ -92,6 +108,7 @@ export function autoEditDef(engine: Engine): ToolDef {
           notebookId: args.notebook_id ?? null,
           sourceHash: args.source_hash,
           requestId: args.request_id,
+          styleId: args.style_id,
           anchors: args.anchors,
           sections: args.sections,
           plan: args.plan,

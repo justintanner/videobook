@@ -6,6 +6,21 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `auto_edit` learns a style from a reference edit and its raw source with
+  `op: "learn"` (`asset_id` is the edit, `source_id` the raw clip). It runs
+  locally with no provider call. It matches every frame of the edit to the
+  source on a small grey copy, skipping rows that on-screen graphics cover,
+  and returns the edit's segments: output range, source range, speed, zoom
+  (scale, centre, ease) and look. The segments become a style: the cold open,
+  the main pass, and the repeats around one moment as beats (which part of the
+  moment, speed, zoom, look). The cold-open length, head and tail trims and
+  jump cuts are recorded as preferences. With `style_name` the style is saved
+  in the book (`auto-edit.styles.v1`), and `get` and `render` take `style_id`
+  to apply it to another clip in place of Crash replay. Crash replay is now
+  written as the same beat data and renders as before.
+
 ### Changed
 
 - Idle books open lazily on first access, queue runners start only for books with pending work or new jobs, and quiet book runners stop automatically so large libraries start quickly without per-book idle timers.

@@ -26,7 +26,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `attach_library_asset` — Copy a foreign Library asset into a book and attach it to a media slot
 - `audio_boost` — Boost audio volume of a video or audio asset using a linear multiplier (1.0–4.0). Operates in-place with git versioning.
 - `audio_mix` — Mix a video or audio layer asset into a target video or audio asset in place, starting at 0 seconds at volume 0-100; the target keeps its duration and picture.
-- `auto_edit` — Read a video's auto-edit draft, find the hook and best moment with AI analysis (paid), or render an auto-edit into a new cell locally for free without changing the source video.
+- `auto_edit` — Read a video's auto-edit draft, find the hook and best moment with AI analysis (paid), render an auto-edit into a new cell locally for free without changing the source video, or learn a style from a reference edit and its raw source locally.
 - `backfill_asset_tags` — Tag the assets already in a book. 'start' adopts cached analysis; allow_analysis permits provider calls. Pause and cancel stop new work; already queued analysis may finish. Resume continues saved progress.
 - `book_archive` — Local export-book/import-book CLI coordination: prepare a consistent snapshot, reserve an import workspace, adopt a validated book, or release scratch files. Archive bytes stay on the local filesystem.
 - `cancel_job` — Cancel a queued or running persistent job by job_id. For a leftover provider task after local jobs have finished, pass asset_id and its expected_task_id to cancel local tracking and retain media; this does not cancel the request at the provider.

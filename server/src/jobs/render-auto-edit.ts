@@ -11,7 +11,7 @@ import {
 } from "../auto-edit/drafts.js";
 import { checkSegmentPlan, secondsToFrame, type SegmentPlan, type SegmentSource } from "../auto-edit/plan.js";
 import { renderSegmentPlan } from "../auto-edit/render.js";
-import { buildAutoEditPlan, type AutoEditCue } from "../auto-edit/style.js";
+import { buildAutoEditPlan, CRASH_REPLAY, type AutoEditCue } from "../auto-edit/style.js";
 import { probeVideo, type ProbeResult } from "../ffmpeg.js";
 import { registerJobHandler, type JobHandlerContext } from "../queue.js";
 import type { BuiltinSfxCue } from "../sound-effects/mix.js";
@@ -59,7 +59,7 @@ function rebuildPlan(
       height: size.height,
       hasAudio: probe.hasAudio,
     };
-    const built = buildAutoEditPlan(source, request.anchors, request.sections);
+    const built = buildAutoEditPlan(source, request.anchors, request.sections, request.style ?? CRASH_REPLAY);
     return { plan: built.plan, cues: built.cues };
   }
   const issues = checkSegmentPlan(request.plan);

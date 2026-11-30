@@ -363,7 +363,7 @@ export async function forgetAsset(
   }
   forgetCaptionState(engine, artifactId);
   forgetGraphicsState(engine, artifactId);
-  forgetAutoEditState(engine, artifactId);
+  await forgetAutoEditState(engine, artifactId);
   forgetCleanupState(engine, artifactId);
   return await eraseObjects(engine, artifactId, pending, releaseObject);
 }

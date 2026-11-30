@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { BUILTIN_SOUND_IDS, builtinSound, type BuiltinSoundId } from "../sound-effects/catalog.js";
-import type { SegmentLook } from "./looks.js";
+import { BUILTIN_SOUND_IDS, builtinSound } from "../sound-effects/catalog.js";
+import { SEGMENT_LOOK_IDS } from "./looks.js";
 import {
   frameToSeconds,
   secondsToFrame,
+  segmentOutputFrames,
   segmentOutputStartFrames,
   type PlanSegment,
   type SegmentPlan,
@@ -37,6 +38,8 @@ const DEFAULT_PEAK_OFFSET_SECONDS = 0.4;
 const DEFAULT_FOCUS = { x: 0.5, y: 0.45 } as const;
 const MIN_BODY_FRAMES = 2;
 const MAX_CUES = 16;
+const MAX_STYLE_BEATS = 12;
+const MAX_STYLE_NAME_LENGTH = 80;
 
 const autoEditPointSchema = z.object({
   x: z.number().finite().min(0).max(1),
@@ -92,45 +95,120 @@ export const DEFAULT_AUTO_EDIT_SECTIONS: AutoEditSections = {
   sounds: true,
 };
 
-interface AutoEditStyleCueSpec {
-  sound: BuiltinSoundId;
-  targetSegmentId: "replay-1" | "replay-2" | "crash";
-  align: "start" | "accent";
-}
+export const AUTO_EDIT_ANCHOR_NAMES = ["start", "peak", "end"] as const;
+export const AUTO_EDIT_BEAT_ROLES = ["replay", "push_in", "crash"] as const;
+const AUTO_EDIT_BEAT_MOTIONS = ["auto", "flow", "blend", "repeat"] as const;
 
-interface AutoEditStyle {
-  id: string;
-  name: string;
-  replayZoomScale: number;
-  pushInZoomScale: number;
-  crashZoomScale: number;
-  crashSpeed: number;
-  crashRampFraction: number;
-  crashLook: SegmentLook;
-  crashFlowMaxSourceSeconds: number;
-  cueVolume: number;
-  cues: readonly AutoEditStyleCueSpec[];
-}
+export type AutoEditAnchorName = typeof AUTO_EDIT_ANCHOR_NAMES[number];
+export type AutoEditBeatRole = typeof AUTO_EDIT_BEAT_ROLES[number];
+
+const anchorNameSchema = z.enum(AUTO_EDIT_ANCHOR_NAMES);
+
+const autoEditBeatZoomPointSchema = z.object({
+  scale: z.number().finite().min(1).max(3),
+  focus: anchorNameSchema,
+}).strict();
+
+const autoEditBeatSchema = z.object({
+  id: z.string().min(1).max(40),
+  role: z.enum(AUTO_EDIT_BEAT_ROLES),
+  from: anchorNameSchema,
+  to: anchorNameSchema,
+  speed: z.number().finite().min(0.25).max(4),
+  motion: z.enum(AUTO_EDIT_BEAT_MOTIONS),
+  audio: z.enum(["source", "pitch", "mute"]),
+  zoom: z.object({
+    from: autoEditBeatZoomPointSchema,
+    to: autoEditBeatZoomPointSchema,
+    ease: z.enum(["hold", "linear", "smooth"]),
+    rampFraction: z.number().finite().gt(0).max(1),
+  }).strict().nullable(),
+  look: z.enum(SEGMENT_LOOK_IDS),
+}).strict().refine(
+  (beat) => AUTO_EDIT_ANCHOR_NAMES.indexOf(beat.from) < AUTO_EDIT_ANCHOR_NAMES.indexOf(beat.to),
+  { message: "A beat must run forward from one anchor to a later one." },
+);
+
+const autoEditStyleCueSpecSchema = z.object({
+  sound: z.enum(BUILTIN_SOUND_IDS),
+  beatId: z.string().min(1),
+  align: z.enum(["start", "accent"]),
+}).strict();
+
+export const autoEditStyleSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(MAX_STYLE_NAME_LENGTH),
+  coldOpen: z.boolean(),
+  bodyBreak: anchorNameSchema,
+  bodyResume: anchorNameSchema,
+  beats: z.array(autoEditBeatSchema).max(MAX_STYLE_BEATS),
+  cueVolume: z.number().finite().min(0).max(100),
+  cues: z.array(autoEditStyleCueSpecSchema).max(MAX_CUES),
+  flowMaxSourceSeconds: z.number().finite().positive(),
+}).strict().refine(
+  (style) => new Set(style.beats.map((beat) => beat.id)).size === style.beats.length,
+  { message: "Beat ids must be unique." },
+);
+
+export type AutoEditBeat = z.infer<typeof autoEditBeatSchema>;
+export type AutoEditStyle = z.infer<typeof autoEditStyleSchema>;
 
 export const CRASH_REPLAY: AutoEditStyle = {
   id: "crash_replay",
   name: "Crash replay",
-  replayZoomScale: 1.9,
-  pushInZoomScale: 2.0,
-  crashZoomScale: 2.7,
-  crashSpeed: 0.5,
-  crashRampFraction: 0.55,
-  crashLook: "crash",
-  crashFlowMaxSourceSeconds: 2,
+  coldOpen: true,
+  bodyBreak: "end",
+  bodyResume: "end",
+  beats: [
+    { id: "replay-1", role: "replay", from: "start", to: "peak", speed: 1, motion: "repeat", audio: "source", zoom: null, look: "none" },
+    {
+      id: "replay-2",
+      role: "replay",
+      from: "start",
+      to: "peak",
+      speed: 1,
+      motion: "repeat",
+      audio: "source",
+      zoom: { from: { scale: 1.9, focus: "start" }, to: { scale: 1.9, focus: "start" }, ease: "hold", rampFraction: 1 },
+      look: "none",
+    },
+    {
+      id: "push-in",
+      role: "push_in",
+      from: "start",
+      to: "end",
+      speed: 1,
+      motion: "repeat",
+      audio: "source",
+      zoom: { from: { scale: 1, focus: "start" }, to: { scale: 2, focus: "end" }, ease: "linear", rampFraction: 1 },
+      look: "none",
+    },
+    {
+      id: "crash",
+      role: "crash",
+      from: "peak",
+      to: "end",
+      speed: 0.5,
+      motion: "auto",
+      audio: "pitch",
+      zoom: { from: { scale: 1, focus: "peak" }, to: { scale: 2.7, focus: "peak" }, ease: "smooth", rampFraction: 0.55 },
+      look: "crash",
+    },
+  ],
   cueVolume: 70,
   cues: [
-    { sound: "riser", targetSegmentId: "replay-1", align: "accent" },
-    { sound: "impact", targetSegmentId: "replay-1", align: "start" },
-    { sound: "impact", targetSegmentId: "replay-2", align: "start" },
-    { sound: "glitch", targetSegmentId: "crash", align: "start" },
-    { sound: "shutdown", targetSegmentId: "crash", align: "start" },
+    { sound: "riser", beatId: "replay-1", align: "accent" },
+    { sound: "impact", beatId: "replay-1", align: "start" },
+    { sound: "impact", beatId: "replay-2", align: "start" },
+    { sound: "glitch", beatId: "crash", align: "start" },
+    { sound: "shutdown", beatId: "crash", align: "start" },
   ],
+  flowMaxSourceSeconds: 2,
 };
+
+export function autoEditStyleBeat(style: AutoEditStyle, beatId: string): AutoEditBeat | null {
+  return style.beats.find((beat) => beat.id === beatId) ?? null;
+}
 
 function clampUnit(value: number): number {
   if (!Number.isFinite(value)) return 0.5;
@@ -464,6 +542,49 @@ function splitByCuts(
   return ranges;
 }
 
+function beatEnabled(sections: AutoEditSections, role: AutoEditBeatRole): boolean {
+  if (role === "replay") return sections.replays;
+  if (role === "push_in") return sections.pushIn;
+  return sections.crash;
+}
+
+function beatMotion(beat: AutoEditBeat, sourceSeconds: number, flowMaxSourceSeconds: number): PlanSegment["motion"] {
+  if (beat.motion !== "auto") return beat.motion;
+  if (beat.speed >= 1) return "repeat";
+  return sourceSeconds <= flowMaxSourceSeconds ? "flow" : "blend";
+}
+
+function beatSegment(
+  beat: AutoEditBeat,
+  normalized: NormalizedFrameAnchors,
+  fps: number,
+  flowMaxSourceSeconds: number,
+): PlanSegment {
+  const startFrame = normalized.moment[beat.from];
+  const endFrame = normalized.moment[beat.to];
+  const segment: PlanSegment = {
+    id: beat.id,
+    role: beat.role,
+    startFrame,
+    endFrame,
+    speed: beat.speed,
+    motion: beatMotion(beat, (endFrame - startFrame) / fps, flowMaxSourceSeconds),
+    audio: beat.audio,
+    look: beat.look,
+  };
+  if (beat.zoom) {
+    const from = normalized.focus[beat.zoom.from.focus];
+    const to = normalized.focus[beat.zoom.to.focus];
+    segment.zoom = {
+      from: { scale: beat.zoom.from.scale, x: from.x, y: from.y },
+      to: { scale: beat.zoom.to.scale, x: to.x, y: to.y },
+      ease: beat.zoom.ease,
+      rampFraction: beat.zoom.rampFraction,
+    };
+  }
+  return segment;
+}
+
 export interface AutoEditBuildResult {
   plan: SegmentPlan;
   cues: AutoEditCue[];
@@ -497,7 +618,7 @@ export function buildAutoEditPlan(
     }
   };
 
-  if (sections.coldOpen && normalized.hook !== null && normalized.hook.end - normalized.hook.start >= MIN_BODY_FRAMES) {
+  if (style.coldOpen && sections.coldOpen && normalized.hook !== null && normalized.hook.end - normalized.hook.start >= MIN_BODY_FRAMES) {
     segments.push({
       id: "cold-open",
       role: "cold_open",
@@ -510,81 +631,16 @@ export function buildAutoEditPlan(
     });
   }
 
-  const hasMomentEffects = sections.replays || sections.pushIn || sections.crash;
-  if (!hasMomentEffects) {
+  const beats = style.beats.filter((beat) => beatEnabled(sections, beat.role));
+  if (beats.length === 0) {
     pushBodyRanges(normalized.keep.start, normalized.keep.end);
   } else {
-    pushBodyRanges(normalized.keep.start, normalized.moment.end);
-
-    if (sections.replays) {
-      segments.push({
-        id: "replay-1",
-        role: "replay",
-        startFrame: normalized.moment.start,
-        endFrame: normalized.moment.peak,
-        speed: 1,
-        motion: "repeat",
-        audio: "source",
-        look: "none",
-      });
-      segments.push({
-        id: "replay-2",
-        role: "replay",
-        startFrame: normalized.moment.start,
-        endFrame: normalized.moment.peak,
-        speed: 1,
-        motion: "repeat",
-        audio: "source",
-        zoom: {
-          from: { scale: style.replayZoomScale, x: normalized.focus.start.x, y: normalized.focus.start.y },
-          to: { scale: style.replayZoomScale, x: normalized.focus.start.x, y: normalized.focus.start.y },
-          ease: "hold",
-          rampFraction: 1,
-        },
-        look: "none",
-      });
+    pushBodyRanges(normalized.keep.start, normalized.moment[style.bodyBreak]);
+    for (const beat of beats) {
+      const segment = beatSegment(beat, normalized, source.fps, style.flowMaxSourceSeconds);
+      if (segmentOutputFrames(segment) >= MIN_BODY_FRAMES) segments.push(segment);
     }
-
-    if (sections.pushIn) {
-      segments.push({
-        id: "push-in",
-        role: "push_in",
-        startFrame: normalized.moment.start,
-        endFrame: normalized.moment.end,
-        speed: 1,
-        motion: "repeat",
-        audio: "source",
-        zoom: {
-          from: { scale: 1, x: normalized.focus.start.x, y: normalized.focus.start.y },
-          to: { scale: style.pushInZoomScale, x: normalized.focus.end.x, y: normalized.focus.end.y },
-          ease: "linear",
-          rampFraction: 1,
-        },
-        look: "none",
-      });
-    }
-
-    if (sections.crash) {
-      const crashSourceSeconds = (normalized.moment.end - normalized.moment.peak) / source.fps;
-      segments.push({
-        id: "crash",
-        role: "crash",
-        startFrame: normalized.moment.peak,
-        endFrame: normalized.moment.end,
-        speed: style.crashSpeed,
-        motion: crashSourceSeconds <= style.crashFlowMaxSourceSeconds ? "flow" : "blend",
-        audio: "pitch",
-        zoom: {
-          from: { scale: 1, x: normalized.focus.peak.x, y: normalized.focus.peak.y },
-          to: { scale: style.crashZoomScale, x: normalized.focus.peak.x, y: normalized.focus.peak.y },
-          ease: "smooth",
-          rampFraction: style.crashRampFraction,
-        },
-        look: style.crashLook,
-      });
-    }
-
-    pushBodyRanges(normalized.moment.end, normalized.keep.end);
+    pushBodyRanges(normalized.moment[style.bodyResume], normalized.keep.end);
   }
 
   const plan: SegmentPlan = {
@@ -601,7 +657,7 @@ export function buildAutoEditPlan(
       segmentStarts.set(segment.id, frameToSeconds(startFrames[index]!, source.fps));
     });
     for (const cueSpec of style.cues) {
-      const targetSeconds = segmentStarts.get(cueSpec.targetSegmentId);
+      const targetSeconds = segmentStarts.get(cueSpec.beatId);
       if (targetSeconds === undefined) continue;
       if (cueSpec.align === "accent") {
         const startSeconds = targetSeconds - builtinSound(cueSpec.sound).accentSeconds;

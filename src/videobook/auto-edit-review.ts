@@ -3,6 +3,7 @@ import {
   AUTO_EDIT_ANCHOR_LIMITS,
   CRASH_REPLAY,
   autoEditFrameLimits,
+  autoEditStyleBeat,
   type AutoEditAnchors,
   type AutoEditCue,
   type AutoEditSections,
@@ -474,7 +475,9 @@ export function autoEditBeats(
   const hookStart = autoEditAnchorSeconds(anchors, 'hook.start')
   const hookEnd = autoEditAnchorSeconds(anchors, 'hook.end')
   const { start, peak, end } = anchors.moment
-  const style = CRASH_REPLAY
+  const replayZoom = autoEditStyleBeat(CRASH_REPLAY, 'replay-2')?.zoom?.to.scale ?? 1
+  const pushInZoom = autoEditStyleBeat(CRASH_REPLAY, 'push-in')?.zoom?.to.scale ?? 1
+  const crashSpeed = autoEditStyleBeat(CRASH_REPLAY, 'crash')?.speed ?? 1
   const effects = sections.replays || sections.pushIn || sections.crash
   const soundsDetail = !effects
     ? 'Nothing to cue without replays, push-in or crash'
@@ -491,20 +494,20 @@ export function autoEditBeats(
     {
       key: 'replays',
       label: 'Replays',
-      detail: `${seconds(start)}–${seconds(peak)} s twice; the second punched in ${style.replayZoomScale}×`,
+      detail: `${seconds(start)}–${seconds(peak)} s twice; the second punched in ${replayZoom}×`,
       amount: `+${seconds(2 * (peak - start))} s`,
     },
     {
       key: 'pushIn',
       label: 'Push-in',
-      detail: `${seconds(start)}–${seconds(end)} s again, zooming to ${style.pushInZoomScale}× on the subject`,
+      detail: `${seconds(start)}–${seconds(end)} s again, zooming to ${pushInZoom}× on the subject`,
       amount: `+${seconds(end - start)} s`,
     },
     {
       key: 'crash',
       label: 'Crash',
-      detail: `${seconds(peak)}–${seconds(end)} s at ${speedText(style.crashSpeed)}, crash look, pitch drop`,
-      amount: `+${seconds((end - peak) / style.crashSpeed)} s`,
+      detail: `${seconds(peak)}–${seconds(end)} s at ${speedText(crashSpeed)}, crash look, pitch drop`,
+      amount: `+${seconds((end - peak) / crashSpeed)} s`,
     },
     {
       key: 'sounds',

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { runFfmpeg } from "./ffmpeg.js";
 
-type CachedVideoSource = "testsrc" | "color" | "cuts";
+type CachedVideoSource = "testsrc" | "color" | "cuts" | "plasma";
 
 interface CachedVideoSpec {
   width: number;
@@ -48,8 +48,24 @@ function shotsInput(spec: CachedVideoSpec): string {
   return `${sources.join(";")};${labels}concat=n=${shots.length}:v=1:a=0[out0]`;
 }
 
+const PLASMA_LUMA = [
+  "128+32*sin(X/8+1.5*sin(Y/19+T*1.3)+T*2.1)",
+  "28*cos(Y/10+1.2*sin(X/15-T*1.7)-T*1.4)",
+  "24*sin(hypot(X-30\\,Y-50)/5-T*3.3)",
+  "20*sin(hypot(X-70\\,Y-120)/6+T*2.7)",
+  "18*sin(X/3.1+0.8*cos(Y/7-T*2.2))*cos(Y/3.7+0.9*sin(X/9+T*1.9))",
+  "50*exp(-((X-45-30*sin(T*0.9))^2+(Y-80-50*cos(T*0.6))^2)/150)",
+].join("+");
+
+function plasmaInput(spec: CachedVideoSpec): string {
+  const base = `nullsrc=s=90x160:r=${spec.fps}:d=${spec.durationSec},format=yuv444p`;
+  const geq = `geq=lum='clip(${PLASMA_LUMA}\\,0\\,255)':cb='128+25*sin(Y/17+T*0.8)':cr='128+25*cos(X/13-T*1.1)'`;
+  return `${base},${geq},scale=${spec.width}:${spec.height}:flags=bicubic`;
+}
+
 function videoInputFor(spec: CachedVideoSpec): string {
   if (spec.source === "cuts") return shotsInput(spec);
+  if (spec.source === "plasma") return plasmaInput(spec);
   if (spec.source === "color") {
     return `color=c=${spec.color ?? "red"}:s=${spec.width}x${spec.height}:r=${spec.fps}:d=${spec.durationSec}`;
   }
@@ -72,6 +88,7 @@ function videoArgs(spec: CachedVideoSpec, outputPath: string): string[] {
   args.push(
     "-c:v", "libx264",
     "-preset", "ultrafast",
+    ...(spec.source === "plasma" ? ["-crf", "12"] : []),
     "-pix_fmt", "yuv420p",
   );
   if (spec.keyframeInterval) {
