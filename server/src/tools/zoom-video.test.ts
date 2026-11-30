@@ -246,7 +246,7 @@ describe("zoom_video tool", () => {
     ["overlapping zooms", [{ start_seconds: 1, end_seconds: 2.5 }, { start_seconds: 2, end_seconds: 3 }], "End each zoom before the next one starts"],
     ["a start past the end", [{ start_seconds: 9 }], "Start at least one frame before the end"],
     ["a scale out of range", [{ start_seconds: 1, scale: 5 }], "scale must be from 1.05 to 3; got 5"],
-    ["an unknown sound", [{ start_seconds: 1, end_seconds: 2, sound: "boom" }], "zoom_in"],
+    ["an unknown sound", [{ start_seconds: 1, end_seconds: 2, sound: "unknown_sound" }], "zoom_in"],
     ["a return sound without an end", [{ start_seconds: 1, return_sound: "zoom_out" }], "Give it an end_seconds, or leave return_sound out"],
     ["nine zooms", Array.from({ length: 9 }, (_, index) => ({ start_seconds: index * 0.4, end_seconds: index * 0.4 + 0.2 })), "Give from 1 to 8 zooms; got 9"],
   ])("rejects %s with a message that says what to change and enqueues nothing", async (_name, zooms, message) => {

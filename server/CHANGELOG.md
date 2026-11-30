@@ -8,6 +8,16 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Twenty-one bundled CC0 (public domain) sound effects for `/sfx`,
+  `apply_builtin_sfx`, `/zoom` and browser preview, shipped under
+  `server/src/sound-effects/recordings/` (524 KB total, 48 kHz stereo MP3):
+  cartoon comedy (`boing`, `cartoon_laugh`, `fart`, `clown_horn`,
+  `slide_whistle`, `sparkle`, `bonk`), TikTok punchlines and transitions
+  (`cinematic_whoosh`, `boom`, `record_scratch`, `sad_trombone`, `rimshot`),
+  vocal and meme reactions (`wtf`, `bruh`, `gasp`, `airhorn`, `bleep`), and
+  cartoon foley and UI accents (`cartoon_footsteps`, `slip`, `camera_shutter`,
+  `cash_register`). Existing synthesized sounds and `shutdown`
+  (`windows_shutdown.mp3`) are unchanged.
 - A cell's **⋯** menu has **Move to slot**, so a cell moves without being
   dragged, which phones no longer allow. A bar at the top of the notebook reads
   `Moving @b2 · Tap a destination slot` and marks every square the cell can

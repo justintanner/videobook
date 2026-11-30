@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_SOUND_IDS } from '../../server/src/sound-effects/catalog'
 import { getCanonicalCommands } from '../../server/src/tools/commands'
 import { canonicalCommandToken } from '../lib/command-registry'
 import { rewriteRetiredCommand, routeMergedCommand, transcribeRequestsFreshRun } from './command-merges'
@@ -31,8 +32,12 @@ describe('merged slash commands', () => {
       kind: 'tool', tool: 'apply_builtin_sfx', preview: true,
       args: { asset_id: 'a1', sfx: [{ sound: 'shutdown', timestamp: 2.5 }] },
     })
+    expect(route('/sfx @a1 sad-trombone 2.5').route).toEqual({
+      kind: 'tool', tool: 'apply_builtin_sfx', preview: true,
+      args: { asset_id: 'a1', sfx: [{ sound: 'sad_trombone', timestamp: 2.5 }] },
+    })
     expect(() => route('/sfx @a1 2.5 explosion')).toThrow('Add a description')
-    expect(() => route('/sfx @a1 2.5 explosion')).toThrow('zoom_in, zoom_out, whoosh, swish, pop, click, ding, impact, riser, glitch, shutdown, error')
+    expect(() => route('/sfx @a1 2.5 explosion')).toThrow(BUILTIN_SOUND_IDS.join(', '))
     expect(route('/apply-sfx @a1 2.5 whoosh fast transition').route).toEqual({
       kind: 'tool', tool: 'apply_sfx', preview: true,
       args: { asset_id: 'a1', sfx: [{ timestamp: 2.5, type: 'whoosh', description: 'fast transition' }] },

@@ -77,17 +77,22 @@ describe("apply_builtin_sfx tool", () => {
     expect(action?.confirmation).toBe("none");
   });
 
-  it("accepts and mixes shutdown and error cues into a fixture clip", async () => {
+  it("accepts and mixes shutdown, error, and bundled CC0 cues into a fixture clip", async () => {
     const result = await client.callTool({
       name: "apply_builtin_sfx",
       arguments: {
         book_id: bookId,
         asset_id: assetId,
-        sfx: [{ sound: "shutdown", timestamp: 0.5 }, { sound: "error", timestamp: 2.0 }],
+        sfx: [
+          { sound: "shutdown", timestamp: 0.5 },
+          { sound: "error", timestamp: 1.0 },
+          { sound: "boing", timestamp: 1.5 },
+          { sound: "sad_trombone", timestamp: 2.0 },
+        ],
       },
     });
     expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
-    expect(data(result)).toMatchObject({ asset_id: assetId, status: "completed", applied: 2, dropped: 0 });
+    expect(data(result)).toMatchObject({ asset_id: assetId, status: "completed", applied: 4, dropped: 0 });
     await waitForBookQueuesIdleForTests();
   }, testBudget(60_000));
 });

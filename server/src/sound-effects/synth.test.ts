@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fftInPlace } from "../rhythm/fft.js";
-import { BUILTIN_SOUND_IDS, BUILTIN_SOUNDS, SYNTH_SOUND_IDS, builtinSound, builtinSoundId, isRecordedSound } from "./catalog.js";
+import { BUILTIN_SOUND_IDS, BUILTIN_SOUND_RECORDINGS, BUILTIN_SOUNDS, SYNTH_SOUND_IDS, builtinSound, builtinSoundId, isRecordedSound } from "./catalog.js";
 import { renderBuiltinSound } from "./synth.js";
 
 function rms(samples: Float32Array): number {
@@ -44,15 +44,23 @@ function loudestWindow(left: Float32Array, right: Float32Array): number {
 
 describe("built-in sound synthesis", () => {
   it("keeps the picker order and normalizes user names", () => {
-    expect(BUILTIN_SOUND_IDS).toEqual(["zoom_in", "zoom_out", "whoosh", "swish", "pop", "click", "ding", "impact", "riser", "glitch", "shutdown", "error"]);
+    expect(BUILTIN_SOUND_IDS).toEqual([
+      "zoom_in", "zoom_out", "whoosh", "swish", "pop", "click", "ding", "impact", "riser", "glitch", "shutdown", "error",
+      "boing", "cartoon_laugh", "fart", "clown_horn", "slide_whistle", "sparkle", "bonk",
+      "cinematic_whoosh", "boom", "record_scratch", "sad_trombone", "rimshot",
+      "wtf", "bruh", "gasp", "airhorn", "bleep",
+      "cartoon_footsteps", "slip", "camera_shutter", "cash_register",
+    ]);
     expect(BUILTIN_SOUNDS.map((sound) => sound.id)).toEqual(BUILTIN_SOUND_IDS);
     for (const text of ["zoom-in", "Zoom In", "zoom in", " zoom_in "]) expect(builtinSoundId(text)).toBe("zoom_in");
+    for (const text of ["sad-trombone", "Sad Trombone", "sad trombone", " sad_trombone "]) expect(builtinSoundId(text)).toBe("sad_trombone");
     expect(builtinSoundId("unknown")).toBeNull();
   });
 
-  it("synthesizes every sound except the recorded shutdown", () => {
-    expect(BUILTIN_SOUND_IDS.filter(isRecordedSound)).toEqual(["shutdown"]);
-    expect(SYNTH_SOUND_IDS).toEqual(BUILTIN_SOUND_IDS.filter((id) => id !== "shutdown"));
+  it("synthesizes every sound except the bundled recordings", () => {
+    const recorded = Object.keys(BUILTIN_SOUND_RECORDINGS);
+    expect(BUILTIN_SOUND_IDS.filter(isRecordedSound)).toEqual(recorded);
+    expect(SYNTH_SOUND_IDS).toEqual(BUILTIN_SOUND_IDS.filter((id) => !recorded.includes(id)));
   });
 
   it.each(SYNTH_SOUND_IDS)("%s is deterministic, bounded and aligned to its accent", (id) => {

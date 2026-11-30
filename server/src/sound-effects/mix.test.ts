@@ -39,12 +39,18 @@ describe("built-in sound mixing graph", () => {
     }
   });
 
-  it("points a recorded sound at its bundled file instead of writing one", async () => {
+  it("points recorded sounds at their bundled files instead of writing WAVs", async () => {
     const dir = await mkdtemp(join(tmpdir(), "builtin-cues-"));
     try {
-      const paths = await writeBuiltinSfxFiles(dir, [{ sound: "shutdown", startSeconds: 0, gain: 0.7 }, cues[0]]);
+      const paths = await writeBuiltinSfxFiles(dir, [
+        { sound: "shutdown", startSeconds: 0, gain: 0.7 },
+        { sound: "boing", startSeconds: 0.5, gain: 0.7 },
+        cues[0],
+      ]);
       expect(paths[0]).toBe(builtinRecordingPath("shutdown"));
       expect(paths[0]!.endsWith(join("recordings", "windows_shutdown.mp3"))).toBe(true);
+      expect(paths[1]).toBe(builtinRecordingPath("boing"));
+      expect(paths[1]!.endsWith(join("recordings", "boing.mp3"))).toBe(true);
       expect(await readdir(dir)).toEqual(["pop.wav"]);
     } finally {
       await rm(dir, { recursive: true, force: true });
