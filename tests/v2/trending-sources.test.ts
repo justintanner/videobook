@@ -106,7 +106,10 @@ describe("public trending source adapters", () => {
     const source = endlessSource({ baseURL });
     const snapshot = await source.sample(input, { signal });
     expect(snapshot?.sightings[0]).toMatchObject({ videoId: "7569000000000000001", originRegion: "TH", metrics: { views: 12000, likes: 200 }, author: { handle: "thai" }, isAd: false });
-    expect(snapshot?.sightings[1].isAd).toBe(true);
+    expect(snapshot?.sightings[1]).toMatchObject({
+      isAd: true, author: { handle: "" }, metrics: { likes: 0, comments: undefined },
+      music: { title: "Promoted music", author: undefined },
+    });
     expect(snapshot?.details?.longest).toHaveLength(1);
     const countries = "AR BR CA CL CO DO EG ID JP MY MX PE PH SA TH TR GB US VE VN".split(" ");
     for (const country of countries) expect(await source.sample({ ...input, country }, { signal })).toBeDefined();
@@ -154,7 +157,9 @@ describe("public trending source adapters", () => {
     expect(requests[2].searchParams.get("organicOnly")).toBe("true");
     expect(snapshot?.sightings[0]).toMatchObject({ videoId: "7569000000000000001", author: { id: "7569000000000000999", followers: 1000 }, windowViews: 9000, metrics: { views: 12000 }, isAd: false, fallback: true });
     expect(snapshot?.sightings[0].url).toBe("https://www.tiktok.com/@thai/video/7569000000000000001");
-    expect(snapshot?.sightings[2].isAd).toBe(true);
+    expect(snapshot?.sightings[2]).toMatchObject({
+      isAd: true, author: { handle: "brand", id: undefined, nickname: undefined, followers: undefined },
+    });
   });
 
   it.each(["Overview", "ContentsList"])("disables a mismatched Creative Center %s response for this sample", async (path) => {

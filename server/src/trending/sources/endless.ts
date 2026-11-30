@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createEndless } from "../../usage-providers.js";
 import type { TrendingSource } from "../sources.js";
 import type { SourceHealth } from "../types.js";
+import { optionalCount, optionalString } from "./optional-fields.js";
 
 const regions: Record<string, EndlessTikTokTrendsRegion> = {
   AR: "argentina", BR: "brazil", CA: "canada", CL: "chile", CO: "colombia",
@@ -16,11 +17,11 @@ const snapshotSchema = z.object({
   region: z.string(), captured_at: timestamp,
   videos: z.array(z.object({
     id: z.string().min(1), url: z.url(), created_at: timestamp,
-    text: z.string().optional(), region: z.string().optional(), play_count: count, like_count: count.optional(),
-    comment_count: count.optional(), share_count: count.optional(), save_count: count.optional(),
+    text: optionalString, region: optionalString, play_count: count, like_count: optionalCount,
+    comment_count: optionalCount, share_count: optionalCount, save_count: optionalCount,
     duration_seconds: z.unknown().optional(), cover_url: z.unknown().optional(),
-    author: z.object({ id: z.string().optional(), username: z.string().optional(), nickname: z.string().optional() }).optional(),
-    music: z.object({ id: z.string().optional(), title: z.string().optional(), author: z.string().optional() }).optional(),
+    author: z.object({ id: optionalString, username: optionalString, nickname: optionalString }).nullish(),
+    music: z.object({ id: optionalString, title: optionalString, author: optionalString }).nullish(),
   })),
   longest: z.array(z.unknown()), sounds: z.array(z.unknown()), hashtags: z.array(z.unknown()),
 });

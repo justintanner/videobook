@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createTiktokCreativeCenter } from "../../usage-providers.js";
 import type { TrendingSource } from "../sources.js";
 import type { SourceHealth } from "../types.js";
+import { optionalCount, optionalString } from "./optional-fields.js";
 
 const count = z.number().nonnegative();
 const timestamp = z.number().nonnegative().refine((value) => Number.isFinite(new Date(value * 1000).getTime()));
@@ -11,10 +12,10 @@ const overviewSchema = z.object({ BaseResp: base, lastWeeklyEndTimestamp: timest
 const listSchema = z.object({
   BaseResp: base,
   entityInfos: z.array(z.object({
-    itemInfo: z.object({ itemID: z.string().regex(/^\d+$/), title: z.string().optional(), createTime: timestamp, authorID: z.string().optional() }),
+    itemInfo: z.object({ itemID: z.string().regex(/^\d+$/), title: optionalString, createTime: timestamp, authorID: optionalString }),
     itemMetrics: z.object({ videoViews: count, videoViewsLifeTime: count }),
-    itemAuthorInfo: z.object({ handlerName: z.string().min(1), nickName: z.string().optional() }),
-    itemAuthorMetrics: z.object({ followers: count.optional() }).optional(),
+    itemAuthorInfo: z.object({ handlerName: z.string().min(1), nickName: optionalString }),
+    itemAuthorMetrics: z.object({ followers: optionalCount }).nullish(),
   })).optional(),
 });
 

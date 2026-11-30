@@ -4,6 +4,7 @@ import { getApiKey, isPlaceholderApiKey } from "../../api-key.js";
 import { createOmkar } from "../../usage-providers.js";
 import type { TrendingSource } from "../sources.js";
 import type { Sighting, SourceHealth } from "../types.js";
+import { optionalCount, optionalString } from "./optional-fields.js";
 
 const count = z.number().nonnegative();
 const timestamp = z.string().refine((value) => Number.isFinite(Date.parse(value)));
@@ -11,11 +12,11 @@ const videoSchema = z.object({
   id: z.string().min(1),
   link: z.url(),
   type: z.unknown().optional(),
-  description: z.string().nullable().optional(),
-  title: z.string().nullable().optional(),
-  language: z.string().optional(),
+  description: optionalString,
+  title: optionalString,
+  language: optionalString,
   created_at: timestamp,
-  location_created: z.string().nullable().optional(),
+  location_created: optionalString,
   is_ad: z.boolean(),
   is_ai_generated: z.unknown().optional(),
   cover: z.unknown().optional(),
@@ -23,30 +24,56 @@ const videoSchema = z.object({
   stats: z.object({
     play_count: count,
     like_count: count,
-    comment_count: count.optional(),
-    share_count: count.optional(),
-    save_count: count.optional(),
+    comment_count: optionalCount,
+    share_count: optionalCount,
+    save_count: optionalCount,
   }),
   author: z.object({
-    id: z.string().optional(),
+    id: optionalString,
     username: z.string().min(1),
-    nickname: z.string().optional(),
+    nickname: optionalString,
     is_verified: z.unknown().optional(),
   }),
-  author_stats: z.object({ follower_count: count.optional() }).optional(),
+  author_stats: z.object({ follower_count: optionalCount }).nullish(),
   music: z.object({
-    id: z.string().optional(),
-    title: z.string().optional(),
-    author_name: z.string().optional(),
+    id: optionalString,
+    title: optionalString,
+    author_name: optionalString,
     is_original_sound: z.unknown().optional(),
-  }).optional(),
+  }).nullish(),
 });
 const feedSchema = z.object({
-  country: z.string().optional(),
-  videos: z.array(videoSchema),
+  country: optionalString,
+  videos: z.array(z.unknown()),
 });
 
 type FeedVideo = z.infer<typeof videoSchema>;
+
+function parseFeed(response: unknown, feed: string, errors: string[]) {
+  const parsed = feedSchema.safeParse(response);
+  if (!parsed.success) {
+    errors.push(`${feed}: Omkar response schema mismatch: ${parsed.error.message}`);
+    return;
+  }
+  const videos: FeedVideo[] = [];
+  let firstReason: string | undefined;
+  for (const [index, row] of parsed.data.videos.entries()) {
+    const video = videoSchema.safeParse(row);
+    if (video.success) {
+      videos.push(video.data);
+    } else if (firstReason === undefined) {
+      const issue = video.error.issues[0];
+      const path = [`videos[${index}]`, ...issue.path].join(".");
+      firstReason = `${path}: ${issue.message}`;
+    }
+  }
+  if (firstReason !== undefined) {
+    const dropped = parsed.data.videos.length - videos.length;
+    errors.push(`${feed}: dropped ${dropped} ${dropped === 1 ? "row" : "rows"}; first error at ${firstReason}`);
+    if (!videos.length) return;
+  }
+  return { feed, country: parsed.data.country, videos };
+}
 
 function optionalDuration(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
@@ -165,7 +192,7 @@ export function omkarSource(options: Omit<OmkarOptions, "apiKey"> & { now?: () =
       const provider = createOmkar({ apiKey, baseURL: options.baseURL, timeout: options.timeout, fetch: options.fetch });
       const country = input.country.toUpperCase();
       const { feeds, errors } = requestedFeeds(input.options);
-      const results: Array<{ feed: string; data: z.infer<typeof feedSchema> }> = [];
+      const results = [];
       for (const category of feeds) {
         context.signal.throwIfAborted();
         const feed = category === "trending" ? "trending" : `explore:${category}`;
@@ -173,9 +200,8 @@ export function omkarSource(options: Omit<OmkarOptions, "apiKey"> & { now?: () =
           const response = category === "trending"
             ? await provider.feed.trending({ country }, context.signal)
             : await provider.feed.explore({ country, category }, context.signal);
-          const parsed = feedSchema.safeParse(response);
-          if (parsed.success) results.push({ feed, data: parsed.data });
-          else errors.push(`${feed}: Omkar response schema mismatch: ${parsed.error.message}`);
+          const parsed = parseFeed(response, feed, errors);
+          if (parsed) results.push(parsed);
         } catch (error) {
           context.signal.throwIfAborted();
           errors.push(`${feed}: ${error instanceof Error ? error.message : String(error)}`);
@@ -188,10 +214,10 @@ export function omkarSource(options: Omit<OmkarOptions, "apiKey"> & { now?: () =
       }
       const capturedAt = new Date(now()).toISOString();
       const sightings = new Map<string, Sighting>();
-      for (const { feed, data } of results) {
-        for (const video of data.videos) {
+      for (const { feed, country: feedCountry, videos } of results) {
+        for (const video of videos) {
           if (sightings.has(video.id)) continue;
-          sightings.set(video.id, toSighting(video, sightings.size, capturedAt, data.country ?? country, feed));
+          sightings.set(video.id, toSighting(video, sightings.size, capturedAt, feedCountry ?? country, feed));
         }
       }
       health = { lastOk: capturedAt, lastCapturedAt: capturedAt, ...(lastError && { lastError }) };

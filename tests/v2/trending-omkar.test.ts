@@ -114,11 +114,61 @@ describe("omkar trending source", () => {
     expect(adapter.health().lastError).toBeUndefined();
   });
 
-  it("reports schema drift as source health and does not throw", async () => {
-    body = '{"country":"TH","videos":[{"id":"1"}]}';
+  it("keeps videos with null optional metadata and uses the usual fallbacks", async () => {
+    body = JSON.stringify({ country: null, videos: [
+      video("1", false, 12000, { music: { id: "sound-1", title: "song", author_name: null } }),
+      video("2", false, 800, {
+        description: null, title: null, language: null, location_created: null,
+        author: { username: "thai", id: null, nickname: null }, author_stats: { follower_count: null },
+        music: { id: null, title: null }, stats: { play_count: 800, like_count: 0, comment_count: null, share_count: null, save_count: null },
+      }),
+      video("3", false, 100, { author_stats: null, music: null }),
+    ] });
     const adapter = source();
-    await expect(adapter.sample(input, { signal })).resolves.toBeUndefined();
-    expect(adapter.health().lastError).toContain("schema mismatch");
+    const snapshot = await adapter.sample(input, { signal });
+    expect(snapshot?.sightings.map((row) => row.videoId)).toEqual(["1", "2", "3"]);
+    expect(snapshot?.sightings[0].music).toEqual({ id: "sound-1", title: "song" });
+    expect(snapshot?.sightings[1]).toMatchObject({
+      caption: "", originRegion: "TH", language: undefined,
+      author: { handle: "thai", id: undefined, nickname: undefined, followers: undefined },
+      metrics: { views: 800, likes: 0, comments: undefined, shares: undefined, saves: undefined },
+      music: { id: undefined, title: "" },
+    });
+    expect(snapshot?.sightings[2].music).toBeUndefined();
+    expect(adapter.health().lastError).toBeUndefined();
+  });
+
+  it.each(["trending", "comedy"])("keeps valid rows and reports the first dropped row in the %s feed", async (category) => {
+    body = JSON.stringify({ videos: [] });
+    feedResponses.set(category, { body: JSON.stringify({ videos: [
+      video("1", false, 12000),
+      video("2", false, 800, { author: { id: "author-2" } }),
+      video("3", false, 600),
+    ] }) });
+    const adapter = source();
+    const categories = category === "trending" ? [] : [category];
+    const feed = category === "trending" ? category : `explore:${category}`;
+    const snapshot = await adapter.sample({ ...input, options: { categories } }, { signal });
+    expect(snapshot?.sightings.map((row) => [row.videoId, row.feed, row.sourceRank])).toEqual([
+      ["1", feed, 1], ["3", feed, 2],
+    ]);
+    expect(adapter.health()).toMatchObject({ lastOk: capturedAt, lastCapturedAt: capturedAt });
+    expect(adapter.health().lastError).toContain(`${feed}: dropped 1 row`);
+    expect(adapter.health().lastError).toMatch(/videos\[1\]\.author\.username.*expected string/i);
+  });
+
+  it("reports all-invalid feeds without advancing the last success", async () => {
+    body = JSON.stringify({ videos: [
+      video("1", false, 100, { id: null }),
+      video("2", false, 100, { stats: { play_count: null, like_count: 0 } }),
+      video("3", false, 100, { stats: { play_count: 100 } }),
+    ] });
+    const adapter = source();
+    const previousHealth = { lastOk: "2026-10-27T18:00:00.000Z" };
+    await expect(adapter.sample(input, { signal, previousHealth })).resolves.toBeUndefined();
+    expect(adapter.health().lastError).toMatch(/trending: dropped 3 rows.*videos\[0\]\.id.*expected string/i);
+    expect(adapter.health().lastError).not.toContain("stats");
+    expect(adapter.health().lastOk).toBe(previousHealth.lastOk);
     expect(requests).toHaveLength(1);
   });
 
