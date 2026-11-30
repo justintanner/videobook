@@ -25,6 +25,7 @@ interface NotebookGridBoardProps {
   // yet is marked here, on the empty square itself.
   reviewRoles: ReadonlyMap<string, NotebookReviewRole>
   roundHeaders: readonly NotebookRoundHeader[]
+  moveTargets: ReadonlySet<string> | null
 }
 
 // How far a lane band reaches past its squares, so a cell never sits flush
@@ -116,6 +117,7 @@ export function NotebookGridBoard({
   mediaDropSlot,
   reviewRoles,
   roundHeaders,
+  moveTargets,
 }: NotebookGridBoardProps) {
   const previewPosition = previewSlot ? notebookGridPosition(previewSlot, metrics.cellHeight) : null
   const occupiedSlotKeys = new Set(occupiedSlots.map(notebookGridSlotKey))
@@ -154,6 +156,7 @@ export function NotebookGridBoard({
             const occupied = occupiedSlotKeys.has(slotKey)
             const mediaDropzone = mediaDropActive && !occupied
             const mediaDropTarget = mediaDropzone && slotKey === mediaDropSlotKey
+            const moveTarget = moveTargets?.has(slotKey) ?? false
             const reviewRole = occupied
               ? undefined
               : reviewRoles.get(notebookGridAddress(slot))
@@ -171,6 +174,8 @@ export function NotebookGridBoard({
               ? ' notebook-grid-square-drop-target'
               : ''}${reviewRole
               ? ` notebook-grid-square-review notebook-review-${reviewRole}`
+              : ''}${moveTarget
+              ? ' notebook-grid-square-move-target'
               : ''}`
             return (
               <span

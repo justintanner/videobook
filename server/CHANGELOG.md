@@ -8,6 +8,14 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A cell's **⋯** menu has **Move to slot**, so a cell moves without being
+  dragged, which phones no longer allow. A bar at the top of the notebook reads
+  `Moving @b2 · Tap a destination slot` and marks every square the cell can
+  move to. You can scroll anywhere first. Tap an empty square to move the cell
+  there, or tap another cell to swap the two. **Cancel**, Escape or tapping the
+  moving cell again stops without a change. A timeline still moves only into
+  an empty row. On touch screens the **⋯** button is now at least 32 px on
+  screen and visible without a hover.
 - TikTok research schedules support `ranking=authentic` to screen new clips
   and check their fit to a brief with a vision model. Each cut reuses cached
   verdicts and records usage for up to `criteria.judgeLimit` new checks on the

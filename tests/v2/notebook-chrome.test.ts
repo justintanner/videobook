@@ -454,3 +454,70 @@ describe('notebook touch scrolling', () => {
     expect(css.indexOf('.notebook-flow.react-flow {')).toBe(css.indexOf('.notebook-flow.react-flow {', css.indexOf('@media (max-width: 720px) {')))
   })
 })
+
+describe('cell menu trigger on touch', () => {
+  function coarseTriggerBlock(): { block: string; at: number } {
+    const query = '@media (pointer: coarse) {'
+    for (let at = css.indexOf(query); at >= 0; at = css.indexOf(query, at + 1)) {
+      const block = braceBlock(css, at)
+      if (block.includes('.cell-context-menu-trigger {')) return { block, at }
+    }
+    throw new Error('missing coarse pointer menu trigger block')
+  }
+
+  function detailPixels(value: string): number {
+    const match = value.match(/^calc\((\d+(?:\.\d+)?)px \* var\(--notebook-detail-scale, 1\)\)$/u)
+    if (!match?.[1]) throw new Error(`not a detail-scaled px value: ${value}`)
+    return Number(match[1])
+  }
+
+  it('keeps the 28px desktop trigger for a fine pointer', () => {
+    const base = rule(css, '\n.cell-context-menu-trigger')
+    expect(declaration(base, 'width')).toBe('28px')
+    expect(declaration(base, 'height')).toBe('28px')
+    expect(declaration(base, 'opacity')).toBe('0.72')
+  })
+
+  it('draws the trigger at least 32px on screen at the phone zoom and above, visible without a hover', () => {
+    const { block, at } = coarseTriggerBlock()
+    expect(at).toBeGreaterThan(css.indexOf('\n.cell-context-menu-trigger {'))
+    const trigger = rule(block, '.cell-context-menu-trigger')
+    const icon = rule(block, '.cell-context-menu-trigger > svg')
+    for (const zoom of [0.5, 0.75, 1]) {
+      const screen = notebookGridDetailScale(zoom) * zoom
+      expect(detailPixels(declaration(trigger, 'width')) * screen).toBeGreaterThanOrEqual(32)
+      expect(detailPixels(declaration(trigger, 'height')) * screen).toBeGreaterThanOrEqual(32)
+      expect(detailPixels(declaration(icon, 'width')) * screen).toBe(16)
+      expect(detailPixels(declaration(icon, 'height')) * screen).toBe(16)
+    }
+    expect(Number(declaration(trigger, 'opacity'))).toBeGreaterThanOrEqual(0.88)
+  })
+
+  it('makes footer room for the larger trigger so it never runs into the address or an outgoing badge', () => {
+    const { block } = coarseTriggerBlock()
+    expect(detailPixels(declaration(rule(block, '.cell-node-footer'), 'padding-left'))).toBe(10)
+    expect(declaration(rule(block, '.cell-node-footer-actions'), 'min-width'))
+      .toBe(declaration(rule(block, '.cell-context-menu-trigger'), 'width'))
+    expect(declaration(rule(css, '\n.cell-node-footer-actions'), 'flex')).toBe('0 1 auto')
+  })
+})
+
+describe('Move to slot chrome', () => {
+  it('lets a tap inside a tile reach only the tile while a cell moves', () => {
+    expect(declaration(rule(css, '.notebook-flow-moving .react-flow__node *'), 'pointer-events')).toBe('none !important')
+    expect(declaration(rule(css, '.react-flow__node.notebook-move-source'), 'outline'))
+      .toBe('calc(2px * var(--notebook-detail-scale, 1)) dashed var(--green)')
+    expect(declaration(rule(css, '.notebook-grid-square-move-target'), 'border'))
+      .toBe('calc(1px * var(--notebook-detail-scale, 1)) dashed rgba(114, 231, 170, 0.6)')
+  })
+
+  it('floats the move bar over the canvas with a Cancel target of at least 32px', () => {
+    const bar = rule(css, '.notebook-move-bar')
+    expect(declaration(bar, 'position')).toBe('absolute')
+    expect(declaration(bar, 'top')).toBe('var(--notebook-chrome-gap)')
+    expect(Number(declaration(bar, 'z-index'))).toBeGreaterThan(Number(declaration(rule(css, '.inspector-reopen'), 'z-index')))
+    const cancel = rule(css, '.notebook-move-bar > button')
+    expect(pixelCount(declaration(cancel, 'min-width'))).toBeGreaterThanOrEqual(32)
+    expect(pixelCount(declaration(cancel, 'min-height'))).toBeGreaterThanOrEqual(32)
+  })
+})

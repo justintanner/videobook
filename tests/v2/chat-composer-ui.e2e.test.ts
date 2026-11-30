@@ -4875,6 +4875,7 @@ describe('chat composer browser flow', () => {
         'Generate image',
         'Extend video',
         'Upscale video',
+        'Move to slot',
         'Duplicate',
         'Split video',
       ].includes(label))).toBe(true)
@@ -4943,6 +4944,7 @@ describe('chat composer browser flow', () => {
       'Generate image',
       'Extend video',
       'Upscale video',
+      'Move to slot',
       'Duplicate',
       'Split video',
       'Delete cell',
@@ -4997,6 +4999,7 @@ describe('chat composer browser flow', () => {
       'Open media',
       'Generate video',
       'Generate image',
+      'Move to slot',
       'Duplicate',
       'Delete cell',
     ])
@@ -5118,6 +5121,7 @@ describe('chat composer browser flow', () => {
       .map((label) => label.replace('⌫', '').trim())).toEqual([
       'Edit cell',
       'Choose media',
+      'Move to slot',
       'Delete cell',
     ])
     await emptyMediaMenu.getByRole('menuitem', { name: 'Choose media' }).click()

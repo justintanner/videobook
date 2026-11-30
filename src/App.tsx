@@ -159,6 +159,14 @@ import {
   BusRiverEdge,
 } from '@/components/videobook/BusRiverEdge'
 import { NotebookGridBoard } from '@/components/videobook/NotebookGridBoard'
+import { NotebookCellMoveBar } from '@/components/videobook/NotebookCellMoveBar'
+import {
+  activeNotebookCellMove,
+  notebookCellMoveTargets,
+  resolveNotebookCellMove,
+  type NotebookCellMove,
+  type NotebookCellMoveTarget,
+} from '@/videobook/notebook-cell-move'
 import { notebookRoundHeaders } from '@/videobook/notebook-round-headers'
 import { useGenerationCellPreview } from '@/videobook/use-generation-cell-preview'
 import { useGenerationPreviewRefresh } from '@/videobook/useGenerationPreviewRefresh'
@@ -1094,6 +1102,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     () => new Set(),
   )
   const [cellContextMenu, setCellContextMenu] = useState<CellContextMenuState | null>(null)
+  const [cellMove, setCellMove] = useState<NotebookCellMove | null>(null)
   const [queuedCellIds, setQueuedCellIds] = useState<ReadonlySet<string>>(
     () => new Set(),
   )
@@ -1175,7 +1184,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const activeBookIdRef = useRef(bookId)
   activeBookIdRef.current = bookId
   const flowRef = useRef<ReactFlowInstance<CanvasNode, NotebookFlowEdge> | null>(null)
-  const notebookFlowPointer = notebookFlowPointerProps(useCoarsePointer())
+  const coarsePointer = useCoarsePointer()
   const bookMenuRequestRef = useRef(0)
   const imageSubjectMapRequestRef = useRef(0)
   const bookDataRequestRef = useRef(0)
@@ -1944,6 +1953,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       || cellIds.has(current.target.cellId)
         ? current
         : null)
+    setCellMove((current) =>
+      current && current.notebookId === next.id && cellIds.has(current.cellId)
+        ? current
+        : null)
     setNodes((current) =>
       reconcileCanvasNodes(current, canvasNodes(next, nextAssets, nextJobs)))
     setEdges((current) => reconcileFlowEdges(current, notebookEdges(next)))
@@ -2648,6 +2661,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     watchNotebookRun,
   ])
 
+  const movingNode = activeNotebookCellMove(
+    cellMove,
+    { bookId, notebookId: notebook?.id ?? null, screen },
+    nodes,
+  )
+  const movingCellId = movingNode?.id ?? null
+  const notebookFlowPointer = notebookFlowPointerProps(coarsePointer, movingCellId !== null)
   const presentedNodes = useMemo(() => {
     let next = nodesWithPendingPlaceholders(nodes, pendingPlaceholders, notebook?.id ?? null)
     for (const cellId of queuedCellIds) {
@@ -2689,12 +2709,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const className = [
       role ? `notebook-review-${role}` : '',
       lineageDim ? 'notebook-lineage-dim' : '',
+      node.id === movingCellId ? 'notebook-move-source' : '',
     ].filter(Boolean).join(' ') || undefined
     const position = projectNotebookGridPosition(node.position, notebookCellHeight)
     return node.selected === selected && node.className === className && node.position.y === position.y
       ? node
       : { ...node, selected, className, position }
-  }), [lineageCellIds, notebookCellHeight, pendingReviewRoles, presentedNodes, selectedCellIds])
+  }), [lineageCellIds, movingCellId, notebookCellHeight, pendingReviewRoles, presentedNodes, selectedCellIds])
   const focusedEdges = useMemo(
     () => notebookEdgesWithCellFocus(edges, selectedCellId),
     [edges, selectedCellId],
@@ -2767,6 +2788,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       notebookZoom,
       previewSlot,
     ],
+  )
+  const notebookMoveTargets = useMemo(
+    () => movingCellId ? notebookCellMoveTargets(nodes, movingCellId, notebookMetrics) : null,
+    [movingCellId, nodes, notebookMetrics],
   )
   const notebookFrameSize = useMemo(
     () => notebookGridFrameSize(notebookMetrics, notebookZoom),
@@ -4407,6 +4432,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
   const showScreen = useCallback((next: Screen) => {
     setScreen(next)
+    setCellMove(null)
     const path = pathForScreen(next)
     if (window.location.pathname !== path) {
       window.history.pushState({}, '', path)
@@ -4421,6 +4447,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const onPopState = () => {
       const next = screenFromPath(window.location.pathname)
       setScreen(next)
+      setCellMove(null)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -4839,8 +4866,35 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
   }
 
+  const cancelCellMove = useCallback(() => {
+    setCellMove(null)
+  }, [])
+
+  const startCellMove = (cellId: string) => {
+    if (!bookId || !notebook || busy || mcp.state !== 'ready') return
+    if (!nodes.some((node) => node.id === cellId)) return
+    setCellMove({ bookId, notebookId: notebook.id, cellId })
+  }
+
+  const placeMovingCell = (target: NotebookCellMoveTarget) => {
+    if (!movingNode) return
+    const outcome = resolveNotebookCellMove(nodes, movingNode.id, target)
+    if (outcome.kind === 'refused') {
+      setNotice(outcome.message, 'error')
+      return
+    }
+    setCellMove(null)
+    if (outcome.kind === 'cancelled') return
+    setNodes(outcome.nodes)
+    const landed = outcome.moved.find((node) => node.id === movingNode.id)
+    if (landed) rememberLastWorkSlot(landed.data.slot)
+    setNotice(outcome.message)
+    void persistSlots(outcome.moved)
+  }
+
   const autoArrangeNotebook = async () => {
     if (!bookId || !notebook || notebook.cells.length === 0) return
+    setCellMove(null)
     setBusy(true)
     try {
       const current = asNotebook(await call('get_notebook', { book_id: bookId, notebook_id: notebook.id }))
@@ -9661,6 +9715,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         disabled: busy,
       })
     }
+    if (nodes.some((node) => node.id === contextMenuCell.id)) {
+      contextMenuActions.push({
+        id: 'move',
+        label: 'Move to slot',
+        icon: 'move',
+        disabled: busy || mcp.state !== 'ready',
+      })
+    }
     if (contextMenuDuplicateAssetId) {
       contextMenuActions.push({
         id: 'duplicate',
@@ -9854,6 +9916,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           cellContextMenu?.returnFocus ?? null,
         )
       }
+      return
+    }
+    if (actionId === 'move') {
+      startCellMove(contextMenuCell.id)
       return
     }
     if (actionId === 'duplicate') {
@@ -11178,7 +11244,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                                 <GoalMediaContext.Provider value={assetById}>
                                 <GoalMarksContext.Provider value={goalMarks}>
                                 <ReactFlow<CanvasNode, NotebookFlowEdge>
-                          className={selectedCellId ? 'notebook-flow' : 'notebook-flow notebook-flow-at-rest'}
+                          className={`notebook-flow${selectedCellId ? '' : ' notebook-flow-at-rest'}${movingCellId ? ' notebook-flow-moving' : ''}`}
                       nodes={canvasPresentationNodes}
                       edges={focusedEdges}
                       nodeTypes={nodeTypes}
@@ -11241,6 +11307,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                         if (removed.length > 0) void removeEdges(removed)
                       }}
                       onNodeClick={(event, node) => {
+                        if (movingNode) {
+                          placeMovingCell({ cellId: node.id })
+                          return
+                        }
                         const currentSelection = selectedCellIdsRef.current
                         const nextId = currentSelection.has(node.id)
                           ? node.id
@@ -11258,9 +11328,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           if (mediaLibraryPicker?.cellId !== node.id) openMediaLibrary(node.id)
                         }
                       }}
-                      onPaneClick={clearNotebookSelection}
+                      onPaneClick={(event) => {
+                        if (!movingNode) {
+                          clearNotebookSelection()
+                          return
+                        }
+                        const slot = emptyGridSlotAt(event.clientX, event.clientY)
+                        if (slot) placeMovingCell({ slot })
+                      }}
                       onPaneContextMenu={(event) => {
-                        if (slotContextMenuActions.length === 0) return
+                        if (movingNode || slotContextMenuActions.length === 0) return
                         const slot = emptyGridSlotAt(event.clientX, event.clientY)
                         if (!slot) return
                         event.preventDefault()
@@ -11311,7 +11388,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                       minZoom={notebookZoom}
                       maxZoom={notebookZoom}
                       defaultEdgeOptions={notebookDefaultEdgeOptions}
-                      elementsSelectable
+                      elementsSelectable={notebookFlowPointer.elementsSelectable}
                       multiSelectionKeyCode={notebookMultiSelectionKeys}
                       panOnDrag={notebookFlowPointer.panOnDrag}
                       panOnScroll={false}
@@ -11339,6 +11416,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               mediaDropSlot={mediaDropSlot}
                               reviewRoles={pendingReviewRoles}
                               roundHeaders={notebookRoundHeaderList}
+                              moveTargets={notebookMoveTargets}
                             />
                             {nodes.length === 0 && pendingPlaceholders.length === 0 && (
                               <NotebookStartTiles
@@ -11364,6 +11442,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                       </TimelineContext.Provider>
                     </div>
                   </div>
+                )}
+                {movingNode && (
+                  <NotebookCellMoveBar
+                    address={notebookGridTag(movingNode.data.slot)}
+                    onCancel={cancelCellMove}
+                  />
                 )}
               </section>
             </>

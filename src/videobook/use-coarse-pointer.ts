@@ -10,6 +10,7 @@ export type NotebookFlowPointerProps = {
   nodesDraggable: boolean
   nodesConnectable: boolean
   selectionOnDrag: boolean
+  elementsSelectable: boolean
 }
 
 const fineNotebookFlowPointer: NotebookFlowPointerProps = {
@@ -18,6 +19,7 @@ const fineNotebookFlowPointer: NotebookFlowPointerProps = {
   nodesDraggable: true,
   nodesConnectable: true,
   selectionOnDrag: true,
+  elementsSelectable: true,
 }
 
 const coarseNotebookFlowPointer: NotebookFlowPointerProps = {
@@ -26,6 +28,12 @@ const coarseNotebookFlowPointer: NotebookFlowPointerProps = {
   nodesDraggable: false,
   nodesConnectable: false,
   selectionOnDrag: false,
+  elementsSelectable: true,
+}
+
+const movingCellNotebookFlowPointer: NotebookFlowPointerProps = {
+  ...coarseNotebookFlowPointer,
+  elementsSelectable: false,
 }
 
 function coarsePointerQuery(): MediaQueryList | null {
@@ -48,6 +56,7 @@ export function useCoarsePointer(): boolean {
   return useSyncExternalStore(subscribeCoarsePointer, coarsePointerSnapshot, () => false)
 }
 
-export function notebookFlowPointerProps(coarsePointer: boolean): NotebookFlowPointerProps {
+export function notebookFlowPointerProps(coarsePointer: boolean, movingCell = false): NotebookFlowPointerProps {
+  if (movingCell) return movingCellNotebookFlowPointer
   return coarsePointer ? coarseNotebookFlowPointer : fineNotebookFlowPointer
 }

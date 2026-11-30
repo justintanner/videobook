@@ -13,6 +13,7 @@ import {
   Layers,
   Library,
   Maximize2,
+  Move,
   PanelRightOpen,
   Play,
   Rows3,
@@ -46,6 +47,7 @@ type NotebookCellContextActionIcon =
   | 'inspect'
   | 'library'
   | 'media'
+  | 'move'
   | 'run'
   | 'source'
   | 'split'
@@ -94,6 +96,7 @@ const actionIcons: Record<NotebookCellContextActionIcon, LucideIcon> = {
   inspect: PanelRightOpen,
   library: Library,
   media: Maximize2,
+  move: Move,
   run: Play,
   source: Braces,
   split: Scissors,

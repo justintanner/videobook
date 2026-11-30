@@ -52,7 +52,6 @@ function flowMarkup(pointer: NotebookFlowPointerProps): string {
     edges: [],
     width: 1044,
     height: 600,
-    elementsSelectable: true,
     selectionKeyCode: null,
     ...pointer,
   }))
@@ -123,6 +122,7 @@ describe('notebook flow pointer settings', () => {
       nodesDraggable: true,
       nodesConnectable: true,
       selectionOnDrag: true,
+      elementsSelectable: true,
     })
     const markup = flowMarkup(notebookFlowPointerProps(false))
     const [pane] = classesOf(markup, 'react-flow__pane')
@@ -140,6 +140,7 @@ describe('notebook flow pointer settings', () => {
       nodesDraggable: false,
       nodesConnectable: false,
       selectionOnDrag: false,
+      elementsSelectable: true,
     })
     const markup = flowMarkup(notebookFlowPointerProps(true))
     const [pane] = classesOf(markup, 'react-flow__pane')
@@ -149,10 +150,21 @@ describe('notebook flow pointer settings', () => {
     expect(node).toContain('selectable')
   })
 
-  it('feeds the notebook ReactFlow from the live pointer type', () => {
-    expect(app).toContain('const notebookFlowPointer = notebookFlowPointerProps(useCoarsePointer())')
+  it('makes a moving cell\'s board tap-only: no drag, marquee or handle link', () => {
+    expect(notebookFlowPointerProps(false, true)).toBe(notebookFlowPointerProps(true, true))
+    expect(notebookFlowPointerProps(false, true).elementsSelectable).toBe(false)
+    const markup = flowMarkup(notebookFlowPointerProps(false, true))
+    const [pane] = classesOf(markup, 'react-flow__pane')
+    expect(pane).toEqual(['react-flow__pane'])
+    const [node] = classesOf(markup, 'react-flow__node')
+    expect(node).not.toContain('draggable')
+  })
+
+  it('feeds the notebook ReactFlow from the live pointer type and Move mode', () => {
+    expect(app).toContain('const coarsePointer = useCoarsePointer()')
+    expect(app).toContain('const notebookFlowPointer = notebookFlowPointerProps(coarsePointer, movingCellId !== null)')
     expect(app).not.toContain('notebookPanOnDragButtons')
-    for (const prop of ['panOnDrag', 'nodeDragThreshold', 'nodesDraggable', 'nodesConnectable', 'selectionOnDrag']) {
+    for (const prop of ['panOnDrag', 'nodeDragThreshold', 'nodesDraggable', 'nodesConnectable', 'selectionOnDrag', 'elementsSelectable']) {
       expect(app).toContain(`${prop}={notebookFlowPointer.${prop}}`)
     }
     expect(app).not.toMatch(/\n\s*selectionOnDrag\n/u)
