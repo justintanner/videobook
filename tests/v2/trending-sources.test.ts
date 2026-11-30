@@ -13,9 +13,10 @@ import { enqueueOptions } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { readLedger, readSourceHealth } from "../../server/src/trending/ledger.js";
+import { rankVideos } from "../../server/src/trending/ranking.js";
 import { endlessSource } from "../../server/src/trending/sources/endless.js";
 import { tiktokCreativeCenterSource } from "../../server/src/trending/sources/tiktok-creative-center.js";
-import { cutAt, schedule } from "./trending-fixtures.js";
+import { cutAt, schedule, sighting } from "./trending-fixtures.js";
 
 const fixtures = new URL("./fixtures/trending/", import.meta.url);
 let server: Server;
@@ -24,15 +25,28 @@ let root: string;
 let books: BookManager | undefined;
 let status: number;
 let headers: Record<string, string>;
-let invalid: string;
+let responses: Record<string, string>;
 let recorded: boolean;
-let endlessOverride: string | undefined;
 let now: number;
 let requests: URL[];
 let home: string | undefined;
 let capture: string | undefined;
 const signal = new AbortController().signal;
 const input = { country: "TH", window: "trending" as const, limit: 10 };
+const previousHealth = { lastOk: "2026-10-20T12:00:00.000Z", lastCapturedAt: "2026-10-20T00:00:00.000Z" };
+
+function endlessSnapshot(videos: unknown[]) {
+  return JSON.stringify({ region: "TH", captured_at: cutAt, videos, longest: [], sounds: ["song"], hashtags: [] });
+}
+
+function creativeList(entityInfos?: unknown[]) {
+  return JSON.stringify({ BaseResp: { StatusCode: 0 }, entityInfos });
+}
+
+function creativeRow(id: string) {
+  return { itemInfo: { itemID: id, createTime: 1792454400 }, itemAuthorInfo: { handlerName: "thai" },
+    itemMetrics: { videoViews: 1200, videoViewsLifeTime: 2500 } };
+}
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "trending-sources-"));
@@ -42,12 +56,10 @@ beforeEach(async () => {
   process.env.VIDEOBOOK_HAR_CAPTURE = "off";
   status = 200;
   headers = {};
-  invalid = "";
   recorded = false;
-  endlessOverride = undefined;
   now = Date.parse(cutAt);
   requests = [];
-  const data = Object.fromEntries(await Promise.all([
+  responses = Object.fromEntries(await Promise.all([
     ...["endless-th", "creative-overview", "creative-th", "creative-th-organic"].flatMap((name) => [name, `recorded-${name}`]),
     "recorded-endless-th-covers",
   ].map(async (name) => [name, await readFile(new URL(`${name}.json`, fixtures), "utf8")])));
@@ -56,14 +68,9 @@ beforeEach(async () => {
     requests.push(url);
     response.writeHead(status, { "content-type": "application/json", ...headers });
     if (status !== 200) { response.end('{"message":"try later"}'); return; }
-    if (invalid && url.pathname.includes(invalid)) { response.end('{"BaseResp":{"StatusCode":0},"entityInfos":[{}]}'); return; }
-    if (endlessOverride && url.pathname.includes("/social/")) {
-      response.end(data[endlessOverride] ?? endlessOverride);
-      return;
-    }
     const name = url.pathname.includes("/social/") ? "endless-th" : url.pathname.endsWith("Overview") ? "creative-overview"
       : url.searchParams.get("organicOnly") === "true" ? "creative-th-organic" : "creative-th";
-    response.end(data[recorded ? `recorded-${name}` : name]);
+    response.end(responses[recorded ? `recorded-${name}` : name]);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -144,7 +151,7 @@ describe("public trending source adapters", () => {
     expect(requests).toHaveLength(1);
     now += 300_000;
     headers = {};
-    invalid = "/social/";
+    responses["endless-th"] = "{}";
     expect(await source.sample(input, { signal })).toBeUndefined();
     expect(source.health().lastError).toContain("schema mismatch");
   });
@@ -162,18 +169,87 @@ describe("public trending source adapters", () => {
     });
   });
 
-  it.each(["Overview", "ContentsList"])("disables a mismatched Creative Center %s response for this sample", async (path) => {
+  it("keeps the Endless ranks and rate limit when some videos lack required fields", async () => {
+    const source = endlessSource({ baseURL, now: () => now });
+    const video = { id: "1", url: "https://www.tiktok.com/@thai/video/1", created_at: cutAt, play_count: 1200 };
+    responses["endless-th"] = endlessSnapshot([video, { ...video, play_count: null }, null, { ...video, id: "4" }]);
+    headers = { "RateLimit-Remaining": "0", "RateLimit-Reset": "300" };
+    const snapshot = await source.sample(input, { signal, previousHealth });
+    expect(snapshot?.sightings.map((row) => [row.videoId, row.sourceRank])).toEqual([["1", 1], ["4", 4]]);
+    expect(snapshot?.details?.sounds).toEqual(["song"]);
+    expect(source.health()).toMatchObject({
+      lastOk: cutAt, lastCapturedAt: cutAt, retryAfter: "2026-10-28T00:05:00.000Z",
+      lastError: expect.stringMatching(/dropped 2 rows.*videos\[1\]\.play_count.*expected number/i),
+    });
+    const resumed = endlessSource({ baseURL, now: () => now });
+    expect(await resumed.sample(input, { signal, previousHealth: source.health() })).toBeUndefined();
+    expect(requests).toHaveLength(1);
+  });
+
+  it("preserves the last Endless success for all-invalid videos and accepts an empty list", async () => {
+    const source = endlessSource({ baseURL, now: () => now });
+    responses["endless-th"] = endlessSnapshot([{}]);
+    expect(await source.sample(input, { signal, previousHealth })).toBeUndefined();
+    expect(source.health()).toMatchObject({ ...previousHealth, lastError: expect.stringMatching(/dropped 1 row.*videos\[0\]\.id/) });
+    responses["endless-th"] = endlessSnapshot([]);
+    expect((await source.sample(input, { signal, previousHealth: source.health() }))?.sightings).toEqual([]);
+    expect(source.health()).toMatchObject({ lastOk: cutAt, lastCapturedAt: cutAt });
+    expect(source.health().lastError).toBeUndefined();
+  });
+
+  it("uses the original Creative Center ranks and compares valid rows to the complete set of organic IDs", async () => {
+    const source = tiktokCreativeCenterSource({ baseURL, now: () => now });
+    responses["creative-th"] = creativeList([creativeRow("1"), { ...creativeRow("2"), itemMetrics: {} }, creativeRow("3")]);
+    responses["creative-th-organic"] = creativeList([{ itemInfo: { itemID: "3" } }]);
+    const snapshot = await source.sample(input, { signal, previousHealth });
+    expect(snapshot?.sightings.map((row) => [row.videoId, row.sourceRank, row.isAd])).toEqual([["1", 1, true], ["3", 3, false]]);
+    expect(source.health()).toMatchObject({ lastOk: cutAt, lastCapturedAt: snapshot?.capturedAt,
+      lastError: expect.stringMatching(/all content: dropped 1 row.*entityInfos\[1\]\.itemMetrics\.videoViews/) });
+  });
+
+  it("uses only confirmed organic fallback clips and preserves primary clips when an organic ID is unreadable", async () => {
+    const source = tiktokCreativeCenterSource({ baseURL, now: () => now });
+    responses["creative-th"] = creativeList([creativeRow("1"), null, creativeRow("3"), creativeRow("4")]);
+    responses["creative-th-organic"] = creativeList([{ itemInfo: { itemID: "3" } }, { itemInfo: { itemID: "bad" } }, {}]);
+    const snapshot = await source.sample(input, { signal, previousHealth });
+    const fallback = snapshot?.sightings ?? [];
+    expect(fallback.map((row) => [row.videoId, row.sourceRank, row.isAd, row.fallback])).toEqual([["3", 3, false, true]]);
+    expect(rankVideos([sighting("1"), ...fallback], schedule, { cutAt, fallback }).map((row) => [row.videoId, row.fallback]))
+      .toEqual([["1", false], ["3", true]]);
+    expect(source.health()).toMatchObject({ lastOk: cutAt, lastCapturedAt: snapshot?.capturedAt,
+      lastError: expect.stringMatching(/all content: dropped 1 row.*organic content: dropped 2 rows.*entityInfos\[1\]\.itemInfo\.itemID.*withheld 2/) });
+  });
+
+  it.each(["creative-th", "creative-th-organic"])("keeps the previous success when every %s row is unusable", async (list) => {
+    const source = tiktokCreativeCenterSource({ baseURL, now: () => now });
+    responses[list] = creativeList([{}]);
+    expect(await source.sample(input, { signal, previousHealth })).toBeUndefined();
+    expect(source.health()).toMatchObject({ ...previousHealth, lastError: expect.stringMatching(/dropped 1 row.*entityInfos\[0\]\.itemInfo/) });
+    expect(requests).toHaveLength(list === "creative-th" ? 2 : 3);
+  });
+
+  it("treats a successful Creative Center list with no entries as empty", async () => {
+    const source = tiktokCreativeCenterSource({ baseURL, now: () => now });
+    responses["creative-th-organic"] = creativeList();
+    expect((await source.sample(input, { signal }))?.sightings.map((row) => row.isAd)).toEqual([true, true, true]);
+    responses["creative-th"] = creativeList([]);
+    expect((await source.sample(input, { signal }))?.sightings).toEqual([]);
+    expect(source.health().lastOk).toBe(cutAt);
+    expect(source.health().lastError).toBeUndefined();
+  });
+
+  it.each(["creative-overview", "creative-th", "creative-th-organic"])("disables a mismatched Creative Center %s response for this sample", async (path) => {
     const source = tiktokCreativeCenterSource({ baseURL });
-    invalid = path;
+    responses[path] = JSON.stringify({ BaseResp: { StatusCode: 0 }, entityInfos: {} });
     expect(await source.sample(input, { signal })).toBeUndefined();
     expect(source.health().lastError).toContain("disabled for this sample: response schema mismatch");
-    expect(requests).toHaveLength(path === "Overview" ? 1 : 2);
+    expect(requests).toHaveLength(["creative-overview", "creative-th", "creative-th-organic"].indexOf(path) + 1);
   });
 
   it("cuts the remaining source when Creative Center has no usable schema", async () => {
     books = new BookManager({ libraryDir: join(root, "books") });
     const control = await ensureControlBook(books, { ...schedule, topN: 2 });
-    invalid = "ContentsList";
+    responses["creative-th"] = JSON.stringify({ BaseResp: { StatusCode: 0 }, entityInfos: {} });
     await sampleTrending(control.engine, cutAt, signal, sources());
     expect(readSourceHealth(control.engine)["tiktok-creative-center"].lastError).toContain("schema mismatch");
     const run = await cutTrending(control.engine, books, "2026-10-28", cutAt, async (id, payload) => {
@@ -205,14 +281,14 @@ describe("public trending source adapters", () => {
     expect(run?.videos.map((row) => [row.videoId, row.fallback])).toEqual([["7569000000000000001", false], ["7569000000000000003", true]]);
     expect(run?.videos[0].sources).toEqual(["endless", "tiktok-creative-center"]);
     expect(run?.downloads).toHaveLength(2);
-    invalid = "Overview";
+    responses["creative-overview"] = JSON.stringify({ BaseResp: { StatusCode: 0 } });
     await sampleTrending(control.engine, "2026-10-28T12:00:00.000Z", signal, registry);
     expect(readSourceHealth(control.engine)["tiktok-creative-center"].lastError).toContain("schema mismatch");
     expect(readSourceHealth(control.engine).endless.lastError).toBeUndefined();
   }, testBudget(90_000));
 
   it("maps Endless durationSeconds, coverUrl and feed from the recorded cover fixture without music.original", async () => {
-    endlessOverride = "recorded-endless-th-covers";
+    responses["endless-th"] = responses["recorded-endless-th-covers"];
     const registry = sources();
     const endless = await registry.get("endless")!.sample(input, { signal });
     expect(endless?.sightings).toHaveLength(30);
@@ -224,7 +300,7 @@ describe("public trending source adapters", () => {
       expect(row.music && "original" in row.music).toBe(false);
     }
 
-    endlessOverride = JSON.stringify({
+    responses["endless-th"] = JSON.stringify({
       region: "thailand",
       captured_at: "2026-10-27T23:00:00.000Z",
       videos: [
@@ -272,7 +348,7 @@ describe("public trending source adapters", () => {
     });
 
     books = new BookManager({ libraryDir: join(root, "books") });
-    endlessOverride = "recorded-endless-th-covers";
+    responses["endless-th"] = responses["recorded-endless-th-covers"];
     const control = await ensureControlBook(books, {
       ...schedule,
       sources: [{ id: "endless" }],

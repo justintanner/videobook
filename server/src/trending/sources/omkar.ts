@@ -5,6 +5,7 @@ import { createOmkar } from "../../usage-providers.js";
 import type { TrendingSource } from "../sources.js";
 import type { Sighting, SourceHealth } from "../types.js";
 import { optionalCount, optionalString } from "./optional-fields.js";
+import { parseRows } from "./parse-rows.js";
 
 const count = z.number().nonnegative();
 const timestamp = z.string().refine((value) => Number.isFinite(Date.parse(value)));
@@ -55,24 +56,12 @@ function parseFeed(response: unknown, feed: string, errors: string[]) {
     errors.push(`${feed}: Omkar response schema mismatch: ${parsed.error.message}`);
     return;
   }
-  const videos: FeedVideo[] = [];
-  let firstReason: string | undefined;
-  for (const [index, row] of parsed.data.videos.entries()) {
-    const video = videoSchema.safeParse(row);
-    if (video.success) {
-      videos.push(video.data);
-    } else if (firstReason === undefined) {
-      const issue = video.error.issues[0];
-      const path = [`videos[${index}]`, ...issue.path].join(".");
-      firstReason = `${path}: ${issue.message}`;
-    }
+  const { rows, warning } = parseRows(parsed.data.videos, videoSchema, "videos");
+  if (warning) {
+    errors.push(`${feed}: ${warning}`);
+    if (!rows.length) return;
   }
-  if (firstReason !== undefined) {
-    const dropped = parsed.data.videos.length - videos.length;
-    errors.push(`${feed}: dropped ${dropped} ${dropped === 1 ? "row" : "rows"}; first error at ${firstReason}`);
-    if (!videos.length) return;
-  }
-  return { feed, country: parsed.data.country, videos };
+  return { feed, country: parsed.data.country, videos: rows };
 }
 
 function optionalDuration(value: unknown): number | undefined {
@@ -215,7 +204,7 @@ export function omkarSource(options: Omit<OmkarOptions, "apiKey"> & { now?: () =
       const capturedAt = new Date(now()).toISOString();
       const sightings = new Map<string, Sighting>();
       for (const { feed, country: feedCountry, videos } of results) {
-        for (const video of videos) {
+        for (const { value: video } of videos) {
           if (sightings.has(video.id)) continue;
           sightings.set(video.id, toSighting(video, sightings.size, capturedAt, feedCountry ?? country, feed));
         }

@@ -4,6 +4,7 @@ import { createEndless } from "../../usage-providers.js";
 import type { TrendingSource } from "../sources.js";
 import type { SourceHealth } from "../types.js";
 import { optionalCount, optionalString } from "./optional-fields.js";
+import { parseRows } from "./parse-rows.js";
 
 const regions: Record<string, EndlessTikTokTrendsRegion> = {
   AR: "argentina", BR: "brazil", CA: "canada", CL: "chile", CO: "colombia",
@@ -13,16 +14,16 @@ const regions: Record<string, EndlessTikTokTrendsRegion> = {
 };
 const count = z.number().nonnegative();
 const timestamp = z.string().refine((value) => Number.isFinite(Date.parse(value)));
+const videoSchema = z.object({
+  id: z.string().min(1), url: z.url(), created_at: timestamp,
+  text: optionalString, region: optionalString, play_count: count, like_count: optionalCount,
+  comment_count: optionalCount, share_count: optionalCount, save_count: optionalCount,
+  duration_seconds: z.unknown().optional(), cover_url: z.unknown().optional(),
+  author: z.object({ id: optionalString, username: optionalString, nickname: optionalString }).nullish(),
+  music: z.object({ id: optionalString, title: optionalString, author: optionalString }).nullish(),
+});
 const snapshotSchema = z.object({
-  region: z.string(), captured_at: timestamp,
-  videos: z.array(z.object({
-    id: z.string().min(1), url: z.url(), created_at: timestamp,
-    text: optionalString, region: optionalString, play_count: count, like_count: optionalCount,
-    comment_count: optionalCount, share_count: optionalCount, save_count: optionalCount,
-    duration_seconds: z.unknown().optional(), cover_url: z.unknown().optional(),
-    author: z.object({ id: optionalString, username: optionalString, nickname: optionalString }).nullish(),
-    music: z.object({ id: optionalString, title: optionalString, author: optionalString }).nullish(),
-  })),
+  region: z.string(), captured_at: timestamp, videos: z.array(z.unknown()),
   longest: z.array(z.unknown()), sounds: z.array(z.unknown()), hashtags: z.array(z.unknown()),
 });
 
@@ -84,12 +85,16 @@ export function endlessSource(options: EndlessOptions & { now?: () => number } =
         const parsed = snapshotSchema.safeParse(await provider.social.tiktokTrends.public({ region }, context.signal));
         if (!parsed.success) throw new Error(`Endless response schema mismatch: ${parsed.error.message}`);
         const data = parsed.data;
+        const { rows, warning } = parseRows(data.videos, videoSchema, "videos");
+        const lastError = warning && `Endless: ${warning}`;
+        if (lastError && !rows.length) throw new Error(lastError);
         health = { lastOk: new Date(now()).toISOString(), lastCapturedAt: data.captured_at,
+          ...(lastError && { lastError }),
           retryAfter: nextRequest > now() ? new Date(nextRequest).toISOString() : undefined };
         return {
           capturedAt: data.captured_at,
           details: { capturedAt: data.captured_at, longest: data.longest, sounds: data.sounds, hashtags: data.hashtags },
-          sightings: data.videos.map((video, index) => {
+          sightings: rows.map(({ value: video, index }) => {
             const durationSeconds = optionalDuration(video.duration_seconds);
             const coverUrl = optionalUrl(video.cover_url);
             return {
