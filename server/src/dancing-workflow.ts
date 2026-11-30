@@ -511,13 +511,12 @@ export async function ensureDancingWorkflow(
   notebookId: string;
   revision: string;
 }> {
-  await books.ready();
-  let selected = books.getByName("dancing");
+  let selected = await books.ensureByName("dancing");
   let created = false;
   if (!selected.ok) {
     const createdBook = await books.create("dancing");
     if (!createdBook.ok) throw new Error(createdBook.error.message);
-    selected = books.getByName("dancing");
+    selected = await books.ensureByName("dancing");
     if (!selected.ok) throw new Error(selected.error.message);
     created = true;
   }

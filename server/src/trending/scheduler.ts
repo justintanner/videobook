@@ -68,7 +68,10 @@ export function createTrendingScheduler(options: {
   const enqueue = options.enqueue ?? queue.enqueue;
   const collect = async () => {
     const now = (options.now ?? (() => new Date()))();
-    for (const engine of await (options.engines ?? listBookEngines)()) {
+    const engines = options.engines
+      ? await options.engines()
+      : await listBookEngines({ purpose: "trending-scheduler" });
+    for (const engine of engines) {
       if (stopped) return;
       if (engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) continue;
       const schedule = readSchedule(engine);

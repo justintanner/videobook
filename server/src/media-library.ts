@@ -1,15 +1,16 @@
 import { join } from "node:path";
-import type {
-  Artifact,
-  ArtifactKind,
-  Engine,
-  NotebookCell,
-  NotebookDocument,
-  PreparedSearchOptions,
-  PreparedSearchReference,
-  EngineError,
-  Result,
-  SearchHit,
+import {
+  isUuidV7,
+  type Artifact,
+  type ArtifactKind,
+  type Engine,
+  type NotebookCell,
+  type NotebookDocument,
+  type PreparedSearchOptions,
+  type PreparedSearchReference,
+  type EngineError,
+  type Result,
+  type SearchHit,
 } from "videobook-engine";
 import type { BookManager, ManagedBook } from "./book-manager.js";
 import { registerLocalClipSearchProvider } from "./local-search-models.js";
@@ -544,10 +545,9 @@ export async function resolveBookReference(
   books: BookManager,
   reference: string,
 ): Promise<ManagedBook> {
-  await books.ready();
-  const byId = books.get(reference);
+  const byId = isUuidV7(reference) ? await books.ensure(reference) : books.get(reference);
   if (byId.ok) return byId.value;
-  const byName = books.getByName(reference);
+  const byName = await books.ensureByName(reference);
   if (byName.ok) return byName.value;
   throw new Error(`Book not found: ${reference}`);
 }

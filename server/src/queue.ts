@@ -11,6 +11,7 @@ import {
   createEngine,
 } from "videobook-engine";
 import { activeBookEngine, withBookContext } from "./book-context.js";
+import { engineHasActiveWork, hasOpenChainsValue } from "./book-probe.js";
 import { settleFinishedUsage } from "./provider-usage.js";
 import { bookManager } from "./engine.js";
 import { ensureJobHandlersLoaded } from "./jobs/index.js";
@@ -48,7 +49,17 @@ interface RunnerInfo {
   providerPollTimer: ReturnType<typeof setInterval> | null;
   providerPollInFlight: boolean;
   pollAbort: AbortController;
+  inFlightJobs: number;
+  lastActivityAt: number;
+  idleTimer: ReturnType<typeof setTimeout> | null;
 }
+
+export type BookEnginePurpose =
+  | "all"
+  | "scheduled-posts"
+  | "scheduled-posts-all"
+  | "post-metrics"
+  | "trending-scheduler";
 
 interface QueueIndexEntry {
   bookId: string;
@@ -70,6 +81,7 @@ interface Queue {
   } | null>;
   start(): Promise<void>;
   startBook(bookId: string): Promise<void>;
+  startBookIfPending(bookId: string): Promise<boolean>;
   stop(): Promise<void>;
 }
 
@@ -77,6 +89,7 @@ const handlers = new Map<string, ServerJobHandler>();
 const runnerByBook = new Map<string, RunnerInfo>();
 const startingRunnerByBook = new Map<string, Promise<RunnerInfo>>();
 const stoppingRunnerByBook = new Map<string, Promise<void>>();
+const idleStoppingByBook = new Map<string, Promise<void>>();
 let stoppingQueue: Promise<void> | null = null;
 let maintenanceWork: Promise<unknown> = Promise.resolve();
 let maintenanceStartup: Promise<void> = Promise.resolve();
@@ -93,12 +106,116 @@ if (process.env.VITEST) {
 const JOB_INDEX_MAX = 2_000;
 const ASSET_REAPER_INTERVAL_MS = 30_000;
 const DEFAULT_PROVIDER_POLL_INTERVAL_MS = 10_000;
+const DEFAULT_RUNNER_IDLE_STOP_MS = 60_000;
 const SEARCH_REFERENCE_JOB_TYPES = ["prepare_search_reference", "prepare_temporal_search"] as const;
 
 let providerPollIntervalMs = DEFAULT_PROVIDER_POLL_INTERVAL_MS;
 let providerPollTimeoutOverrideMs: number | undefined;
 let providerPollTickHook: ((bookId: string) => void) | null = null;
 let providerPollWorkHook: ((signal: AbortSignal) => Promise<void>) | null = null;
+let runnerIdleStopMs = DEFAULT_RUNNER_IDLE_STOP_MS;
+
+export function configureRunnerIdleStopForTests(options: {
+  idleMs?: number;
+}): void {
+  if (options.idleMs !== undefined) {
+    runnerIdleStopMs = options.idleMs;
+  }
+}
+
+export function resetRunnerIdleStopForTests(): void {
+  runnerIdleStopMs = DEFAULT_RUNNER_IDLE_STOP_MS;
+}
+
+export function isBookRunnerActive(bookId: string): boolean {
+  return runnerByBook.has(bookId);
+}
+
+export function activeBookRunnerIds(): string[] {
+  return [...runnerByBook.keys()].sort();
+}
+
+function clearIdleTimer(info: RunnerInfo): void {
+  if (info.idleTimer) {
+    clearTimeout(info.idleTimer);
+    info.idleTimer = null;
+  }
+}
+
+function isRunnerBusy(info: RunnerInfo): boolean {
+  if (info.inFlightJobs > 0 || info.providerPollInFlight) return true;
+  try {
+    return engineHasActiveWork(info.engine);
+  } catch (error) {
+    if (isClosedDatabaseError(error)) return false;
+    throw error;
+  }
+}
+
+function scheduleIdleCheck(info: RunnerInfo): void {
+  clearIdleTimer(info);
+  if (runnerIdleStopMs <= 0) return;
+  const elapsed = Date.now() - info.lastActivityAt;
+  const delayMs = Math.max(10, runnerIdleStopMs - elapsed);
+  info.idleTimer = setTimeout(() => {
+    info.idleTimer = null;
+    void maybeStopIdleRunner(info.bookId, info);
+  }, delayMs);
+  info.idleTimer.unref?.();
+}
+
+function touchRunner(info: RunnerInfo): void {
+  info.lastActivityAt = Date.now();
+  scheduleIdleCheck(info);
+}
+
+async function maybeStopIdleRunner(bookId: string, info: RunnerInfo): Promise<void> {
+  if (
+    runnerByBook.get(bookId) !== info
+    || stoppingQueue
+    || stoppingRunnerByBook.has(bookId)
+    || idleStoppingByBook.has(bookId)
+  ) {
+    return;
+  }
+  if (Date.now() - info.lastActivityAt < runnerIdleStopMs) {
+    scheduleIdleCheck(info);
+    return;
+  }
+  if (isRunnerBusy(info)) {
+    touchRunner(info);
+    return;
+  }
+  runnerByBook.delete(bookId);
+  clearIdleTimer(info);
+  stopProviderPollDriver(info);
+  info.reaper.stop();
+  const pendingStop = Promise.all([
+    info.runner.stop(),
+    info.searchRunner.stop(),
+    awaitProviderPollIdle(info),
+  ]).then(() => undefined);
+  idleStoppingByBook.set(bookId, pendingStop);
+  try {
+    await pendingStop;
+  } finally {
+    if (idleStoppingByBook.get(bookId) === pendingStop) {
+      idleStoppingByBook.delete(bookId);
+    }
+  }
+  if (stoppingQueue || stoppingRunnerByBook.has(bookId) || runnerByBook.has(bookId)) {
+    return;
+  }
+  try {
+    if (engineHasActiveWork(info.engine)) {
+      await ensureRunner(bookId);
+    }
+  } catch (error) {
+    if (!isClosedDatabaseError(error)) {
+      logger.warn("provider-poll-failed", { bookId, error });
+    }
+  }
+}
 
 /** Test-only: shorten poll interval / inject age-out timeout for the driver. */
 export function configureProviderPollDriverForTests(options: {
@@ -158,6 +275,7 @@ async function tickProviderPoll(info: RunnerInfo): Promise<void> {
     if (info.pollAbort.signal.aborted) return;
     const pending = info.engine.jobs.pending.findAll();
     if (!pending.ok || pending.value.length === 0) return;
+    touchRunner(info);
     providerPollTickHook?.(info.bookId);
     const { pollPendingProviderTasks } = await import("./tools/reconcile-project-work.js");
     await pollPendingProviderTasks(
@@ -183,6 +301,7 @@ function startProviderPollDriver(info: RunnerInfo): void {
   info.providerPollTimer = setInterval(() => {
     void tickProviderPoll(info);
   }, providerPollIntervalMs);
+  info.providerPollTimer.unref?.();
 }
 
 function stopProviderPollDriver(info: RunnerInfo): void {
@@ -354,16 +473,32 @@ export async function resolveBookEngine(bookId: string): Promise<Engine> {
   return book.value.engine;
 }
 
-export async function listBookEngines(): Promise<Engine[]> {
+export async function listBookEngines(
+  options: { purpose?: BookEnginePurpose } = {},
+): Promise<Engine[]> {
   if (activeTestBookId) {
     const engine = testEngines.get(activeTestBookId);
     return engine ? [engine] : [];
   }
+  const purpose = options.purpose ?? "all";
+  if (purpose === "scheduled-posts") {
+    return (await bookManager.ensureMatching((flags) => flags.hasPendingScheduledPosts))
+      .map((book) => book.engine);
+  }
+  if (purpose === "scheduled-posts-all") {
+    return (await bookManager.ensureMatching((flags) => flags.hasScheduledPosts))
+      .map((book) => book.engine);
+  }
+  if (purpose === "post-metrics") {
+    return (await bookManager.ensureMatching((flags) => flags.hasPostMetrics))
+      .map((book) => book.engine);
+  }
+  if (purpose === "trending-scheduler") {
+    return (await bookManager.ensureMatching((flags) => flags.hasEnabledTrendingSchedule))
+      .map((book) => book.engine);
+  }
   await bookManager.ready();
-  return bookManager.list().flatMap((book) => {
-    const managed = bookManager.get(book.bookId);
-    return managed.ok ? [managed.value.engine] : [];
-  });
+  return bookManager.openBooks().map((book) => book.engine);
 }
 
 function makeWrappedResolver(
@@ -419,6 +554,11 @@ function makeWrappedResolver(
           },
         };
         const assetId = extractAssetId(job.payload);
+        const runnerInfo = runnerByBook.get(bookId);
+        if (runnerInfo) {
+          runnerInfo.inFlightJobs += 1;
+          touchRunner(runnerInfo);
+        }
         try {
           const providerKind = providerHandoffKindFor(type);
           if (providerKind && assetId) {
@@ -486,6 +626,10 @@ function makeWrappedResolver(
           throw cause;
         } finally {
           if (heartbeat) clearInterval(heartbeat);
+          if (runnerInfo) {
+            runnerInfo.inFlightJobs = Math.max(0, runnerInfo.inFlightJobs - 1);
+            if (runnerByBook.get(bookId) === runnerInfo) touchRunner(runnerInfo);
+          }
         }
       }),
     );
@@ -542,17 +686,54 @@ async function dispatchFailure(
 
 async function ensureRunner(bookId: string): Promise<RunnerInfo> {
   await ensureJobHandlersLoaded();
-  assertQueueAcceptingWork(bookId);
-  const existing = runnerByBook.get(bookId);
-  if (existing) return existing;
-  const starting = startingRunnerByBook.get(bookId);
-  if (starting) return starting;
-  const pending = createBookRunner(bookId);
-  startingRunnerByBook.set(bookId, pending);
-  try {
-    return await pending;
-  } finally {
-    startingRunnerByBook.delete(bookId);
+  for (;;) {
+    assertQueueAcceptingWork(bookId);
+    const idleStopping = idleStoppingByBook.get(bookId);
+    if (idleStopping) {
+      await idleStopping;
+      continue;
+    }
+    const existing = runnerByBook.get(bookId);
+    if (existing) {
+      touchRunner(existing);
+      return existing;
+    }
+    const starting = startingRunnerByBook.get(bookId);
+    if (starting) {
+      const info = await starting;
+      if (runnerByBook.get(bookId) === info) {
+        touchRunner(info);
+        return info;
+      }
+      continue;
+    }
+    const engine = await resolveBookEngine(bookId);
+    await engine.ready;
+    assertQueueAcceptingWork(bookId);
+    const raced = runnerByBook.get(bookId);
+    if (raced) {
+      touchRunner(raced);
+      return raced;
+    }
+    const racedStarting = startingRunnerByBook.get(bookId);
+    if (racedStarting) {
+      const info = await racedStarting;
+      if (runnerByBook.get(bookId) === info) {
+        touchRunner(info);
+        return info;
+      }
+      continue;
+    }
+    const pending = createBookRunner(bookId, engine);
+    startingRunnerByBook.set(bookId, pending);
+    try {
+      const info = await pending;
+      if (runnerByBook.get(bookId) === info) return info;
+    } finally {
+      if (startingRunnerByBook.get(bookId) === pending) {
+        startingRunnerByBook.delete(bookId);
+      }
+    }
   }
 }
 
@@ -566,16 +747,12 @@ function assertQueueAcceptingWork(bookId: string, runner?: QueueRunner): void {
   }
 }
 
-async function createBookRunner(bookId: string): Promise<RunnerInfo> {
-  const engine = await resolveBookEngine(bookId);
-  await engine.ready;
+async function createBookRunner(bookId: string, engine: Engine): Promise<RunnerInfo> {
   await engine.jobs.queue.reap();
   assertQueueAcceptingWork(bookId);
   const runner = engine.jobs.queue.createRunner({
     concurrency: 5,
     pollIntervalMs: currentQueuePollIntervalMs(),
-    // The engine default lease is 30s. Remotion can stall the event loop
-    // longer than that, and the reaper then fails the subtitle render.
     leaseMs: 10 * 60_000,
     preferredJobTypes: SEARCH_REFERENCE_JOB_TYPES,
     resolveHandler: makeWrappedResolver(bookId, engine),
@@ -598,18 +775,28 @@ async function createBookRunner(bookId: string): Promise<RunnerInfo> {
     providerPollTimer: null,
     providerPollInFlight: false,
     pollAbort: new AbortController(),
+    inFlightJobs: 0,
+    lastActivityAt: Date.now(),
+    idleTimer: null,
   };
   startProviderPollDriver(info);
   runnerByBook.set(bookId, info);
+  scheduleIdleCheck(info);
   return info;
 }
 
 async function ensureBookReady(
   payload: JobPayload,
-): Promise<{ bookId: string; engine: Engine; runner: QueueRunner }> {
+): Promise<RunnerInfo> {
   const bookId = extractBookId(payload);
-  const info = await ensureRunner(bookId);
-  return { bookId, engine: info.engine, runner: info.runner };
+  for (;;) {
+    const info = await ensureRunner(bookId);
+    if (runnerByBook.get(bookId) === info) {
+      touchRunner(info);
+      return info;
+    }
+    assertQueueAcceptingWork(bookId);
+  }
 }
 
 /**
@@ -699,10 +886,11 @@ export const queue: Queue = {
     return result;
   },
   async enqueue(jobId: string, payload: JobPayload) {
-    const { bookId, engine, runner } = await ensureBookReady(payload);
-    assertQueueAcceptingWork(bookId, runner);
-    const result = engine.jobs.queue.enqueue(enqueueOptions(jobId, payload));
-    rememberJob(jobId, { bookId, internalId: result.job.id });
+    const info = await ensureBookReady(payload);
+    assertQueueAcceptingWork(info.bookId, info.runner);
+    const result = info.engine.jobs.queue.enqueue(enqueueOptions(jobId, payload));
+    touchRunner(info);
+    rememberJob(jobId, { bookId: info.bookId, internalId: result.job.id });
     return result.job;
   },
   async enqueueAndWait<T = unknown>(
@@ -710,16 +898,17 @@ export const queue: Queue = {
     payload: JobPayload,
     timeoutMs = 300_000,
   ): Promise<T> {
-    const { bookId, engine, runner } = await ensureBookReady(payload);
-    assertQueueAcceptingWork(bookId, runner);
-    const result = engine.jobs.queue.enqueue(enqueueOptions(jobId, payload));
-    rememberJob(jobId, { bookId, internalId: result.job.id });
-    return await runner.waitFor(result.job.id, timeoutMs) as T;
+    const info = await ensureBookReady(payload);
+    assertQueueAcceptingWork(info.bookId, info.runner);
+    const result = info.engine.jobs.queue.enqueue(enqueueOptions(jobId, payload));
+    touchRunner(info);
+    rememberJob(jobId, { bookId: info.bookId, internalId: result.job.id });
+    return await info.runner.waitFor(result.job.id, timeoutMs) as T;
   },
   async getStatus(jobId: string) {
     const entry = jobIdIndex.get(jobId);
     if (!entry) return null;
-  const engine = await resolveBookEngine(entry.bookId);
+    const engine = await resolveBookEngine(entry.bookId);
     const job = engine.jobs.queue.get(entry.internalId);
     if (!job) return null;
     const state = mapState(job.state);
@@ -732,11 +921,13 @@ export const queue: Queue = {
   async start() {
     await sweepHarCaptures(true);
     harRetentionTimer ??= setInterval(() => { void sweepHarCaptures(); }, 60_000).unref();
-    await ensureJobHandlersLoaded();
     await reconcileQueueOnStartup();
   },
   async startBook(bookId: string) {
     await ensureRunner(bookId);
+  },
+  async startBookIfPending(bookId: string) {
+    return resumeBookPendingWork(bookId);
   },
   async stop() {
     if (harRetentionTimer) clearInterval(harRetentionTimer);
@@ -757,11 +948,15 @@ async function stopQueueRunners(): Promise<void> {
   await maintenanceWork;
   await Promise.all([...startingRunnerByBook.values()].map((starting) =>
     starting.catch(() => undefined)));
-  await Promise.all(stoppingRunnerByBook.values());
+  await Promise.all([
+    ...stoppingRunnerByBook.values(),
+    ...idleStoppingByBook.values(),
+  ]);
   const infos = [...runnerByBook.values()];
   runnerByBook.clear();
   jobIdIndex.clear();
   for (const info of infos) {
+    clearIdleTimer(info);
     stopProviderPollDriver(info);
     info.reaper.stop();
   }
@@ -773,18 +968,26 @@ async function stopQueueRunners(): Promise<void> {
   ]);
 }
 
-async function reconcileQueueOnStartup(): Promise<void> {
-  await bookManager.ready();
-  await Promise.all(bookManager.list().map(async (book) => {
-    const info = await ensureRunner(book.bookId);
+async function resumeBookPendingWork(bookId: string): Promise<boolean> {
+  const engine = await resolveBookEngine(bookId);
+  if (hasOpenChainsValue(engine.settings.get("application.chain-runs.v1"))) {
     const { getAllToolDefs } = await import("./tools/index.js");
     const { resumeOpenChains } = await import("./chain-executor.js");
-    const defs = getAllToolDefs(info.engine);
+    const defs = getAllToolDefs(engine);
     resumeOpenChains(
-      info.engine,
+      engine,
       (name) => defs.find((definition) => definition.name === name),
     );
-  }));
+  }
+  if (!engineHasActiveWork(engine)) return false;
+  await ensureRunner(bookId);
+  return true;
+}
+
+async function reconcileQueueOnStartup(): Promise<void> {
+  await bookManager.prepare();
+  const candidateIds = await bookManager.bookIdsWithPendingWork();
+  await Promise.all(candidateIds.map((bookId) => resumeBookPendingWork(bookId)));
 }
 
 type ActiveBookJob = {
@@ -830,6 +1033,7 @@ export async function abortActiveBookJobsForTests(
 export async function pauseBookQueueForTests(bookId: string): Promise<void> {
   if (!testEngines.has(bookId)) throw new Error("Only test book queues may be paused");
   const info = await ensureRunner(bookId);
+  clearIdleTimer(info);
   stopProviderPollDriver(info);
   info.reaper.stop();
   await Promise.all([
@@ -911,9 +1115,11 @@ export async function stopBookQueue(bookId: string): Promise<void> {
 
 async function stopBookRunner(bookId: string): Promise<void> {
   await startingRunnerByBook.get(bookId)?.catch(() => undefined);
+  await idleStoppingByBook.get(bookId)?.catch(() => undefined);
   const info = runnerByBook.get(bookId);
   if (!info) return;
   runnerByBook.delete(bookId);
+  clearIdleTimer(info);
   stopProviderPollDriver(info);
   info.reaper.stop();
   await abortActiveJobs(info, "Book deleted");

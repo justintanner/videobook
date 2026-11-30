@@ -66,9 +66,8 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
       },
       handler: async (args) => {
         try {
-          await books.ready();
           const sourceBookId = String(args.source_book_id);
-          const source = books.get(sourceBookId);
+          const source = await books.ensure(sourceBookId);
           if (!source.ok) throw new Error(source.error.message);
           const artifact = source.value.engine.artifacts.get(
             String(args.source_artifact_id),
@@ -121,8 +120,7 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
       },
       handler: async (args) => {
         try {
-          await books.ready();
-          const book = books.get(String(args.book_id));
+          const book = await books.ensure(String(args.book_id));
           if (!book.ok) throw new Error(book.error.message);
           const result = await setNotebookMediaSlot(book.value.engine, {
             notebookId: String(args.notebook_id),

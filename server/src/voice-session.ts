@@ -812,7 +812,7 @@ export class VoiceSessions {
   async start(input: { bookId: string; notebookId?: string; sdp?: string; mode?: VoiceMode; sampleRate?: VoiceInputRate }, signal: AbortSignal): Promise<VoiceSessionDescriptor> {
     if (this.closed) throw new VoiceError("Voice service is shutting down.", 503);
     if (this.sessions.size >= 4) throw new VoiceError("Four voice sessions are already active. Stop another session first.", 429);
-    const book = this.books.get(input.bookId);
+    const book = await this.books.ensure(input.bookId);
     if (!book.ok) throw new VoiceError("Open an available project before starting voice.", 404);
     if (input.notebookId && !book.value.engine.notebooks.read(input.notebookId).ok) throw new VoiceError("This notebook is no longer available.", 404);
     const configured = Number(process.env.VIDEOBOOK_VOICE_IDLE_TIMEOUT_MS ?? 120_000);

@@ -131,13 +131,12 @@ async function build(
   books: BookManager, schedule: TrendingSchedule, date: string,
   videos: readonly RankedVideo[], options: DayBookOptions,
 ): Promise<DayBookResult> {
-  await books.ready();
   const slug = dayBookSlug(schedule.country, date);
-  let selected = books.getByName(slug);
+  let selected = await books.ensureByName(slug);
   if (!selected.ok) {
     const created = await books.create(slug);
     if (!created.ok) throw new Error(created.error.message);
-    selected = books.getByName(slug);
+    selected = await books.ensureByName(slug);
   }
   if (!selected.ok) throw new Error(selected.error.message);
   const { engine, bookId } = selected.value;

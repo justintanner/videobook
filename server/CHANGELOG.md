@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Idle books open lazily on first access, queue runners start only for books with pending work or new jobs, and quiet book runners stop automatically so large libraries start quickly without per-book idle timers.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added

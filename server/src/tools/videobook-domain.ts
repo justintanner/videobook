@@ -978,12 +978,9 @@ export function videobookDomainDefs(
       description: "List all Videobook books",
       scope: "global",
       schema: { sort: z.enum(["newest", "oldest"]).optional() },
-      handler: async (args) => {
-        await books.ready();
-        return json(books.list({
-          ...(args.sort === "newest" || args.sort === "oldest" ? { sort: args.sort } : {}),
-        }));
-      },
+      handler: async (args) => json(await books.listSummaries({
+        ...(args.sort === "newest" || args.sort === "oldest" ? { sort: args.sort } : {}),
+      })),
     },
     {
       name: "create_book",

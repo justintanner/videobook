@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -5,6 +6,13 @@ import { performance } from "node:perf_hooks";
 import { BOOK_SLUG_ERROR, normalizeBookSlug } from "videobook-engine/book-slug";
 import { bookObjectScope, scopedContentStore, type BookObjectScope } from "./book-object-scope.js";
 import { markBookImported } from "./book-import.js";
+import {
+  catalogFingerprint,
+  inspectOpenEngineActivity,
+  probeBookRoot,
+  type BookActivityFlags,
+  type BookIndexEntry,
+} from "./book-probe.js";
 import { logger } from "./logger.js";
 import {
   createEngine,
@@ -126,6 +134,8 @@ export class BookManager {
   private readonly libraryDir: string;
   private readonly options: BookManagerOptions;
   private readonly books = new Map<string, ManagedBook>();
+  private readonly index = new Map<string, BookIndexEntry>();
+  private readonly incompatibleSchemas = new Map<string, string>();
   private readonly knownRoots = new Set<string>();
   private readonly opening = new Map<string, Promise<void>>();
   private readonly failures = new Map<string, UnavailableBook>();
@@ -133,7 +143,14 @@ export class BookManager {
   private readonly reservedBookIds = new Set<string>();
   private readonly imports = new Map<string, { rootDir: string; book: Book; head: string; ownerPid: number }>();
   private readonly snapshots = new Map<string, BookSnapshot & { ownerPid: number }>();
+  private readonly reconciled = new Set<string>();
+  private readonly reconciling = new Map<string, Promise<void>>();
+  private readonly activeReconcileScope = new AsyncLocalStorage<Set<string>>();
+  private onFirstOpenHook: ((book: ManagedBook) => Promise<void>) | null = null;
   private scanPromise: Promise<void> | null = null;
+  private preparePromise: Promise<void> | null = null;
+  private indexSyncPromise: Promise<void> | null = null;
+  private lastIndexSyncAt = 0;
   private readyPromise: Promise<void> | null = null;
 
   constructor(options: BookManagerOptions) {
@@ -143,6 +160,38 @@ export class BookManager {
 
   get rootDir(): string {
     return this.libraryDir;
+  }
+
+  setOnFirstOpen(hook: ((book: ManagedBook) => Promise<void>) | null): void {
+    this.onFirstOpenHook = hook;
+  }
+
+  markReconciled(bookId: string): void {
+    this.reconciled.add(bookId);
+  }
+
+  openCount(): number {
+    return this.books.size;
+  }
+
+  isOpen(bookId: string): boolean {
+    return this.books.has(bookId);
+  }
+
+  openBooks(): ManagedBook[] {
+    return [...this.books.values()];
+  }
+
+  async prepare(): Promise<void> {
+    if (!this.preparePromise) this.preparePromise = this.prepareOnce();
+    return this.preparePromise;
+  }
+
+  async refreshIndex(maxAgeMs = 0): Promise<void> {
+    await this.prepare();
+    if (maxAgeMs > 0 && Date.now() - this.lastIndexSyncAt < maxAgeMs) return;
+    await this.discoverRoots();
+    await this.syncIndex();
   }
 
   async ready(): Promise<void> {
@@ -159,9 +208,14 @@ export class BookManager {
     await this.scan();
     const existing = this.books.get(bookId);
     if (existing) {
-      if (normalizeBookSlug(existing.name) === existing.name) return ok(existing);
+      if (normalizeBookSlug(existing.name) === existing.name) {
+        await this.runFirstOpenHook(existing);
+        return ok(existing);
+      }
       await this.ready();
-      return this.get(bookId);
+      const settled = this.get(bookId);
+      if (settled.ok) await this.runFirstOpenHook(settled.value);
+      return settled;
     }
     if (!this.knownRoots.has(bookId) && isUuidV7(bookId)) await this.discoverRoots();
     if (!this.knownRoots.has(bookId)) {
@@ -174,9 +228,52 @@ export class BookManager {
     const opened = this.books.get(bookId);
     const failure = this.failures.get(bookId);
     if (!opened && failure) return err(engineError("IO_ERROR", `Book ${bookId} could not open: ${failure.error}`));
-    return opened
-      ? ok(opened)
-      : err(engineError("NOT_FOUND", `Book not found: ${bookId}`));
+    if (!opened) return err(engineError("NOT_FOUND", `Book not found: ${bookId}`));
+    await this.runFirstOpenHook(opened);
+    return ok(opened);
+  }
+
+  async ensureByName(name: string): Promise<Result<ManagedBook, EngineError>> {
+    await this.prepare();
+    const wanted = normalizeBookSlug(name);
+    if (!wanted) return err(engineError("NOT_FOUND", `Book not found: ${name}`));
+    const open = this.getByName(wanted);
+    if (open.ok) {
+      await this.runFirstOpenHook(open.value);
+      return open;
+    }
+    for (const entry of this.index.values()) {
+      if (entry.name === wanted) {
+        return this.ensure(entry.bookId);
+      }
+    }
+    return err(engineError("NOT_FOUND", `Book not found: ${name}`));
+  }
+
+  async bookIdsWithPendingWork(): Promise<string[]> {
+    await this.prepare();
+    const pending = new Set<string>();
+    for (const entry of this.index.values()) {
+      if (entry.hasPendingWork) pending.add(entry.bookId);
+    }
+    for (const book of this.books.values()) {
+      if (inspectOpenEngineActivity(book.engine).hasPendingWork) {
+        pending.add(book.bookId);
+      }
+    }
+    return [...pending].sort();
+  }
+
+  async ensureMatching(
+    predicate: (flags: BookActivityFlags) => boolean,
+  ): Promise<ManagedBook[]> {
+    await this.refreshIndex(500);
+    const toOpen: string[] = [];
+    for (const entry of this.index.values()) {
+      if (predicate(entry)) toOpen.push(entry.bookId);
+    }
+    await Promise.all(toOpen.map((bookId) => this.ensure(bookId)));
+    return [...this.books.values()];
   }
 
   unavailable(): UnavailableBook[] {
@@ -184,21 +281,42 @@ export class BookManager {
   }
 
   async reopen(): Promise<{ opened: BookSummary[]; unavailable: UnavailableBook[] }> {
-    await this.ready();
+    await this.prepare();
     await this.discoverRoots();
-    const pending = [...this.knownRoots].filter((bookId) => !this.books.has(bookId)).sort();
+    const pending = [...this.knownRoots]
+      .filter((bookId) => !this.books.has(bookId) && !this.index.has(bookId))
+      .sort();
+    for (const bookId of pending) this.incompatibleSchemas.delete(bookId);
     await Promise.all(pending.map((bookId) => this.openRoot(bookId)));
     await this.settleNames(pending);
-    const opened = pending.flatMap((bookId) => {
+    const opened: BookSummary[] = [];
+    for (const bookId of pending) {
       const book = this.books.get(bookId);
-      return book ? [this.summary(book)] : [];
-    });
+      if (!book) continue;
+      await this.runFirstOpenHook(book);
+      opened.push(this.summary(book));
+    }
     return { opened, unavailable: this.unavailable() };
   }
 
   list(options: { sort?: "newest" | "oldest" } = {}): BookSummary[] {
     const books = [...this.books.values()].map((book) => this.summary(book));
     return sortBooks(books, options.sort ?? "newest");
+  }
+
+  async listSummaries(options: { sort?: "newest" | "oldest" } = {}): Promise<BookSummary[]> {
+    await this.prepare();
+    const summaries: BookSummary[] = [
+      ...[...this.books.values()].map((book) => this.summary(book)),
+      ...[...this.index.values()].map((entry) => ({
+        bookId: entry.bookId,
+        name: entry.name,
+        createdAt: entry.createdAt,
+        artifactCount: entry.artifactCount,
+        notebookCount: entry.notebookCount,
+      })),
+    ];
+    return sortBooks(summaries, options.sort ?? "newest");
   }
 
   get(bookId: string): Result<ManagedBook, EngineError> {
@@ -219,9 +337,10 @@ export class BookManager {
   }
 
   async prepareExport(reference: string, ownerPid = process.pid): Promise<BookSnapshot & { token: string }> {
-    await this.ready();
+    await this.prepare();
     await this.releaseAbandonedArchives();
-    const selected = this.get(reference).ok ? this.get(reference) : this.getByName(reference);
+    const byId = isUuidV7(reference) ? await this.ensure(reference) : this.get(reference);
+    const selected = byId.ok ? byId : await this.ensureByName(reference);
     if (!selected.ok) throw new Error(selected.error.message);
     const snapshot = await selected.value.engine.storage.snapshot({ ownerPid });
     const token = randomUUID();
@@ -230,10 +349,10 @@ export class BookManager {
   }
 
   async prepareImport(book: Book, head: string, ownerPid = process.pid): Promise<{ token: string; rootDir: string }> {
-    await this.ready();
+    await this.prepare();
     await this.releaseAbandonedArchives();
     if (!isUuidV7(book.bookId) || normalizeBookSlug(book.name) !== book.name) throw new Error("Invalid archive book identity");
-    if (this.knownRoots.has(book.bookId) || this.getByName(book.name).ok || this.reservedNames.has(book.name)
+    if (this.knownRoots.has(book.bookId) || this.hasBookName(book.name) || this.reservedNames.has(book.name)
       || this.reservedBookIds.has(book.bookId)) {
       throw new Error("Book ID or name already exists at the destination");
     }
@@ -257,7 +376,7 @@ export class BookManager {
     let engine: Engine | undefined;
     let publishedRoot: string | undefined;
     try {
-      if (this.knownRoots.has(pending.book.bookId) || this.getByName(pending.book.name).ok) throw new Error("Book already exists");
+      if (this.knownRoots.has(pending.book.bookId) || this.hasBookName(pending.book.name)) throw new Error("Book already exists");
       engine = this.createEngine(pending.rootDir);
       await engine.ready;
       const actual = engine.book.get();
@@ -284,6 +403,8 @@ export class BookManager {
       this.assertUnique(managed);
       this.knownRoots.add(managed.bookId);
       this.books.set(managed.bookId, managed);
+      this.index.delete(managed.bookId);
+      this.reconciled.add(managed.bookId);
       engine = undefined;
       publishedRoot = undefined;
       return this.summary(managed);
@@ -321,12 +442,12 @@ export class BookManager {
   }
 
   async create(name: string): Promise<Result<BookSummary, EngineError>> {
-    await this.ready();
+    await this.prepare();
     const slug = normalizeBookSlug(name);
     if (!slug) {
       return err(engineError("INVALID_INPUT", BOOK_SLUG_ERROR));
     }
-    if (this.getByName(slug).ok || this.reservedNames.has(slug)) {
+    if (this.hasBookName(slug) || this.reservedNames.has(slug)) {
       return err(engineError("ALREADY_EXISTS", `Book name already exists: ${slug}`));
     }
 
@@ -366,6 +487,8 @@ export class BookManager {
       this.assertUnique(managed);
       this.knownRoots.add(managed.bookId);
       this.books.set(managed.bookId, managed);
+      this.index.delete(managed.bookId);
+      this.reconciled.add(managed.bookId);
       return ok(this.summary(managed));
     } catch (cause) {
       temporaryEngine?.close();
@@ -383,22 +506,26 @@ export class BookManager {
     bookId: string,
     name: string,
   ): Promise<Result<BookSummary, EngineError>> {
-    await this.ready();
-    const existing = this.get(bookId);
-    if (!existing.ok) return existing;
+    await this.prepare();
+    const existingSync = this.books.get(bookId);
+    if (!existingSync && !this.knownRoots.has(bookId)) {
+      return err(engineError("NOT_FOUND", `Book not found: ${bookId}`));
+    }
     const slug = normalizeBookSlug(name);
     if (!slug) {
       return err(engineError("INVALID_INPUT", BOOK_SLUG_ERROR));
     }
-    const conflict = this.getByName(slug);
+    const conflictId = this.findBookIdByName(slug);
     if (
-      (conflict.ok && conflict.value.bookId !== bookId)
+      (conflictId && conflictId !== bookId)
       || this.reservedNames.has(slug)
     ) {
       return err(engineError("ALREADY_EXISTS", `Book name already exists: ${slug}`));
     }
     this.reservedNames.add(slug);
     try {
+      const existing = existingSync ? ok(existingSync) : await this.ensure(bookId);
+      if (!existing.ok) return existing;
       const renamed = await existing.value.engine.book.rename(slug);
       if (!renamed.ok) return renamed;
       const managed = this.toManagedBook(
@@ -407,6 +534,7 @@ export class BookManager {
         renamed.value,
       );
       this.books.set(bookId, managed);
+      this.index.delete(bookId);
       return ok(this.summary(managed));
     } finally {
       this.reservedNames.delete(slug);
@@ -417,8 +545,8 @@ export class BookManager {
     bookId: string,
     options: DeleteBookOptions,
   ): Promise<Result<{ bookId: string; name: string }, EngineError>> {
-    await this.ready();
-    const resolved = this.get(bookId);
+    await this.prepare();
+    const resolved = await this.ensure(bookId);
     if (!resolved.ok) return resolved;
     const book = resolved.value;
     if (options.confirmName.trim().toLowerCase() !== book.name.toLowerCase()) {
@@ -431,7 +559,10 @@ export class BookManager {
     try {
       await options.beforeDelete?.(book);
       this.books.delete(book.bookId);
+      this.index.delete(book.bookId);
+      this.incompatibleSchemas.delete(book.bookId);
       this.knownRoots.delete(book.bookId);
+      this.reconciled.delete(book.bookId);
       book.engine.close();
       await rm(root, { recursive: true, force: false });
       return ok({ bookId: book.bookId, name: book.name });
@@ -445,17 +576,155 @@ export class BookManager {
     for (const token of [...this.snapshots.keys(), ...this.imports.keys()]) await this.releaseArchive(token);
     for (const book of this.books.values()) book.engine.close();
     this.books.clear();
+    this.index.clear();
+    this.incompatibleSchemas.clear();
     this.knownRoots.clear();
     this.opening.clear();
     this.failures.clear();
+    this.reconciled.clear();
+    this.reconciling.clear();
+    this.onFirstOpenHook = null;
     this.scanPromise = null;
+    this.preparePromise = null;
+    this.indexSyncPromise = null;
+    this.lastIndexSyncAt = 0;
     this.readyPromise = null;
+  }
+
+  private async prepareOnce(): Promise<void> {
+    await this.scan();
+    await this.syncIndex();
+  }
+
+  private async syncIndex(): Promise<void> {
+    if (this.indexSyncPromise) {
+      await this.indexSyncPromise;
+      return;
+    }
+    const pending = this.syncIndexOnce();
+    this.indexSyncPromise = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.indexSyncPromise === pending) this.indexSyncPromise = null;
+    }
+  }
+
+  private async syncIndexOnce(): Promise<void> {
+    for (const bookId of [...this.index.keys()]) {
+      if (!this.knownRoots.has(bookId) || this.books.has(bookId)) {
+        this.index.delete(bookId);
+      }
+    }
+    for (const bookId of [...this.incompatibleSchemas.keys()]) {
+      if (!this.knownRoots.has(bookId) || this.books.has(bookId)) {
+        this.incompatibleSchemas.delete(bookId);
+      }
+    }
+    const candidates = [...this.knownRoots]
+      .filter((bookId) => !this.books.has(bookId) && !this.failures.has(bookId))
+      .sort();
+    const fingerprints = await Promise.all(
+      candidates.map((bookId) => catalogFingerprint(this.bookRoot(bookId))),
+    );
+    const needsOpen: string[] = [];
+    for (let index = 0; index < candidates.length; index += 1) {
+      const bookId = candidates[index]!;
+      const fingerprint = fingerprints[index] ?? null;
+      if (this.books.has(bookId) || this.failures.has(bookId)) continue;
+      if (fingerprint !== null && this.incompatibleSchemas.get(bookId) === fingerprint) continue;
+      if (fingerprint !== null && this.index.get(bookId)?.fingerprint === fingerprint) continue;
+      const probed = await probeBookRoot(this.bookRoot(bookId), bookId, fingerprint ?? undefined);
+      if (probed.kind === "indexed") {
+        this.index.set(bookId, probed.entry);
+        this.incompatibleSchemas.delete(bookId);
+      } else {
+        this.index.delete(bookId);
+        needsOpen.push(bookId);
+      }
+    }
+    const seenNames = new Map<string, string>();
+    const allIds = [...new Set([...this.books.keys(), ...this.index.keys()])].sort();
+    for (const bookId of allIds) {
+      const name = this.books.get(bookId)?.name ?? this.index.get(bookId)?.name;
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seenNames.has(key)) {
+        if (this.index.has(bookId)) {
+          this.index.delete(bookId);
+          needsOpen.push(bookId);
+        }
+      } else {
+        seenNames.set(key, bookId);
+      }
+    }
+    if (needsOpen.length > 0) {
+      const uniqueNeedsOpen = [...new Set(needsOpen)].sort();
+      await Promise.all(uniqueNeedsOpen.map((bookId) => this.openRoot(bookId)));
+      await this.settleNames(uniqueNeedsOpen);
+    }
+    this.lastIndexSyncAt = Date.now();
   }
 
   private async load(): Promise<void> {
     await this.scan();
-    await Promise.all([...this.knownRoots].map((bookId) => this.openRoot(bookId)));
+    const pending = [...this.knownRoots].filter((bookId) => !this.books.has(bookId) && !this.failures.has(bookId));
+    await Promise.all(pending.map((bookId) => this.openRoot(bookId)));
     await this.settleNames([...this.books.keys()]);
+  }
+
+  private async runFirstOpenHook(book: ManagedBook): Promise<void> {
+    const hook = this.onFirstOpenHook;
+    if (!hook || this.reconciled.has(book.bookId)) return;
+    const active = this.activeReconcileScope.getStore();
+    if (active?.has(book.bookId)) return;
+    const inflight = this.reconciling.get(book.bookId);
+    if (inflight) {
+      await inflight;
+      return;
+    }
+    const nextActive = new Set(active);
+    nextActive.add(book.bookId);
+    const pending = this.activeReconcileScope.run(nextActive, async () => {
+      await hook(book);
+      this.reconciled.add(book.bookId);
+    });
+    this.reconciling.set(book.bookId, pending);
+    try {
+      await pending;
+    } finally {
+      if (this.reconciling.get(book.bookId) === pending) {
+        this.reconciling.delete(book.bookId);
+      }
+    }
+  }
+
+  private findBookIdByName(name: string): string | undefined {
+    const wanted = normalizeBookSlug(name);
+    if (!wanted) return undefined;
+    const lower = wanted.toLowerCase();
+    for (const book of this.books.values()) {
+      if (book.name.toLowerCase() === lower) return book.bookId;
+    }
+    for (const entry of this.index.values()) {
+      if (entry.name.toLowerCase() === lower) return entry.bookId;
+    }
+    return undefined;
+  }
+
+  private hasBookName(name: string): boolean {
+    return this.findBookIdByName(name) !== undefined;
+  }
+
+  private findSettledNameHolder(name: string, unsettled: ReadonlySet<string>): string | undefined {
+    const lower = name.toLowerCase();
+    for (const book of this.books.values()) {
+      if (!unsettled.has(book.bookId) && book.name.toLowerCase() === lower) return book.bookId;
+    }
+    for (const entry of this.index.values()) {
+      if (!unsettled.has(entry.bookId) && entry.name.toLowerCase() === lower) return entry.bookId;
+    }
+    return undefined;
   }
 
   private async settleNames(bookIds: string[]): Promise<void> {
@@ -465,12 +734,12 @@ export class BookManager {
       if (!book) continue;
       try {
         const named = await this.normalizeStoredBookName(book);
-        const holder = [...this.books.values()].find((other) =>
-          !unsettled.has(other.bookId) && other.name.toLowerCase() === named.name.toLowerCase());
-        if (holder) throw new Error(`Duplicate book name: ${named.name} (already used by book ${holder.bookId})`);
+        const holderBookId = this.findSettledNameHolder(named.name, unsettled);
+        if (holderBookId) throw new Error(`Duplicate book name: ${named.name} (already used by book ${holderBookId})`);
         unsettled.delete(bookId);
       } catch (cause) {
         this.books.delete(bookId);
+        this.index.delete(bookId);
         book.engine.close();
         this.recordFailure(bookId, book.rootDir, cause);
       }
@@ -487,7 +756,7 @@ export class BookManager {
     if (base === book.name) return book;
     let name = base;
     let suffix = 2;
-    while (this.getByName(name).ok || this.reservedNames.has(name)) {
+    while (this.hasBookName(name) || this.reservedNames.has(name)) {
       name = `${base}-${suffix++}`;
     }
     this.reservedNames.add(name);
@@ -496,6 +765,7 @@ export class BookManager {
       if (!renamed.ok) throw new Error(renamed.error.message);
       const managed = this.toManagedBook(book.engine, book.rootDir, renamed.value);
       this.books.set(book.bookId, managed);
+      this.index.delete(book.bookId);
       return managed;
     } finally {
       this.reservedNames.delete(name);
@@ -526,7 +796,10 @@ export class BookManager {
     for (const bookId of [...this.knownRoots]) {
       if (present.has(bookId) || this.books.has(bookId) || this.opening.has(bookId)) continue;
       this.knownRoots.delete(bookId);
+      this.index.delete(bookId);
+      this.incompatibleSchemas.delete(bookId);
       this.failures.delete(bookId);
+      this.reconciled.delete(bookId);
     }
   }
 
@@ -570,10 +843,15 @@ export class BookManager {
         throw new Error(`Directory ${bookId} holds the catalog of book ${managed.bookId} (${managed.name}); move it to ${this.bookRoot(managed.bookId)}`);
       }
       this.books.set(managed.bookId, managed);
+      this.index.delete(bookId);
+      this.incompatibleSchemas.delete(bookId);
       this.failures.delete(bookId);
     } catch (cause) {
       engine?.close();
+      this.index.delete(bookId);
       if (isSchemaIncompatible(cause)) {
+        const fingerprint = await catalogFingerprint(root);
+        if (fingerprint) this.incompatibleSchemas.set(bookId, fingerprint);
         return;
       }
       this.recordFailure(bookId, root, cause);
@@ -615,12 +893,8 @@ export class BookManager {
   }
 
   private assertUnique(book: ManagedBook): void {
-    const sameName = [...this.books.values()].find(
-      (item) =>
-        item.name.toLowerCase() === book.name.toLowerCase()
-        && item.bookId !== book.bookId,
-    );
-    if (sameName) {
+    const existingId = this.findBookIdByName(book.name);
+    if (existingId && existingId !== book.bookId) {
       throw new Error(`Duplicate book name: ${book.name}`);
     }
   }

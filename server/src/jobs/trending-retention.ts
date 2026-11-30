@@ -64,7 +64,7 @@ async function retire(
 ): Promise<TrendingRetentionState["deleted"][number] | undefined> {
   const slug = dayBookSlug(schedule.country, run.date);
   const previous = readHistory(control).find((entry) => entry.date === run.date && entry.dayBookId === run.dayBookId);
-  const selected = run.dayBookId ? books.get(run.dayBookId) : books.getByName(slug);
+  const selected = run.dayBookId ? await books.ensure(run.dayBookId) : await books.ensureByName(slug);
   if (!selected.ok) {
     const entry = previous ?? { ...run, dayBookName: slug, retainedAt: new Date().toISOString() };
     await writeHistory(control, { ...entry, deletedAt: entry.deletedAt ?? new Date().toISOString() });
@@ -104,7 +104,7 @@ export async function retainTrending(
   const next = (pending.get(control) ?? Promise.resolve()).then(async () => {
     const schedule = readSchedule(control);
     if (!schedule) return undefined;
-    await books.ready();
+    await books.prepare();
     const keepFrom = retentionStart(date, schedule.retentionDays);
     const state: TrendingRetentionState = {
       lastDate: date, lastRunAt: new Date().toISOString(), deleted: [], prunedLedgers: [], errors: [],

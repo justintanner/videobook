@@ -105,12 +105,11 @@ function status(book: ManagedBook, schedule: TrendingSchedule, date: string | un
   };
 }
 
-function listSchedules(books: BookManager): Array<{ book: ManagedBook; schedule: TrendingSchedule }> {
-  return books.list().flatMap(({ bookId }) => {
-    const selected = books.get(bookId);
-    if (!selected.ok) return [];
-    const schedule = readSchedule(selected.value.engine);
-    return schedule ? [{ book: selected.value, schedule }] : [];
+async function listSchedules(books: BookManager): Promise<Array<{ book: ManagedBook; schedule: TrendingSchedule }>> {
+  const candidates = await books.ensureMatching((flags) => flags.hasTrendingSchedule);
+  return candidates.flatMap((book) => {
+    const schedule = readSchedule(book.engine);
+    return schedule ? [{ book, schedule }] : [];
   });
 }
 
@@ -137,8 +136,7 @@ export function trendingResearchDef(books: BookManager, options: {
         const parsed = z.object(schema).parse(input);
         const args = { ...parsed, country: parsed.country?.toUpperCase() };
         const now = (options.now ?? (() => new Date()))();
-        await books.ready();
-        const schedules = listSchedules(books);
+        const schedules = await listSchedules(books);
         const country = countryFor(args.op, args.country, schedules);
         if (args.op === "list" || args.op === "status") {
           return json({
@@ -147,7 +145,7 @@ export function trendingResearchDef(books: BookManager, options: {
             )),
           });
         }
-        const selected = books.getByName(controlBookSlug(country));
+        const selected = await books.ensureByName(controlBookSlug(country));
         const previous = selected.ok ? readSchedule(selected.value.engine) : undefined;
         if (args.op === "schedule") {
           const schedule = makeSchedule({ ...args, country }, previous, now);

@@ -41,7 +41,7 @@ export async function retryTrending(
 
 export function registerTrendingRetryJob(books: BookManager): void {
   registerJobHandler("trending_retry", async (payload) => {
-    const control = books.get(String(payload.controlBookId));
+    const control = await books.ensure(String(payload.controlBookId));
     if (!control.ok) throw new Error(control.error.message);
     await retryTrending(control.value.engine, activeBookEngine(), String(payload.date), new Date());
     return { success: true };

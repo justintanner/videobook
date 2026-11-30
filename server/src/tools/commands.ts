@@ -1355,8 +1355,7 @@ export function commandsDef(books: BookManager = bookManager, reservedActionName
         [...commands.flatMap((command) => [command.command, ...(command.aliases ?? [])]), ...reservedActionNames()]
           .map((name) => name.toLowerCase()),
       );
-      await books.ready();
-      for (const book of books.list()) {
+      for (const book of await books.listSummaries()) {
         if (reserved.has(`/${book.name}`.toLowerCase())) continue;
         commands.push({
           command: `/${book.name}`,

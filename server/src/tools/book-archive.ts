@@ -65,7 +65,7 @@ export function bookArchiveDefs(books: BookManager): ToolDef[] {
     handler: async () => {
       const result = await books.reopen();
       for (const book of result.opened) {
-        await queue.startBook(book.bookId);
+        await queue.startBookIfPending(book.bookId);
         await loadAndArmAll(book.bookId);
       }
       return { content: [{ type: "text", text: JSON.stringify(result) }] };

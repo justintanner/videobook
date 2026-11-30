@@ -91,7 +91,7 @@ async function collectDuePostMetrics(): Promise<void> {
   if (polling) return;
   polling = true;
   try {
-    for (const engine of await listBookEngines()) {
+    for (const engine of await listBookEngines({ purpose: "post-metrics" })) {
       if (engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) continue;
       for (const post of listPosts(engine)) {
         if (post.definition.platform !== "x" || !post.runtime.url || !post.runtime.nextMetricAt || post.runtime.metricsPaused || new Date(post.runtime.nextMetricAt).getTime() > Date.now()) continue;

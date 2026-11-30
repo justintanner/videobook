@@ -183,7 +183,7 @@ export async function schedulePost(
 
 export async function cancelScheduledPost(scheduleId: string): Promise<boolean> {
   let found = false;
-  const engines = await listBookEngines();
+  const engines = await listBookEngines({ purpose: "scheduled-posts" });
   await serialize(async () => {
     for (const engine of engines) {
       const bookId = engine.book.get().bookId;
@@ -210,7 +210,7 @@ export async function cancelScheduledPost(scheduleId: string): Promise<boolean> 
 }
 
 export async function listScheduledPosts(): Promise<ScheduledPostEntry[]> {
-  const engines = await listBookEngines();
+  const engines = await listBookEngines({ purpose: "scheduled-posts-all" });
   return engines
     .flatMap((engine) => readState(engine))
     .sort((left, right) => left.created_at.localeCompare(right.created_at));
@@ -218,7 +218,9 @@ export async function listScheduledPosts(): Promise<ScheduledPostEntry[]> {
 
 export async function loadAndArmAll(onlyBookId?: string): Promise<void> {
   const now = Date.now();
-  const engines = await listBookEngines();
+  const engines = onlyBookId
+    ? await resolveBookEngine(onlyBookId).then((engine) => [engine], () => [])
+    : await listBookEngines({ purpose: "scheduled-posts" });
   for (const engine of engines) {
     const bookId = engine.book.get().bookId;
     if ((onlyBookId && bookId !== onlyBookId) || engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) continue;
@@ -245,7 +247,7 @@ export async function loadAndArmAll(onlyBookId?: string): Promise<void> {
 }
 
 async function rearmPending(): Promise<void> {
-  const engines = await listBookEngines();
+  const engines = await listBookEngines({ purpose: "scheduled-posts" });
   for (const engine of engines) {
     const bookId = engine.book.get().bookId;
     if (engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) continue;
