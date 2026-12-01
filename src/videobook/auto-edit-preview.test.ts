@@ -31,7 +31,7 @@ const ANCHORS: AutoEditAnchors = {
     peak: { x: 0.65, y: 0.6 },
     end: { x: 0.55, y: 0.5 },
   },
-  keep: { start: 0.5, end: 9.0 },
+  keep: { start: 0.5, end: 10.0 },
   cuts: [],
 }
 
@@ -44,7 +44,7 @@ describe('auto-edit preview schedule', () => {
       'Cold open',
       'Body',
       'Replay',
-      'Punch-in',
+      'Replay 1.9×',
       'Push-in',
       'Crash',
       'Body',
@@ -70,7 +70,7 @@ describe('auto-edit preview schedule', () => {
 
     const punchIn = ranges[3]!
     const punchSample = autoEditScheduleAt(built.plan, punchIn.outputStartSeconds + 0.1)!
-    expect(punchSample.segmentLabel).toBe('Punch-in')
+    expect(punchSample.segmentLabel).toBe('Replay 1.9×')
     expect(punchSample.zoom.scale).toBeCloseTo(1.9, 4)
     expect(punchSample.zoom.x).toBeCloseTo(0.35, 4)
     expect(punchSample.zoom.y).toBeCloseTo(0.4, 4)

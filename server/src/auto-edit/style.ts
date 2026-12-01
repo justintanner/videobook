@@ -48,6 +48,7 @@ export const autoEditAnchorsSchema = z.object({
   }).strict(),
   keep: autoEditRangeSchema,
   cuts: z.array(autoEditRangeSchema).max(MAX_CUTS).default([]),
+  resume: z.number().finite().optional(),
 }).strict();
 
 export const autoEditSectionsSchema = z.object({
@@ -132,6 +133,7 @@ export const autoEditStyleSchema = z.object({
   cueVolume: z.number().finite().min(0).max(100),
   cues: z.array(autoEditStyleCueSpecSchema).max(MAX_CUES),
   flowMaxSourceSeconds: z.number().finite().positive(),
+  fillGap: z.boolean().optional(),
 }).strict().refine(
   (style) => new Set(style.beats.map((beat) => beat.id)).size === style.beats.length,
   { message: "Beat ids must be unique." },
@@ -147,12 +149,12 @@ export const CRASH_REPLAY: AutoEditStyle = {
   bodyBreak: "end",
   bodyResume: "end",
   beats: [
-    { id: "replay-1", role: "replay", from: "start", to: "peak", speed: 1, motion: "repeat", audio: "source", zoom: null, look: "none" },
+    { id: "replay-1", role: "replay", from: "start", to: "end", speed: 1, motion: "repeat", audio: "source", zoom: null, look: "none" },
     {
       id: "replay-2",
       role: "replay",
       from: "start",
-      to: "peak",
+      to: "end",
       speed: 1,
       motion: "repeat",
       audio: "source",
@@ -191,6 +193,7 @@ export const CRASH_REPLAY: AutoEditStyle = {
     { sound: "shutdown", beatId: "crash", align: "start" },
   ],
   flowMaxSourceSeconds: 2,
+  fillGap: true,
 };
 
 export function autoEditStyleBeat(style: AutoEditStyle, beatId: string): AutoEditBeat | null {
@@ -561,6 +564,10 @@ function beatSegment(
   return segment;
 }
 
+function replayOutputFrames(segments: readonly PlanSegment[]): number {
+  return segments.reduce((sum, segment) => sum + (segment.role === "replay" ? segmentOutputFrames(segment) : 0), 0);
+}
+
 export interface AutoEditBuildResult {
   plan: SegmentPlan;
   cues: AutoEditCue[];
@@ -608,15 +615,20 @@ export function buildAutoEditPlan(
   }
 
   const beats = style.beats.filter((beat) => autoEditBeatOn(sections, beat));
+  const bodyBreak = normalized.moment[style.bodyBreak];
+  let resumeFrame = bodyBreak;
   if (beats.length === 0) {
     pushBodyRanges(normalized.keep.start, normalized.keep.end);
   } else {
-    pushBodyRanges(normalized.keep.start, normalized.moment[style.bodyBreak]);
-    for (const beat of beats) {
-      const segment = beatSegment(beat, normalized, source.fps, style.flowMaxSourceSeconds);
-      if (segmentOutputFrames(segment) >= MIN_BODY_FRAMES) segments.push(segment);
-    }
-    pushBodyRanges(normalized.moment[style.bodyResume], normalized.keep.end);
+    pushBodyRanges(normalized.keep.start, bodyBreak);
+    const beatSegments = beats
+      .map((beat) => beatSegment(beat, normalized, source.fps, style.flowMaxSourceSeconds))
+      .filter((segment) => segmentOutputFrames(segment) >= MIN_BODY_FRAMES);
+    segments.push(...beatSegments);
+    resumeFrame = style.fillGap
+      ? Math.min(normalized.keep.end, bodyBreak + replayOutputFrames(beatSegments))
+      : normalized.moment[style.bodyResume];
+    pushBodyRanges(resumeFrame, normalized.keep.end);
   }
 
   const plan: SegmentPlan = {
@@ -645,10 +657,11 @@ export function buildAutoEditPlan(
     }
   }
 
+  const outputAnchors = frameAnchorsToSeconds(normalized, source.fps);
   return {
     plan,
     cues,
-    anchors: frameAnchorsToSeconds(normalized, source.fps),
+    anchors: style.fillGap ? { ...outputAnchors, resume: frameToSeconds(resumeFrame, source.fps) } : outputAnchors,
     changes: normalized.changes,
   };
 }

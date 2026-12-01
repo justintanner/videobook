@@ -214,7 +214,7 @@ function EditLane({
             {item.ranges.slice(1).map((range) => (
               <span
                 key={range.segment.id}
-                className="auto-edit-segment-cut"
+                className={item.ranges[0]!.segment.role === 'body' ? 'auto-edit-segment-cut' : 'auto-edit-segment-pass'}
                 aria-hidden="true"
                 style={spanStyle(((range.outputStartSeconds - item.outputStartSeconds) / item.outputDurationSeconds) * 100)}
               />

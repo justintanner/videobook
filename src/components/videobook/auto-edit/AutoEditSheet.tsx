@@ -177,7 +177,7 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
   const removeItem = (removed: AutoEditLaneItem) => {
     const role = removed.ranges[0]?.segment.role
     if (role === 'cold_open') editor.setSection('coldOpen', false)
-    else editor.setBeat(removed.key, false)
+    else for (const range of removed.ranges) editor.setBeat(range.segment.id, false)
     setSelectedClip(null)
     setSelectedMarker(null)
     if (mode === 'plan') issueSeek({ kind: 'segment' })

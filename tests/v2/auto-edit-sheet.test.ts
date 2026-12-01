@@ -26,7 +26,7 @@ const FIXED_ANCHORS: AutoEditAnchors = {
     peak: { x: 0.65, y: 0.6 },
     end: { x: 0.5, y: 0.5 },
   },
-  keep: { start: 0.5, end: 9.0 },
+  keep: { start: 0.5, end: 10.0 },
   cuts: [],
 }
 
@@ -56,7 +56,6 @@ function makeEditor(overrides: Partial<AutoEditState> = {}): AutoEditEditor {
       height: SOURCE.height,
       has_audio: true,
     },
-    anchors: built.anchors,
     sections,
     style: CRASH_REPLAY,
     styles: [{ id: CRASH_REPLAY.id, name: CRASH_REPLAY.name, beats: [] }, { id: 'learned-1', name: 'Smart Local', beats: [] }],
@@ -68,6 +67,7 @@ function makeEditor(overrides: Partial<AutoEditState> = {}): AutoEditEditor {
     focusAnchor: 'peak',
     playheadSeconds: 1.5,
     ...overrides,
+    anchors: built.anchors,
   }
   return {
     state,
@@ -96,19 +96,19 @@ describe('AutoEditSheet server render', () => {
     const items = buildAutoEditLaneItems(buildAutoEditSegmentRanges(editor.state.plan!), editor.state.anchors!, CRASH_REPLAY)
     const blocks = buildAutoEditTimelineLayout(items)
 
-    expect(segmentNames(html)).toEqual(['Cold open', 'Body', 'Replay', 'Punch-in', 'Push-in', 'Crash', 'Ending'])
+    expect(segmentNames(html)).toEqual(['Cold open', 'Body', 'Replay ×2', 'Push-in', 'Crash', 'Ending'])
     expect(blocks).toHaveLength(items.length)
     for (const block of blocks) {
       expect(html).toContain(`left:${block.leftPercent.toFixed(3)}%;width:${block.widthPercent.toFixed(3)}%`)
     }
 
-    for (const label of ['Cold open', 'Replay', 'Punch-in', 'Push-in', 'Crash', 'Sounds']) {
+    for (const label of ['Cold open', 'Replay', 'Zoom 2nd pass 1.9×', 'Push-in', 'Crash', 'Sounds']) {
       expect(html).toMatch(new RegExp(`role="switch" aria-label="${label}"[^>]*checked=""`))
     }
     expect(html).toContain('+2.00 s')
     expect(html).toContain('riser, impact ×2, glitch, shutdown')
 
-    for (const marker of ['Body start 0.50s', 'Body end 9.00s', 'Hook start 1.50s', 'Hook end 3.50s', 'Moment start 6.00s', 'Moment peak 6.50s', 'Moment end 7.20s']) {
+    for (const marker of ['Body start 0.50s', 'Body end 10.00s', 'Hook start 1.50s', 'Hook end 3.50s', 'Moment start 6.00s', 'Moment peak 6.50s', 'Moment end 7.20s']) {
       expect(html).toContain(`aria-label="${marker}"`)
     }
     expect(html).toContain('aria-label="Cold open segment"')
@@ -134,7 +134,7 @@ describe('AutoEditSheet server render', () => {
       onClose: () => undefined,
     }))
 
-    expect(segmentNames(html)).toEqual(['Body', 'Replay', 'Punch-in', 'Push-in', 'Ending'])
+    expect(segmentNames(html)).toEqual(['Body', 'Replay ×2', 'Push-in', 'Ending'])
     expect(html).not.toContain('aria-label="Hook start')
     expect(html).toMatch(/<span class="auto-edit-segment-length">[\d.]+s · 1 cut<\/span>/)
     expect(html).toContain('class="auto-edit-segment-cut"')
@@ -145,7 +145,7 @@ describe('AutoEditSheet server render', () => {
     expect(html).toContain('aria-label="Trim Body"')
     expect(html).toContain('aria-label="Body start in seconds"')
     expect(html).toContain('aria-label="Body end in seconds"')
-    expect(html).toContain('Shared with Push-in, Ending')
+    expect(html).toContain('Shared with Replay ×2, Push-in')
     expect(html).toContain('<summary>All timing markers</summary>')
 
     expect(html).toContain(`role="status"`)

@@ -37,9 +37,18 @@ and the package uses [Semantic Versioning](https://semver.org/).
   section handles on the source filmstrip drag out to the kept range. The
   beats list and the trim handles follow the chosen preset's beats.
 - Each of a preset's beats has its own switch in Edit (Crash replay: Replay,
-  Punch-in, Push-in and Crash), and a selected beat or cold open has a
-  **Remove** button, so the punch-in can go while the plain replay stays.
+  Zoom 2nd pass, Push-in and Crash), and a selected beat or cold open has a
+  **Remove** button, so the zoomed pass can go while the plain replay stays.
   `edit_video` `sections` takes `skip`, the beat ids to leave out.
+- Crash replay's replays fill a cut. The body stops at the moment's end, the
+  replays show the stretch just before it, and the Ending picks up as far
+  after it as the replays last, so the edit keeps the clip's length. The
+  replays now run from the moment's start to its end (they stopped at the
+  peak). On the timeline both passes are one **Replay ×2** block. Dragging the
+  body's end keeps the Ending where it is, dragging the Ending's start resizes
+  the replay, and dragging the replay's start moves the Ending; a replay
+  longer than what is left of the clip drops the Ending. Plans report the
+  Ending's start as `anchors.resume`. Learned presets are unchanged.
 - A `change_video_speed` that follows a failed one clears the earlier failure
   before it runs, as the other in-place edits do.
 - Idle books open lazily on first access, queue runners start only for books with pending work or new jobs, and quiet book runners stop automatically so large libraries start quickly without per-book idle timers.

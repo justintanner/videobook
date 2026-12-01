@@ -489,6 +489,15 @@
   pointer-events: none;
 }
 
+.auto-edit-segment-pass {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 0;
+  border-left: 1px solid color-mix(in srgb, var(--tone-ink) 45%, transparent);
+  pointer-events: none;
+}
+
 .auto-edit-segment-name,
 .auto-edit-segment-length {
   max-width: 100%;
@@ -836,6 +845,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 8px;
+  min-height: 1lh;
   margin-top: 3px;
 }
 
@@ -982,6 +992,10 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
+}
+
+.auto-edit-pass-fact {
+  display: block;
 }
 
 .auto-edit-body .auto-edit-remove {

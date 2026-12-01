@@ -103,7 +103,9 @@ function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disable
         <dt>Source</dt>
         <dd>{sourceText}</dd>
         <dt>Treatment</dt>
-        <dd>{autoEditSegmentFacts(item.ranges[0]!.segment)}</dd>
+        {item.ranges.length > 1 && item.ranges[0]!.segment.role === 'replay'
+          ? <dd>{item.ranges.map((range, pass) => <span key={range.segment.id} className="auto-edit-pass-fact">{`Pass ${pass + 1}: ${autoEditSegmentFacts(range.segment)}`}</span>)}</dd>
+          : <dd>{autoEditSegmentFacts(item.ranges[0]!.segment)}</dd>}
       </dl>
       {cutIndexes.map((cutIndex) => {
         const cut = anchors.cuts[cutIndex]!

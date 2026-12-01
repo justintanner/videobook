@@ -50,7 +50,7 @@ const REFERENCE_ANCHORS: AutoEditAnchors = {
 };
 
 describe("crash replay auto-edit style", () => {
-  it("reproduces the measured reference timeline, zooms, look, sound policies, and cues", () => {
+  it("replays the moment twice in place of an equal cut after it, with the zooms, look, sound policies and cues", () => {
     expect(autoEditStyleSchema.parse(CRASH_REPLAY)).toEqual(CRASH_REPLAY);
     expect(autoEditStyleBeat(CRASH_REPLAY, "replay-2")?.zoom?.to.scale).toBe(1.9);
     expect(autoEditStyleBeat(CRASH_REPLAY, "push-in")?.zoom?.to.scale).toBe(2.0);
@@ -78,13 +78,19 @@ describe("crash replay auto-edit style", () => {
       "body",
     ]);
 
-    const expectedLengths = [2.6, 7.267, 0.467, 0.467, 1.333, 1.433, 4.833, 4.9];
-    const actualLengths = plan.segments.map((segment) => frameToSeconds(segmentOutputFrames(segment), REFERENCE_SOURCE.fps));
-    actualLengths.forEach((length, idx) => {
-      expect(Math.abs(length - expectedLengths[idx]!), `segment ${idx} length`).toBeLessThanOrEqual(0.15);
-    });
-    const totalSeconds = frameToSeconds(planOutputFrames(plan), REFERENCE_SOURCE.fps);
-    expect(Math.abs(totalSeconds - 23.3)).toBeLessThanOrEqual(0.2);
+    const frame = (seconds: number) => Math.round(seconds * REFERENCE_SOURCE.fps);
+    const [start, peak, end] = [frame(7.017), frame(7.484), frame(8.252)];
+    const [, body, firstPass, secondPass, pushInSegment, crashSegment, ending] = plan.segments;
+    expect([body!.startFrame, body!.endFrame]).toEqual([frame(1.018), end]);
+    for (const replay of [firstPass!, secondPass!]) expect([replay.startFrame, replay.endFrame]).toEqual([start, end]);
+    expect([pushInSegment!.startFrame, pushInSegment!.endFrame]).toEqual([start, end]);
+    expect([crashSegment!.startFrame, crashSegment!.endFrame]).toEqual([peak, end]);
+    const resume = end + 2 * (end - start);
+    expect(ending!.startFrame).toBe(resume);
+    expect(buildAutoEditPlan(REFERENCE_SOURCE, parsedAnchors, parsedSections).anchors.resume).toBe(frameToSeconds(resume, REFERENCE_SOURCE.fps));
+    const keptFrames = frame(21.188) - frame(1.018) - (frame(16.333) - frame(13.096));
+    const added = segmentOutputFrames(plan.segments[0]!) + segmentOutputFrames(pushInSegment!) + segmentOutputFrames(crashSegment!);
+    expect(planOutputFrames(plan)).toBe(keptFrames + added);
 
     const replay2 = plan.segments[3]!;
     expect(replay2.zoom).toEqual({
@@ -187,7 +193,8 @@ describe("crash replay auto-edit style", () => {
       const cutStart = Math.round(REFERENCE_ANCHORS.cuts[0]!.start * REFERENCE_SOURCE.fps);
       const cutEnd = Math.round(REFERENCE_ANCHORS.cuts[0]!.end * REFERENCE_SOURCE.fps);
       const coveredFrames = bodySegments.reduce((total, segment) => total + (segment.endFrame - segment.startFrame), 0);
-      expect(coveredFrames, testCase.name).toBe((keepEnd - keepStart) - (cutEnd - cutStart));
+      const replayFrames = plan.segments.reduce((total, segment) => total + (segment.role === "replay" ? segment.endFrame - segment.startFrame : 0), 0);
+      expect(coveredFrames + replayFrames, testCase.name).toBe((keepEnd - keepStart) - (cutEnd - cutStart));
     }
   });
 

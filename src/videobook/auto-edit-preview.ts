@@ -48,7 +48,7 @@ export function autoEditSegmentLabel(segment: Pick<PlanSegment, 'role' | 'zoom'>
   if (segment.role === 'body') return 'Body'
   if (segment.role === 'replay') {
     const scale = segment.zoom ? Math.max(segment.zoom.from.scale, segment.zoom.to.scale) : 1
-    return scale > 1.001 ? 'Punch-in' : 'Replay'
+    return scale > 1.001 ? `Replay ${Number(scale.toFixed(2))}×` : 'Replay'
   }
   if (segment.role === 'push_in') return 'Push-in'
   if (segment.role === 'crash') return 'Crash'
