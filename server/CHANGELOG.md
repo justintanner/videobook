@@ -23,6 +23,19 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Research with `substitute_failures=true` keeps up to four runners-up per
+  clip (4 × `top_n`, so 8 for the Thailand schedule's `top_n` 2; fewer when a
+  rank would pass 63) in place of `top_n`. TikTok refuses some posts to every
+  request from outside their home region, and from the hosted instance half of
+  the picks were refused this way, which used up the two runners-up of a
+  `top_n` 2 cut. Authentic cuts still keep only runners-up that scored at
+  least 6/10, and no more than `top_n` clips are delivered.
+- A TikTok download refused with status code 10231 (TikTok's page data names
+  it `cross_border_violation`) now fails as
+  `geo-blocked: <id>: TikTok shows this post only in its home region (status code 10231, cross_border_violation)`
+  instead of `unavailable: <id>: Video not available, status code 10231`. With
+  `substitute_failures=true` the research replaces such a clip at once when a
+  runner-up is left, as it does for removed and unavailable posts.
 - Auto-edit is now **Edit**: the `/edit` command (`/auto-edit` and
   `/edit-cold-open` still open it), the cell menu's **Edit** item, the
   `edit_video` tool (was `auto_edit`) and the chat and voice view action

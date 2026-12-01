@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "videobook-engine";
 import { BookManager } from "../../server/src/book-manager.js";
+import { classifyDownloadFailure } from "../../server/src/jobs/download-video.js";
 import { cutTrending } from "../../server/src/jobs/trending-cut.js";
 import { retryTrending } from "../../server/src/jobs/trending-retry.js";
 import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
@@ -19,6 +20,9 @@ import { candidate, cutAt, schedule, sighting } from "./trending-fixtures.js";
 import { closeServer, completedResponse, postTextOf, startServer, type CapturedRequest } from "./trending-judge-fixtures.js";
 
 const GONE = "unavailable: [TikTok] 7710502131408686357: Video not available, status code 10231";
+const homeRegionOnly = (videoId: string): string => classifyDownloadFailure(
+  `yt-dlp exited with code 1: ${videoId}: Video not available, status code 10231; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= `,
+).reason;
 const date = localDate(cutAt, schedule.timezone);
 const nextDay = new Date(Date.parse(cutAt) + 86_400_000);
 
@@ -171,6 +175,42 @@ describe("research substitutes for failed downloads", () => {
     const revisions = day.history.revisions(1000).length;
     await retryTrending(control.engine, day, date, new Date(), enqueue);
     expect(day.history.revisions(1000).length).toBe(revisions);
+  }, testBudget(90_000));
+
+  it("keeps four runners-up per pick, so both picks arrive when TikTok shows three clips in a row only in their home region", async () => {
+    const control = await setup({ substituteFailures: true });
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"];
+    await updateLedger(control.engine, "2026-10-27", (ledger) => ({
+      ...ledger,
+      sightings: ids.map((id, index) => sighting(id, { author: { handle: `${id}-handle` }, metrics: { views: 2_000 - index * 100, likes: 10 } })),
+    }));
+    const run = (await cutTrending(control.engine, books!, date, cutAt, enqueue))!;
+    expect(run.videos.map((video) => video.videoId)).toEqual(["a", "b"]);
+    expect(run.runnersUp?.map(({ videoId, rank }) => [videoId, rank])).toEqual(
+      ["c", "d", "e", "f", "g", "h", "i", "j"].map((videoId, index) => [videoId, index + 3]),
+    );
+    const day = dayEngine(run);
+
+    expect(homeRegionOnly("b")).toBe("geo-blocked: b: TikTok shows this post only in its home region (status code 10231, cross_border_violation)");
+    for (const refused of ["b", "c", "d"]) await failOnce(control.engine, day, refused, homeRegionOnly(refused));
+    await settle(day, {});
+    await retryTrending(control.engine, day, date, new Date(), enqueue);
+
+    const final = runOf(control.engine);
+    expect(final.substitutions?.map(({ videoId, substituteId }) => [videoId, substituteId])).toEqual([["b", "c"], ["c", "d"], ["d", "e"]]);
+    expect(final.downloads.map(({ videoId, status, attempts }) => [videoId, status, attempts])).toEqual([
+      ["a", "completed", 1], ["b", "failed", 1], ["c", "failed", 1], ["d", "failed", 1], ["e", "completed", 1],
+    ]);
+    for (const unused of ["f", "g", "h", "i", "j", "k"]) expect(downloadJobs(day, unused)).toHaveLength(0);
+    expect(tableRows(day, final).map((row) => [row[0], row[6], row[8]])).toEqual([
+      ["1", "completed", ""],
+      ["2", "failed", "Replaced by #3."],
+      ["3", "failed", "Substitute for #2. Replaced by #4."],
+      ["4", "failed", "Substitute for #3. Replaced by #5."],
+      ["5", "completed", "Substitute for #4."],
+    ]);
+    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-video-2")?.inputs)
+      .toMatchObject({ state: "failed", error: homeRegionOnly("b") });
   }, testBudget(90_000));
 
   it("keeps today's retries and day book when substitute_failures is off", async () => {

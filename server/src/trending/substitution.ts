@@ -1,4 +1,4 @@
-import { isGoneDownloadFailure } from "../download-recovery.js";
+import { isPermanentDownloadFailure } from "../download-recovery.js";
 import type { RankedVideo, TrendingRunRecord, TrendingSchedule } from "./types.js";
 
 type Download = TrendingRunRecord["downloads"][number];
@@ -21,7 +21,7 @@ export function isFinalFailure(
   if (download.status !== "failed") return false;
   return (download.attempts ?? 1) >= MAX_DOWNLOAD_ATTEMPTS
     || substituted(run, download.videoId)
-    || (schedule.substituteFailures && isGoneDownloadFailure(download.error) && nextRunnerUp(run) !== undefined);
+    || (schedule.substituteFailures && isPermanentDownloadFailure(download.error) && nextRunnerUp(run) !== undefined);
 }
 
 export function awaitsSubstitution(

@@ -25,8 +25,8 @@ export function isTikTokSignInFailure(reason: string): boolean {
     || /^TikTok (?:sign-in required|requires sign-in for this post)\./u.test(reason);
 }
 
-export function isGoneDownloadFailure(reason: string | undefined): boolean {
-  return /^(?:removed|unavailable): /u.test(reason ?? "");
+export function isPermanentDownloadFailure(reason: string | undefined): boolean {
+  return /^(?:removed|unavailable): |^geo-blocked: [\s\S]*status code 10231\b/u.test(reason ?? "");
 }
 
 export function downloadFailureMessage(url: unknown, reason: string, signInRequired = isTikTokSignInFailure(reason)): string {

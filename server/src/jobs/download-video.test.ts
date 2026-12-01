@@ -324,7 +324,7 @@ describe("download failure reasons", () => {
       ["server-error", true],
       ["network", true],
       ["network", true],
-      ["unavailable", false],
+      ["geo-blocked", false],
       ["private", false],
       ["removed", false],
       ["geo-blocked", false],
@@ -340,6 +340,11 @@ describe("download failure reasons", () => {
       + "please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. "
       + "Confirm you are on the latest version using  yt-dlp -U",
     ).reason).toBe("error: 7430000000000000001: Unable to extract universal data for rehydration");
+
+    expect(classifyDownloadFailure(
+      "Failed to fetch video info: yt-dlp exited with code 1: 7710104877342461191: Video not available, status code 10231; "
+      + "please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template.",
+    ).reason).toBe("geo-blocked: 7710104877342461191: TikTok shows this post only in its home region (status code 10231, cross_border_violation)");
 
     const long = classifyDownloadFailure(`yt-dlp exited with code 1: ${"x".repeat(500)} HTTP Error 429: Too Many Requests`);
     expect(long.reason).toMatch(/^rate-limited: …x+ HTTP Error 429: Too Many Requests$/u);

@@ -15,6 +15,7 @@ import type {
 } from "./types.js";
 
 const MAX_RANK = 63;
+const RUNNERS_UP_PER_PICK = 4;
 
 const AUTHENTIC_RANK_CONSTANTS = {
   minFit: 6,
@@ -54,7 +55,7 @@ export interface RankedCut {
 }
 
 export function runnerUpCapacity(topN: number): number {
-  return Math.max(0, Math.min(topN, MAX_RANK - topN));
+  return Math.max(0, Math.min(RUNNERS_UP_PER_PICK * topN, MAX_RANK - topN));
 }
 
 function validateScheduleBounds(schedule: Pick<TrendingSchedule, "topN" | "windowHours" | "ranking">): void {

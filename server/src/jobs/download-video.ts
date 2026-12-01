@@ -58,7 +58,7 @@ type DownloadSleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 const FAILURE_PATTERNS: ReadonlyArray<readonly [DownloadFailureClass, RegExp]> = [
   ["private", /\bprivate\b|permission to view/iu],
   ["removed", /\b(?:removed|deleted)\b|no longer available|HTTP Error 410/iu],
-  ["geo-blocked", /geo[- ]?(?:restrict|block)|available (?:in|from) your (?:country|location|region)|IP address is blocked/iu],
+  ["geo-blocked", /geo[- ]?(?:restrict|block)|available (?:in|from) your (?:country|location|region)|IP address is blocked|status code 10231\b/iu],
   ["login-required", /\b(?:log|sign)[ -]?in(?:to)?\b|cookies/iu],
   ["unavailable", /(?:video|post|content|media)(?: is)? (?:not |un)available|not available|HTTP Error 404|Unsupported URL|No video formats found/iu],
   ["rate-limited", /HTTP Error 429|Too Many Requests|rate[- ]?limit/iu],
@@ -68,6 +68,8 @@ const FAILURE_PATTERNS: ReadonlyArray<readonly [DownloadFailureClass, RegExp]> =
 ];
 
 const TRANSIENT_FAILURES: ReadonlySet<DownloadFailureClass> = new Set(["rate-limited", "forbidden", "server-error", "network"]);
+const TIKTOK_HOME_REGION_ONLY = /Video not available, status code 10231\b/u;
+const TIKTOK_HOME_REGION_ONLY_TEXT = "TikTok shows this post only in its home region (status code 10231, cross_border_violation)";
 
 const tiktokTurns = new Map<string, number>();
 
@@ -93,6 +95,7 @@ function errorMessage(error: unknown): string {
 function failureTail(message: string): string {
   const text = message
     .replace(/^[\s\S]*yt-dlp exited with code -?\d+:\s*/u, "")
+    .replace(TIKTOK_HOME_REGION_ONLY, TIKTOK_HOME_REGION_ONLY_TEXT)
     .replace(/;?\s*please report this issue[\s\S]*$/iu, "")
     .replace(/\s+/gu, " ")
     .trim();
