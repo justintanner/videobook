@@ -32,7 +32,7 @@ const schema = {
   }).optional(),
   sections: advertisedAs(autoEditSectionsSchema, {
     type: "object",
-    description: "render: section switches (coldOpen, replays, pushIn, crash, sounds)",
+    description: "render: section switches (coldOpen, replays, pushIn, crash, sounds) and skip, the preset beat ids to leave out, such as replay-2 for the punch-in",
   }).optional(),
   plan: advertisedAs(segmentPlanSchema, {
     type: "object",

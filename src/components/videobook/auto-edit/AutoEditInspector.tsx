@@ -22,7 +22,10 @@ interface AutoEditInspectorProps {
   onNudgeAnchor: (key: AutoEditAnchorKey, deltaFrames: number) => void
   onSetToPlayhead: (key: AutoEditAnchorKey) => void
   onRemoveCut: (cutIndex: number) => void
+  onRemoveItem: (item: AutoEditLaneItem) => void
 }
+
+const REMOVABLE_ROLES: ReadonlySet<string> = new Set(['cold_open', 'replay', 'push_in', 'crash'])
 
 type AnchorControlsProps = Pick<AutoEditInspectorProps, 'disabled' | 'onNudgeAnchor' | 'onSetToPlayhead'> & {
   anchorKey: AutoEditAnchorKey
@@ -48,7 +51,7 @@ function AnchorControls({ anchorKey, disabled, onNudgeAnchor, onSetToPlayhead }:
   )
 }
 
-function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'changes' | 'item' | 'onRemoveCut'> & { anchorKey: AutoEditAnchorKey }) {
+function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'changes' | 'item' | 'onRemoveCut' | 'onRemoveItem'> & { anchorKey: AutoEditAnchorKey }) {
   const { anchorKey, anchors, items, fps } = props
   const info = AUTO_EDIT_ANCHOR_INFO[anchorKey]
   const secs = autoEditAnchorSeconds(anchors, anchorKey)
@@ -75,8 +78,9 @@ function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'c
   )
 }
 
-function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disabled' | 'onRemoveCut'> & { item: AutoEditLaneItem }) {
-  const { item, anchors, disabled, onRemoveCut } = props
+function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disabled' | 'onRemoveCut' | 'onRemoveItem'> & { item: AutoEditLaneItem }) {
+  const { item, anchors, disabled, onRemoveCut, onRemoveItem } = props
+  const removable = REMOVABLE_ROLES.has(item.ranges[0]?.segment.role ?? '')
   const cutIndexes = autoEditCutsInItem(item, anchors)
   const sourceText = cutIndexes.length > 0
     ? `${range(item.sourceStartSeconds, item.sourceEndSeconds)}, skipping ${cutIndexes.length} ${cutIndexes.length === 1 ? 'cut' : 'cuts'}`
@@ -87,6 +91,11 @@ function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disable
         <span className="auto-edit-inspector-swatch" data-tone={item.tone} aria-hidden="true" />
         <strong>{item.label}</strong>
         <span className="auto-edit-inspector-time">{item.lengthText}</span>
+        {removable && (
+          <button type="button" className="auto-edit-remove" disabled={disabled} onClick={() => onRemoveItem(item)}>
+            {`Remove ${item.label}`}
+          </button>
+        )}
       </div>
       <dl className="auto-edit-facts">
         <dt>Edit</dt>

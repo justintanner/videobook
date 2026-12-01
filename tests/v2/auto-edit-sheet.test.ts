@@ -75,6 +75,7 @@ function makeEditor(overrides: Partial<AutoEditState> = {}): AutoEditEditor {
     close: () => undefined,
     setAnchors: () => null,
     setSection: () => undefined,
+    setBeat: () => undefined,
     setStyle: async () => undefined,
     setFocusAnchor: () => undefined,
     setFocusPoint: () => undefined,
@@ -101,7 +102,7 @@ describe('AutoEditSheet server render', () => {
       expect(html).toContain(`left:${block.leftPercent.toFixed(3)}%;width:${block.widthPercent.toFixed(3)}%`)
     }
 
-    for (const label of ['Cold open', 'Replays', 'Push-in', 'Crash', 'Sounds']) {
+    for (const label of ['Cold open', 'Replay', 'Punch-in', 'Push-in', 'Crash', 'Sounds']) {
       expect(html).toMatch(new RegExp(`role="switch" aria-label="${label}"[^>]*checked=""`))
     }
     expect(html).toContain('+2.00 s')
@@ -111,6 +112,7 @@ describe('AutoEditSheet server render', () => {
       expect(html).toContain(`aria-label="${marker}"`)
     }
     expect(html).toContain('aria-label="Cold open segment"')
+    expect(html).toContain('>Remove Cold open</button>')
     expect(html).toContain('Treatment')
 
     expect(html).toContain('disabled=""')
@@ -137,6 +139,7 @@ describe('AutoEditSheet server render', () => {
     expect(html).toMatch(/<span class="auto-edit-segment-length">[\d.]+s · 1 cut<\/span>/)
     expect(html).toContain('class="auto-edit-segment-cut"')
     expect(html).toContain('aria-label="Body segment"')
+    expect(html).not.toContain('>Remove Body<')
     expect(html).toContain('Cut 2.00–2.50 s')
     expect(html).toContain('Keep this part')
     expect(html).toContain('aria-label="Trim Body"')

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { SegmentPlan } from '../../../../server/src/auto-edit/plan'
-import type { AutoEditAnchors, AutoEditSections } from '../../../../server/src/auto-edit/style'
+import type { AutoEditAnchors } from '../../../../server/src/auto-edit/style'
 import {
   autoEditNudgeSeconds,
   autoEditPlanDurationSeconds,
@@ -20,6 +20,8 @@ import {
   buildAutoEditLaneItems,
   buildAutoEditTimelineLayout,
   type AutoEditAnchorKey,
+  type AutoEditBeat,
+  type AutoEditLaneItem,
   type AutoEditTrimEdge,
 } from '@/videobook/auto-edit-review'
 import type { AutoEditEditor, AutoEditSource, AutoEditTarget } from '@/videobook/useAutoEdit'
@@ -165,10 +167,20 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
     issueSeek({ kind: next === 'plan' ? 'segment' : 'source-current' })
   }
 
-  const changeSection = (key: keyof AutoEditSections, enabled: boolean) => {
-    editor.setSection(key, enabled)
+  const toggleBeat = (beat: AutoEditBeat, enabled: boolean) => {
+    if (beat.kind === 'beat') editor.setBeat(beat.id, enabled)
+    else editor.setSection(beat.kind === 'cold_open' ? 'coldOpen' : 'sounds', enabled)
     setSelectedMarker(null)
-    if (mode === 'plan' && key !== 'sounds') issueSeek({ kind: 'segment' })
+    if (mode === 'plan' && beat.kind !== 'sounds') issueSeek({ kind: 'segment' })
+  }
+
+  const removeItem = (removed: AutoEditLaneItem) => {
+    const role = removed.ranges[0]?.segment.role
+    if (role === 'cold_open') editor.setSection('coldOpen', false)
+    else editor.setBeat(removed.key, false)
+    setSelectedClip(null)
+    setSelectedMarker(null)
+    if (mode === 'plan') issueSeek({ kind: 'segment' })
   }
 
   const bodyStyle = { '--auto-edit-aspect': `${source.width / source.height}` } as CSSProperties
@@ -238,9 +250,8 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
         <div className="auto-edit-panels">
           <AutoEditBeats
             beats={autoEditBeats(anchors, state.sections, state.cues, state.style)}
-            sections={state.sections}
             disabled={disabled}
-            onSectionChange={changeSection}
+            onToggle={toggleBeat}
           />
           <AutoEditInspector
             item={item}
@@ -253,6 +264,7 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
             onNudgeAnchor={nudgeAnchor}
             onSetToPlayhead={(key) => dragAnchor(key, readSourceTimeRef.current())}
             onRemoveCut={removeCut}
+            onRemoveItem={removeItem}
           />
         </div>
       </div>

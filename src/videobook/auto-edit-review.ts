@@ -1,5 +1,6 @@
 import { secondsToFrame, type PlanSegment, type SegmentSource } from '../../server/src/auto-edit/plan'
 import {
+  autoEditBeatOn,
   autoEditFrameLimits,
   autoEditStyleBeat,
   type AutoEditAnchorName,
@@ -461,23 +462,19 @@ function autoEditCueSummary(cues: readonly AutoEditCue[]): string {
 }
 
 export interface AutoEditBeat {
-  key: keyof AutoEditSections
+  id: string
+  kind: 'cold_open' | 'beat' | 'sounds'
+  tone: string
   label: string
   detail: string
   amount: string
+  on: boolean
 }
 
 function speedText(speed: number): string {
   if (Math.abs(speed - 0.5) < 1e-6) return 'half speed'
   return `${speed}× speed`
 }
-
-const BEAT_SECTIONS: ReadonlyArray<{ key: keyof AutoEditSections; role: AutoEditBeatRole; label: string }> = [
-  { key: 'replays', role: 'replay', label: 'Replays' },
-  { key: 'pushIn', role: 'push_in', label: 'Push-in' },
-  { key: 'crash', role: 'crash', label: 'Crash' },
-]
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth']
 
 function beatRangeText(anchors: AutoEditAnchors, beat: AutoEditStyleBeat): string {
   return `${seconds(anchors.moment[beat.from])}–${seconds(anchors.moment[beat.to])} s`
@@ -491,46 +488,41 @@ function beatZoomScale(beat: AutoEditStyleBeat): number {
   return beat.zoom ? Math.max(beat.zoom.from.scale, beat.zoom.to.scale) : 1
 }
 
-function timesText(count: number): string {
-  if (count === 1) return 'once'
-  if (count === 2) return 'twice'
-  return `${count} times`
+function beatLabel(beat: AutoEditStyleBeat): string {
+  if (beat.role === 'replay') return beatZoomScale(beat) > 1.001 ? 'Punch-in' : 'Replay'
+  if (beat.role === 'push_in') return 'Push-in'
+  return 'Crash'
 }
 
-function rangesText(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
-  return [...new Set(beats.map((beat) => beatRangeText(anchors, beat)))].join(', ')
+function beatTone(beat: AutoEditStyleBeat): string {
+  if (beat.role === 'replay') return beatZoomScale(beat) > 1.001 ? 'punch' : 'replay'
+  if (beat.role === 'push_in') return 'push'
+  return 'crash'
 }
 
-function replayDetail(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
-  const punched = beats.flatMap((beat, index) => {
-    const scale = beatZoomScale(beat)
-    if (scale <= 1.001) return []
-    return [beats.length === 1 ? `punched in ${scale}×` : `the ${ORDINALS[index] ?? `#${index + 1}`} punched in ${scale}×`]
-  })
-  const base = `${rangesText(anchors, beats)} ${timesText(beats.length)}`
-  return punched.length > 0 ? `${base}; ${punched.join(', ')}` : base
-}
-
-function pushInDetail(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
-  const scale = Math.max(...beats.map(beatZoomScale))
-  const again = beats.length === 1 ? 'again' : timesText(beats.length)
-  return `${rangesText(anchors, beats)} ${again}, zooming to ${scale}× on the subject`
-}
-
-function crashDetail(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
-  const beat = beats[0]!
+function beatDetail(anchors: AutoEditAnchors, beat: AutoEditStyleBeat): string {
+  const range = beatRangeText(anchors, beat)
   const look = beat.look === 'crash' ? 'crash look' : beat.look === 'invert' ? 'inverted' : beat.look === 'rgb_split' ? 'RGB split' : null
   const audio = beat.audio === 'pitch' ? 'pitch drop' : beat.audio === 'mute' ? 'muted' : null
-  const range = beats.length === 1 ? rangesText(anchors, beats) : `${rangesText(anchors, beats)} ${timesText(beats.length)}`
-  return [`${range} at ${speedText(beat.speed)}`, look, audio].filter((part): part is string => part !== null).join(', ')
+  if (beat.role === 'crash') {
+    return [`${range} at ${speedText(beat.speed)}`, look, audio].filter((part): part is string => part !== null).join(', ')
+  }
+  const scale = beatZoomScale(beat)
+  const zoom = scale <= 1.001 ? null : beat.role === 'push_in' ? `zooming to ${scale}× on the subject` : `punched in ${scale}×`
+  const speed = beat.speed === 1 ? null : speedText(beat.speed)
+  return [`${range} again`, zoom, speed, look, audio].filter((part): part is string => part !== null).join(', ')
 }
 
-function beatSectionDetail(role: AutoEditBeatRole, anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
-  if (role === 'replay') return replayDetail(anchors, beats)
-  if (role === 'push_in') return pushInDetail(anchors, beats)
-  return crashDetail(anchors, beats)
+function numberedLabels(beats: readonly AutoEditStyleBeat[]): string[] {
+  const labels = beats.map(beatLabel)
+  return labels.map((label, index) => {
+    if (labels.filter((other) => other === label).length === 1) return label
+    return `${label} ${labels.slice(0, index + 1).filter((other) => other === label).length}`
+  })
 }
 
+/* One switch per thing the preset adds: the cold open, each of its beats (so
+   the punch-in can go while the plain replay stays), and the sound cues. */
 export function autoEditBeats(
   anchors: AutoEditAnchors,
   sections: AutoEditSections,
@@ -542,30 +534,37 @@ export function autoEditBeats(
     const hookStart = autoEditAnchorSeconds(anchors, 'hook.start')
     const hookEnd = autoEditAnchorSeconds(anchors, 'hook.end')
     rows.push({
-      key: 'coldOpen',
+      id: 'coldOpen',
+      kind: 'cold_open',
+      tone: 'cold',
       label: 'Cold open',
       detail: `Opens on the hook, ${seconds(hookStart)}–${seconds(hookEnd)} s`,
       amount: `+${seconds(hookEnd - hookStart)} s`,
+      on: sections.coldOpen,
     })
   }
-  let effects = false
-  for (const section of BEAT_SECTIONS) {
-    const beats = style.beats.filter((beat) => beat.role === section.role)
-    if (beats.length === 0) continue
-    effects ||= sections[section.key]
+  const labels = numberedLabels(style.beats)
+  style.beats.forEach((beat, index) => {
     rows.push({
-      key: section.key,
-      label: section.label,
-      detail: beatSectionDetail(section.role, anchors, beats),
-      amount: `+${seconds(beats.reduce((sum, beat) => sum + beatAddedSeconds(anchors, beat), 0))} s`,
+      id: beat.id,
+      kind: 'beat',
+      tone: beatTone(beat),
+      label: labels[index]!,
+      detail: beatDetail(anchors, beat),
+      amount: `+${seconds(beatAddedSeconds(anchors, beat))} s`,
+      on: autoEditBeatOn(sections, beat),
     })
-  }
+  })
   if (style.cues.length > 0) {
+    const effects = style.beats.some((beat) => autoEditBeatOn(sections, beat))
     rows.push({
-      key: 'sounds',
+      id: 'sounds',
+      kind: 'sounds',
+      tone: 'sounds',
       label: 'Sounds',
-      detail: !effects ? 'Nothing to cue without replays, push-in or crash' : cues.length > 0 ? autoEditCueSummary(cues) : 'Cues land on the beats',
+      detail: !effects ? 'Nothing to cue without a replay, push-in or crash' : cues.length > 0 ? autoEditCueSummary(cues) : 'Cues land on the beats',
       amount: sections.sounds ? `${cues.length} ${cues.length === 1 ? 'cue' : 'cues'}` : '0 cues',
+      on: sections.sounds,
     })
   }
   return rows

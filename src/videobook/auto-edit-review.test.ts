@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SegmentSource } from '../../server/src/auto-edit/plan'
-import { buildAutoEditPlan, CRASH_REPLAY, DEFAULT_AUTO_EDIT_SECTIONS, type AutoEditAnchors, type AutoEditStyle } from '../../server/src/auto-edit/style'
+import { buildAutoEditPlan, CRASH_REPLAY, DEFAULT_AUTO_EDIT_SECTIONS, withAutoEditBeat, type AutoEditAnchors, type AutoEditStyle } from '../../server/src/auto-edit/style'
 import { autoEditPlanDurationSeconds, buildAutoEditSegmentRanges } from './auto-edit-preview'
 import {
   autoEditAnchorRule,
@@ -167,7 +167,7 @@ describe('auto-edit review timeline', () => {
       ['Ending', { start: 'moment.peak', end: 'keep.end' }],
     ])
     expect(autoEditBeats(learned.anchors, DEFAULT_AUTO_EDIT_SECTIONS, learned.cues, preset)).toEqual([
-      { key: 'crash', label: 'Crash', detail: '6.00–6.50 s at 0.25× speed', amount: '+2.00 s' },
+      { id: 'slow', kind: 'beat', tone: 'crash', label: 'Crash', detail: '6.00–6.50 s at 0.25× speed', amount: '+2.00 s', on: true },
     ])
   })
 
@@ -259,17 +259,43 @@ describe('auto-edit review timeline', () => {
 
   it('states what each beat adds and lists the sound cues', () => {
     const beats = autoEditBeats(built.anchors, DEFAULT_AUTO_EDIT_SECTIONS, built.cues, CRASH_REPLAY)
-    expect(beats.map((beat) => [beat.label, beat.amount])).toEqual([
-      ['Cold open', '+2.00 s'],
-      ['Replays', '+1.00 s'],
-      ['Push-in', '+1.20 s'],
-      ['Crash', '+1.40 s'],
-      ['Sounds', '5 cues'],
+    expect(beats.map((beat) => [beat.id, beat.label, beat.amount, beat.on])).toEqual([
+      ['coldOpen', 'Cold open', '+2.00 s', true],
+      ['replay-1', 'Replay', '+0.50 s', true],
+      ['replay-2', 'Punch-in', '+0.50 s', true],
+      ['push-in', 'Push-in', '+1.20 s', true],
+      ['crash', 'Crash', '+1.40 s', true],
+      ['sounds', 'Sounds', '5 cues', true],
     ])
-    expect(beats[3]!.detail).toBe('6.50–7.20 s at half speed, crash look, pitch drop')
-    expect(beats[4]!.detail).toBe('riser, impact ×2, glitch, shutdown')
+    expect(beats.map((beat) => beat.detail).slice(1, 5)).toEqual([
+      '6.00–6.50 s again',
+      '6.00–6.50 s again, punched in 1.9×',
+      '6.00–7.20 s again, zooming to 2× on the subject',
+      '6.50–7.20 s at half speed, crash look, pitch drop',
+    ])
+    expect(beats[5]!.detail).toBe('riser, impact ×2, glitch, shutdown')
     const quiet = autoEditBeats(built.anchors, { ...DEFAULT_AUTO_EDIT_SECTIONS, replays: false, pushIn: false, crash: false }, [], CRASH_REPLAY)
-    expect(quiet[4]!.detail).toBe('Nothing to cue without replays, push-in or crash')
+    expect(quiet.filter((beat) => beat.kind === 'beat').map((beat) => beat.on)).toEqual([false, false, false, false])
+    expect(quiet[5]!.detail).toBe('Nothing to cue without a replay, push-in or crash')
+  })
+
+  it('removes the punch-in on its own and keeps the plain replay', () => {
+    const noPunch = withAutoEditBeat(DEFAULT_AUTO_EDIT_SECTIONS, CRASH_REPLAY, 'replay-2', false)
+    expect(noPunch).toEqual({ ...DEFAULT_AUTO_EDIT_SECTIONS, skip: ['replay-2'] })
+    const plan = buildAutoEditPlan(SOURCE, ANCHORS, noPunch)
+    const labels = buildAutoEditLaneItems(buildAutoEditSegmentRanges(plan.plan), plan.anchors, CRASH_REPLAY).map((item) => item.label)
+    expect(labels).toEqual(['Cold open', 'Body', 'Replay', 'Push-in', 'Crash', 'Ending'])
+    expect(autoEditBeats(plan.anchors, noPunch, plan.cues, CRASH_REPLAY).map((beat) => [beat.label, beat.on])).toEqual([
+      ['Cold open', true], ['Replay', true], ['Punch-in', false], ['Push-in', true], ['Crash', true], ['Sounds', true],
+    ])
+
+    const noReplays = withAutoEditBeat(noPunch, CRASH_REPLAY, 'replay-1', false)
+    expect(noReplays).toEqual({ ...DEFAULT_AUTO_EDIT_SECTIONS, replays: false, skip: [] })
+    const punchOnly = withAutoEditBeat(noReplays, CRASH_REPLAY, 'replay-2', true)
+    expect(punchOnly).toEqual({ ...DEFAULT_AUTO_EDIT_SECTIONS, skip: ['replay-1'] })
+    const restored = withAutoEditBeat(punchOnly, CRASH_REPLAY, 'replay-1', true)
+    expect(restored).toEqual(DEFAULT_AUTO_EDIT_SECTIONS)
+    expect(withAutoEditBeat(restored, CRASH_REPLAY, 'not-a-beat', false)).toBe(restored)
   })
 
   it('describes a segment and the limits of a marker', () => {

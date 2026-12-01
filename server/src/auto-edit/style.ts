@@ -56,6 +56,7 @@ export const autoEditSectionsSchema = z.object({
   pushIn: z.boolean().default(true),
   crash: z.boolean().default(true),
   sounds: z.boolean().default(true),
+  skip: z.array(z.string().min(1).max(40)).max(MAX_STYLE_BEATS).default([]),
 }).strict();
 
 export const autoEditCueSchema = z.object({
@@ -76,7 +77,10 @@ export const DEFAULT_AUTO_EDIT_SECTIONS: AutoEditSections = {
   pushIn: true,
   crash: true,
   sounds: true,
+  skip: [],
 };
+
+export type AutoEditSectionSwitch = Exclude<keyof AutoEditSections, "skip">;
 
 export const AUTO_EDIT_ANCHOR_NAMES = ["start", "peak", "end"] as const;
 export const AUTO_EDIT_BEAT_ROLES = ["replay", "push_in", "crash"] as const;
@@ -191,6 +195,41 @@ export const CRASH_REPLAY: AutoEditStyle = {
 
 export function autoEditStyleBeat(style: AutoEditStyle, beatId: string): AutoEditBeat | null {
   return style.beats.find((beat) => beat.id === beatId) ?? null;
+}
+
+const ROLE_SECTIONS: Readonly<Record<AutoEditBeatRole, "replays" | "pushIn" | "crash">> = {
+  replay: "replays",
+  push_in: "pushIn",
+  crash: "crash",
+};
+
+export function autoEditBeatOn(sections: AutoEditSections, beat: Pick<AutoEditBeat, "id" | "role">): boolean {
+  return sections[ROLE_SECTIONS[beat.role]] && !sections.skip.includes(beat.id);
+}
+
+function withoutIds(ids: readonly string[], removed: ReadonlySet<string>): string[] {
+  return ids.filter((id) => !removed.has(id));
+}
+
+export function withAutoEditBeat(
+  sections: AutoEditSections,
+  style: AutoEditStyle,
+  beatId: string,
+  enabled: boolean,
+): AutoEditSections {
+  const beat = autoEditStyleBeat(style, beatId);
+  if (!beat) return sections;
+  const key = ROLE_SECTIONS[beat.role];
+  const siblings = style.beats.filter((other) => other.role === beat.role).map((other) => other.id);
+  if (enabled) {
+    const skipped = sections[key] ? [] : siblings.filter((id) => id !== beatId);
+    return { ...sections, [key]: true, skip: [...new Set([...withoutIds(sections.skip, new Set([beatId])), ...skipped])] };
+  }
+  const skip = [...new Set([...sections.skip, beatId])];
+  if (siblings.every((id) => skip.includes(id))) {
+    return { ...sections, [key]: false, skip: withoutIds(skip, new Set(siblings)) };
+  }
+  return { ...sections, skip };
 }
 
 function clampUnit(value: number): number {
@@ -485,12 +524,6 @@ function splitByCuts(
   return ranges;
 }
 
-function beatEnabled(sections: AutoEditSections, role: AutoEditBeatRole): boolean {
-  if (role === "replay") return sections.replays;
-  if (role === "push_in") return sections.pushIn;
-  return sections.crash;
-}
-
 function beatMotion(beat: AutoEditBeat, sourceSeconds: number, flowMaxSourceSeconds: number): PlanSegment["motion"] {
   if (beat.motion !== "auto") return beat.motion;
   if (beat.speed >= 1) return "repeat";
@@ -574,7 +607,7 @@ export function buildAutoEditPlan(
     });
   }
 
-  const beats = style.beats.filter((beat) => beatEnabled(sections, beat.role));
+  const beats = style.beats.filter((beat) => autoEditBeatOn(sections, beat));
   if (beats.length === 0) {
     pushBodyRanges(normalized.keep.start, normalized.keep.end);
   } else {

@@ -17,8 +17,10 @@ import {
   DEFAULT_AUTO_EDIT_SECTIONS,
   type AutoEditAnchors,
   type AutoEditCue,
+  type AutoEditSectionSwitch,
   type AutoEditSections,
   type AutoEditStyle,
+  withAutoEditBeat,
 } from '../../server/src/auto-edit/style'
 import type { ChatExecution } from './chat-turns'
 
@@ -425,7 +427,13 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     return applyDraft(updater(current.anchors, current.source.fps, current.source.duration), current.sections, { anchorsDirty: true })
   }, [applyDraft])
 
-  const setSection = useCallback((section: keyof AutoEditSections, enabled: boolean) => {
+  const setBeat = useCallback((beatId: string, enabled: boolean) => {
+    const current = stateRef.current
+    if (!current.anchors || !current.source) return
+    applyDraft(current.anchors, withAutoEditBeat(current.sections, current.style, beatId, enabled), { sectionsDirty: true })
+  }, [applyDraft])
+
+  const setSection = useCallback((section: AutoEditSectionSwitch, enabled: boolean) => {
     const current = stateRef.current
     if (!current.anchors || !current.source) return
     applyDraft(current.anchors, { ...current.sections, [section]: enabled }, { sectionsDirty: true })
@@ -610,6 +618,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     close,
     setAnchors,
     setSection,
+    setBeat,
     setStyle,
     setFocusAnchor,
     setFocusPoint,

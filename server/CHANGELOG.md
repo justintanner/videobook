@@ -36,6 +36,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
   needs only two frames, and the cold open may now include the peak. The
   section handles on the source filmstrip drag out to the kept range. The
   beats list and the trim handles follow the chosen preset's beats.
+- Each of a preset's beats has its own switch in Edit (Crash replay: Replay,
+  Punch-in, Push-in and Crash), and a selected beat or cold open has a
+  **Remove** button, so the punch-in can go while the plain replay stays.
+  `edit_video` `sections` takes `skip`, the beat ids to leave out.
 - A `change_video_speed` that follows a failed one clears the earlier failure
   before it runs, as the other in-place edits do.
 - Idle books open lazily on first access, queue runners start only for books with pending work or new jobs, and quiet book runners stop automatically so large libraries start quickly without per-book idle timers.

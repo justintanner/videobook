@@ -927,10 +927,7 @@
   background: #f3fff8;
 }
 
-.auto-edit-beat-swatch[data-beat='coldOpen'] { background: #5fbfcf; }
-.auto-edit-beat-swatch[data-beat='replays'] { background: #72e7aa; }
-.auto-edit-beat-swatch[data-beat='pushIn'] { background: #e3c063; }
-.auto-edit-beat-swatch[data-beat='crash'] { background: #a48cff; }
+.auto-edit-beat-swatch[data-tone]:not([data-tone='sounds']) { background: var(--tone); }
 
 .auto-edit-beat[data-on='false'] .auto-edit-beat-swatch {
   opacity: 0.3;
@@ -985,6 +982,11 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
+}
+
+.auto-edit-body .auto-edit-remove {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .auto-edit-inspector-head strong {
