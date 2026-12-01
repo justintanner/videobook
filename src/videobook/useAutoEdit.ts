@@ -11,11 +11,14 @@ import {
   autoEditAnchorsSchema,
   autoEditCuesSchema,
   autoEditSectionsSchema,
+  autoEditStyleSchema,
   buildAutoEditPlan,
+  CRASH_REPLAY,
   DEFAULT_AUTO_EDIT_SECTIONS,
   type AutoEditAnchors,
   type AutoEditCue,
   type AutoEditSections,
+  type AutoEditStyle,
 } from '../../server/src/auto-edit/style'
 import type { ChatExecution } from './chat-turns'
 
@@ -64,6 +67,12 @@ const analysisSchema = z.object({
   error: z.string().nullable(),
 })
 
+const styleSummarySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  beats: z.array(z.string()),
+})
+
 const getSchema = z.object({
   source: sourceSchema,
   draft: z.object({
@@ -75,6 +84,8 @@ const getSchema = z.object({
   plan: segmentPlanSchema,
   cues: autoEditCuesSchema,
   changes: z.array(z.string()),
+  style: autoEditStyleSchema,
+  styles: z.array(styleSummarySchema),
   analysis: analysisSchema,
   analysis_available: z.boolean().optional(),
   last_render: z.object({
@@ -114,6 +125,7 @@ const estimateResponseSchema = z.object({
 })
 
 export type AutoEditSource = z.infer<typeof sourceSchema>
+export type AutoEditStyleSummary = z.infer<typeof styleSummarySchema>
 
 export interface AutoEditState {
   target: AutoEditTarget | null
@@ -124,6 +136,8 @@ export interface AutoEditState {
   source: AutoEditSource | null
   anchors: AutoEditAnchors | null
   sections: AutoEditSections
+  style: AutoEditStyle
+  styles: AutoEditStyleSummary[]
   plan: SegmentPlan | null
   cues: AutoEditCue[]
   changes: string[]
@@ -138,8 +152,20 @@ interface KeptAutoEditDraft {
   serverRevision: string | null
   anchors: AutoEditAnchors
   sections: AutoEditSections
+  styleId: string
   anchorsDirty: boolean
   sectionsDirty: boolean
+  styleDirty: boolean
+}
+
+interface KeptDraftFlags {
+  anchorsDirty?: boolean
+  sectionsDirty?: boolean
+  styleDirty?: boolean
+}
+
+export interface AutoEditOpenOptions {
+  styleId?: string
 }
 
 const EMPTY_STATE: AutoEditState = {
@@ -151,6 +177,8 @@ const EMPTY_STATE: AutoEditState = {
   source: null,
   anchors: null,
   sections: { ...DEFAULT_AUTO_EDIT_SECTIONS },
+  style: CRASH_REPLAY,
+  styles: [],
   plan: null,
   cues: [],
   changes: [],
@@ -160,6 +188,7 @@ const EMPTY_STATE: AutoEditState = {
   playheadSeconds: 0,
 }
 
+const EDIT_TOOL = 'edit_video'
 const POLL_INTERVAL_MS = 400
 const MAX_JOB_POLLS = 1200
 
@@ -218,7 +247,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
 
   const draftKeyFor = (targetBookId: string, artifactId: string) => `${targetBookId}:${artifactId}`
 
-  const persistKept = useCallback((anchors: AutoEditAnchors, sections: AutoEditSections, flags: { anchorsDirty?: boolean; sectionsDirty?: boolean }) => {
+  const persistKept = useCallback((anchors: AutoEditAnchors, sections: AutoEditSections, style: AutoEditStyle, flags: KeptDraftFlags) => {
     const current = stateRef.current
     if (!current.bookId || !current.target || !current.source) return
     const key = draftKeyFor(current.bookId, current.target.artifactId)
@@ -228,46 +257,49 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
       serverRevision: serverRevisionRef.current,
       anchors,
       sections,
+      styleId: style.id,
       anchorsDirty: flags.anchorsDirty ?? previous?.anchorsDirty ?? false,
       sectionsDirty: flags.sectionsDirty ?? previous?.sectionsDirty ?? false,
+      styleDirty: flags.styleDirty ?? previous?.styleDirty ?? false,
     })
   }, [])
 
   const pollJob = useCallback(async (targetBookId: string, jobId: number, token: number): Promise<Record<string, unknown>> => {
     for (let attempt = 0; attempt < MAX_JOB_POLLS; attempt += 1) {
-      if (epochRef.current !== token) throw new Error('Auto-edit sheet closed.')
+      if (epochRef.current !== token) throw new Error('The edit sheet closed.')
       const value = await call('list_jobs', { book_id: targetBookId, job_ids: [jobId] }, { background: true })
-      if (epochRef.current !== token) throw new Error('Auto-edit sheet closed.')
-      if (!Array.isArray(value) || value.length === 0) throw new Error('The auto-edit job could not be found.')
+      if (epochRef.current !== token) throw new Error('The edit sheet closed.')
+      if (!Array.isArray(value) || value.length === 0) throw new Error('The edit job could not be found.')
       const job = recordOf(value[0])
       if (job.state === 'done') return recordOf(job.result ?? {})
       if (job.state === 'failed' || job.state === 'aborted') {
         const message = typeof recordOf(job.error ?? {}).message === 'string'
           ? String(recordOf(job.error ?? {}).message)
-          : 'The auto-edit job did not finish.'
+          : 'The edit job did not finish.'
         throw new Error(message)
       }
       await wait(POLL_INTERVAL_MS)
     }
-    throw new Error('The auto-edit job is still running. Check Jobs and reopen to see its status.')
+    throw new Error('The edit job is still running. Check Jobs and reopen to see its status.')
   }, [call])
 
   const pollAnalysisJob = useCallback(async (target: AutoEditTarget, targetBookId: string, jobId: number, token: number) => {
     try {
       await pollJob(targetBookId, jobId, token)
       if (epochRef.current !== token || !ready) return
-      const got = getSchema.parse(await call('auto_edit', {
+      const got = getSchema.parse(await call(EDIT_TOOL, {
         book_id: targetBookId,
         asset_id: target.artifactId,
         ...(target.notebookId ? { notebook_id: target.notebookId } : {}),
         op: 'get',
+        style_id: stateRef.current.style.id,
       }, { background: true }))
       if (epochRef.current !== token) return
       serverRevisionRef.current = got.draft.revision
       lastAnalysisRef.current = got.analysis
       commit((current) => {
         if (!current.source) return current
-        const built = buildAutoEditPlan(segmentSourceFrom(got.source), got.draft.anchors, current.sections)
+        const built = buildAutoEditPlan(segmentSourceFrom(got.source), got.draft.anchors, current.sections, current.style)
         const key = draftKeyFor(targetBookId, target.artifactId)
         const previous = keptDraftsRef.current.get(key)
         keptDraftsRef.current.set(key, {
@@ -275,8 +307,10 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
           serverRevision: got.draft.revision,
           anchors: built.anchors,
           sections: current.sections,
+          styleId: current.style.id,
           anchorsDirty: false,
           sectionsDirty: previous?.sectionsDirty ?? false,
+          styleDirty: previous?.styleDirty ?? false,
         })
         return {
           ...current,
@@ -296,7 +330,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     }
   }, [call, commit, pollJob, ready])
 
-  const open = useCallback((target: AutoEditTarget) => {
+  const open = useCallback((target: AutoEditTarget, options: AutoEditOpenOptions = {}) => {
     const token = ++epochRef.current
     serverRevisionRef.current = null
     lastAnalysisRef.current = null
@@ -307,23 +341,26 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     }
     void (async () => {
       try {
-        const got = getSchema.parse(await call('auto_edit', {
+        const key = draftKeyFor(bookId, target.artifactId)
+        const kept = keptDraftsRef.current.get(key)
+        const styleId = options.styleId ?? (kept?.styleDirty ? kept.styleId : undefined)
+        const got = getSchema.parse(await call(EDIT_TOOL, {
           book_id: bookId,
           asset_id: target.artifactId,
           ...(target.notebookId ? { notebook_id: target.notebookId } : {}),
           op: 'get',
+          ...(styleId ? { style_id: styleId } : {}),
         }, { background: true }))
         if (epochRef.current !== token) return
         serverRevisionRef.current = got.draft.revision
         lastAnalysisRef.current = got.analysis
-        const key = draftKeyFor(bookId, target.artifactId)
-        const kept = keptDraftsRef.current.get(key)
         const matchingKept = kept && kept.sourceHash === got.source.source_hash ? kept : null
         const sameServerRevision = matchingKept !== null && matchingKept.serverRevision === got.draft.revision
         const anchors = sameServerRevision && matchingKept.anchorsDirty ? matchingKept.anchors : got.draft.anchors
         const sections = matchingKept && matchingKept.sectionsDirty ? matchingKept.sections : got.draft.sections
-        const built = buildAutoEditPlan(segmentSourceFrom(got.source), anchors, sections)
+        const built = buildAutoEditPlan(segmentSourceFrom(got.source), anchors, sections, got.style)
         const phase = phaseFromAnalysis(got.analysis)
+        if (options.styleId && matchingKept) keptDraftsRef.current.set(key, { ...matchingKept, styleId: got.style.id, styleDirty: true })
         commit((current) => ({
           ...current,
           loading: false,
@@ -331,6 +368,8 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
           source: got.source,
           anchors: built.anchors,
           sections,
+          style: got.style,
+          styles: got.styles,
           plan: built.plan,
           cues: built.cues,
           changes: sameServerRevision || matchingKept?.sectionsDirty ? built.changes : got.changes,
@@ -360,16 +399,18 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
   const applyDraft = useCallback((
     nextAnchors: AutoEditAnchors,
     nextSections: AutoEditSections,
-    flags: { anchorsDirty?: boolean; sectionsDirty?: boolean },
+    flags: KeptDraftFlags,
+    nextStyle: AutoEditStyle = stateRef.current.style,
   ) => {
     const current = stateRef.current
     if (!current.source) return null
-    const built = buildAutoEditPlan(segmentSourceFrom(current.source), nextAnchors, nextSections)
-    persistKept(built.anchors, nextSections, flags)
+    const built = buildAutoEditPlan(segmentSourceFrom(current.source), nextAnchors, nextSections, nextStyle)
+    persistKept(built.anchors, nextSections, nextStyle, flags)
     commit((value) => ({
       ...value,
       anchors: built.anchors,
       sections: nextSections,
+      style: nextStyle,
       plan: built.plan,
       cues: built.cues,
       changes: built.changes,
@@ -389,6 +430,30 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     if (!current.anchors || !current.source) return
     applyDraft(current.anchors, { ...current.sections, [section]: enabled }, { sectionsDirty: true })
   }, [applyDraft])
+
+  const setStyle = useCallback(async (styleId: string) => {
+    const current = stateRef.current
+    const token = epochRef.current
+    if (!ready || !bookId || !current.target || !current.anchors || current.style.id === styleId) return
+    const target = current.target
+    try {
+      const got = getSchema.parse(await call(EDIT_TOOL, {
+        book_id: bookId,
+        asset_id: target.artifactId,
+        ...(target.notebookId ? { notebook_id: target.notebookId } : {}),
+        op: 'get',
+        style_id: styleId,
+      }, { background: true }))
+      if (epochRef.current !== token) return
+      const latest = stateRef.current
+      if (!latest.anchors) return
+      commit((value) => ({ ...value, styles: got.styles }))
+      applyDraft(latest.anchors, latest.sections, { styleDirty: true }, got.style)
+    } catch (error) {
+      if (epochRef.current !== token) return
+      commit((value) => ({ ...value, error: error instanceof Error ? error.message : String(error) }))
+    }
+  }, [applyDraft, bookId, call, commit, ready])
 
   const setFocusAnchor = useCallback((focusAnchor: 'start' | 'peak' | 'end') => {
     commit((current) => ({ ...current, focusAnchor }))
@@ -412,7 +477,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     commit((value) => ({ ...value, analysisPhase: { step: 'estimating' } }))
     try {
       const result = estimateResponseSchema.parse(await call('estimate_cost', {
-        calls: [{ tool_name: 'auto_edit', input: { book_id: bookId, asset_id: current.target.artifactId, op: 'analyze' } }],
+        calls: [{ tool_name: EDIT_TOOL, input: { book_id: bookId, asset_id: current.target.artifactId, op: 'analyze' } }],
       }, { background: true }))
       if (epochRef.current !== token) return
       commit((value) => ({
@@ -448,7 +513,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     const target = current.target
     commit((value) => ({ ...value, analysisPhase: { step: 'running', status: 'queued', jobId: 0 } }))
     try {
-      const response = analyzeSchema.parse(await call('auto_edit', {
+      const response = analyzeSchema.parse(await call(EDIT_TOOL, {
         book_id: bookId,
         asset_id: target.artifactId,
         ...(target.notebookId ? { notebook_id: target.notebookId } : {}),
@@ -461,7 +526,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
         lastAnalysisRef.current = response.analysis
         commit((value) => {
           if (!value.source) return value
-          const built = buildAutoEditPlan(segmentSourceFrom(value.source), response.draft.anchors, value.sections)
+          const built = buildAutoEditPlan(segmentSourceFrom(value.source), response.draft.anchors, value.sections, value.style)
           const key = draftKeyFor(bookId, target.artifactId)
           const previous = keptDraftsRef.current.get(key)
           keptDraftsRef.current.set(key, {
@@ -469,8 +534,10 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
             serverRevision: response.draft.revision,
             anchors: built.anchors,
             sections: value.sections,
+            styleId: value.style.id,
             anchorsDirty: false,
             sectionsDirty: previous?.sectionsDirty ?? false,
+            styleDirty: previous?.styleDirty ?? false,
           })
           return {
             ...value,
@@ -502,12 +569,12 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     const current = stateRef.current
     const token = epochRef.current
     if (!ready || !bookId || current.bookId !== bookId || !current.target || !current.source || !current.anchors || !current.plan) {
-      return { ok: false, message: 'Auto-edit draft is not ready to render.' }
+      return { ok: false, message: 'The edit is not ready to render.' }
     }
     const target = current.target
     commit((value) => ({ ...value, rendering: true, error: null }))
     try {
-      const response = recordOf(await call('auto_edit', {
+      const response = recordOf(await call(EDIT_TOOL, {
         book_id: bookId,
         asset_id: target.artifactId,
         ...(target.notebookId ? { notebook_id: target.notebookId } : {}),
@@ -516,6 +583,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
         request_id: crypto.randomUUID(),
         anchors: current.anchors,
         sections: current.sections,
+        style_id: current.style.id,
       }, { chat }))
       const result = await pollJob(bookId, Number(response.job_id), token)
       const cellId = typeof result.cell_id === 'string' ? result.cell_id : undefined
@@ -523,7 +591,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
       keptDraftsRef.current.delete(draftKeyFor(bookId, target.artifactId))
       return {
         ok: true,
-        message: address ? `Auto-edit created as ${address}` : 'Auto-edit render finished',
+        message: address ? `Edit created as ${address}` : 'Edit render finished',
         cellId,
         address,
       }
@@ -542,6 +610,7 @@ export function useAutoEdit({ bookId, ready, call }: { bookId: string | null; re
     close,
     setAnchors,
     setSection,
+    setStyle,
     setFocusAnchor,
     setFocusPoint,
     setPlayheadSeconds,

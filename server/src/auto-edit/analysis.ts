@@ -299,7 +299,7 @@ async function extractAutoEditFrames(
     if (stdout.length > 0) frames.push({ time, buffer: stdout });
   }
   if (frames.length === 0) {
-    throw new Error("No video frames could be read for auto-edit analysis.");
+    throw new Error("No video frames could be read to find the moment.");
   }
   return frames;
 }

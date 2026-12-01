@@ -1,22 +1,8 @@
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { findCanonicalMediaFile } from "./original-media-file.js";
 import type { Engine, NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
-import { z } from "zod";
-import { INTELLIGENCE_MODEL } from "./openai-intelligence.js";
 import { coldOpenRangeError } from "./cold-open-model.js";
 import { placeAfterArtifact } from "./notebook-placement.js";
-
-const coldOpenSuggestionSchema = z.object({
-  sourceArtifactId: z.string().uuid(),
-  sourceObjectHash: z.string().min(1),
-  durationSeconds: z.number().finite().min(0.5),
-  fps: z.number().finite().positive(),
-  startSeconds: z.number().finite().nonnegative(),
-  endSeconds: z.number().finite().positive(),
-  reason: z.string().min(1),
-  model: z.string().min(1),
-});
 
 export async function coldOpenSource(engine: Engine, artifactId: string, expectedHash?: string) {
   const artifact = engine.artifacts.get(artifactId);
@@ -26,7 +12,7 @@ export async function coldOpenSource(engine: Engine, artifactId: string, expecte
   if (!manifest.ok) throw new Error(manifest.error.message);
   const file = findCanonicalMediaFile(manifest.value.files, artifact.value.kind);
   if (!file) throw new Error("The source video is missing.");
-  if (expectedHash && file.objectHash !== expectedHash) throw new Error("The source video changed. Open a new cold-open review.");
+  if (expectedHash && file.objectHash !== expectedHash) throw new Error("The source video changed. Start again from the current video.");
   const streams = engine.streams.list(artifactId);
   if (!streams.ok) throw new Error(streams.error.message);
   const video = streams.value.find(stream => stream.kind === "video" && stream.sourcePath === file.name && stream.objectHash === file.objectHash);
@@ -39,25 +25,6 @@ export async function coldOpenSource(engine: Engine, artifactId: string, expecte
   return { artifact: artifact.value, file, manifest: manifest.value, path: join(manifest.value.path, file.name), durationSeconds, fps };
 }
 
-export function coldOpenCacheKey(source: Awaited<ReturnType<typeof coldOpenSource>>): string {
-  const inputs = source.manifest.files.filter(file => ["elevenlabs.json", ".analysis.gpt4otrans.json"].includes(file.name))
-    .map(file => [file.name, file.objectHash]).sort();
-  return `cold-open.suggestion.${createHash("sha256").update(JSON.stringify([1, INTELLIGENCE_MODEL, source.artifact.artifactId, source.file.objectHash, inputs])).digest("hex")}`;
-}
-
-export function readColdOpenSuggestion(engine: Engine, key: string) {
-  const parsed = coldOpenSuggestionSchema.safeParse(engine.settings.get(key));
-  if (!parsed.success || coldOpenRangeError(parsed.data.startSeconds, parsed.data.endSeconds, parsed.data.durationSeconds)) return null;
-  return parsed.data;
-}
-
 export function coldOpenDestination(notebook: NotebookDocument, sourceArtifactId: string): { cells: NotebookCell[]; slot: NotebookGridSlot } {
   return placeAfterArtifact(notebook, sourceArtifactId, "The notebook needs one empty cell for the cold-open copy.");
-}
-
-export function checkColdOpenNotebook(engine: Engine, notebookId: string | undefined, sourceArtifactId: string): void {
-  if (!notebookId) return;
-  const notebook = engine.notebooks.read(notebookId);
-  if (!notebook.ok) throw new Error(notebook.error.message);
-  coldOpenDestination(notebook.value, sourceArtifactId);
 }

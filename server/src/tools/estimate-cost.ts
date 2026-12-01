@@ -281,7 +281,7 @@ async function estimateOne(engine: Engine, toolName: string, input: Record<strin
   if (toolName === "dub_video") return estimateDubVideo(engine, input);
   if (toolName === "analyze_image_subjects") return estimateSubjectAnalysis(engine, input);
   if (toolName === "edit_image_subjects") return estimateImageEdit(input);
-  if (toolName === "auto_edit") return estimateAutoEdit(engine, input);
+  if (toolName === "edit_video") return estimateAutoEdit(engine, input);
   if (toolName === "rewrite_prompt" || toolName === "chat" || ANALYSIS_TOOLS.has(toolName)) return estimateLanguageCall(toolName, input);
   return unavailable(`no cost adapter registered for tool '${toolName}'`);
 }

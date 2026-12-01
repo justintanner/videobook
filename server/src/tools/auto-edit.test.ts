@@ -82,7 +82,7 @@ async function audioRmsWindow(path: string, startSeconds: number, durationSecond
   return Math.sqrt(sum / pcm.length);
 }
 
-describe("auto_edit tool", () => {
+describe("edit_video tool", () => {
   let fixtureRoot = "";
   let root = "";
   let engine: Engine;
@@ -170,7 +170,7 @@ describe("auto_edit tool", () => {
     expect(jsonSchema.properties.cues).not.toHaveProperty("items");
 
     const prompt = buildChatRoutingPrompt("book", buildRoutableTools(getAllToolDefs(engine)));
-    expect(prompt).not.toContain("- auto_edit:");
+    expect(prompt).not.toContain("- edit_video:");
   });
 
   it("returns default draft on get with no provider key, renders into a new cell, versions on second render, and forgets cleanly", async () => {
@@ -237,7 +237,7 @@ describe("auto_edit tool", () => {
       if (!notebookAfter1.ok) throw new Error(notebookAfter1.error.message);
       expect(notebookAfter1.value.cells).toHaveLength(2);
       const outputCell1 = notebookAfter1.value.cells.find((cell) => cell.id === result1.cell_id)!;
-      expect(outputCell1.label).toBe("Original — Auto-edit");
+      expect(outputCell1.label).toBe("Original — Edit");
 
       const afterGet = parseResult<AutoEditGetResponse>(await call({ op: "get" }));
       expect(afterGet.draft.default).toBe(false);

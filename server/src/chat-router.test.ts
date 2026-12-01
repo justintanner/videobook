@@ -89,14 +89,20 @@ describe("chat routing catalog", () => {
     });
     expect(prompt).toContain("- show_graphics: Open the on-screen graphics editor");
     expect(prompt).toContain("- For show_graphics: use when the user asks to add, edit, style or move on-screen graphics");
-    expect(getRoutableTool(tools, "show_auto_edit")).toMatchObject({
+    expect(getRoutableTool(tools, "show_edit")).toMatchObject({
       effect: "view",
       autoApply: true,
-      params: ["asset_id"],
+      params: ["asset_id", "preset"],
       requiredParams: ["asset_id"],
     });
-    expect(prompt).toContain("- show_auto_edit: Open the auto-edit review sheet");
-    expect(prompt).toContain("- For show_auto_edit: to auto-edit a clip, or to add a cold open with a replay and slow-motion effect, use show_auto_edit. Never generate a new video for it");
+    expect(prompt).toContain("- show_edit: Open the Edit sheet for one notebook video with a preset");
+    expect(prompt).toContain("- For show_edit: to edit a clip, add a cold open or an exciting highlight before the full clip");
+    expect(getRoutableTool(tools, "show_auto_edit")).toBeUndefined();
+    expect(getRoutableTool(tools, "prepare_cold_open")).toBeUndefined();
+    expect(getRoutableTool(tools, "timewarp_video")).toBeUndefined();
+    expect(prompt).not.toContain("Edit presets in this book");
+    expect(buildChatRoutingPrompt("my-book", tools, undefined, ["Crash replay", "Smart Local"]))
+      .toContain('Edit presets in this book (show_edit preset): "Crash replay", "Smart Local"');
   });
 
   it("routes a zoom on existing footage to the free local zoom_video", () => {
@@ -220,7 +226,6 @@ describe("chat routing catalog", () => {
     });
     expect(getRoutableTool(tools, "trim_video")?.autoApply).toBe(false);
     expect(getRoutableTool(tools, "split_video")?.autoApply).toBe(false);
-    expect(getRoutableTool(tools, "prepare_cold_open")).toMatchObject({ effect: "mutation", autoApply: false });
     expect(getRoutableTool(tools, "post")).toMatchObject({
       effect: "mutation",
       autoApply: false,
@@ -296,7 +301,7 @@ describe("chat routing catalog", () => {
     expect(prompt).toContain("Recent conversation:");
     expect(prompt).toContain("remaining/rest/remainder");
     expect(prompt).toContain('"remove the last 2s" is tail_seconds 2');
-    expect(prompt).toContain("use prepare_cold_open");
+    expect(prompt).toContain("use show_edit");
     expect(prompt).toContain("use post with to icloud");
     expect(prompt).toContain("Use to download for a download link or a manual upload");
     expect(prompt).toContain("the user picks in place or a new cell in the review");
@@ -641,7 +646,7 @@ describe("chat timestamp parameters", () => {
       "cut_end",
     ]);
     expect(TIMESTAMP_PARAMS).not.toHaveProperty("download_video");
-    expect(TIMESTAMP_PARAMS.timewarp_video).toEqual(["start_seconds", "end_seconds"]);
+    expect(TIMESTAMP_PARAMS.change_video_speed).toEqual(["start_seconds", "end_seconds"]);
   });
 
   it("defines nested timestamp fields", () => {

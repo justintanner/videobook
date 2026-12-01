@@ -412,7 +412,7 @@ export function AutoEditPreview({
           <video
             ref={videoRef}
             src={mediaUrl}
-            aria-label="Auto-edit preview"
+            aria-label="Edit preview"
             data-segment-id={activeRange?.segment.id ?? ''}
             playsInline
             preload="auto"

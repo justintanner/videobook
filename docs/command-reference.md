@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (220)
+## MCP endpoints (217)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -26,7 +26,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `attach_library_asset` — Copy a foreign Library asset into a book and attach it to a media slot
 - `audio_boost` — Boost audio volume of a video or audio asset using a linear multiplier (1.0–4.0). Operates in-place with git versioning.
 - `audio_mix` — Mix a video or audio layer asset into a target video or audio asset in place, starting at 0 seconds at volume 0-100; the target keeps its duration and picture.
-- `auto_edit` — Read a video's auto-edit draft, find the hook and best moment with AI analysis (paid), render an auto-edit into a new cell locally for free without changing the source video, or learn a style from a reference edit and its raw source locally.
 - `backfill_asset_tags` — Tag the assets already in a book. 'start' adopts cached analysis; allow_analysis permits provider calls. Pause and cancel stop new work; already queued analysis may finish. Resume continues saved progress.
 - `book_archive` — Local export-book/import-book CLI coordination: prepare a consistent snapshot, reserve an import workspace, adopt a validated book, or release scratch files. Archive bytes stay on the local filesystem.
 - `cancel_job` — Cancel a queued or running persistent job by job_id. For a leftover provider task after local jobs have finished, pass asset_id and its expected_task_id to cancel local tracking and retain media; this does not cancel the request at the provider.
@@ -70,8 +69,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `dub_video` — Dub a book video into 1-5 target languages with HeyGen Translate (fal). Each language creates a new dubbed video artifact with automatic transcription enabled; the source video is untouched.
 - `duplicate_asset` — Duplicate a media asset and place its notebook cell at an optional destination or directly below the source
 - `edit_asset_tag` — Add, remove or restore one tag on an asset. add makes a manual tag that survives re-analysis; removing an automatic tag records a dismissal so re-analysis cannot bring it back; restore clears that dismissal.
-- `edit_cold_open` — Create the cold-open copy from a reviewed prepare_cold_open suggestion: the chosen range, a hard cut, then the full original clip. The source is kept; poll list_jobs for the new asset.
 - `edit_image_subjects` — Remove, semantically edit, or replace selected cached image subjects and user-drawn regions into a new connected notebook image
+- `edit_video` — Edit a video with a preset (Crash replay: cold open, replays, push-in and slow-motion crash; or a preset learned in this book): read the draft and presets, find the hook and best moment with AI analysis (paid), render the edit into a new cell locally for free without changing the source video, or learn a preset from a reference edit and its raw source locally.
 - `enqueue_notebook_run` — Revalidate and enqueue a persisted aggregate workbook plan
 - `enqueue_sequence_export` — Queue a confirmed canonical sequence export after revalidating its exact revision
 - `ensure_notebook_workflow_scaffold` — Ensure the seven-stage VIDEO→CONCAT workflow scaffold exists
@@ -145,7 +144,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `plan_sequence_export` — Create a queued export CommandPlan for a validated canonical sequence revision
 - `plan_sequence_sound_effects` — Suggest existing indexed audio moments for timed story beats as a selectable CommandPlan
 - `post` — Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.
-- `prepare_cold_open` — Suggest an exciting 2-5 second highlight of a video for a cold open (cached, or an analysis job to read with list_jobs). Start here for cold opens: review the range, then create the copy with edit_cold_open.
 - `prepare_search_reference` — Prepare an existing image or video asset for temporary reverse search
 - `preview_edit_intent` — Preview one CommandPlan edit stage through the canonical engine diff
 - `preview_notebook_generation` — Preview the exact provider payload a generation cell would submit, without running it
@@ -212,7 +210,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `suggest_sequence_coverage` — Rank existing visual moments for a sequence range before offering generation
 - `suggest_sfx` — Suggest timed sound effects for a video from its frames and transcript in a background job. Needs a transcript; mix the result in with apply_sfx. Returns status cached with the earlier sound effects when the same video and transcript were already reviewed; pass force for fresh suggestions.
 - `sync_video_to_audio` — Smoothly retime a video's picture through multiple anchors while preserving its original audio unchanged.
-- `timewarp_video` — Retime one video range and compensate the remaining picture to preserve the original duration and audio.
 - `transcribe` — Transcribe a video or audio asset: word-timed ElevenLabs speech-to-text when available, otherwise OpenAI speech-to-text. Returns status cached when the current audio already has a transcript with these settings; a repeated or concurrent request joins the running job.
 - `translate_subtitles` — Translate an asset's transcript subtitles into another language for renders with that subtitle_language. Returns status cached when the current transcript already has that translation; a repeated or concurrent request joins the running job.
 - `trending_research` — Schedule, unschedule, list, run or inspect country TikTok research. New schedules default to ranking=authentic. This skips clips picked on earlier days and screens out likely paid reach, photo posts, posts flagged as AI-generated, and clips outside the view, age or duration limits. At the cut, a vision model checks screened candidates against the brief using the post and its cover when available. Clips scoring at least 6/10 for fit are ranked by fit and earned engagement. The optional criteria object sets minViews (minimum views), maxAgeDays (maximum days since posting), maxDurationSeconds (maximum clip length), brief (what the researcher wants to find) and judgeLimit (maximum new checks per cut, default 40). Each gpt-5.6-sol check records usage on the control book and measured about $0.0053 in Thailand research. The cut reuses cached verdicts for the same brief. With judgeLimit=0, a missing OPENAI_API_KEY, or no usable verdicts, the cut ranks on earned engagement alone. Status shows the effective criteria and the judge's availability and limit. With substitute_failures=true, a clip whose download fails for good (after three attempts, or at once when the post is removed or unavailable and a runner-up is left) is replaced on the cut's local date by the next runner-up from the same cut, never delivering more than top_n clips; authentic cuts substitute only runners-up whose check scored at least 6/10. The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule disables future automatic runs and preserves research history. After each cutoff, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book; archive_top_clips archives their completed clips first, and the archiving's provider usage is copied into the control book too. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, Endless and TikTok Creative Center, and transcription off. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: comedy, daily-life, animals, cars). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, and status use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.
@@ -231,7 +228,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (271; 110 dedicated command routes)
+## Slash actions (269; 108 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -254,7 +251,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/attach-library-asset` — Copy a foreign Library asset into a book and attach it to a media slot; MCP: `attach_library_asset`
 - `/audio-boost` — Boost audio volume of a video or audio asset (linear multiplier, 1.0–4.0). In-place with git versioning.; MCP: `audio_boost`
 - `/audio-mix` — Mix a video or audio asset onto another at a lower volume, editing the target in-place.; MCP: `audio_mix`
-- `/auto-edit` — Preview a cold open, instant replays, push-in and slow-motion crash beat on the source video, then render a new copy; UI: `open_auto_edit`
 - `/backfill-asset-tags` — Tag the assets already in a book. 'start' adopts cached analysis; allow_analysis permits provider calls. Pause and cancel stop new work; already queued analysis may finish. Resume continues saved progress.; MCP: `backfill_asset_tags`
 - `/books` — Open the book selector dropdown; UI: `open_projects`
 - `/cancel-job` — Cancel a queued or running persistent job by job_id. For a leftover provider task after local jobs have finished, pass asset_id and its expected_task_id to cancel local tracking and retain media; this does not cancel the request at the provider.; MCP: `cancel_job`
@@ -299,8 +295,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/dub` (aliases: `/translate-video`) — Dub a video into up to 5 other languages with HeyGen Translate: each language becomes a new video beside the source, which stays unchanged. End with precision for better lip sync, or voice-only to leave the lips as they are; MCP: `dub_video`
 - `/duck` — Lower background audio beneath a narration clip; preview or workspace operation
 - `/duplicate` (aliases: `/export-to`) — Duplicate an asset into an optional notebook destination, or into another project with --project; MCP: `duplicate_asset`
+- `/edit` (aliases: `/auto-edit`, `/edit-cold-open`) — Edit a video with a preset: preview the cold open, replays, push-in and slow-motion crash (or a preset learned in this book) on the source, adjust any section, then render a new copy; UI: `open_edit`
 - `/edit-asset-tag` — Add, remove or restore one tag on an asset. add makes a manual tag that survives re-analysis; removing an automatic tag records a dismissal so re-analysis cannot bring it back; restore clears that dismissal.; MCP: `edit_asset_tag`
-- `/edit-cold-open` — Review an AI-selected highlight, then create a copy with the highlight followed by the full original clip; UI: `open_cold_open`
 - `/edit-image-subjects` — Remove, semantically edit, or replace selected cached image subjects and user-drawn regions into a new connected notebook image; MCP: `edit_image_subjects`
 - `/enqueue-notebook-run` — Revalidate and enqueue a persisted aggregate workbook plan; MCP: `enqueue_notebook_run`
 - `/enqueue-sequence-export` — Queue a confirmed canonical sequence export after revalidating its exact revision; MCP: `enqueue_sequence_export`
@@ -479,7 +475,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/suggest-cuts` — Suggest video trims for pacing and transitions, using dialogue when available; MCP: `suggest_cuts`
 - `/suggest-sequence-coverage` — Rank existing visual moments for a sequence range before offering generation; MCP: `suggest_sequence_coverage`
 - `/sync-audio` — Smoothly retime video action to match fixed original-audio cues at multiple anchors; MCP: `sync_video_to_audio`
-- `/timewarp` — Retime one scene while compensating the rest of the picture and preserving the original audio and duration; MCP: `timewarp_video`
 - `/tool-apply-sfx` — Generate ElevenLabs sound effects and mix them into a video's audio in place, one cue per entry at its timestamp and duration. Get entries from suggest_sfx; use apply_builtin_sfx for free built-in sounds.; MCP: `apply_sfx`
 - `/tool-post` — Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.; MCP: `post`
 - `/tool-rename-all` — Relabel video and image assets in bulk. dry_run proposes descriptive labels from their analysis, transcript and prompts; pass edited renames with dry_run false to apply. Labels are display-only.; MCP: `rename_all`

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { SegmentSource } from '../../server/src/auto-edit/plan'
-import { buildAutoEditPlan, DEFAULT_AUTO_EDIT_SECTIONS, type AutoEditAnchors } from '../../server/src/auto-edit/style'
+import { buildAutoEditPlan, CRASH_REPLAY, DEFAULT_AUTO_EDIT_SECTIONS, type AutoEditAnchors } from '../../server/src/auto-edit/style'
 import { AutoEditBody, AutoEditSheet } from '@/components/videobook/auto-edit/AutoEditSheet'
 import { buildAutoEditSegmentRanges } from '@/videobook/auto-edit-preview'
 import { buildAutoEditLaneItems, buildAutoEditTimelineLayout } from '@/videobook/auto-edit-review'
@@ -58,6 +58,8 @@ function makeEditor(overrides: Partial<AutoEditState> = {}): AutoEditEditor {
     },
     anchors: built.anchors,
     sections,
+    style: CRASH_REPLAY,
+    styles: [{ id: CRASH_REPLAY.id, name: CRASH_REPLAY.name, beats: [] }, { id: 'learned-1', name: 'Smart Local', beats: [] }],
     plan: built.plan,
     cues: built.cues,
     changes: overrides.changes ?? built.changes,
@@ -73,6 +75,7 @@ function makeEditor(overrides: Partial<AutoEditState> = {}): AutoEditEditor {
     close: () => undefined,
     setAnchors: () => null,
     setSection: () => undefined,
+    setStyle: async () => undefined,
     setFocusAnchor: () => undefined,
     setFocusPoint: () => undefined,
     setPlayheadSeconds: () => undefined,
@@ -89,7 +92,7 @@ describe('AutoEditSheet server render', () => {
   it('renders the timeline with readable segments, markers, beats, and the key-missing reason', () => {
     const editor = makeEditor({ analysisAvailable: false })
     const html = renderToStaticMarkup(createElement(AutoEditBody, { editor }))
-    const items = buildAutoEditLaneItems(buildAutoEditSegmentRanges(editor.state.plan!), editor.state.anchors!)
+    const items = buildAutoEditLaneItems(buildAutoEditSegmentRanges(editor.state.plan!), editor.state.anchors!, CRASH_REPLAY)
     const blocks = buildAutoEditTimelineLayout(items)
 
     expect(segmentNames(html)).toEqual(['Cold open', 'Body', 'Replay', 'Punch-in', 'Push-in', 'Crash', 'Ending'])
@@ -116,7 +119,7 @@ describe('AutoEditSheet server render', () => {
   })
 
   it('omits switched-off blocks and shows normalizeAnchors changes as non-blocking notices', () => {
-    const notice = 'Trimmed the cold-open hook to end before the moment peak.'
+    const notice = 'Moved the cold-open hook inside the kept range.'
     const editor = makeEditor({
       anchors: { ...FIXED_ANCHORS, cuts: [{ start: 2, end: 2.5 }] },
       sections: { ...DEFAULT_AUTO_EDIT_SECTIONS, coldOpen: false, crash: false },
@@ -146,7 +149,9 @@ describe('AutoEditSheet server render', () => {
     expect(html).toContain(notice)
     expect(html).toContain('High confidence')
     expect(html).toContain('Person leaps across sofa.')
-    expect(html).toContain('Auto-edit · Crash replay')
+    expect(html).toContain('Edit · Crash replay')
+    expect(html).toContain('>EDIT<')
+    expect(html).toMatch(/<select[^>]*><option value="crash_replay" selected="">Crash replay<\/option><option value="learned-1">Smart Local<\/option><\/select>/)
     expect(html).toContain('1080×1920 · 10.00s · 30 fps → ')
 
     const renderPos = html.indexOf('Render <kbd>↵</kbd>')

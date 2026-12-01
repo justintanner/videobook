@@ -56,7 +56,6 @@ type ZodConstraintSchema = { _def?: unknown; unwrap?: () => unknown };
 const TIMESTAMP_PARAMS: Record<string, string[]> = {
   trim_video: ["trim_start", "trim_end", "cut_start", "cut_end"],
   extract_frame: ["timestamp"],
-  timewarp_video: ["start_seconds", "end_seconds"],
   change_video_speed: ["start_seconds", "end_seconds"],
 };
 
@@ -107,7 +106,6 @@ function effectForTool(
   category: RoutableToolInfo["category"],
 ): Exclude<RoutableToolInfo["effect"], "view"> {
   if (category === "generation") return "generation";
-  if (name === "prepare_cold_open") return "mutation";
   if (
     READ_ONLY_TOOL_NAMES.has(name)
     || READ_ONLY_TOOL_PREFIXES.some((prefix) => name.startsWith(prefix))
@@ -142,7 +140,7 @@ function constraintsForTool(definition: RoutableDefinition): string[] {
   });
 }
 
-const EDITOR_ONLY_TOOL_NAMES = new Set(["caption_video", "video_graphics", "remove_video_graphics", "auto_edit"]);
+const EDITOR_ONLY_TOOL_NAMES = new Set(["caption_video", "video_graphics", "remove_video_graphics", "edit_video"]);
 
 function buildRoutableTools(definitions: ToolDef[]): RoutableToolInfo[] {
   const tools = definitions
@@ -726,6 +724,7 @@ function buildChatRoutingPrompt(
   bookName: string,
   tools: RoutableToolInfo[],
   historyContext?: string,
+  editPresets: readonly string[] = [],
 ): string {
   const toolLines = tools.map(routingToolLine).join("\n");
   const chainTools = tools.filter((tool) => CHAIN_TOOL_CATALOG[tool.name])
@@ -742,7 +741,7 @@ Available tools (arguments in parentheses; * marks a required argument and name=
 ${toolLines}
 
 Current book: ${bookName}
-${historyBlock}
+${editPresets.length > 0 ? `Edit presets in this book (show_edit preset): ${editPresets.map((name) => JSON.stringify(name)).join(", ")}\n` : ""}${historyBlock}
 Given a user query (possibly with @asset references), determine:
 1. tool: Which tool to use
 2. params: Parameters to pass
@@ -758,12 +757,10 @@ Parameter guidelines:
 - For duplicate_asset, use asset_id for the source, pass an explicit empty grid address as destination without @, and omit destination when the copy should go directly below the source
 - For download_video, pass only the source URL. Downloads start immediately and always keep the whole clip, including when the URL has a playback timestamp. Trimming is a separate edit after the download
 - When the user wants a first clip of a stated length plus the remaining/rest/remainder, use split_video with cut_points set to that length. Use split_video with durations for chunks of stated lengths and scenes true for one clip per scene
-- When the user asks for a cold open or an exciting highlight before the full clip, use prepare_cold_open. The user reviews its range before edit_cold_open creates the copy. Never invent source hashes or request IDs.
 - When the user wants to post, send, deliver, or save a clip or Post to the phone or iPhone, or deliver it without naming a service, use post with to icloud. Use to download for a download link or a manual upload, and to x only when the user names X or Twitter
 - Use trim_video for every request that removes part of one video or keeps one range of it: "remove the last 2s" is tail_seconds 2, "drop the first 3s" is head_seconds 3, "cut 10s to 12s" is cut_start/cut_end, "a clip from 15s to 44s" is trim_start/trim_end. Omit output; the user picks in place or a new cell in the review
 - When the user asks to trim or tighten a video for better pacing, timing or transitions without specifying cut ranges, use suggest_cuts and preserve the editing goal in instructions. It can assess visual pacing without a transcript. Never invent trim timestamps
 - For timestamps (trim_start, trim_end, cut_start, cut_end, cut_points, start_time, end_time, start_seconds, end_seconds, timestamp): parse to seconds as a number (e.g., "1:30" → 90, "2m20s" → 140)
-- For timewarp_video: stretch_factor is a duration multiplier; values above 1 slow and lengthen the selected picture, while values below 1 accelerate and shorten it
 - To zoom in on part of an existing video use zoom_video, which is local and free; never generate a new video for a zoom on existing footage. Each zooms entry is {start_seconds, end_seconds, scale, focus_x, focus_y, ramp_in_seconds, ramp_out_seconds, sound, return_sound}; omit end_seconds to stay zoomed to the end
 - For sync_video_to_audio: anchors is an ordered array. Each anchor has video_seconds plus exactly one target: audio_seconds for an explicit audio time or audio_cue for transcript words. Convert nested timestamp values to seconds and preserve audio_cue text exactly. The original audio stays fixed; only the picture is retimed
 - For every image or video generation tool, build the initial prompt from the user's requested result plus every consumed notebook cell and referenced media input
@@ -793,7 +790,7 @@ Parameter guidelines:
 - Subtitles and captions are not dubbing: to translate a video's subtitles use translate_subtitles, and to add or style captions in another language use show_subtitles. Never use dub_video for a subtitle, caption or transcript request
 - For show_graphics: use when the user asks to add, edit, style or move on-screen graphics (osg) on one video: a headline or title, a second line, a source credit, a logo or text drawn over the picture. It opens the graphics editor, where the user reviews and renders. Pass that video's resolved asset ID as asset_id; put the words the user gives for the title in headline, for a line under it in secondary and for a source credit in credit, exactly as given, and omit any the user did not give
 - For show_video_cleanup: use when the user asks to remove or erase burned-in titles, subtitles, OSG, text or logos from a video. It opens local detection and region review before making a cleaned copy.
-- For show_auto_edit: to auto-edit a clip, or to add a cold open with a replay and slow-motion effect, use show_auto_edit. Never generate a new video for it
+- For show_edit: to edit a clip, add a cold open or an exciting highlight before the full clip, or add instant replays, a push-in, slow motion or a crash or glitch beat on its best moment, use show_edit. Pass preset only when the user names one or asks for an edit like one, with a name copied exactly from the edit presets listed above; omit it otherwise. Never generate a new video for it
 - plan_chat_command is only for timeline sequence edits such as trim, move, split, insert at a frame, or captions. media_context is an optional single object {notebook_id, cell_id, artifact_id} for one fullscreen clip — never an array of clips
 - Timeline audio positions (start_frame, duration_frames) are in frames at 30 fps — convert seconds to frames (e.g., "at 5 seconds" → start_frame: 150)
 - Do NOT include book_id in params — it is injected automatically

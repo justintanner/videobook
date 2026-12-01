@@ -272,15 +272,6 @@ describe('transformation endpoints over HTTP MCP', () => {
     expect((await appendAudioClip(client, bookId, target)).durationFrames).toBe(90)
   })
 
-  it('retimes a selected range while preserving full duration and audio', async () => {
-    const id = await video()
-    const originalLevel = await rms(id, 'original.mp4')
-    await call('timewarp_video', { asset_id: id, start_seconds: 0.5, end_seconds: 1.5, stretch_factor: 1.5 })
-    await idle()
-    expect((await probe(id, 'original.mp4')).videoDuration).toBeCloseTo(3, 1)
-    expect((await rms(id, 'original.mp4')) / originalLevel).toBeCloseTo(1, 2)
-  })
-
   it('preserves variable frame spacing when requesting an exact duration', async () => {
     const path = join(rootDir, 'variable.mp4')
     await execFileAsync(FFMPEG, ['-y', '-f', 'lavfi', '-i', 'testsrc2=s=160x96:r=24:d=3', '-vf', "select='if(lt(t,1.5),not(mod(n,2)),1)'", '-fps_mode', 'vfr', '-c:v', 'libx264', path])

@@ -406,14 +406,12 @@ function jobTypeToAssetWorkKind(
     case "render_graphics":
     case "render_auto_edit":
       return { kind: "render" };
-    case "edit_cold_open":
     case "splice_video":
     case "smooth_scene_concat":
       return { kind: "splice" };
     case "reverse_video":
       return { kind: "reverse" };
     case "change_video_speed":
-    case "timewarp_video":
     case "sync_video_to_audio":
       return { kind: "change_speed" };
     case "replace_video_audio":

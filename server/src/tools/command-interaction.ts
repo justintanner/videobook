@@ -5,9 +5,9 @@ export const FULLSCREEN_COMMANDS: readonly string[] = ["/notebook", "/music-vide
 export const PREVIEW_COMMANDS: readonly string[] = [
   "/trim", "/trim-audio", "/overlay", "/translate-subs", "/post", "/crop", "/describe", "/suggest-cuts",
   "/analyze-jokes", "/sfx", "/goal", "/run", "/rename-all",
-  "/edit-cold-open", "/auto-edit", "/watermark", "/rewrite", "/make-cover-song", "/archive",
+  "/edit", "/watermark", "/rewrite", "/make-cover-song", "/archive",
   "/extend-audio", "/remove-sound", "/clean-audio", "/dub", "/vocals", "/transcribe", "/subs", "/settings",
-  "/speed", "/timewarp", "/zoom",
+  "/speed", "/zoom",
   "/sync-audio", "/splice", "/split", "/skeleton", "/speak", "/caption", "/duck", "/fit",
   "/gap", "/insert", "/move", "/overwrite", "/clip-audio", "/rough-cut", "/export",
 ];

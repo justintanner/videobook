@@ -27,6 +27,20 @@
   white-space: nowrap;
 }
 
+.auto-edit-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #7fa992;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.auto-edit-preset select {
+  max-width: 180px;
+  font-size: 12px;
+}
+
 .auto-edit-body {
   --auto-edit-muted: #7fa992;
   --auto-edit-bright: #d5f8e4;

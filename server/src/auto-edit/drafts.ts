@@ -68,7 +68,7 @@ export class AutoEditServiceError extends Error {
 export const AUTO_EDIT_RENDER_JOB = "render_auto_edit";
 export const AUTO_EDIT_SOURCE_OPERATION = "auto_edit";
 
-const FULL_NOTEBOOK_MESSAGE = "The notebook needs one empty cell for the auto-edit copy.";
+const FULL_NOTEBOOK_MESSAGE = "The notebook needs one empty cell for the edited copy.";
 const BUSY_STATES: ReadonlySet<string> = new Set([
   "uploading", "loading", "generating", "processing", "trimming", "cropping", "splicing",
   "reversing", "changing-speed", "replacing-audio", "rendering", "downloading", "deleting",
@@ -94,6 +94,7 @@ export interface StoredAutoEditDraft {
   sourceHash: string;
   anchors: AutoEditAnchors;
   sections: AutoEditSections;
+  styleId?: string;
   changes?: string[];
 }
 
@@ -135,7 +136,7 @@ export interface AutoEditGetResponse {
   plan: SegmentPlan;
   cues: AutoEditCue[];
   changes: string[];
-  style: { id: string; name: string };
+  style: AutoEditStyle;
   styles: AutoEditStyleSummary[];
   analysis: AutoEditAnalysisView;
   analysis_available: boolean;
@@ -201,12 +202,12 @@ export async function readAutoEditSource(
   const artifact = engine.artifacts.get(artifactId);
   if (!artifact.ok) throw new Error(artifact.error.message);
   if (artifact.value.kind !== "video" && artifact.value.kind !== "final") {
-    throw new Error("Choose a video cell for auto-edit.");
+    throw new Error("Choose a video cell to edit.");
   }
   const status = await engine.status.get(artifactId);
   if (!status.ok) throw new Error(status.error.message);
   if (BUSY_STATES.has(status.value)) {
-    throw new Error("The video is still processing. Wait for it to finish before auto-editing.");
+    throw new Error("The video is still processing. Wait for it to finish before editing.");
   }
   const manifest = await engine.files.manifest(artifactId);
   if (!manifest.ok) throw new Error(manifest.error.message);
@@ -215,7 +216,7 @@ export async function readAutoEditSource(
     throw new Error("The source video is missing. Wait for it to finish processing.");
   }
   if (expectedHash && file.objectHash !== expectedHash) {
-    throw new Error("The source video changed since review. Reload auto-edit before rendering.");
+    throw new Error("The source video changed since review. Reopen Edit before rendering.");
   }
   const streams = engine.streams.list(artifactId);
   if (!streams.ok) throw new Error(streams.error.message);
@@ -224,7 +225,7 @@ export async function readAutoEditSource(
   );
   const video = matching.find((stream) => stream.kind === "video" && stream.video);
   if (!video?.video) {
-    throw new Error("Wait for the video to finish processing before auto-editing.");
+    throw new Error("Wait for the video to finish processing before editing.");
   }
   const durationSeconds = video.durationTicks * video.timeBase.numerator / video.timeBase.denominator;
   if (!(durationSeconds > 0)) {
@@ -266,6 +267,7 @@ export function readStoredAutoEditDraft(engine: Engine, artifactId: string): Sto
     sourceHash: raw.sourceHash,
     anchors: anchors.data,
     sections: sections.data,
+    ...(typeof raw.styleId === "string" && raw.styleId ? { styleId: raw.styleId } : {}),
     ...(changes && changes.length > 0 ? { changes } : {}),
   };
 }
@@ -277,12 +279,14 @@ export function saveAutoEditDraft(
   anchors: AutoEditAnchors,
   sections: AutoEditSections,
   changes?: readonly string[],
+  styleId?: string,
 ): StoredAutoEditDraft {
   const draft: StoredAutoEditDraft = {
     revision: randomUUID(),
     sourceHash,
     anchors,
     sections,
+    ...(styleId ? { styleId } : {}),
     ...(changes && changes.length > 0 ? { changes: [...changes] } : {}),
   };
   writeRenderSetting(engine, draftKey(artifactId), draft);
@@ -302,10 +306,17 @@ export function writeAutoEditAnalyzedDraft(
   changes: readonly string[] = [],
 ): StoredAutoEditDraft {
   const existing = readStoredAutoEditDraft(engine, artifactId);
-  const sections = existing && existing.sourceHash === sourceHash
-    ? existing.sections
-    : { ...DEFAULT_AUTO_EDIT_SECTIONS };
-  return saveAutoEditDraft(engine, artifactId, sourceHash, bodyFromClipStartAfterHook(anchors), sections, changes);
+  const matches = existing !== null && existing.sourceHash === sourceHash;
+  const sections = matches ? existing.sections : { ...DEFAULT_AUTO_EDIT_SECTIONS };
+  return saveAutoEditDraft(
+    engine,
+    artifactId,
+    sourceHash,
+    bodyFromClipStartAfterHook(anchors),
+    sections,
+    changes,
+    matches ? existing.styleId : undefined,
+  );
 }
 
 export function deleteAutoEditDraft(engine: Engine, artifactId: string): void {
@@ -389,18 +400,27 @@ function checkAutoEditNotebook(engine: Engine, notebookId: string | null, source
   autoEditDestination(notebook.value, sourceArtifactId);
 }
 
+function draftStyle(engine: Engine, styleId: string | undefined): AutoEditStyle {
+  try {
+    return resolveAutoEditStyle(engine, styleId);
+  } catch {
+    return CRASH_REPLAY;
+  }
+}
+
 export async function readAutoEditGet(
   engine: Engine,
   artifactId: string,
   styleId?: string,
 ): Promise<AutoEditGetResponse> {
-  const style = resolveAutoEditStyle(engine, styleId);
+  if (styleId !== undefined) resolveAutoEditStyle(engine, styleId);
   const source = await readAutoEditSource(engine, artifactId);
   const transcriptHashes = await autoEditTranscriptHashes(engine, artifactId);
   const analysisState = readAutoEditAnalysisState(engine, source.sourceHash, transcriptHashes);
   const segSource = segmentSourceOf(source);
   const saved = readStoredAutoEditDraft(engine, artifactId);
   const matches = saved !== null && saved.sourceHash === source.sourceHash;
+  const style = styleId !== undefined ? resolveAutoEditStyle(engine, styleId) : draftStyle(engine, matches ? saved.styleId : undefined);
   const anchors = matches ? saved.anchors : defaultAnchors(segSource);
   const sections = matches ? saved.sections : { ...DEFAULT_AUTO_EDIT_SECTIONS };
   const built = buildAutoEditPlan(segSource, anchors, sections, style);
@@ -426,7 +446,7 @@ export async function readAutoEditGet(
     plan: built.plan,
     cues: built.cues,
     changes,
-    style: { id: style.id, name: style.name },
+    style,
     styles: autoEditStyleSummaries(engine),
     analysis: autoEditAnalysisView(analysisState),
     analysis_available: Boolean(getApiKey("OPENAI_API_KEY")),
@@ -480,7 +500,7 @@ export async function requestAutoEditAnalysis(
   const status = job?.state === "running" || job?.state === "completing" ? "running" : "queued";
   const jobId = enqueued.jobId ?? job?.id;
   if (jobId == null) {
-    throw new Error("Auto-edit analysis could not be queued.");
+    throw new Error("The moment analysis could not be queued.");
   }
   return { status, job_id: jobId };
 }
@@ -524,10 +544,10 @@ export async function requestAutoEditRender(
     const existing = readAutoEditRenderRequest(engine, input.requestId);
     if (existing) {
       if (existing.fingerprint !== fingerprint) {
-        throw new Error("This request ID belongs to a different auto-edit render. Start a new request.");
+        throw new Error("This request ID belongs to a different edit render. Start a new request.");
       }
       if (!engine.artifacts.get(existing.outputArtifactId).ok) {
-        throw new Error("The auto-edit copy was deleted. Start a new request.");
+        throw new Error("The edited copy was deleted. Start a new request.");
       }
       if (renderRequestRunning(engine, existing) && existing.jobId !== null) {
         const job = engine.jobs.queue.get(existing.jobId);
@@ -576,14 +596,14 @@ export async function requestAutoEditRender(
     checkAutoEditNotebook(engine, input.notebookId, source.artifactId);
 
     if (savedAnchors && savedSections) {
-      saveAutoEditDraft(engine, source.artifactId, source.sourceHash, savedAnchors, savedSections);
+      saveAutoEditDraft(engine, source.artifactId, source.sourceHash, savedAnchors, savedSections, undefined, style.id);
     }
 
     let outputArtifactId = existing?.outputArtifactId;
     if (!outputArtifactId) {
       const created = await engine.artifacts.create({
         kind: "video",
-        label: `${source.label ?? "Video"} — Auto-edit`,
+        label: `${source.label ?? "Video"} — Edit`,
       });
       if (!created.ok) throw new Error(created.error.message);
       outputArtifactId = created.value.artifactId;

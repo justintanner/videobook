@@ -1,12 +1,14 @@
 import { secondsToFrame, type PlanSegment, type SegmentSource } from '../../server/src/auto-edit/plan'
 import {
-  AUTO_EDIT_ANCHOR_LIMITS,
-  CRASH_REPLAY,
   autoEditFrameLimits,
   autoEditStyleBeat,
+  type AutoEditAnchorName,
   type AutoEditAnchors,
+  type AutoEditBeat as AutoEditStyleBeat,
+  type AutoEditBeatRole,
   type AutoEditCue,
   type AutoEditSections,
+  type AutoEditStyle,
 } from '../../server/src/auto-edit/style'
 import type { AutoEditSegmentRange } from './auto-edit-preview'
 
@@ -85,19 +87,12 @@ export function autoEditWithAnchor(
 }
 
 export function autoEditAnchorRule(key: AutoEditAnchorKey): string {
-  const limits = AUTO_EDIT_ANCHOR_LIMITS
-  const startToPeak = `${seconds(limits.minStartToPeakSeconds)}–${seconds(limits.maxStartToPeakSeconds)} s`
-  const peakToEnd = `${seconds(limits.minPeakToEndSeconds)}–${seconds(limits.maxPeakToEndSeconds)} s`
   if (key === 'keep.start') return 'The edit leaves out everything before it. It stays at or before the moment start, and a hook it passes moves inside.'
-  if (key === 'keep.end') {
-    return `The edit leaves out everything after it. It stays at or after the moment end, at least ${seconds(limits.minKeepSeconds)} s after Body start, and a hook it passes moves inside.`
-  }
-  if (key === 'hook.start' || key === 'hook.end') {
-    return `The hook stays ${seconds(limits.minHookSeconds)}–${seconds(limits.maxHookSeconds)} s long.`
-  }
-  if (key === 'moment.start') return `Start sits ${startToPeak} before the peak.`
-  if (key === 'moment.peak') return `Peak sits ${startToPeak} after the start and ${peakToEnd} before the end.`
-  return `End sits ${peakToEnd} after the peak.`
+  if (key === 'keep.end') return 'The edit leaves out everything after it. It stays at or after the moment end, and a hook it passes moves inside.'
+  if (key === 'hook.start' || key === 'hook.end') return 'The hook can be any length inside the body.'
+  if (key === 'moment.start') return 'Start sits before the peak.'
+  if (key === 'moment.peak') return 'Peak sits between the start and the end.'
+  return 'End sits after the peak.'
 }
 
 export function autoEditSegmentLengthText(range: AutoEditSegmentRange): string {
@@ -134,15 +129,33 @@ export interface AutoEditLaneItem extends AutoEditTimedSpan {
   sourceEndSeconds: number
 }
 
-function trimEdges(role: PlanSegment['role'], ending: boolean, hasMomentEffects: boolean): AutoEditLaneItem['trim'] {
-  switch (role) {
+function momentKey(name: AutoEditAnchorName): AutoEditAnchorKey {
+  return `moment.${name}`
+}
+
+const ROLE_TRIM: Readonly<Record<AutoEditBeatRole, { from: AutoEditAnchorName; to: AutoEditAnchorName }>> = {
+  replay: { from: 'start', to: 'peak' },
+  push_in: { from: 'start', to: 'end' },
+  crash: { from: 'peak', to: 'end' },
+}
+
+function trimEdges(
+  segment: PlanSegment,
+  style: AutoEditStyle,
+  ending: boolean,
+  hasMomentEffects: boolean,
+): AutoEditLaneItem['trim'] {
+  switch (segment.role) {
     case 'cold_open': return { start: 'hook.start', end: 'hook.end' }
-    case 'replay': return { start: 'moment.start', end: 'moment.peak' }
-    case 'push_in': return { start: 'moment.start', end: 'moment.end' }
-    case 'crash': return { start: 'moment.peak', end: 'moment.end' }
+    case 'replay':
+    case 'push_in':
+    case 'crash': {
+      const beat = autoEditStyleBeat(style, segment.id) ?? ROLE_TRIM[segment.role]
+      return { start: momentKey(beat.from), end: momentKey(beat.to) }
+    }
     case 'body': return ending
-      ? { start: 'moment.end', end: 'keep.end' }
-      : { start: 'keep.start', end: hasMomentEffects ? 'moment.end' : 'keep.end' }
+      ? { start: momentKey(style.bodyResume), end: 'keep.end' }
+      : { start: 'keep.start', end: hasMomentEffects ? momentKey(style.bodyBreak) : 'keep.end' }
     case 'custom': return null
   }
 }
@@ -150,6 +163,7 @@ function trimEdges(role: PlanSegment['role'], ending: boolean, hasMomentEffects:
 function laneItemFrom(
   ranges: AutoEditSegmentRange[],
   anchors: AutoEditAnchors,
+  style: AutoEditStyle,
   afterBeats: boolean,
   hasMomentEffects: boolean,
 ): AutoEditLaneItem {
@@ -157,7 +171,7 @@ function laneItemFrom(
   const last = ranges[ranges.length - 1]!
   const body = first.segment.role === 'body'
   const ending = body && afterBeats
-  const trim = trimEdges(first.segment.role, ending, hasMomentEffects)
+  const trim = trimEdges(first.segment, style, ending, hasMomentEffects)
   const cuts = ranges.length - 1
   const outputDurationSeconds = last.outputEndSeconds - first.outputStartSeconds
   const lengthText = cuts > 0
@@ -180,7 +194,11 @@ function laneItemFrom(
   }
 }
 
-export function buildAutoEditLaneItems(ranges: readonly AutoEditSegmentRange[], anchors: AutoEditAnchors): AutoEditLaneItem[] {
+export function buildAutoEditLaneItems(
+  ranges: readonly AutoEditSegmentRange[],
+  anchors: AutoEditAnchors,
+  style: AutoEditStyle,
+): AutoEditLaneItem[] {
   const groups: Array<{ ranges: AutoEditSegmentRange[]; afterBeats: boolean; body: boolean }> = []
   let afterBeats = false
   for (const range of ranges) {
@@ -193,7 +211,7 @@ export function buildAutoEditLaneItems(ranges: readonly AutoEditSegmentRange[], 
     }
     groups.push({ ranges: [range], body, afterBeats })
   }
-  return groups.map((group) => laneItemFrom(group.ranges, anchors, group.afterBeats, afterBeats))
+  return groups.map((group) => laneItemFrom(group.ranges, anchors, style, group.afterBeats, afterBeats))
 }
 
 export function autoEditItemsForAnchor(items: readonly AutoEditLaneItem[], key: AutoEditAnchorKey): AutoEditLaneItem[] {
@@ -207,7 +225,7 @@ function autoEditTrimBounds(
   source: Pick<SegmentSource, 'fps' | 'frames'>,
 ): { min: number; max: number } {
   const frame = (seconds: number) => secondsToFrame(seconds, source.fps)
-  const { minBodyFrames, minKeepFrames, minLeadFrames, maxLeadFrames, minTailFrames, maxTailFrames, minHookFrames, maxHookFrames } = autoEditFrameLimits(source)
+  const { minBodyFrames, minKeepFrames, minLeadFrames, minTailFrames, minHookFrames } = autoEditFrameLimits(source)
   const start = frame(anchors.moment.start)
   const peak = frame(anchors.moment.peak)
   const end = frame(anchors.moment.end)
@@ -226,35 +244,22 @@ function autoEditTrimBounds(
       min = fixed === 'keep.start' ? keepStart + minKeepFrames : Math.max(end + endingFrames, keepStart + minKeepFrames)
       max = source.frames
       break
-    case 'hook.start': {
-      const hookEnd = frame(autoEditAnchorSeconds(anchors, 'hook.end'))
-      min = Math.max(keepStart, hookEnd - maxHookFrames, hookEnd > peak ? peak + 1 : 0)
-      max = hookEnd - minHookFrames
+    case 'hook.start':
+      max = frame(autoEditAnchorSeconds(anchors, 'hook.end')) - minHookFrames
       break
-    }
-    case 'hook.end': {
-      const hookStart = frame(autoEditAnchorSeconds(anchors, 'hook.start'))
-      min = hookStart + minHookFrames
-      max = Math.min(hookStart + maxHookFrames, hookStart <= peak ? peak : keepEnd)
+    case 'hook.end':
+      min = frame(autoEditAnchorSeconds(anchors, 'hook.start')) + minHookFrames
       break
-    }
     case 'moment.start':
-      min = Math.max(keepStart, fixed === 'moment.end' ? end - maxTailFrames - maxLeadFrames : peak - maxLeadFrames)
       max = fixed === 'moment.end' ? end - minTailFrames - minLeadFrames : peak - minLeadFrames
       break
     case 'moment.peak':
-      min = fixed === 'moment.end' ? Math.max(keepStart + minLeadFrames, end - maxTailFrames) : start + minLeadFrames
-      max = fixed === 'moment.end' ? end - minTailFrames : Math.min(keepEnd - minTailFrames, start + maxLeadFrames)
+      min = fixed === 'moment.end' ? keepStart + minLeadFrames : start + minLeadFrames
+      max = (fixed === 'moment.end' ? end : keepEnd - endingFrames) - minTailFrames
       break
     case 'moment.end':
-      min = (fixed === 'moment.start' ? start : keepStart) + minLeadFrames + minTailFrames
+      min = fixed === 'moment.peak' ? peak + minTailFrames : (fixed === 'moment.start' ? start : keepStart) + minLeadFrames + minTailFrames
       max = keepEnd - endingFrames
-      if (fixed === 'moment.peak') {
-        min = peak + minTailFrames
-        max = Math.min(max, peak + maxTailFrames)
-      } else if (fixed === 'moment.start') {
-        max = Math.min(max, start + maxLeadFrames + maxTailFrames)
-      }
       break
   }
   const current = frame(autoEditAnchorSeconds(anchors, key))
@@ -306,7 +311,7 @@ export function autoEditTrimClip(
   const next = autoEditWithAnchor(anchors, edge.key, time, source.frames / source.fps)
   if (!item.trim || !edge.key.startsWith('moment.')) return next
 
-  const { minLeadFrames, maxLeadFrames, minTailFrames, maxTailFrames } = autoEditFrameLimits(source)
+  const { minLeadFrames, minTailFrames } = autoEditFrameLimits(source)
   const keepStart = frame(next.keep.start)
   const keepEnd = frame(next.keep.end)
   const start = frame(next.moment.start)
@@ -315,15 +320,15 @@ export function autoEditTrimClip(
   const fixEnd = item.trim.end === 'moment.end' || item.trim.start === 'moment.end'
   const peak = clamp(
     frame(next.moment.peak),
-    Math.max(keepStart + minLeadFrames, fixStart ? start + minLeadFrames : 0, fixEnd ? end - maxTailFrames : 0),
-    Math.min(keepEnd - minTailFrames, fixStart ? start + maxLeadFrames : keepEnd, fixEnd ? end - minTailFrames : keepEnd),
+    Math.max(keepStart + minLeadFrames, fixStart ? start + minLeadFrames : 0),
+    Math.min(keepEnd - minTailFrames, fixEnd ? end - minTailFrames : keepEnd),
   )
   return {
     ...next,
     moment: {
-      start: clamp(start, Math.max(keepStart, peak - maxLeadFrames), peak - minLeadFrames) / source.fps,
+      start: clamp(start, keepStart, peak - minLeadFrames) / source.fps,
       peak: peak / source.fps,
-      end: clamp(end, peak + minTailFrames, Math.min(keepEnd, peak + maxTailFrames)) / source.fps,
+      end: clamp(end, peak + minTailFrames, keepEnd) / source.fps,
     },
   }
 }
@@ -467,55 +472,103 @@ function speedText(speed: number): string {
   return `${speed}× speed`
 }
 
+const BEAT_SECTIONS: ReadonlyArray<{ key: keyof AutoEditSections; role: AutoEditBeatRole; label: string }> = [
+  { key: 'replays', role: 'replay', label: 'Replays' },
+  { key: 'pushIn', role: 'push_in', label: 'Push-in' },
+  { key: 'crash', role: 'crash', label: 'Crash' },
+]
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth']
+
+function beatRangeText(anchors: AutoEditAnchors, beat: AutoEditStyleBeat): string {
+  return `${seconds(anchors.moment[beat.from])}–${seconds(anchors.moment[beat.to])} s`
+}
+
+function beatAddedSeconds(anchors: AutoEditAnchors, beat: AutoEditStyleBeat): number {
+  return (anchors.moment[beat.to] - anchors.moment[beat.from]) / beat.speed
+}
+
+function beatZoomScale(beat: AutoEditStyleBeat): number {
+  return beat.zoom ? Math.max(beat.zoom.from.scale, beat.zoom.to.scale) : 1
+}
+
+function timesText(count: number): string {
+  if (count === 1) return 'once'
+  if (count === 2) return 'twice'
+  return `${count} times`
+}
+
+function rangesText(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
+  return [...new Set(beats.map((beat) => beatRangeText(anchors, beat)))].join(', ')
+}
+
+function replayDetail(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
+  const punched = beats.flatMap((beat, index) => {
+    const scale = beatZoomScale(beat)
+    if (scale <= 1.001) return []
+    return [beats.length === 1 ? `punched in ${scale}×` : `the ${ORDINALS[index] ?? `#${index + 1}`} punched in ${scale}×`]
+  })
+  const base = `${rangesText(anchors, beats)} ${timesText(beats.length)}`
+  return punched.length > 0 ? `${base}; ${punched.join(', ')}` : base
+}
+
+function pushInDetail(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
+  const scale = Math.max(...beats.map(beatZoomScale))
+  const again = beats.length === 1 ? 'again' : timesText(beats.length)
+  return `${rangesText(anchors, beats)} ${again}, zooming to ${scale}× on the subject`
+}
+
+function crashDetail(anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
+  const beat = beats[0]!
+  const look = beat.look === 'crash' ? 'crash look' : beat.look === 'invert' ? 'inverted' : beat.look === 'rgb_split' ? 'RGB split' : null
+  const audio = beat.audio === 'pitch' ? 'pitch drop' : beat.audio === 'mute' ? 'muted' : null
+  const range = beats.length === 1 ? rangesText(anchors, beats) : `${rangesText(anchors, beats)} ${timesText(beats.length)}`
+  return [`${range} at ${speedText(beat.speed)}`, look, audio].filter((part): part is string => part !== null).join(', ')
+}
+
+function beatSectionDetail(role: AutoEditBeatRole, anchors: AutoEditAnchors, beats: readonly AutoEditStyleBeat[]): string {
+  if (role === 'replay') return replayDetail(anchors, beats)
+  if (role === 'push_in') return pushInDetail(anchors, beats)
+  return crashDetail(anchors, beats)
+}
+
 export function autoEditBeats(
   anchors: AutoEditAnchors,
   sections: AutoEditSections,
   cues: readonly AutoEditCue[],
+  style: AutoEditStyle,
 ): AutoEditBeat[] {
-  const hookStart = autoEditAnchorSeconds(anchors, 'hook.start')
-  const hookEnd = autoEditAnchorSeconds(anchors, 'hook.end')
-  const { start, peak, end } = anchors.moment
-  const replayZoom = autoEditStyleBeat(CRASH_REPLAY, 'replay-2')?.zoom?.to.scale ?? 1
-  const pushInZoom = autoEditStyleBeat(CRASH_REPLAY, 'push-in')?.zoom?.to.scale ?? 1
-  const crashSpeed = autoEditStyleBeat(CRASH_REPLAY, 'crash')?.speed ?? 1
-  const effects = sections.replays || sections.pushIn || sections.crash
-  const soundsDetail = !effects
-    ? 'Nothing to cue without replays, push-in or crash'
-    : cues.length > 0
-      ? autoEditCueSummary(cues)
-      : 'Cues land on the replays and the crash'
-  return [
-    {
+  const rows: AutoEditBeat[] = []
+  if (style.coldOpen) {
+    const hookStart = autoEditAnchorSeconds(anchors, 'hook.start')
+    const hookEnd = autoEditAnchorSeconds(anchors, 'hook.end')
+    rows.push({
       key: 'coldOpen',
       label: 'Cold open',
       detail: `Opens on the hook, ${seconds(hookStart)}–${seconds(hookEnd)} s`,
       amount: `+${seconds(hookEnd - hookStart)} s`,
-    },
-    {
-      key: 'replays',
-      label: 'Replays',
-      detail: `${seconds(start)}–${seconds(peak)} s twice; the second punched in ${replayZoom}×`,
-      amount: `+${seconds(2 * (peak - start))} s`,
-    },
-    {
-      key: 'pushIn',
-      label: 'Push-in',
-      detail: `${seconds(start)}–${seconds(end)} s again, zooming to ${pushInZoom}× on the subject`,
-      amount: `+${seconds(end - start)} s`,
-    },
-    {
-      key: 'crash',
-      label: 'Crash',
-      detail: `${seconds(peak)}–${seconds(end)} s at ${speedText(crashSpeed)}, crash look, pitch drop`,
-      amount: `+${seconds((end - peak) / crashSpeed)} s`,
-    },
-    {
+    })
+  }
+  let effects = false
+  for (const section of BEAT_SECTIONS) {
+    const beats = style.beats.filter((beat) => beat.role === section.role)
+    if (beats.length === 0) continue
+    effects ||= sections[section.key]
+    rows.push({
+      key: section.key,
+      label: section.label,
+      detail: beatSectionDetail(section.role, anchors, beats),
+      amount: `+${seconds(beats.reduce((sum, beat) => sum + beatAddedSeconds(anchors, beat), 0))} s`,
+    })
+  }
+  if (style.cues.length > 0) {
+    rows.push({
       key: 'sounds',
       label: 'Sounds',
-      detail: soundsDetail,
+      detail: !effects ? 'Nothing to cue without replays, push-in or crash' : cues.length > 0 ? autoEditCueSummary(cues) : 'Cues land on the beats',
       amount: sections.sounds ? `${cues.length} ${cues.length === 1 ? 'cue' : 'cues'}` : '0 cues',
-    },
-  ]
+    })
+  }
+  return rows
 }
 
 function zoomFact(segment: PlanSegment): string | null {

@@ -11,24 +11,6 @@ import {
   type SegmentSource,
 } from "./plan.js";
 
-const MIN_KEEP_SECONDS = 1;
-const MIN_START_TO_PEAK_SECONDS = 0.2;
-const MAX_START_TO_PEAK_SECONDS = 0.8;
-const MIN_PEAK_TO_END_SECONDS = 0.3;
-const MAX_PEAK_TO_END_SECONDS = 2;
-const MIN_HOOK_SECONDS = 1.5;
-const MAX_HOOK_SECONDS = 5;
-
-export const AUTO_EDIT_ANCHOR_LIMITS = {
-  minStartToPeakSeconds: MIN_START_TO_PEAK_SECONDS,
-  maxStartToPeakSeconds: MAX_START_TO_PEAK_SECONDS,
-  minPeakToEndSeconds: MIN_PEAK_TO_END_SECONDS,
-  maxPeakToEndSeconds: MAX_PEAK_TO_END_SECONDS,
-  minHookSeconds: MIN_HOOK_SECONDS,
-  maxHookSeconds: MAX_HOOK_SECONDS,
-  minKeepSeconds: MIN_KEEP_SECONDS,
-} as const;
-
 const MIN_CUT_SECONDS = 0.3;
 const MAX_CUTS = 3;
 const DEFAULT_HOOK_SECONDS = 2.5;
@@ -37,6 +19,7 @@ const DEFAULT_MOMENT_SECONDS = 1;
 const DEFAULT_PEAK_OFFSET_SECONDS = 0.4;
 const DEFAULT_FOCUS = { x: 0.5, y: 0.45 } as const;
 const MIN_BODY_FRAMES = 2;
+const MIN_SECTION_FRAMES = MIN_BODY_FRAMES;
 const MAX_CUES = 16;
 const MAX_STYLE_BEATS = 12;
 const MAX_STYLE_NAME_LENGTH = 80;
@@ -267,16 +250,12 @@ interface NormalizedFrameAnchors {
 }
 
 export function autoEditFrameLimits(source: Pick<SegmentSource, "fps" | "frames">) {
-  const frames = (seconds: number) => Math.max(MIN_BODY_FRAMES, secondsToFrame(seconds, source.fps));
   return {
     minBodyFrames: MIN_BODY_FRAMES,
-    minKeepFrames: Math.min(source.frames, frames(MIN_KEEP_SECONDS)),
-    minLeadFrames: frames(MIN_START_TO_PEAK_SECONDS),
-    maxLeadFrames: frames(MAX_START_TO_PEAK_SECONDS),
-    minTailFrames: frames(MIN_PEAK_TO_END_SECONDS),
-    maxTailFrames: frames(MAX_PEAK_TO_END_SECONDS),
-    minHookFrames: frames(MIN_HOOK_SECONDS),
-    maxHookFrames: frames(MAX_HOOK_SECONDS),
+    minKeepFrames: Math.min(source.frames, 2 * MIN_SECTION_FRAMES),
+    minLeadFrames: MIN_SECTION_FRAMES,
+    minTailFrames: MIN_SECTION_FRAMES,
+    minHookFrames: MIN_SECTION_FRAMES,
   };
 }
 
@@ -313,13 +292,13 @@ function normalizeFrameAnchors(
     [keepStart, keepEnd] = [keepEnd, keepStart];
     pushUnique(changes, "Swapped kept range start and end into order.");
   }
-  const { minKeepFrames, minLeadFrames, maxLeadFrames, minTailFrames, maxTailFrames, minHookFrames, maxHookFrames } = autoEditFrameLimits(source);
+  const { minKeepFrames, minLeadFrames, minTailFrames, minHookFrames } = autoEditFrameLimits(source);
   if (keepEnd - keepStart < minKeepFrames) {
     keepEnd = Math.min(total, keepStart + minKeepFrames);
     if (keepEnd - keepStart < minKeepFrames) {
       keepStart = Math.max(0, keepEnd - minKeepFrames);
     }
-    pushUnique(changes, "Extended the kept range to at least 1 s.");
+    pushUnique(changes, "Extended the kept range so the moment fits.");
   }
 
   let momentStart = snap(anchors.moment.start);
@@ -354,20 +333,14 @@ function normalizeFrameAnchors(
     pushUnique(changes, "Shifted the moment peak inside the kept range so lead-in and tail fit.");
   }
 
-  if (momentPeak - momentStart > maxLeadFrames) {
-    momentStart = momentPeak - maxLeadFrames;
-    pushUnique(changes, "Moved moment start closer to the peak (at most 0.8 s before).");
-  } else if (momentPeak - momentStart < minLeadFrames) {
+  if (momentPeak - momentStart < minLeadFrames) {
     momentStart = Math.max(keepStart, momentPeak - minLeadFrames);
-    pushUnique(changes, "Widened moment start to at least 0.2 s before the peak.");
+    pushUnique(changes, "Moved moment start before the peak.");
   }
 
-  if (momentEnd - momentPeak > maxTailFrames) {
-    momentEnd = momentPeak + maxTailFrames;
-    pushUnique(changes, "Moved moment end closer to the peak (at most 2 s after).");
-  } else if (momentEnd - momentPeak < minTailFrames) {
+  if (momentEnd - momentPeak < minTailFrames) {
     momentEnd = Math.min(keepEnd, momentPeak + minTailFrames);
-    pushUnique(changes, "Widened moment end to at least 0.3 s after the peak.");
+    pushUnique(changes, "Moved moment end after the peak.");
   }
 
   let hook: { start: number; end: number } | null = null;
@@ -386,44 +359,14 @@ function normalizeFrameAnchors(
       pushUnique(changes, "Moved the cold-open hook inside the kept range.");
     }
 
-    let hookClearedPeak = false;
-    if (hookStart <= momentPeak && momentPeak < hookEnd) {
-      const targetLen = Math.min(maxHookFrames, Math.max(minHookFrames, hookEnd - hookStart));
-      hookEnd = momentPeak;
-      if (hookEnd - hookStart < minHookFrames) {
-        hookStart = Math.max(keepStart, hookEnd - targetLen);
-      }
-      if (hookEnd - hookStart < minHookFrames) {
-        hook = null;
-        pushUnique(changes, "Removed the cold-open hook because it covered the moment peak.");
-        hookClearedPeak = true;
-      } else {
-        pushUnique(changes, "Trimmed the cold-open hook to end before the moment peak.");
-      }
+    if (hookEnd - hookStart < minHookFrames) {
+      hookEnd = Math.min(keepEnd, hookStart + minHookFrames);
+      hookStart = Math.max(keepStart, hookEnd - minHookFrames);
+      pushUnique(changes, hookEnd - hookStart < minHookFrames
+        ? "Removed the cold-open hook because it could not fit inside the kept range."
+        : "Widened the cold-open hook to two frames.");
     }
-
-    if (!hookClearedPeak) {
-      const upperBound = hookEnd <= momentPeak ? momentPeak : keepEnd;
-      if (hookEnd - hookStart > maxHookFrames) {
-        hookEnd = hookStart + maxHookFrames;
-        pushUnique(changes, "Shortened the cold-open hook to 5 s.");
-      }
-      if (hookEnd - hookStart < minHookFrames) {
-        hookEnd = Math.min(upperBound, hookStart + minHookFrames);
-        if (hookEnd - hookStart < minHookFrames) {
-          hookStart = Math.max(keepStart, hookEnd - minHookFrames);
-        }
-        if (hookEnd - hookStart < minHookFrames) {
-          hook = null;
-          pushUnique(changes, "Removed the cold-open hook because it could not fit 1.5 s inside the kept range.");
-        } else {
-          hook = { start: hookStart, end: hookEnd };
-          pushUnique(changes, "Extended the cold-open hook to 1.5 s.");
-        }
-      } else {
-        hook = { start: hookStart, end: hookEnd };
-      }
-    }
+    hook = hookEnd - hookStart < minHookFrames ? null : { start: hookStart, end: hookEnd };
   }
 
   const rawCuts = anchors.cuts.map((cut) => {

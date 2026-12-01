@@ -105,15 +105,15 @@ export function autoEditStyleSummaries(engine: Engine): AutoEditStyleSummary[] {
 export function resolveAutoEditStyle(engine: Engine, styleId: string | null | undefined): AutoEditStyle {
   if (!styleId || styleId === CRASH_REPLAY.id) return CRASH_REPLAY;
   const saved = readAutoEditStyles(engine).find((entry) => entry.style.id === styleId);
-  if (!saved) throw new AutoEditStyleError("not_found", `Auto-edit style ${styleId} is not saved in this book.`);
+  if (!saved) throw new AutoEditStyleError("not_found", `Edit preset ${styleId} is not saved in this book.`);
   return saved.style;
 }
 
 function styleName(value: string): string {
   const name = value.replace(/\s+/gu, " ").trim();
-  if (!name) throw new AutoEditStyleError("invalid", "A learned style needs a name.");
+  if (!name) throw new AutoEditStyleError("invalid", "A learned preset needs a name.");
   if (name.length > MAX_STYLE_NAME_LENGTH) {
-    throw new AutoEditStyleError("invalid", `Style names are limited to ${MAX_STYLE_NAME_LENGTH} characters.`);
+    throw new AutoEditStyleError("invalid", `Preset names are limited to ${MAX_STYLE_NAME_LENGTH} characters.`);
   }
   return name;
 }
@@ -121,9 +121,9 @@ function styleName(value: string): string {
 function checkFreeName(styles: readonly SavedAutoEditStyle[], name: string): void {
   const taken = [CRASH_REPLAY, ...styles.map((entry) => entry.style)]
     .find((style) => style.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-  if (taken) throw new AutoEditStyleError("invalid", `A style named ${taken.name} already exists. Choose another name.`);
+  if (taken) throw new AutoEditStyleError("invalid", `A preset named ${taken.name} already exists. Choose another name.`);
   if (styles.length >= MAX_AUTO_EDIT_STYLES) {
-    throw new AutoEditStyleError("invalid", `A book holds at most ${MAX_AUTO_EDIT_STYLES} learned styles.`);
+    throw new AutoEditStyleError("invalid", `A book holds at most ${MAX_AUTO_EDIT_STYLES} learned presets.`);
   }
 }
 

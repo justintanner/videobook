@@ -2,6 +2,7 @@ import type { Engine, NotebookDocument } from "videobook-engine";
 import { resolveNotebookCellArtifactId } from "videobook-engine";
 import { notebookGridTag } from "videobook-engine/notebook-grid";
 import { z } from "zod";
+import { autoEditStyleSummaries } from "./auto-edit/styles.js";
 import { MAX_GRAPHICS_TEXT_LENGTH } from "./graphics/model.js";
 import { GRAPHICS_BLOCK_SLOTS } from "./graphics/starters.js";
 import { resolveNotebookArtifactReference } from "./notebook-reference-resolver.js";
@@ -23,7 +24,7 @@ const SHOW_MEDIA_FULLSCREEN = "show_media_fullscreen";
 const SHOW_SUBTITLES = "show_subtitles";
 const SHOW_GRAPHICS = "show_graphics";
 const SHOW_VIDEO_CLEANUP = "show_video_cleanup";
-const SHOW_AUTO_EDIT = "show_auto_edit";
+const SHOW_EDIT = "show_edit";
 const VIDEO_MEDIA_KINDS: readonly string[] = ["video", "final"];
 
 const VIEW_MEDIA: Readonly<Record<string, { kinds: readonly string[]; message: string }>> = {
@@ -31,7 +32,7 @@ const VIEW_MEDIA: Readonly<Record<string, { kinds: readonly string[]; message: s
   [SHOW_SUBTITLES]: { kinds: VIDEO_MEDIA_KINDS, message: "subtitles need a video" },
   [SHOW_GRAPHICS]: { kinds: VIDEO_MEDIA_KINDS, message: "graphics go on a video" },
   [SHOW_VIDEO_CLEANUP]: { kinds: VIDEO_MEDIA_KINDS, message: "removing graphics needs a video" },
-  [SHOW_AUTO_EDIT]: { kinds: VIDEO_MEDIA_KINDS, message: "auto-edit needs a video" },
+  [SHOW_EDIT]: { kinds: VIDEO_MEDIA_KINDS, message: "edit needs a video" },
 };
 
 function graphicsText(description: string) {
@@ -40,10 +41,11 @@ function graphicsText(description: string) {
 
 const CHAT_VIEW_ACTIONS: readonly ChatViewAction[] = [
   {
-    name: SHOW_AUTO_EDIT,
-    description: "Open the auto-edit review sheet for one notebook video to add a cold open, instant replay, slow motion, crash or glitch effect on the best moment, and make a clip punchy. Changes nothing until the user renders",
+    name: SHOW_EDIT,
+    description: "Open the Edit sheet for one notebook video with a preset: Crash replay adds a cold open, instant replays, a push-in and a slow-motion crash or glitch beat on the best moment, and presets learned in this book repeat a reference edit. Every section can be resized there. Changes nothing until the user renders",
     schema: {
       asset_id: z.string().min(1).describe("Artifact ID or grid address of the cell's video"),
+      preset: z.string().min(1).max(80).optional().describe("Edit preset name, such as Crash replay or a preset learned in this book; omit for the video's last preset"),
     },
   },
   {
@@ -114,8 +116,21 @@ function resolveChatViewAction(
   }
   const media = VIEW_MEDIA[tool]!;
   const resolved = resolveCellMedia(engine, notebook, String(parsed.data.asset_id), media.kinds, media.message);
-  if (!resolved.ok || tool !== SHOW_GRAPHICS) return resolved;
-  return { ok: true, params: { ...resolved.params, ...graphicsTextParams(parsed.data) } };
+  if (!resolved.ok) return resolved;
+  if (tool === SHOW_GRAPHICS) return { ok: true, params: { ...resolved.params, ...graphicsTextParams(parsed.data) } };
+  if (tool === SHOW_EDIT) return withEditPreset(engine, resolved.params, parsed.data.preset);
+  return resolved;
+}
+
+function withEditPreset(engine: Engine, params: Record<string, unknown>, preset: unknown): ChatViewResolution {
+  if (typeof preset !== "string" || !preset.trim()) return { ok: true, params };
+  const wanted = preset.trim().toLocaleLowerCase();
+  const presets = autoEditStyleSummaries(engine);
+  const match = presets.find((style) => style.id === preset.trim() || style.name.toLocaleLowerCase() === wanted);
+  if (!match) {
+    return { ok: false, message: `No edit preset named ${preset.trim()}. Presets: ${presets.map((style) => style.name).join(", ")}` };
+  }
+  return { ok: true, params: { ...params, style_id: match.id } };
 }
 
 function graphicsTextParams(data: Record<string, unknown>): Record<string, string> {

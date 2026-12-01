@@ -24,7 +24,7 @@ const schema = {
   book_id: z.string().uuid().describe("Book id"),
   asset_id: z.string().min(1).describe("Source video artifact UUID or notebook address such as @a1; for learn, the reference edit to learn from"),
   notebook_id: z.string().uuid().optional().describe("Notebook that resolves an @address and receives the new cell"),
-  op: z.enum(AUTO_EDIT_OPS).optional().describe("get (default) reads the draft and plan; analyze finds the hook, moment and subject with AI; render queues a local render; learn measures the reference edit (asset_id) against its raw source (source_id) locally and returns its segments and a style"),
+  op: z.enum(AUTO_EDIT_OPS).optional().describe("get (default) reads the draft, the plan and the presets; analyze finds the hook, moment and subject with AI; render queues a local render; learn measures the reference edit (asset_id) against its raw source (source_id) locally and returns its segments and a preset"),
   force: z.boolean().optional().describe("analyze: re-run analysis even when a cached result already exists"),
   anchors: advertisedAs(autoEditAnchorsSchema, {
     type: "object",
@@ -44,8 +44,8 @@ const schema = {
   }).optional(),
   source_hash: z.string().min(1).optional().describe("render: source_hash returned by get"),
   source_id: z.string().min(1).optional().describe("learn: the raw source video the reference edit was cut from (artifact UUID or @address)"),
-  style_name: z.string().min(1).max(80).optional().describe("learn: save the learned style in this book under this name"),
-  style_id: z.string().min(1).optional().describe("get/render: apply this saved style (an id from get's styles) instead of Crash replay"),
+  style_name: z.string().min(1).max(80).optional().describe("learn: save the learned preset in this book under this name"),
+  style_id: z.string().min(1).optional().describe("get/render: the preset to apply, an id from get's styles (crash_replay or a preset learned in this book); get defaults to the video's last preset"),
   request_id: z.string().uuid().optional().describe("render: stable request UUID for idempotent retries"),
 };
 
@@ -68,10 +68,12 @@ function errorResult(error: unknown): ToolResult {
   };
 }
 
+const EDIT_VIDEO_TOOL = "edit_video";
+
 export function autoEditDef(engine: Engine): ToolDef {
   return {
-    name: "auto_edit",
-    description: "Read a video's auto-edit draft, find the hook and best moment with AI analysis (paid), render an auto-edit into a new cell locally for free without changing the source video, or learn a style from a reference edit and its raw source locally.",
+    name: EDIT_VIDEO_TOOL,
+    description: "Edit a video with a preset (Crash replay: cold open, replays, push-in and slow-motion crash; or a preset learned in this book): read the draft and presets, find the hook and best moment with AI analysis (paid), render the edit into a new cell locally for free without changing the source video, or learn a preset from a reference edit and its raw source locally.",
     annotations: { destructiveHint: false, readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     schema,
     handler: async (rawInput) => {
@@ -84,7 +86,7 @@ export function autoEditDef(engine: Engine): ToolDef {
         }
         if (op === "learn") {
           if (!args.source_id) {
-            throw new Error("source_id is required for auto_edit learn.");
+            throw new Error("source_id is required for edit_video learn.");
           }
           return jsonResult(await requestAutoEditLearn(engine, {
             bookId: args.book_id,
@@ -97,10 +99,10 @@ export function autoEditDef(engine: Engine): ToolDef {
           return jsonResult(await requestAutoEditAnalysis(engine, args.book_id, sourceArtifactId, args.force === true));
         }
         if (!args.source_hash) {
-          throw new Error("source_hash is required for auto_edit render.");
+          throw new Error("source_hash is required for edit_video render.");
         }
         if (!args.request_id) {
-          throw new Error("request_id is required for auto_edit render.");
+          throw new Error("request_id is required for edit_video render.");
         }
         const queued = await requestAutoEditRender(engine, {
           bookId: args.book_id,

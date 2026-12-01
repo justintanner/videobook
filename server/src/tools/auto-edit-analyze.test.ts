@@ -56,7 +56,7 @@ function responsesBody(text: string, responseId: string): string {
   });
 }
 
-describe("auto_edit analyze tool", () => {
+describe("edit_video analyze tool", () => {
   let fixtureRoot = "";
   let tempDir = "";
   let client: Client;
@@ -71,7 +71,7 @@ describe("auto_edit analyze tool", () => {
 
   async function callAutoEdit(args: Record<string, unknown>) {
     const result = await client.callTool({
-      name: "auto_edit",
+      name: "edit_video",
       arguments: { book_id: bookId, asset_id: "@a1", notebook_id: notebookId, ...args },
     });
     const text = (result.content as TextContentItem[])[0]!.text;

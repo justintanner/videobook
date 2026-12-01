@@ -79,7 +79,7 @@ describe('auto-edit review sheet in the browser', () => {
     await client!.callTool({ name, arguments: { book_id: bookId, ...args } }),
   ) as T
 
-  const sheet = () => page.getByRole('dialog', { name: 'Auto-edit review', exact: true })
+  const sheet = () => page.getByRole('dialog', { name: 'Edit review', exact: true })
   const marker = (anchor: string) => sheet().locator(`.auto-edit-marker[data-anchor="${anchor}"]`)
 
   const command = async (text: string) => {
@@ -132,9 +132,9 @@ describe('auto-edit review sheet in the browser', () => {
         stubRequests.push({ kind: 'chat', queryOrPrompt: `${body.instructions ?? ''}\n${userText}` })
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify(responsesPayload(JSON.stringify({
-          tool: 'show_auto_edit',
-          params: { asset_id: sourceId },
-          message: 'Opening auto-edit.',
+          tool: 'show_edit',
+          params: { asset_id: sourceId, preset: 'Crash replay' },
+          message: 'Opening the edit.',
         }))))
       })
     })
@@ -241,7 +241,7 @@ describe('auto-edit review sheet in the browser', () => {
   }, testBudget(30_000))
 
   it('edits without a key, preserves Escape drafts, previews segments/looks, renders versions, and analyzes once with a key', async () => {
-    await command('/auto-edit @a1')
+    await command('/edit @a1')
     await sheet().waitFor({ state: 'visible' })
     const findButton = sheet().getByRole('button', { name: 'Find the moment', exact: true })
     await expect.poll(() => findButton.isDisabled()).toBe(true)
@@ -256,7 +256,7 @@ describe('auto-edit review sheet in the browser', () => {
     const segmentNames = () => sheet().locator('.auto-edit-segment-name').allInnerTexts()
     await expect.poll(segmentNames).toEqual(['Cold open', 'Body', 'Replay', 'Punch-in', 'Push-in', 'Crash', 'Ending'])
 
-    const video = sheet().getByLabel('Auto-edit preview', { exact: true })
+    const video = sheet().getByLabel('Edit preview', { exact: true })
     const selectClip = (name: string) => sheet().getByRole('button', { name: new RegExp(`^${name} [0-9]`) }).click()
     const editLength = () => sheet().locator('.auto-edit-lane-label strong').first().innerText()
     const fullLength = await editLength()
@@ -415,7 +415,7 @@ describe('auto-edit review sheet in the browser', () => {
 
     const sourceNode = page.locator(`.react-flow__node[data-id="${sourceCellId}"] .cell-node`)
     await sourceNode.click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Auto-edit', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click()
     await sheet().waitFor({ state: 'visible' })
     expect(await crashSwitch.isChecked()).toBe(false)
     await selectClip('Ending')
@@ -453,7 +453,7 @@ describe('auto-edit review sheet in the browser', () => {
     await expect.poll(async () => (await call<NotebookWire>('get_notebook', { notebook_id: notebookId })).cells.length, { timeout: testBudget(45_000) }).toBe(2)
     const afterFirst = await call<NotebookWire>('get_notebook', { notebook_id: notebookId })
     const outputCell = afterFirst.cells.find((cell) => cell.output_artifact_id !== sourceId)!
-    expect(outputCell.slot).toEqual({ row: 1, column: 0 })
+    expect(outputCell.slot).toEqual({ row: 0, column: 1 })
     const outputDuration = await page.evaluate(async ({ book, artifact }) => {
       const el = document.createElement('video')
       el.muted = true
@@ -472,7 +472,7 @@ describe('auto-edit review sheet in the browser', () => {
 
     await page.locator(`.react-flow__node[data-id="${outputCell.id}"]`).waitFor({ state: 'visible' })
 
-    await command('/auto-edit @a1')
+    await command('/edit @a1')
     await sheet().waitFor({ state: 'visible' })
     await sheet().getByRole('button', { name: /^Render/ }).click()
     await sheet().waitFor({ state: 'hidden', timeout: testBudget(45_000) })
@@ -485,7 +485,9 @@ describe('auto-edit review sheet in the browser', () => {
     process.env.OPENAI_API_KEY = 'offline-auto-edit-key'
     await command('add a cold open and a slow-mo replay to @a1')
     await sheet().waitFor({ state: 'visible', timeout: testBudget(20_000) })
-    expect(stubRequests.some((req) => req.kind === 'chat' && req.queryOrPrompt.includes('show_auto_edit'))).toBe(true)
+    expect(stubRequests.some((req) => req.kind === 'chat' && req.queryOrPrompt.includes('show_edit'))).toBe(true)
+    expect(stubRequests.some((req) => req.kind === 'chat' && req.queryOrPrompt.includes('Edit presets in this book (show_edit preset): "Crash replay"'))).toBe(true)
+    expect(await sheet().getByRole('combobox').inputValue()).toBe('crash_replay')
 
     const analyzeCountBefore = stubRequests.filter((req) => req.kind === 'analysis').length
     await findButton.click()
@@ -512,11 +514,11 @@ describe('auto-edit review sheet in the browser', () => {
     await page.keyboard.press('Escape')
     await sheet().waitFor({ state: 'hidden' })
 
-    await command('/auto-edit @a1')
+    await command('/edit @a1')
     await sheet().waitFor({ state: 'visible' })
     await expect.poll(peakLabel).toBe('Moment peak 5.50s')
     expect(stubRequests.filter((req) => req.kind === 'analysis')).toHaveLength(analyzeCountBefore + 1)
-    expect(calls.filter((name) => name === 'auto_edit').length).toBeGreaterThanOrEqual(4)
+    expect(calls.filter((name) => name === 'edit_video').length).toBeGreaterThanOrEqual(4)
     expect(errors).toEqual([])
   }, testBudget(180_000))
 })

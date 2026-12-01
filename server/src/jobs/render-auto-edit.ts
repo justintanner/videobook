@@ -122,7 +122,7 @@ async function renderCopy(
       operation: AUTO_EDIT_RENDER_JOB,
       sourceArtifactId: request.sourceArtifactId,
       outputArtifactId: request.outputArtifactId,
-      fallbackLabel: "Auto-edit",
+      fallbackLabel: "Edit",
       destination: (notebook) => autoEditDestination(notebook, request.sourceArtifactId),
       inputs: { sourceOperation: AUTO_EDIT_SOURCE_OPERATION, sourceArtifactId: request.sourceArtifactId },
     });

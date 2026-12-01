@@ -1,7 +1,6 @@
 import { trendingResearchDef } from "./trending-research.js";
 import { bookArchiveDefs } from "./book-archive.js";
 import { setHarCaptureDef } from "./set-har-capture.js";
-import { coldOpenDefs } from "./cold-open.js";
 import { autoEditDef } from "./auto-edit.js";
 import type { McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import type { Engine } from "videobook-engine";
@@ -55,7 +54,6 @@ import { archiveClipDef } from "./archive-clip.js";
 import { searchArchiveDef } from "./search-archive.js";
 import { restoreArchiveClipsDef } from "./restore-archive-clips.js";
 import { changeVideoSpeedDef } from "./change-video-speed.js";
-import { timewarpVideoDef } from "./timewarp-video.js";
 import { zoomVideoDef } from "./zoom-video.js";
 import { removeVideoGraphicsDef } from "./remove-video-graphics.js";
 import { syncVideoToAudioDef } from "./sync-video-to-audio.js";
@@ -138,7 +136,6 @@ import { listChatModelsDef } from "../chat-models.js";
 
 export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): ToolDef[] {
   return [
-    ...coldOpenDefs(engine),
     autoEditDef(engine),
     trimVideoDef(engine),
     trimAudioDef(engine),
@@ -156,7 +153,6 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     applySfxDef(engine),
     applyBuiltinSfxDef(engine),
     changeVideoSpeedDef(engine),
-    timewarpVideoDef(engine),
     zoomVideoDef(engine),
     removeVideoGraphicsDef(engine),
     syncVideoToAudioDef(engine),

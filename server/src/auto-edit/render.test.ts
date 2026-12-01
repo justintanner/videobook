@@ -304,11 +304,11 @@ describe("segment plan rendering", () => {
     await expect(validateSegmentOutput({
       ...plan,
       segments: [{ id: "longer", role: "body", startFrame: 0, endFrame: 90, speed: 1, motion: "repeat", audio: "mute" }],
-    }, out)).rejects.toThrow("Auto-edit output has 60 frames; the plan expects 90");
+    }, out)).rejects.toThrow("Edit output has 60 frames; the plan expects 90");
     await expect(validateSegmentOutput({
       ...plan,
       source: { ...plan.source, width: 640 },
-    }, out)).rejects.toThrow("Auto-edit output is 320x180; the plan expects 640x180");
+    }, out)).rejects.toThrow("Edit output is 320x180; the plan expects 640x180");
 
     const controller = new AbortController();
     controller.abort(new Error("user cancelled"));

@@ -8,7 +8,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `auto_edit` learns a style from a reference edit and its raw source with
+- `edit_video` learns a preset from a reference edit and its raw source with
   `op: "learn"` (`asset_id` is the edit, `source_id` the raw clip). It runs
   locally with no provider call. It matches every frame of the edit to the
   source on a small grey copy, skipping rows that on-screen graphics cover,
@@ -23,7 +23,29 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Auto-edit is now **Edit**: the `/edit` command (`/auto-edit` and
+  `/edit-cold-open` still open it), the cell menu's **Edit** item, the
+  `edit_video` tool (was `auto_edit`) and the chat and voice view action
+  `show_edit` (was `show_auto_edit`). The sheet has a **Preset** picker that
+  lists Crash replay and every preset learned in the book, and a video reopens
+  on the preset it was last rendered with. `show_edit` takes `preset`, and the
+  chat router is told the book's preset names, so asking for an edit "like" a
+  saved preset opens the sheet on it.
+- Edit sections have no length limits. A replay is no longer held to 0.8 s
+  before the peak, the crash to 2 s after it, or the cold open to 1.5–5 s; each
+  needs only two frames, and the cold open may now include the peak. The
+  section handles on the source filmstrip drag out to the kept range. The
+  beats list and the trim handles follow the chosen preset's beats.
+- A `change_video_speed` that follows a failed one clears the earlier failure
+  before it runs, as the other in-place edits do.
 - Idle books open lazily on first access, queue runners start only for books with pending work or new jobs, and quiet book runners stop automatically so large libraries start quickly without per-book idle timers.
+
+### Removed
+
+- The cold-open review (`/edit-cold-open`, the **Edit cold open** menu item,
+  and the `prepare_cold_open` and `edit_cold_open` tools); Edit's Cold open
+  section replaces it.
+- `/timewarp` and the `timewarp_video` tool.
 
 ## [0.10.0] - 2026-11-30
 

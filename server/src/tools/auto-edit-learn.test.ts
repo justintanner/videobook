@@ -8,6 +8,7 @@ import type { AutoEditGetResponse } from "../auto-edit/drafts.js";
 import type { AutoEditLearnResponse } from "../auto-edit/learn-request.js";
 import { planOutputFrames, type PlanSegment, type SegmentPlan } from "../auto-edit/plan.js";
 import { renderSegmentPlan } from "../auto-edit/render.js";
+import { CRASH_REPLAY } from "../auto-edit/style.js";
 import { readAutoEditStyles } from "../auto-edit/styles.js";
 import { closeEngineForTest, createEngineForTest } from "../engine.js";
 import { probeVideo } from "../ffmpeg.js";
@@ -49,7 +50,7 @@ const REFERENCE_SEGMENTS: PlanSegment[] = [
   segment("body-2", "body", 156, 255),
 ];
 
-describe("auto_edit learn", () => {
+describe("edit_video learn", () => {
   let fixtureRoot = "";
   let sourceFile = "";
   let referenceFile = "";
@@ -173,7 +174,7 @@ describe("auto_edit learn", () => {
     expect(JSON.stringify(engine.settings.get("auto-edit.styles.v1"))).not.toContain("objectHash");
 
     const got = parseResult<AutoEditGetResponse>(await call({ asset_id: "@a3" }));
-    expect(got.style).toEqual({ id: "crash_replay", name: "Crash replay" });
+    expect(got.style).toEqual(CRASH_REPLAY);
     expect(got.styles.map((entry) => entry.name)).toEqual(["Crash replay", "Quick crash"]);
   }, testBudget(240_000));
 
@@ -182,7 +183,7 @@ describe("auto_edit learn", () => {
     const styleId = learned.saved_style!.id;
 
     const got = parseResult<AutoEditGetResponse>(await call({ asset_id: "@a3", style_id: styleId }));
-    expect(got.style).toEqual({ id: styleId, name: "Replay and crash" });
+    expect(got.style).toMatchObject({ id: styleId, name: "Replay and crash" });
     const beats = got.plan.segments.filter((entry) => entry.role !== "body" && entry.role !== "cold_open");
     expect(beats.map((entry) => [entry.id, entry.role, entry.speed, entry.look ?? "none", entry.zoom?.ease ?? null])).toEqual([
       ["replay-1", "replay", 1, "none", "hold"],
@@ -203,6 +204,11 @@ describe("auto_edit learn", () => {
     const job = engine.jobs.queue.get(queued.job_id)!;
     expect(job.error).toBeNull();
     expect((job.result as { frames: number }).frames).toBe(planOutputFrames(got.plan));
+
+    const reopened = parseResult<AutoEditGetResponse>(await call({ asset_id: "@a3" }));
+    expect(reopened.style.id).toBe(styleId);
+    const otherClip = parseResult<AutoEditGetResponse>(await call({ asset_id: "@a1" }));
+    expect(otherClip.style.id).toBe(CRASH_REPLAY.id);
   }, testBudget(300_000));
 
   it("refuses unknown styles, missing sources, one video twice and a taken name", async () => {
@@ -210,12 +216,12 @@ describe("auto_edit learn", () => {
     expect(unknown.isError).toBe(true);
     expect(JSON.parse(unknown.content[0]!.text)).toEqual({
       status: "not_found",
-      message: "Auto-edit style not-a-style is not saved in this book.",
+      message: "Edit preset not-a-style is not saved in this book.",
     });
 
     const missing = await call({ op: "learn", asset_id: "@a2" });
     expect(missing.isError).toBe(true);
-    expect(missing.content[0]!.text).toBe("source_id is required for auto_edit learn.");
+    expect(missing.content[0]!.text).toBe("source_id is required for edit_video learn.");
 
     const twice = await call({ op: "learn", asset_id: "@a2", source_id: "@a2" });
     expect(twice.isError).toBe(true);
@@ -223,7 +229,7 @@ describe("auto_edit learn", () => {
 
     const taken = await call({ op: "learn", asset_id: "@a2", source_id: "@a1", style_name: "crash REPLAY" });
     expect(taken.isError).toBe(true);
-    expect(JSON.parse(taken.content[0]!.text).message).toBe("A style named Crash replay already exists. Choose another name.");
+    expect(JSON.parse(taken.content[0]!.text).message).toBe("A preset named Crash replay already exists. Choose another name.");
   }, testBudget(240_000));
 
   it("keeps a learned style but forgets where it came from when the reference is forgotten", async () => {

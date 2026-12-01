@@ -5,7 +5,6 @@ import { PostInspector } from '@/components/videobook/PostInspector'
 import { insertVideoReviewError } from '@/videobook/insert-video-review'
 import type { PostView } from '../server/src/posts/post-contract'
 import type { GraphicsBlockText } from '../server/src/graphics/starters'
-import { ColdOpenBody } from '@/components/videobook/confirm/bodies/ColdOpenBody'
 import { PostDeliveryBody } from '@/components/videobook/confirm/bodies/PostDeliveryBody'
 import { PostDeliveryProgress } from '@/components/videobook/confirm/bodies/PostDeliveryProgress'
 import { useIcloudSyncPoll } from '@/videobook/use-icloud-sync-poll'
@@ -38,8 +37,6 @@ import {
   type PostCopyState,
 } from '@/videobook/post-copy-review'
 import type { PostCopyLanguage } from '../server/src/posts/post-copy-format'
-import { coldOpenRangeError } from '../server/src/cold-open-model'
-import { prepareColdOpenReview, renderColdOpenReview, type ColdOpenReview } from '@/videobook/cold-open-review'
 import { DEFAULT_IMAGE_EDIT_MODEL_ID } from '../server/src/image-edit-default'
 import { creditRetryProducer } from '../server/src/notebook-credit-retry'
 import { isGenerationCreditError } from '../server/src/generation-credit-error'
@@ -718,7 +715,6 @@ type PendingCommandPlan = {
 }
 
 type PendingChatAction =
-  | { kind: 'cold-open'; review: ColdOpenReview }
   | { kind: 'post-delivery'; review: PostDeliveryReview }
   | {
       kind: 'generation'
@@ -6304,9 +6300,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     videoCleanup.open(resolved.target)
     return { ok: true, message: `Graphics remover opened for ${resolved.target.label}` }
   }
-  const openAutoEdit = (reference: string | undefined, chat?: ChatExecution): ComposerOutcome => {
+  const openAutoEdit = (reference: string | undefined, chat?: ChatExecution, styleId?: string): ComposerOutcome => {
     if (mcp.state !== 'ready' || !bookId || !notebook) {
-      return { ok: false, message: 'Open a connected notebook before auto-editing.' }
+      return { ok: false, message: 'Open a connected notebook before editing.' }
     }
     const resolved = graphicsEditorTarget({
       reference: reference ?? selectedNotebookCell?.outputArtifactId ?? undefined,
@@ -6315,7 +6311,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       mentions: commandMentionAssets,
       notebookId: notebook.id,
     })
-    if (!resolved.ok) return { ok: false, message: 'Select a ready video or use /auto-edit @a1.' }
+    if (!resolved.ok) return { ok: false, message: 'Select a ready video or use /edit @a1.' }
     presentEditorSheet({ kind: 'auto-edit', assetId: resolved.target.artifactId }, chat)
     autoEdit.open({
       artifactId: resolved.target.artifactId,
@@ -6323,8 +6319,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       mediaUrl: resolved.target.mediaUrl,
       address: resolved.target.address,
       notebookId: resolved.target.notebookId,
-    })
-    return { ok: true, message: `Auto-edit opened for ${resolved.target.label}` }
+    }, { styleId })
+    return { ok: true, message: `Edit opened for ${resolved.target.label}` }
   }
   const openGraphicsFor = (artifactId: string) => {
     const result = openGraphics(artifactId, undefined)
@@ -7326,25 +7322,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setComposerDockOpen(true)
   }
 
-  const openColdOpenReview = (reference?: string, chat?: ChatExecution): ComposerOutcome => {
-    if (mcp.state !== 'ready' || !bookId || !notebook) return { ok: false, message: 'Open a connected notebook before making a cold open.' }
-    const normalized = reference?.replace(/^@/, '')
-    const mention = normalized ? commandMentionAssets.find(item => item.artifactId === normalized || item.cellAddress.toLowerCase() === normalized.toLowerCase()) : null
-    const assetId = mention?.artifactId ?? normalized ?? selectedNotebookCell?.outputArtifactId
-    const asset = assetId ? assetById.get(assetId) : null
-    if (!asset || !['video', 'final'].includes(asset.type) || !asset.mediaUrl) return { ok: false, message: 'Select a playable video or use /edit-cold-open @a1.' }
-    const mediaUrl = asset.mediaUrl
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
-    reviewChat(chat, true, () => setPendingChatAction({
-      kind: 'cold-open',
-      review: { bookId, notebookId: notebook.id, assetId: asset.artifactId,
-        label: mention ? `@${mention.cellAddress}` : asset.label ?? asset.id,
-        mediaUrl, requestId: uuidv7(), suggestion: null },
-    }))
-    setComposerDockOpen(true)
-    return applyReadyOutcome('Cold-open review opened')
-  }
-
   const notebookPosts = (notebook as NotebookSnapshot | null)?.posts ?? []
 
   const deliveryStatusCall = (tool: string, args: Record<string, unknown>) => call(tool, args, { background: true })
@@ -7509,15 +7486,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         commandMentionAssets,
       ))[0] ?? null
     }
-    if (plan.tool === 'prepare_cold_open' || plan.tool === 'edit_cold_open') {
-      return openColdOpenReview(asString(plan.params.asset_id) ?? undefined, chat)
-    }
     if (plan.tool === 'post' && ['icloud', 'download', 'draft'].includes(String(plan.params.to))) {
       const reference = asString(plan.params.post_cell_id) ?? asString(plan.params.source_cell_id) ?? asString(plan.params.asset_id) ?? undefined
       return openSourceDeliveryReview(reference, plan.params.to === 'download' ? 'download' : 'icloud', chat, asString(plan.params.text) ?? undefined)
     }
     if (plan.tool === 'show_video_cleanup') return openVideoCleanup(asString(plan.params.asset_id) ?? undefined, chat)
-    if (plan.tool === 'show_auto_edit') return openAutoEdit(asString(plan.params.asset_id) ?? undefined, chat)
+    if (plan.tool === 'show_edit') return openAutoEdit(asString(plan.params.asset_id) ?? undefined, chat, asString(plan.params.style_id) ?? undefined)
     if (plan.tool === 'show_subtitles' || plan.tool === 'show_graphics') {
       const assetId = asString(plan.params.asset_id)
       if (!assetId) return { ok: false, message: plan.tool === 'show_graphics' ? 'Name the video for the graphics.' : 'Name the video to caption.' }
@@ -8085,24 +8059,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   ): Promise<ComposerOutcome> => {
     if (!pendingChatAction || !bookId) {
       return { ok: false, message: 'There is no pending chat action.' }
-    }
-    if (pendingChatAction.kind === 'cold-open') {
-      const review = pendingChatAction.review
-      const current = () => watchScopeRef.current.bookId === review.bookId
-        && watchScopeRef.current.notebookId === review.notebookId && (chat?.isCurrent() ?? true)
-      const coldCall = (tool: string, args: Record<string, unknown>, options?: { background?: boolean }) => call(tool, args, { ...options, chat })
-      if (!review.suggestion) {
-        const prepared = await prepareColdOpenReview(coldCall, review, current)
-        reviewChat(chat, true, () => setPendingChatAction({ kind: 'cold-open', review: prepared }))
-        return applyReadyOutcome('Adjust the highlight, then create the copy')
-      }
-      const output = await renderColdOpenReview(coldCall, review, current)
-      await refreshBookData(review.bookId, review.notebookId, current, chat)
-      if (!current()) return { ok: true, message: `Cold-open copy created as ${output.address}` }
-      reviewChat(chat, false, () => setPendingChatAction(null))
-      selectCanvasCell(output.cellId)
-      presentCreatedCells([output.cellId], chat)
-      return { ok: true, message: `Cold-open copy created as ${output.address}` }
     }
     if (pendingChatAction.kind === 'subtitles') {
       const outcome = await subtitles.render(chat)
@@ -8944,11 +8900,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         }
         return await runSpeakGeneration(action.text, action.voiceId, chat)
       }
-      if (command.uiAction === 'open_cold_open') {
-        const parsed = parseCommandArgs(resolvedRest, command.params)
-        return openColdOpenReview(asString(parsed.asset_ref) ?? undefined, chat)
-      }
-      if (command.uiAction === 'open_auto_edit') {
+      if (command.uiAction === 'open_edit') {
         const parsed = parseCommandArgs(resolvedRest, command.params)
         return openAutoEdit(asString(parsed.asset_ref) ?? undefined, chat)
       }
@@ -9691,8 +9643,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     ) {
       contextMenuActions.push({ id: 'subtitles', label: 'Subtitles', icon: 'subtitles', disabled: busy || mcp.state !== 'ready' || !contextMenuVisualAsset.mediaUrl })
       contextMenuActions.push({ id: 'graphics', label: 'Graphics', icon: 'graphics', disabled: busy || mcp.state !== 'ready' || !contextMenuVisualAsset.mediaUrl })
-      contextMenuActions.push({ id: 'cold-open', label: 'Edit cold open', icon: 'split', disabled: busy || mcp.state !== 'ready' || !contextMenuVisualAsset.mediaUrl })
-      contextMenuActions.push({ id: 'auto-edit', label: 'Auto-edit', icon: 'split', disabled: busy || mcp.state !== 'ready' || !contextMenuVisualAsset.mediaUrl })
+      contextMenuActions.push({ id: 'auto-edit', label: 'Edit', icon: 'split', disabled: busy || mcp.state !== 'ready' || !contextMenuVisualAsset.mediaUrl })
       contextMenuActions.push({
         id: 'download',
         label: 'Download video',
@@ -9892,11 +9843,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
     if (actionId === 'graphics' && contextMenuVisualAsset) {
       openGraphicsFor(contextMenuVisualAsset.artifactId)
-      return
-    }
-    if (actionId === 'cold-open' && contextMenuVisualAsset) {
-      const result = openColdOpenReview(contextMenuVisualAsset.artifactId)
-      if (!result.ok) setNotice(result.message, 'error')
       return
     }
     if (actionId === 'auto-edit' && contextMenuVisualAsset) {
@@ -10381,31 +10327,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               }}
             />
           )}
-        </ConfirmSheet>
-      )
-    }
-    if (pendingChatAction.kind === 'cold-open') {
-      const review = pendingChatAction.review
-      const selection = review.suggestion
-      return (
-        <ConfirmSheet
-          kind="cold-open"
-          ariaLabel="Cold-open review"
-          tag="COLD OPEN"
-          title="Highlight, then the full clip"
-          address={review.label}
-          effect={{ label: 'New video copy', tone: 'default' }}
-          validation={{ blocking: selection ? coldOpenRangeError(selection.startSeconds, selection.endSeconds, selection.durationSeconds) : null, notice: null }}
-          busy={busy}
-          busyLabel={selection ? 'Creating copy…' : 'Finding highlight…'}
-          applyLabel={selection ? 'Create copy' : 'Find highlight'}
-          applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
-        >
-          <ColdOpenBody review={review} disabled={busy} onChange={(startSeconds, endSeconds) => setPendingChatAction(current =>
-            current?.kind === 'cold-open' && current.review.suggestion
-              ? { ...current, review: { ...current.review, requestId: uuidv7(), suggestion: { ...current.review.suggestion, startSeconds, endSeconds } } }
-              : current)} />
         </ConfirmSheet>
       )
     }

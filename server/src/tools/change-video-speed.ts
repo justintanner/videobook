@@ -105,6 +105,14 @@ export function changeVideoSpeedDef(engine: Engine): ToolDef {
         };
       }
 
+      const cleared = await engine.jobs.failures.clear(asset_id);
+      if (!cleared.ok) {
+        return {
+          isError: true as const,
+          content: [{ type: "text" as const, text: cleared.error.message }],
+        };
+      }
+
       const tempPath = join(assetDir, "original_speed.mp4");
       const jobId = `speed-${asset_id}-${Date.now()}`;
 

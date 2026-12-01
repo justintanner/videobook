@@ -135,14 +135,14 @@ describe("normalizeChatTimestampParams", () => {
   });
 
   it("retains top-level timestamp normalization", () => {
-    expect(normalizeChatTimestampParams("timewarp_video", {
+    expect(normalizeChatTimestampParams("change_video_speed", {
       start_seconds: "0:03",
       end_seconds: "6.5s",
-      stretch_factor: 1.5,
+      speed: 1.5,
     })).toEqual({
       start_seconds: 3,
       end_seconds: 6.5,
-      stretch_factor: 1.5,
+      speed: 1.5,
     });
   });
 

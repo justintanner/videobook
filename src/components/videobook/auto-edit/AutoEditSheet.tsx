@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { SegmentPlan } from '../../../../server/src/auto-edit/plan'
-import { CRASH_REPLAY, type AutoEditAnchors, type AutoEditSections } from '../../../../server/src/auto-edit/style'
+import type { AutoEditAnchors, AutoEditSections } from '../../../../server/src/auto-edit/style'
 import {
   autoEditNudgeSeconds,
   autoEditPlanDurationSeconds,
@@ -72,7 +72,7 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
   const [seekCommand, setSeekCommand] = useState<AutoEditSeekCommand | null>(null)
 
   const ranges = useMemo(() => buildAutoEditSegmentRanges(plan), [plan])
-  const items = useMemo(() => buildAutoEditLaneItems(ranges, anchors), [ranges, anchors])
+  const items = useMemo(() => buildAutoEditLaneItems(ranges, anchors, state.style), [ranges, anchors, state.style])
   const item = items.find((entry) => entry.key === selectedClip) ?? items[0]
   const edges = item ? autoEditTrimEdges(item, items, anchors, source) : []
   const laneWidth = useLaneWidth(editLaneRef)
@@ -237,7 +237,7 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
         />
         <div className="auto-edit-panels">
           <AutoEditBeats
-            beats={autoEditBeats(anchors, state.sections, state.cues)}
+            beats={autoEditBeats(anchors, state.sections, state.cues, state.style)}
             sections={state.sections}
             disabled={disabled}
             onSectionChange={changeSection}
@@ -265,11 +265,30 @@ export function AutoEditBody({ editor }: { editor: AutoEditEditor }) {
   if (!state.source || !state.anchors || !state.plan || !state.target) {
     return (
       <div className="auto-edit-body auto-edit-body-empty">
-        <p className="auto-edit-muted">{state.loading ? 'Loading auto-edit draft…' : state.error ?? 'Select a video to auto-edit.'}</p>
+        <p className="auto-edit-muted">{state.loading ? 'Loading the edit…' : state.error ?? 'Select a video to edit.'}</p>
       </div>
     )
   }
   return <AutoEditReview editor={editor} source={state.source} anchors={state.anchors} plan={state.plan} target={state.target} />
+}
+
+function PresetPicker({ editor }: { editor: AutoEditEditor }) {
+  const { state } = editor
+  const styles = state.styles.some((entry) => entry.id === state.style.id)
+    ? state.styles
+    : [{ id: state.style.id, name: state.style.name }, ...state.styles]
+  return (
+    <label className="auto-edit-preset">
+      <span>Preset</span>
+      <select
+        value={state.style.id}
+        disabled={state.loading || state.rendering || styles.length < 2}
+        onChange={(event) => void editor.setStyle(event.target.value)}
+      >
+        {styles.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+      </select>
+    </label>
+  )
 }
 
 function sourceSummary(source: AutoEditSource, plan: SegmentPlan | null): string {
@@ -289,25 +308,30 @@ export function AutoEditSheet({
 }) {
   const { state } = editor
   const blocking = state.loading
-    ? 'Loading auto-edit draft…'
+    ? 'Loading the edit…'
     : state.error
       ? state.error
       : !state.plan
-        ? 'No auto-edit plan available.'
+        ? 'No edit plan available.'
         : null
   return (
     <ConfirmSheet
       kind="auto-edit"
-      ariaLabel="Auto-edit review"
-      tag="AUTO EDIT"
-      title={`Auto-edit · ${CRASH_REPLAY.name}`}
+      ariaLabel="Edit review"
+      tag="EDIT"
+      title={`Edit · ${state.style.name}`}
       address={state.target?.address ? `@${state.target.address}` : null}
       applyLabel="Render"
       cancelLabel="Cancel"
       busy={state.rendering}
-      busyLabel="Rendering auto-edit…"
+      busyLabel="Rendering the edit…"
       effect={{ label: 'Renders to a new cell', tone: 'default' }}
-      headerActions={state.source ? <span className="auto-edit-summary">{sourceSummary(state.source, state.plan)}</span> : null}
+      headerActions={state.source ? (
+        <>
+          <PresetPicker editor={editor} />
+          <span className="auto-edit-summary">{sourceSummary(state.source, state.plan)}</span>
+        </>
+      ) : null}
       validation={{ blocking, notice: state.changes[0] ?? null }}
       applyFormId={applyFormId}
       onCancel={onClose}

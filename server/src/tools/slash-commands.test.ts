@@ -92,13 +92,15 @@ describe("slash_commands tool", () => {
     expect(commandNames).not.toContain("/render");
     expect(commandNames).toContain("/render-video");
     expect(commandNames).toContain("/clean-audio");
-    expect(commandNames).toContain("/edit-cold-open");
-    expect(commandNames).toContain("/auto-edit");
-    const autoEditCmd = commands.find((c) => c.command === "/auto-edit");
-    expect(autoEditCmd).toMatchObject({
-      uiAction: "open_auto_edit",
+    expect(commandNames).not.toContain("/edit-cold-open");
+    expect(commandNames).not.toContain("/auto-edit");
+    expect(commandNames).not.toContain("/timewarp");
+    const editCmd = commands.find((c) => c.command === "/edit");
+    expect(editCmd).toMatchObject({
+      uiAction: "open_edit",
       exposure: "composite",
       params: [{ name: "asset_ref", type: "string", required: false }],
+      aliases: ["/auto-edit", "/edit-cold-open"],
     });
     expect(commandNames).toContain("/vocals");
     expect(commandNames).toContain("/original");
@@ -139,7 +141,6 @@ describe("slash_commands tool", () => {
     expect(commandNames).toContain("/remove-sound");
     expect(commandNames).toContain("/reverse");
     expect(commandNames).toContain("/speed");
-    expect(commandNames).toContain("/timewarp");
     expect(commandNames).toContain("/sync-audio");
     expect(commandNames).toContain("/split");
     expect(commandNames).toContain("/clip-audio");
@@ -158,11 +159,6 @@ describe("slash_commands tool", () => {
     expect(commandNames).toContain("/play");
     expect(commandNames).toContain("/qr-art");
     expect(commandNames).toContain("/replace-first-frame");
-
-    const timewarp = commands.find((c) => c.command === "/timewarp")!;
-    expect(timewarp.mcpTool?.tool).toBe("timewarp_video");
-    expect(timewarp.mcpTool?.autoInject).toContain("book_id");
-    expect(timewarp.params.map((p) => p.name)).toEqual(["asset_id", "range", "factor"]);
 
     const zoom = commands.find((c) => c.command === "/zoom")!;
     expect(zoom.category).toBe("context_menu");

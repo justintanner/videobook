@@ -21,7 +21,6 @@ export const COMMAND_ADAPTER_NAMES = [
   "qrbtf",
   "rewrite_script",
   "sync_audio",
-  "timewarp",
   "translate_subtitles",
   "trim",
   "zoom",
@@ -184,9 +183,7 @@ export const VIDEO_EDITING_COMMANDS: Command[] = [
 
 export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
   { tool: "remove_video_graphics", exposure: "ui", command: "/remove-graphics", purpose: "Detect, review and locally remove burned-in text and graphics" },
-  { tool: "prepare_cold_open", exposure: "composite", command: "/edit-cold-open", purpose: "Select an AI highlight for review" },
-  { tool: "edit_cold_open", exposure: "composite", command: "/edit-cold-open", purpose: "Render a reviewed cold-open copy" },
-  { tool: "auto_edit", exposure: "composite", command: "/auto-edit", purpose: "Read a video's auto-edit draft and render a segment plan into a new cell" },
+  { tool: "edit_video", exposure: "composite", command: "/edit", purpose: "Edit a video with a preset and render the segment plan into a new cell" },
   { tool: "trim_video", exposure: "direct", command: "/trim", purpose: "Keep a range, remove ranges or shave the ends, in place or into a new cell" },
   { tool: "trim_audio", exposure: "direct", command: "/trim-audio", purpose: "Keep or remove a time range from audio" },
   { tool: "split_video", exposure: "composite", command: "/split", purpose: "Split a video at times, durations or scenes into new cells" },
@@ -218,7 +215,6 @@ export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
   { tool: "smooth_scene_concat", exposure: "internal", purpose: "Join scenes with aligned audio" },
   { tool: "reverse_video", exposure: "direct", command: "/reverse", purpose: "Reverse video playback" },
   { tool: "change_video_speed", exposure: "direct", command: "/speed", purpose: "Change playback speed or duration" },
-  { tool: "timewarp_video", exposure: "direct", command: "/timewarp", purpose: "Retime a selected scene" },
   { tool: "zoom_video", exposure: "direct", command: "/zoom", purpose: "Zoom in on parts of a video" },
   { tool: "sync_video_to_audio", exposure: "direct", command: "/sync-audio", purpose: "Retime video to audio anchors" },
   { tool: "transcribe", exposure: "direct", command: "/transcribe", purpose: "Transcribe an asset" },

@@ -194,7 +194,7 @@ step's approval and estimate:
    intact. Audio and branding edits keep reviewed images, takes and action
    windows and rerun only finishing. A failed finish retains its working copy
    and shows progress so it can be retried without video generation. Finishing
-   produces a preview, without posting or publishing. To add a cold open, use `/edit-cold-open` on the
+   produces a preview, without posting or publishing. To add a cold open, use `/edit` on the
    finished video.
 
 A brief without a video keeps the simpler **Frame → Video → Finish** flow.

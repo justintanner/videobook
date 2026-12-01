@@ -27,10 +27,10 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "list_media_streams",
   ],
   Video: [
-    "prepare_cold_open", "edit_cold_open", "auto_edit", "trim_video", "split_video",
+    "edit_video", "trim_video", "split_video",
     "pad_video", "animate_keywords", "caption_video", "video_graphics",
     "detect_scenes", "suggest_cuts", "analyze_jokes",
-    "change_video_speed", "timewarp_video", "zoom_video", "remove_video_graphics", "reverse_video", "inject_first_frame",
+    "change_video_speed", "zoom_video", "remove_video_graphics", "reverse_video", "inject_first_frame",
     "extract_frame",
     "extract_notebook_frame", "splice_video", "preview_splice", "smooth_scene_concat",
     "analyze_video", "analyze_editing_moments", "get_editing_moments", "render_video", "get_render_settings", "create_watermark_card",

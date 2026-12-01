@@ -342,7 +342,11 @@ describe("analyze_auto_edit job", () => {
 
     const afterRepair = await readAutoEditGet(engine, artifactId);
     expect(afterRepair.draft.sections).toEqual(customSections);
-    expect(afterRepair.changes.length).toBeGreaterThanOrEqual(3);
+    expect(afterRepair.changes).toEqual(expect.arrayContaining([
+      "Ordered moment start, peak and end.",
+      "Dropped a cut touching the moment.",
+    ]));
+    expect(afterRepair.draft.anchors.hook).toEqual({ start: 3.5, end: 6 });
     expect(afterRepair.draft.anchors.cuts).toEqual([]);
     expect(afterRepair.draft.anchors.moment.start).toBeLessThan(afterRepair.draft.anchors.moment.peak);
     expect(afterRepair.draft.revision).not.toBe(saved.revision);

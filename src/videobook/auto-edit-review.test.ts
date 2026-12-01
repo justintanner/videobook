@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SegmentSource } from '../../server/src/auto-edit/plan'
-import { buildAutoEditPlan, DEFAULT_AUTO_EDIT_SECTIONS, type AutoEditAnchors } from '../../server/src/auto-edit/style'
+import { buildAutoEditPlan, CRASH_REPLAY, DEFAULT_AUTO_EDIT_SECTIONS, type AutoEditAnchors, type AutoEditStyle } from '../../server/src/auto-edit/style'
 import { autoEditPlanDurationSeconds, buildAutoEditSegmentRanges } from './auto-edit-preview'
 import {
   autoEditAnchorRule,
@@ -45,7 +45,7 @@ const ANCHORS: AutoEditAnchors = {
 describe('auto-edit review timeline', () => {
   const built = buildAutoEditPlan(SOURCE, ANCHORS, DEFAULT_AUTO_EDIT_SECTIONS)
   const ranges = buildAutoEditSegmentRanges(built.plan)
-  const items = buildAutoEditLaneItems(ranges, built.anchors)
+  const items = buildAutoEditLaneItems(ranges, built.anchors, CRASH_REPLAY)
   const blocks = buildAutoEditTimelineLayout(items)
   const total = autoEditPlanDurationSeconds(built.plan)
 
@@ -121,9 +121,59 @@ describe('auto-edit review timeline', () => {
     ])
   })
 
+  it('drags every section handle out to the clip instead of a fixed maximum length', () => {
+    const edgesOf = (label: string) => {
+      const item = items.find((entry) => entry.label === label)!
+      return { item, edges: autoEditTrimEdges(item, items, built.anchors, SOURCE) }
+    }
+    const replay = edgesOf('Replay')
+    expect(replay.edges.map((edge) => [edge.key, edge.min, edge.max])).toEqual([
+      ['moment.start', 0.5, 6.5 - 2 / 30],
+      ['moment.peak', 6 + 2 / 30, 9 - 2 / 30],
+    ])
+    const longReplay = buildAutoEditPlan(SOURCE, autoEditTrimClip(replay.item, replay.edges[0]!, 1, built.anchors, SOURCE))
+    expect(longReplay.anchors.moment).toEqual({ start: 1, peak: 6.5, end: 7.2 })
+    const replays = buildAutoEditSegmentRanges(longReplay.plan).filter((range) => range.segment.role === 'replay')
+    expect(replays.map((range) => range.outputDurationSeconds)).toEqual([5.5, 5.5])
+
+    const crash = edgesOf('Crash')
+    expect(crash.edges[1]!.max).toBe(9)
+    const longCrash = buildAutoEditPlan(SOURCE, autoEditTrimClip(crash.item, crash.edges[1]!, 8.9, built.anchors, SOURCE))
+    expect(longCrash.anchors.moment.end).toBeCloseTo(8.9, 6)
+
+    const hook = edgesOf('Cold open')
+    expect([hook.edges[0]!.min, hook.edges[1]!.max]).toEqual([0.5, 9])
+    const longHook = buildAutoEditPlan(SOURCE, autoEditTrimClip(hook.item, hook.edges[1]!, 8, built.anchors, SOURCE))
+    expect(longHook.anchors.hook).toEqual({ start: 1.5, end: 8 })
+    expect(longHook.changes).toEqual([])
+  })
+
+  it('takes the trims and beats from the chosen preset', () => {
+    const preset: AutoEditStyle = {
+      ...CRASH_REPLAY,
+      id: 'learned-preset',
+      name: 'Slow peak',
+      coldOpen: false,
+      bodyBreak: 'peak',
+      bodyResume: 'peak',
+      beats: [{ ...CRASH_REPLAY.beats[3]!, id: 'slow', role: 'crash', from: 'start', to: 'peak', speed: 0.25, look: 'none', audio: 'source' }],
+      cues: [],
+    }
+    const learned = buildAutoEditPlan(SOURCE, ANCHORS, DEFAULT_AUTO_EDIT_SECTIONS, preset)
+    const learnedItems = buildAutoEditLaneItems(buildAutoEditSegmentRanges(learned.plan), learned.anchors, preset)
+    expect(learnedItems.map((item) => [item.label, item.trim])).toEqual([
+      ['Body', { start: 'keep.start', end: 'moment.peak' }],
+      ['Crash', { start: 'moment.start', end: 'moment.peak' }],
+      ['Ending', { start: 'moment.peak', end: 'keep.end' }],
+    ])
+    expect(autoEditBeats(learned.anchors, DEFAULT_AUTO_EDIT_SECTIONS, learned.cues, preset)).toEqual([
+      { key: 'crash', label: 'Crash', detail: '6.00–6.50 s at 0.25× speed', amount: '+2.00 s' },
+    ])
+  })
+
   it('keeps body pieces that cuts separate as one block and lists its cuts', () => {
     const withCuts = buildAutoEditPlan(SOURCE, { ...ANCHORS, cuts: [{ start: 2, end: 2.5 }, { start: 3, end: 3.4 }] }, DEFAULT_AUTO_EDIT_SECTIONS)
-    const cutItems = buildAutoEditLaneItems(buildAutoEditSegmentRanges(withCuts.plan), withCuts.anchors)
+    const cutItems = buildAutoEditLaneItems(buildAutoEditSegmentRanges(withCuts.plan), withCuts.anchors, CRASH_REPLAY)
     expect(cutItems.map((item) => item.label)).toEqual(['Cold open', 'Body', 'Replay', 'Punch-in', 'Push-in', 'Crash', 'Ending'])
     const body = cutItems[1]!
     expect(body.ranges).toHaveLength(3)
@@ -134,7 +184,7 @@ describe('auto-edit review timeline', () => {
     expect(body.trim).toEqual({ start: 'keep.start', end: 'moment.end' })
 
     const plain = buildAutoEditPlan(SOURCE, withCuts.anchors, { ...DEFAULT_AUTO_EDIT_SECTIONS, replays: false, pushIn: false, crash: false })
-    const plainItems = buildAutoEditLaneItems(buildAutoEditSegmentRanges(plain.plan), plain.anchors)
+    const plainItems = buildAutoEditLaneItems(buildAutoEditSegmentRanges(plain.plan), plain.anchors, CRASH_REPLAY)
     expect(plainItems.map((item) => [item.label, item.ranges.length])).toEqual([['Cold open', 1], ['Body', 3]])
   })
 
@@ -142,7 +192,7 @@ describe('auto-edit review timeline', () => {
     const plain = buildAutoEditPlan(SOURCE, { ...ANCHORS, cuts: [{ start: 0.5, end: 2 }] }, {
       ...DEFAULT_AUTO_EDIT_SECTIONS, replays: false, pushIn: false, crash: false,
     })
-    const clips = buildAutoEditLaneItems(buildAutoEditSegmentRanges(plain.plan), plain.anchors)
+    const clips = buildAutoEditLaneItems(buildAutoEditSegmentRanges(plain.plan), plain.anchors, CRASH_REPLAY)
     const body = clips[1]!
     expect(body.ranges[0]!.sourceStartSeconds).toBe(2)
     expect(body.sourceStartSeconds).toBe(0.5)
@@ -157,7 +207,7 @@ describe('auto-edit review timeline', () => {
     for (const fps of [24, 29.97, 60]) {
       const source = { ...SOURCE, fps, frames: Math.round(fps * 10) }
       const draft = buildAutoEditPlan(source, ANCHORS)
-      const clips = buildAutoEditLaneItems(buildAutoEditSegmentRanges(draft.plan), draft.anchors)
+      const clips = buildAutoEditLaneItems(buildAutoEditSegmentRanges(draft.plan), draft.anchors, CRASH_REPLAY)
       for (const clip of clips) {
         const edges = autoEditTrimEdges(clip, clips, draft.anchors, source)
         for (const edge of edges) {
@@ -168,7 +218,7 @@ describe('auto-edit review timeline', () => {
             const expectedFrame = Math.round(Math.max(edge.min, Math.min(requested, edge.max)) * fps)
             expect(autoEditAnchorSeconds(next.anchors, edge.key)).toBeCloseTo(expectedFrame / fps, 6)
             expect(autoEditAnchorSeconds(next.anchors, opposite.key)).toBe(opposite.seconds)
-            expect(buildAutoEditLaneItems(buildAutoEditSegmentRanges(next.plan), next.anchors).some((entry) => entry.key === clip.key)).toBe(true)
+            expect(buildAutoEditLaneItems(buildAutoEditSegmentRanges(next.plan), next.anchors, CRASH_REPLAY).some((entry) => entry.key === clip.key)).toBe(true)
           }
         }
       }
@@ -183,7 +233,7 @@ describe('auto-edit review timeline', () => {
     expect(trimmed.anchors.moment.peak).toBeLessThan(4)
     expect(trimmed.anchors.keep).toEqual(ANCHORS.keep)
     const coincident = buildAutoEditPlan(SOURCE, { ...ANCHORS, keep: { start: 0.5, end: ANCHORS.moment.end } })
-    const clips = buildAutoEditLaneItems(buildAutoEditSegmentRanges(coincident.plan), coincident.anchors)
+    const clips = buildAutoEditLaneItems(buildAutoEditSegmentRanges(coincident.plan), coincident.anchors, CRASH_REPLAY)
     expect(clips[1]!.trim?.end).toBe('moment.end')
     expect(autoEditItemsForAnchor(clips, 'keep.end')).toEqual([])
   })
@@ -208,7 +258,7 @@ describe('auto-edit review timeline', () => {
   })
 
   it('states what each beat adds and lists the sound cues', () => {
-    const beats = autoEditBeats(built.anchors, DEFAULT_AUTO_EDIT_SECTIONS, built.cues)
+    const beats = autoEditBeats(built.anchors, DEFAULT_AUTO_EDIT_SECTIONS, built.cues, CRASH_REPLAY)
     expect(beats.map((beat) => [beat.label, beat.amount])).toEqual([
       ['Cold open', '+2.00 s'],
       ['Replays', '+1.00 s'],
@@ -218,7 +268,7 @@ describe('auto-edit review timeline', () => {
     ])
     expect(beats[3]!.detail).toBe('6.50–7.20 s at half speed, crash look, pitch drop')
     expect(beats[4]!.detail).toBe('riser, impact ×2, glitch, shutdown')
-    const quiet = autoEditBeats(built.anchors, { ...DEFAULT_AUTO_EDIT_SECTIONS, replays: false, pushIn: false, crash: false }, [])
+    const quiet = autoEditBeats(built.anchors, { ...DEFAULT_AUTO_EDIT_SECTIONS, replays: false, pushIn: false, crash: false }, [], CRASH_REPLAY)
     expect(quiet[4]!.detail).toBe('Nothing to cue without replays, push-in or crash')
   })
 
@@ -227,8 +277,8 @@ describe('auto-edit review timeline', () => {
     expect(autoEditSegmentFacts(crash.segment)).toBe('half speed, in-between frames · zoom 1× → 2.7× · crash look · sound pitched down')
     const punch = ranges.find((range) => range.label === 'Punch-in')!
     expect(autoEditSegmentFacts(punch.segment)).toBe('normal speed · held at 1.9× · source sound')
-    expect(autoEditAnchorRule('moment.peak')).toBe('Peak sits 0.20–0.80 s after the start and 0.30–2.00 s before the end.')
-    expect(autoEditAnchorRule('hook.end')).toBe('The hook stays 1.50–5.00 s long.')
+    expect(autoEditAnchorRule('moment.peak')).toBe('Peak sits between the start and the end.')
+    expect(autoEditAnchorRule('hook.end')).toBe('The hook can be any length inside the body.')
   })
 
   it('spaces ruler ticks by the clip length', () => {

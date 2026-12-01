@@ -4,7 +4,6 @@ import {
   parseCommandArgs,
   normalizePostCommandArgs,
   normalizeSyncAudioCommandArgs,
-  normalizeTimewarpCommandArgs,
   normalizeZoomCommandArgs,
   selectCommandForInput,
 } from "../../../src/lib/command-registry.js";
@@ -38,37 +37,6 @@ describe("slash command parse/normalize/dispatch", () => {
   }
 
 
-  describe("/timewarp", () => {
-    it("normalizes the documented form into numeric MCP arguments", () => {
-      const parsed = simulateParse("/timewarp", "a1 0-4.2s 1.5x");
-      expect(normalizeTimewarpCommandArgs(parsed)).toEqual({
-        asset_id: "a1",
-        start_seconds: 0,
-        end_seconds: 4.2,
-        stretch_factor: 1.5,
-      });
-    });
-
-    it("accepts an at-sign and colon timestamps", () => {
-      const parsed = simulateParse("/timewarp", "@a1 0:01-0:04.2s 0.5x");
-      expect(normalizeTimewarpCommandArgs(parsed)).toEqual({
-        asset_id: "a1",
-        start_seconds: 1,
-        end_seconds: 4.2,
-        stretch_factor: 0.5,
-      });
-    });
-
-    it.each([
-      "a1",
-      "a1 0-4.2s",
-      "a1 4.2-0s 1.5x",
-      "a1 0-4.2s 1x",
-      "a1 0-4.2s 1.5x extra",
-    ])("rejects malformed arguments: %s", (rest) => {
-      expect(() => normalizeTimewarpCommandArgs(simulateParse("/timewarp", rest))).toThrow();
-    });
-  });
 
   describe("/dub", () => {
     function dubArgs(command: string, rest: string): Record<string, unknown> {
@@ -1334,18 +1302,20 @@ describe("slash command parse/normalize/dispatch", () => {
     });
   });
 
-  describe("/auto-edit", () => {
-    it("parses an optional asset_ref and dispatches open_auto_edit", () => {
-      const cmd = findCommand("/auto-edit", "@a1");
-      expect(cmd.uiAction).toBe("open_auto_edit");
+  describe("/edit", () => {
+    it("parses an optional asset_ref, answers to the retired names and dispatches open_edit", () => {
+      const cmd = findCommand("/edit", "@a1");
+      expect(cmd.uiAction).toBe("open_edit");
       expect(cmd.exposure).toBe("composite");
       expect(cmd.interaction).toBe("preview");
       expect(parseCommandArgs("@a1", cmd.params)).toEqual({ asset_ref: "a1" });
       expect(parseCommandArgs("", cmd.params)).toEqual({});
+      expect(findCommand("/auto-edit", "@a1").command).toBe("/edit");
+      expect(findCommand("/edit-cold-open", "@a1").command).toBe("/edit");
 
       let captured: string | undefined;
-      const dispatched = executeUiAction("open_auto_edit", {
-        open_auto_edit: (assetRef) => { captured = assetRef; },
+      const dispatched = executeUiAction("open_edit", {
+        open_edit: (assetRef) => { captured = assetRef; },
       }, { raw: "@a1", args: { asset_ref: "@a1" } });
       expect(dispatched).toBe(true);
       expect(captured).toBe("@a1");

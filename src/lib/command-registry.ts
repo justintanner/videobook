@@ -92,13 +92,6 @@ interface QrOutroCommandArgs {
   aspect_ratio?: '16:9' | '9:16' | '1:1';
 }
 
-interface TimewarpCommandArgs {
-  asset_id: string;
-  start_seconds: number;
-  end_seconds: number;
-  stretch_factor: number;
-}
-
 interface KeywordCommandArgs {
   asset_id: string;
   enabled?: boolean;
@@ -260,46 +253,6 @@ function parseCommandTimestamp(raw: string, command: string): number {
   const values = parts.map(Number);
   if (parts.length === 2) return values[0] * 60 + values[1];
   return values[0] * 3600 + values[1] * 60 + values[2];
-}
-
-export function normalizeTimewarpCommandArgs(
-  args: Readonly<Record<string, unknown>>,
-): TimewarpCommandArgs {
-  const assetValue = args.asset_id;
-  const rangeValue = args.range;
-  const factorValue = args.factor;
-  if (typeof assetValue !== 'string' || !assetValue.trim()) {
-    throw new Error('/timewarp requires a video cell or asset');
-  }
-  const assetId = stripAt(assetValue.trim());
-  if (typeof rangeValue !== 'string') {
-    throw new Error('/timewarp requires a <start>-<end> range');
-  }
-  const rangeMatch = /^(.+)-(.+)$/.exec(rangeValue.trim());
-  if (!rangeMatch) throw new Error('/timewarp requires a <start>-<end> range');
-  const startSeconds = parseCommandTimestamp(rangeMatch[1], '/timewarp');
-  const endSeconds = parseCommandTimestamp(rangeMatch[2], '/timewarp');
-  if (startSeconds >= endSeconds) {
-    throw new Error('/timewarp start must be before end');
-  }
-  if (typeof factorValue !== 'string' && typeof factorValue !== 'number') {
-    throw new Error('/timewarp requires a stretch factor');
-  }
-  const factorToken = String(factorValue).trim();
-  if (!/^\d+(?:\.\d+)?x?$/i.test(factorToken)) {
-    throw new Error(`Invalid /timewarp stretch factor: ${factorToken}`);
-  }
-  const stretchFactor = Number(factorToken.replace(/x$/i, ''));
-  if (!Number.isFinite(stretchFactor) || stretchFactor < 0.25 || stretchFactor > 4) {
-    throw new Error('/timewarp stretch factor must be between 0.25x and 4x');
-  }
-  if (stretchFactor === 1) throw new Error('/timewarp stretch factor 1x is a no-op');
-  return {
-    asset_id: assetId,
-    start_seconds: startSeconds,
-    end_seconds: endSeconds,
-    stretch_factor: stretchFactor,
-  };
 }
 
 function zoomScale(value: unknown): number | undefined {
@@ -696,13 +649,6 @@ export const COMMAND_ADAPTERS = {
     }
     if (tokens.length > 0) result.new_name = stripWrappingQuotes(tokens.join(' '));
     return result;
-  },
-  timewarp: (args) => {
-    const normalized = normalizeTimewarpCommandArgs(args);
-    const result: CommandToolArgs = { ...(args as CommandToolArgs) };
-    delete result.range;
-    delete result.factor;
-    return { ...result, ...normalized };
   },
   zoom: (args) => {
     const result: CommandToolArgs = { ...(args as CommandToolArgs) }

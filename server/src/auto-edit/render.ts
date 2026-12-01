@@ -52,31 +52,31 @@ export async function validateSegmentOutput(
 ): Promise<SegmentRenderResult> {
   const probe = await probeVideo(outputPath, { signal });
   if (probe.videoCodec === null) {
-    throw new Error("Auto-edit output has no video stream");
+    throw new Error("Edit output has no video stream");
   }
   if (probe.width !== plan.source.width || probe.height !== plan.source.height) {
     throw new Error(
-      `Auto-edit output is ${probe.width}x${probe.height}; the plan expects ${plan.source.width}x${plan.source.height}`,
+      `Edit output is ${probe.width}x${probe.height}; the plan expects ${plan.source.width}x${plan.source.height}`,
     );
   }
   const expectedFrames = planOutputFrames(plan);
   const frames = await countVideoFrames(outputPath, signal);
   if (frames !== expectedFrames) {
-    throw new Error(`Auto-edit output has ${frames} frames; the plan expects ${expectedFrames}`);
+    throw new Error(`Edit output has ${frames} frames; the plan expects ${expectedFrames}`);
   }
   const expectAudio = options?.expectAudio ?? plan.source.hasAudio;
   if (expectAudio) {
     if (!probe.hasAudio || probe.audioDuration === null) {
-      throw new Error("Auto-edit output has no sound stream");
+      throw new Error("Edit output has no sound stream");
     }
     const maxDrift = 1 / plan.source.fps + AUDIO_SYNC_EPSILON_SECONDS;
     if (Math.abs(probe.audioDuration - probe.videoDuration) > maxDrift) {
       throw new Error(
-        `Auto-edit output sound lasts ${probe.audioDuration.toFixed(3)} s; the picture lasts ${probe.videoDuration.toFixed(3)} s`,
+        `Edit output sound lasts ${probe.audioDuration.toFixed(3)} s; the picture lasts ${probe.videoDuration.toFixed(3)} s`,
       );
     }
   } else if (probe.hasAudio) {
-    throw new Error("Auto-edit output gained an unexpected sound stream");
+    throw new Error("Edit output gained an unexpected sound stream");
   }
   return { probe, frames };
 }

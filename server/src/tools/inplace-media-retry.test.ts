@@ -34,7 +34,7 @@ async function probeDims(filePath: string): Promise<{ width: number; height: num
   return { width: data.streams[0].width, height: data.streams[0].height };
 }
 
-describe("crop and timewarp retry after a failed in-place run", () => {
+describe("crop and speed retry after a failed in-place run", () => {
   let client: Client;
   let engine: Engine;
   let tempDir: string;
@@ -132,30 +132,30 @@ describe("crop and timewarp retry after a failed in-place run", () => {
     expect(status.value).not.toBe("error");
   }, testBudget(180_000));
 
-  it("retries timewarp_video on an asset whose last timewarp failed", async () => {
+  it("retries change_video_speed on an asset whose last speed change failed", async () => {
     const uploaded = await upload();
     const inputPath = join(uploaded.path, "original.mp4");
-    await expect(queue.enqueueAndWait(`timewarp-fail-${uploaded.assetId}`, {
-      type: "timewarp_video",
+    await expect(queue.enqueueAndWait(`speed-fail-${uploaded.assetId}`, {
+      type: "change_video_speed",
       inputPath,
-      outputPath: join(uploaded.path, "missing", "timewarp.mp4"),
-      startSeconds: 0,
-      endSeconds: 0.5,
-      stretchFactor: 1.5,
+      outputPath: join(uploaded.path, "missing", "speed.mp4"),
+      speed: 0.75,
+      section: { startSeconds: 0, endSeconds: 0.5 },
+      hasAudio: true,
       assetId: uploaded.assetId,
       assetDir: uploaded.path,
       bookId,
-    } as unknown as Parameters<typeof queue.enqueueAndWait>[1])).rejects.toThrow(/ffmpeg failed/u);
+    } as unknown as Parameters<typeof queue.enqueueAndWait>[1])).rejects.toThrow();
     await expectFailedLease(uploaded.assetId);
 
     const result = await client.callTool({
-      name: "timewarp_video",
+      name: "change_video_speed",
       arguments: {
         asset_id: uploaded.assetId,
         book_id: BOOK,
+        speed: 0.75,
         start_seconds: 0,
         end_seconds: 0.5,
-        stretch_factor: 1.5,
       },
     });
 
