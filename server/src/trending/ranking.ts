@@ -14,6 +14,8 @@ import type {
   TrendingVerdict,
 } from "./types.js";
 
+const MAX_RANK = 63;
+
 const AUTHENTIC_RANK_CONSTANTS = {
   minFit: 6,
   fitScale: 10,
@@ -42,11 +44,21 @@ export interface AuthenticCandidatesResult {
 
 export interface AuthenticRankingResult {
   videos: RankedVideo[];
+  runnersUp: RankedVideo[];
   funnel: TrendingFunnel;
 }
 
+export interface RankedCut {
+  videos: RankedVideo[];
+  runnersUp: RankedVideo[];
+}
+
+export function runnerUpCapacity(topN: number): number {
+  return Math.max(0, Math.min(topN, MAX_RANK - topN));
+}
+
 function validateScheduleBounds(schedule: Pick<TrendingSchedule, "topN" | "windowHours" | "ranking">): void {
-  if (!Number.isInteger(schedule.topN) || schedule.topN < 1 || schedule.topN > 63) {
+  if (!Number.isInteger(schedule.topN) || schedule.topN < 1 || schedule.topN > MAX_RANK) {
     throw new Error("topN must be between 1 and 63");
   }
   if (!Number.isFinite(schedule.windowHours) || schedule.windowHours <= 0) {
@@ -109,6 +121,7 @@ function rankLegacyVideos(
   options: RankingOptions,
   cut: number,
   method: "views" | "consensus",
+  limit: number,
 ): RankedVideo[] {
   const all = [...sightings, ...(options.fallback ?? [])];
   const promoted = new Set(all.filter((row) => row.isAd || /promoted/i.test(row.music?.title ?? "")
@@ -132,7 +145,7 @@ function rankLegacyVideos(
   const append = (rows: RankedVideo[], fallback: boolean): void => {
     const ids = new Set(result.map((row) => row.videoId));
     for (const row of rows) {
-      if (result.length >= schedule.topN) break;
+      if (result.length >= limit) break;
       if (ids.has(row.videoId)) continue;
       result.push({ ...row, fallback });
       ids.add(row.videoId);
@@ -141,7 +154,7 @@ function rankLegacyVideos(
   append(rankWindow(Math.max(48, schedule.windowHours)), false);
   append(rankCandidates((options.fallback ?? []).filter((row) => eligible(row)
     && Date.parse(row.observedAt) <= cut && Date.parse(row.createdAt) <= cut), method), true);
-  return result.slice(0, schedule.topN).map((row, index) => ({ ...row, rank: index + 1 }));
+  return result.slice(0, limit).map((row, index) => ({ ...row, rank: index + 1 }));
 }
 
 export function prepareAuthenticCandidates(
@@ -171,6 +184,7 @@ export function rankAuthentic(
   schedule: Pick<TrendingSchedule, "topN" | "windowHours" | "ranking">,
   verdicts: ReadonlyMap<string, TrendingVerdict> = new Map(),
   funnelInput: { seen?: number; screened?: Record<string, number>; checked?: number } = {},
+  runnersUp = 0,
 ): AuthenticRankingResult {
   validateScheduleBounds(schedule);
   const hasVerdicts = candidates.some((candidate) => verdicts.has(candidate.videoId));
@@ -192,19 +206,20 @@ export function rankAuthentic(
     || right.candidate.organic - left.candidate.organic
     || right.candidate.metrics.views - left.candidate.metrics.views
     || left.candidate.videoId.localeCompare(right.candidate.videoId));
-  const videos: RankedVideo[] = qualified.slice(0, schedule.topN).map(({ candidate, score, verdict }, index) => {
-    const { coverUrl: _coverUrl, organic, ...rest } = candidate;
-    return {
-      ...rest,
-      rank: index + 1,
-      fallback: false,
-      authentic: {
-        score,
-        organic,
-        ...(verdict ? { verdict: { ...verdict } } : {}),
-      },
-    };
-  });
+  const ranked: RankedVideo[] = qualified.slice(0, schedule.topN + (hasVerdicts ? runnersUp : 0))
+    .map(({ candidate, score, verdict }, index) => {
+      const { coverUrl: _coverUrl, organic, ...rest } = candidate;
+      return {
+        ...rest,
+        rank: index + 1,
+        fallback: false,
+        authentic: {
+          score,
+          organic,
+          ...(verdict ? { verdict: { ...verdict } } : {}),
+        },
+      };
+    });
   const funnel: TrendingFunnel = {
     seen: funnelInput.seen ?? candidates.length,
     screened: { ...(funnelInput.screened ?? {}) },
@@ -212,7 +227,7 @@ export function rankAuthentic(
     checked: funnelInput.checked ?? 0,
     fit: fitCount,
   };
-  return { videos, funnel };
+  return { videos: ranked.slice(0, schedule.topN), runnersUp: ranked.slice(schedule.topN), funnel };
 }
 
 export function rankVideos(
@@ -235,10 +250,22 @@ export function rankVideos(
     }
     case "views":
     case "consensus":
-      return rankLegacyVideos(sightings, schedule, options, cut, schedule.ranking);
+      return rankLegacyVideos(sightings, schedule, options, cut, schedule.ranking, schedule.topN);
     default: {
       const unknown: never = schedule.ranking;
       throw new Error(`Unsupported ranking method: ${String(unknown)}`);
     }
   }
+}
+
+export function rankLegacyCut(
+  sightings: readonly Sighting[],
+  schedule: TrendingSchedule,
+  options: RankingOptions,
+  runnersUp: number,
+): RankedCut {
+  const cut = validateRanking(schedule, options.cutAt);
+  if (schedule.ranking === "authentic") throw new Error("Authentic cuts rank with rankAuthentic");
+  const ranked = rankLegacyVideos(sightings, schedule, options, cut, schedule.ranking, schedule.topN + runnersUp);
+  return { videos: ranked.slice(0, schedule.topN), runnersUp: ranked.slice(schedule.topN) };
 }

@@ -3,14 +3,18 @@ import { logger } from "../logger.js";
 import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
 import { localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
+import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
 
 const CUT_WAIT_MS = 20 * 60_000;
 
-function unsettled(download: TrendingRunRecord["downloads"][number], today: boolean): boolean {
+function unsettled(
+  schedule: TrendingSchedule, run: TrendingRunRecord, download: TrendingRunRecord["downloads"][number], today: boolean,
+): boolean {
   return download.status === "pending"
     || (download.status === "completed" && download.error !== undefined)
-    || (today && download.status === "failed" && (download.attempts ?? 1) < 3);
+    || (today && download.status === "failed" && !isFinalFailure(run, download, schedule))
+    || (today && awaitsSubstitution(run, download, schedule));
 }
 
 function dueEvents(schedule: TrendingSchedule, from: number, until: number) {
@@ -103,7 +107,7 @@ export function createTrendingScheduler(options: {
         for (const run of readRuns(engine)) {
           const today = run.date === localDate(now, schedule.timezone);
           if (keepFrom && run.date < keepFrom) continue;
-          if (!run.completed || !run.downloads.some((download) => unsettled(download, today))) continue;
+          if (!run.completed || !run.downloads.some((download) => unsettled(schedule, run, download, today))) continue;
           await enqueue(`trending-retry:${schedule.scheduleId}:${run.date}:${Math.floor(now.getTime() / 60_000)}`, {
             type: "trending_retry", bookId: run.dayBookId, controlBookId: bookId, date: run.date,
           });

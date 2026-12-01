@@ -10,7 +10,8 @@ import type { CoverFetchPolicy } from "../trending/cover.js";
 import { buildDayBook, syncDayBookDownloads } from "../trending/day-book.js";
 import { judgeCandidates } from "../trending/judge.js";
 import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, writeRun } from "../trending/ledger.js";
-import { prepareAuthenticCandidates, rankAuthentic, rankVideos, validateRanking } from "../trending/ranking.js";
+import { prepareAuthenticCandidates, rankAuthentic, rankLegacyCut, runnerUpCapacity, validateRanking } from "../trending/ranking.js";
+import { substitutedVideo } from "../trending/substitution.js";
 import type { RankedVideo, TrendingFunnel, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
 
 const cuts = new WeakMap<Engine, Promise<unknown>>();
@@ -21,13 +22,30 @@ interface CutOptions {
 }
 
 function researchProvenance(schedule: TrendingSchedule, run: TrendingRunRecord, video: RankedVideo) {
+  const replaced = substitutedVideo(run, video.videoId);
   return {
     rank: video.rank, videoId: video.videoId, metrics: video.metrics, sources: video.sources,
     window: schedule.window, windowHours: schedule.windowHours, country: schedule.country,
     scheduleId: schedule.scheduleId, date: run.date, cutAt: run.cutAt, fallback: video.fallback,
     downstream: schedule.downstream,
     ...(video.authentic ? { authentic: video.authentic } : {}),
+    ...(replaced ? { substituteFor: { videoId: replaced.videoId, rank: replaced.rank } } : {}),
   };
+}
+
+export async function ensureResearchArtifact(
+  control: Engine, day: Engine, schedule: TrendingSchedule, run: TrendingRunRecord, video: RankedVideo,
+): Promise<string> {
+  const download = run.downloads.find((entry) => entry.videoId === video.videoId)!;
+  if (download.artifactId && day.artifacts.get(download.artifactId).ok) return download.artifactId;
+  const created = await day.artifacts.create("video", `#${video.rank} ${video.author.handle}`);
+  if (!created.ok) throw new Error(created.error.message);
+  download.artifactId = created.value.artifactId;
+  run.dayBookId = day.book.get().bookId;
+  await writeRun(control, run);
+  const metadata = await day.metadata.artifacts.write(download.artifactId, "original", { research: researchProvenance(schedule, run, video) });
+  if (!metadata.ok) throw new Error(metadata.error.message);
+  return download.artifactId;
 }
 
 export function recordDownloadOutcome(download: TrendingRunRecord["downloads"][number], job: Job): void {
@@ -94,7 +112,9 @@ async function cut(
     validateRanking(schedule, cutAt);
     const sightings = cutLedgerDates(schedule, cutAt).flatMap((day) => readLedger(engine, day).sightings);
     let videos: RankedVideo[];
+    let runnersUp: RankedVideo[];
     let funnel: TrendingFunnel | undefined;
+    const spare = schedule.substituteFailures ? runnerUpCapacity(schedule.topN) : 0;
     if (schedule.ranking === "authentic") {
       signal?.throwIfAborted();
       const prepared = prepareAuthenticCandidates(sightings, schedule, {
@@ -109,11 +129,14 @@ async function cut(
         seen: prepared.seen,
         screened: prepared.screened,
         checked: judge?.checked ?? 0,
-      });
+      }, spare);
       videos = ranked.videos;
+      runnersUp = ranked.runnersUp;
       funnel = ranked.funnel;
     } else {
-      videos = rankVideos(sightings, schedule, { cutAt, fallback: sightings.filter((row) => row.source === "tiktok-creative-center") });
+      ({ videos, runnersUp } = rankLegacyCut(sightings, schedule, {
+        cutAt, fallback: sightings.filter((row) => row.source === "tiktok-creative-center"),
+      }, spare));
     }
     run = {
       date,
@@ -122,6 +145,7 @@ async function cut(
       ...(funnel ? { funnel } : {}),
       dayBookId: "",
       videos,
+      ...(schedule.substituteFailures ? { runnersUp } : {}),
       downloads: videos.map((video) => ({ videoId: video.videoId, status: "pending" })),
       spend: 0,
       errors: [],
@@ -133,18 +157,7 @@ async function cut(
     cutAt: record.cutAt,
     ranking: record.ranking,
     funnel: record.funnel,
-    createVideoArtifact: async (_rank, video, dayEngine) => {
-      const download = record.downloads.find((entry) => entry.videoId === video.videoId)!;
-      if (download.artifactId && dayEngine.artifacts.get(download.artifactId).ok) return download.artifactId;
-      const created = await dayEngine.artifacts.create("video", `#${video.rank} ${video.author.handle}`);
-      if (!created.ok) throw new Error(created.error.message);
-      download.artifactId = created.value.artifactId;
-      record.dayBookId = dayEngine.book.get().bookId;
-      await writeRun(engine, record);
-      const metadata = await dayEngine.metadata.artifacts.write(download.artifactId, "original", { research: researchProvenance(schedule, record, video) });
-      if (!metadata.ok) throw new Error(metadata.error.message);
-      return download.artifactId;
-    },
+    createVideoArtifact: (_rank, video, dayEngine) => ensureResearchArtifact(engine, dayEngine, schedule, record, video),
   });
   record.dayBookId = result.bookId;
   record.notebookId = result.notebookId;

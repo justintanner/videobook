@@ -112,6 +112,12 @@ export interface TrendingLedger {
   sourceDetails?: Record<string, { capturedAt: string; longest: unknown[]; sounds: unknown[]; hashtags: unknown[] }>;
 }
 
+export interface TrendingSubstitution {
+  videoId: string;
+  substituteId?: string;
+  at: string;
+}
+
 export interface TrendingRunRecord {
   date: string;
   cutAt: string;
@@ -119,6 +125,8 @@ export interface TrendingRunRecord {
   funnel?: TrendingFunnel;
   dayBookId: string;
   videos: RankedVideo[];
+  runnersUp?: RankedVideo[];
+  substitutions?: TrendingSubstitution[];
   completed?: boolean;
   notebookId?: string;
   downloads: {
