@@ -10,8 +10,16 @@ import { PRICING, computeEstimate, type CostHints } from "@apicity/cost";
 import {
   NunchuxAlibabaVideoSynthesisRequestSchema,
   NunchuxBytedanceGenerationTasksRequestSchema,
+  NunchuxBytedanceV2GenerationTasksRequestSchema,
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxKling4FlashImageToVideoRequestSchema,
+  NunchuxKling4FlashOmniVideoRequestSchema,
+  NunchuxKling4FlashTextToVideoRequestSchema,
+  NunchuxKling4ImageToVideoRequestSchema,
+  NunchuxKling4OmniVideoRequestSchema,
+  NunchuxKling4TextToVideoRequestSchema,
   NunchuxMinimaxVideoGenerationRequestSchema,
+  NunchuxVideosGenerationsRequestSchema,
 } from "@apicity/nunchux";
 import type { Engine } from "videobook-engine";
 import type { ZodType } from "zod";
@@ -42,13 +50,15 @@ const SAMPLE: Readonly<Record<SlotKind, string>> = { image: FRAME, video: CLIP, 
 const IMAGE_REF = "22222222-2222-4222-8222-222222222222";
 const VIDEO_REF = "33333333-3333-4333-8333-333333333333";
 
-const PRICED = Object.keys((PRICING as unknown as Record<string, Record<string, unknown>>).nunchux!).sort();
-const UNPRICED = [
+const NOT_OFFERED = [
   "wan3.0-video-prime", "wan2.7-t2v", "wan2.7-i2v", "wan2.7-r2v",
   "happyhorse-1.1-t2v", "happyhorse-1.1-i2v", "happyhorse-1.1-r2v",
   "happyhorse-1.0-t2v", "happyhorse-1.0-i2v", "happyhorse-1.0-r2v",
-  "gemini-3.1-flash-image", "gemini-3-pro-image",
+  "dreamina-seedance-2-0-fast-260128", "dreamina-seedance-2-0-mini-260615",
 ].sort();
+const PRICED = Object.keys((PRICING as unknown as Record<string, Record<string, unknown>>).nunchux!).sort();
+const OFFERED = PRICED.filter((apiId) => !NOT_OFFERED.includes(apiId));
+const UNPRICED = ["gemini-3.1-flash-image", "gemini-3-pro-image"].sort();
 
 const REQUEST_SCHEMAS: Readonly<Record<string, ZodType>> = {
   "wan3.0-video": NunchuxAlibabaVideoSynthesisRequestSchema,
@@ -56,7 +66,16 @@ const REQUEST_SCHEMAS: Readonly<Record<string, ZodType>> = {
   "happyhorse-1.0-video-edit": NunchuxAlibabaVideoSynthesisRequestSchema,
   "dreamina-seedance-2-5-260628": NunchuxBytedanceGenerationTasksRequestSchema,
   "dreamina-seedance-2-0-260128": NunchuxBytedanceGenerationTasksRequestSchema,
+  "dreamina-seedance-2-5-flash-261115": NunchuxBytedanceV2GenerationTasksRequestSchema,
   "MiniMax-H3": NunchuxMinimaxVideoGenerationRequestSchema,
+  "nunchux-minimax-h3-fast-fl2va": NunchuxVideosGenerationsRequestSchema,
+  "nunchux-minimax-h3-fast-ref2va": NunchuxVideosGenerationsRequestSchema,
+  "klingai/text-to-video/kling-4.0": NunchuxKling4TextToVideoRequestSchema,
+  "klingai/image-to-video/kling-4.0": NunchuxKling4ImageToVideoRequestSchema,
+  "klingai/omni-video/kling-4.0": NunchuxKling4OmniVideoRequestSchema,
+  "klingai/text-to-video/kling-4.0-flash": NunchuxKling4FlashTextToVideoRequestSchema,
+  "klingai/image-to-video/kling-4.0-flash": NunchuxKling4FlashImageToVideoRequestSchema,
+  "klingai/omni-video/kling-4.0-flash": NunchuxKling4FlashOmniVideoRequestSchema,
 };
 
 function enumModels(schema: ZodType): string[] {
@@ -85,26 +104,29 @@ function modeRefs(id: string, modeId: string): MediaRefs {
   const model = resolveModel(id);
   const mode = model.modes.find((candidate) => candidate.id === modeId)!;
   const role = mode.requireAny?.[0];
-  const slot = role ? model.slots.find((candidate) => candidate.role === role) : undefined;
-  return slot ? { [slot.role]: [SAMPLE[slot.kind]] } : {};
+  const required = model.slots.filter((candidate) => candidate.min > 0 || candidate.role === role);
+  return Object.fromEntries(required.map((slot) => [slot.role, Array.from({ length: Math.max(1, slot.min) }, () => SAMPLE[slot.kind])]));
 }
 
 describe("Nunchux catalog", () => {
   const nunchux = MODEL_ENTRIES.filter((entry) => entry.id.startsWith("nunchux:"));
 
-  it("catalogs every model @apicity/cost prices and none of the unpriced ids the schemas also accept", () => {
-    expect(nunchux.map((entry) => entry.id.slice("nunchux:".length)).sort()).toEqual(PRICED);
+  it("catalogs every model @apicity/cost prices apart from the ones Videobook does not offer, and none of the unpriced ids", () => {
+    expect(nunchux.map((entry) => entry.id.slice("nunchux:".length)).sort()).toEqual(OFFERED);
+    expect(NOT_OFFERED.filter((apiId) => !PRICED.includes(apiId))).toEqual([]);
     const accepted = [
       ...enumModels(NunchuxAlibabaVideoSynthesisRequestSchema),
       ...enumModels(NunchuxBytedanceGenerationTasksRequestSchema),
+      ...enumModels(NunchuxBytedanceV2GenerationTasksRequestSchema),
       ...enumModels(NunchuxGoogleInteractionsRequestSchema),
       ...enumModels(NunchuxMinimaxVideoGenerationRequestSchema),
+      ...enumModels(NunchuxVideosGenerationsRequestSchema),
     ];
     expect(accepted.filter((model) => !PRICED.includes(model)).sort()).toEqual(UNPRICED);
-    expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:"))).toEqual([]);
+    expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:"))).toEqual(["nunchux:wan3.0-video-prime"]);
   });
 
-  it.each(PRICED.filter((apiId) => apiId !== "gemini-nano-banana-2.1" && !apiId.startsWith("gpt-image-")))("%s builds every mode as a request apicity's schema accepts and @apicity/cost prices", async (apiId) => {
+  it.each(OFFERED.filter((apiId) => apiId !== "gemini-nano-banana-2.1" && !apiId.startsWith("gpt-image-")))("%s builds every mode as a request apicity's schema accepts and @apicity/cost prices", async (apiId) => {
     const id = `nunchux:${apiId}`;
     const model = resolveModel(id);
     expect(model.title).toMatch(/\(Nunchux\)$/u);
@@ -212,9 +234,17 @@ describe("Nunchux catalog", () => {
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 3], ["i2i", 3]]);
     expect(boards("wan3.0-video")).toEqual([["t2v", 1], ["r2v", 1]]);
-    expect(boards("MiniMax-H3")).toEqual([["t2v", 3], ["i2v", 5], ["r2v", 2]]);
-    expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 4]]);
+    expect(boards("MiniMax-H3")).toEqual([["t2v", 3], ["i2v", 7], ["r2v", 2]]);
+    expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 5]]);
     expect(boards("wan2.7-videoedit")).toEqual([["v2v", 9]]);
+    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 8]]);
+    expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 3], ["i2v", 7]]);
+    expect(boards("nunchux-minimax-h3-fast-ref2va")).toEqual([["r2v", 2]]);
+    expect(boards("klingai/image-to-video/kling-4.0")).toEqual([["i2v", 6]]);
+    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 10]]);
+    expect(boards("klingai/image-to-video/kling-4.0-flash")).toEqual([["i2v", 6]]);
+    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 10]]);
+    expect(boards("klingai/text-to-video/kling-4.0")).toEqual([]);
     const preview = previewGeneration({ model: "nunchux:MiniMax-H3", prompt: "a boat", options: { aspect_ratio: "16:9" } });
     expect(preview.ok && preview.preview.providerPath).toBe("nunchux.v1.minimax.v2.videoGeneration(request)");
   });
@@ -310,7 +340,14 @@ describe("Nunchux provider tasks", () => {
     "/v1/alibaba/services/aigc/video-generation/video-synthesis": { output: { task_id: "nunchux-wan-video-task", task_status: "PENDING" }, request_id: "0d8e3a0e-0a94-9c9c-82fa-8235806e5a5c" },
     "/v1/bytedance/contents/generations/tasks": { id: "nunchux-seedance-image-video-task" },
     "/v1/minimax/v2/video_generation": { task_id: "nunchux-minimax-task" },
+    "/v2/bytedance/contents/generations/tasks": { id: "nunchux-seedance-flash-task" },
+    "/v1/klingai/image-to-video/kling-4.0": { code: 0, message: "SUCCEED", request_id: "kling-request-1", data: { id: "nunchux-kling-task", status: "submitted" } },
+    "/v2/klingai/omni-video/kling-4.0-flash": { code: 0, message: "SUCCEED", request_id: "kling-request-2", data: { id: "nunchux-kling-flash-task", status: "submitted" } },
   };
+
+  function h3Fast(): unknown {
+    return { created: 1796180000, model: "nunchux-minimax-h3-fast-fl2va", tier: "radical_value", seed: 42, usage: { output_seconds: 4 }, data: [{ url: `${baseURL}/outputs/clip.mp4`, duration: 4 }] };
+  }
 
   function interaction(): unknown {
     return {
@@ -336,6 +373,7 @@ describe("Nunchux provider tasks", () => {
     if (method === "POST" && submitReply) return sendJson(response, submitReply.code, submitReply.body);
     if (method === "POST" && path === "/v1/google/v1beta/interactions") return sendJson(response, 200, interaction());
     if (method === "POST" && path.startsWith("/v2/openai/images/")) return sendJson(response, 200, gptImage());
+    if (method === "POST" && path === "/v1/videos/generations") return sendJson(response, 200, h3Fast());
     if (method === "POST" && path in SUBMIT_REPLIES) return sendJson(response, 200, SUBMIT_REPLIES[path]);
     if (method === "GET") return sendJson(response, pollReply.code, pollReply.body);
     sendJson(response, 404, { detail: "Not found" });
@@ -411,6 +449,7 @@ describe("Nunchux provider tasks", () => {
       taskId: "nunchux-wan-video-task",
       pollPath: "/v1/alibaba/tasks/nunchux-wan-video-task",
       running: { output: { task_id: "nunchux-wan-video-task", model: "wan3.0-video", resolution: "480P", duration: 2, task_status: "RUNNING" } },
+      state: "running",
       done: (url: string) => ({ output: { task_id: "nunchux-wan-video-task", model: "wan3.0-video", task_status: "SUCCEEDED", video_url: url }, usage: { output_video_duration: 2, duration: 2, video_count: 1 } }),
     },
     {
@@ -421,6 +460,7 @@ describe("Nunchux provider tasks", () => {
       taskId: "nunchux-seedance-image-video-task",
       pollPath: "/v1/bytedance/contents/generations/tasks/nunchux-seedance-image-video-task",
       running: { id: "nunchux-seedance-image-video-task", model: "dreamina-seedance-2-5-260628", status: "running" },
+      state: "running",
       done: (url: string) => ({ id: "nunchux-seedance-image-video-task", model: "dreamina-seedance-2-5-260628", status: "succeeded", content: { video_url: url }, usage: { completion_tokens: 39820, total_tokens: 39820 }, ratio: "281:374", duration: 4 }),
     },
     {
@@ -431,11 +471,45 @@ describe("Nunchux provider tasks", () => {
       taskId: "nunchux-minimax-task",
       pollPath: "/v1/minimax/v2/query/video_generation/nunchux-minimax-task",
       running: { task: { id: "nunchux-minimax-task", model: "MiniMax-H3", status: "running" } },
+      state: "running",
       done: (url: string) => ({ task: { id: "nunchux-minimax-task", model: "MiniMax-H3", status: "succeeded", content: { url }, usage: { total_seconds: 4, input_seconds: 0, output_seconds: 4, input_image_count: 0 } } }),
+    },
+    {
+      family: "bytedance_v2",
+      args: { model: "nunchux:dreamina-seedance-2-5-flash-261115", prompt: "the kite climbs", refs: { first_frame: [FRAME] }, options: { duration: 4, resolution: "480p", generate_audio: false } },
+      submitPath: "/v2/bytedance/contents/generations/tasks",
+      body: { model: "dreamina-seedance-2-5-flash-261115", content: [{ type: "text", text: "the kite climbs" }, { type: "image_url", role: "first_frame", image_url: { url: FRAME } }], duration: 4, resolution: "480p", generate_audio: false },
+      taskId: "nunchux-seedance-flash-task",
+      pollPath: "/v2/bytedance/contents/generations/tasks/nunchux-seedance-flash-task",
+      running: { id: "nunchux-seedance-flash-task", model: "dreamina-seedance-2-5-flash-261115", status: "running" },
+      state: "running",
+      done: (url: string) => ({ id: "nunchux-seedance-flash-task", model: "dreamina-seedance-2-5-flash-261115", status: "succeeded", content: { video_url: url }, usage: { completion_tokens: 20000, total_tokens: 20000 }, duration: 4 }),
+    },
+    {
+      family: "kling",
+      args: { model: "nunchux:klingai/image-to-video/kling-4.0", prompt: "turns to the camera", refs: { first_frame: [FRAME] }, options: { duration: 5, resolution: "720p" } },
+      submitPath: "/v1/klingai/image-to-video/kling-4.0",
+      body: { contents: [{ type: "prompt", text: "turns to the camera" }, { type: "first_frame", url: FRAME, id: "first_frame" }], settings: { resolution: "720p", duration: 5 } },
+      taskId: "nunchux-kling-task",
+      pollPath: "/v1/klingai/tasks?task_ids=nunchux-kling-task",
+      running: { code: 0, message: "SUCCEED", data: [{ id: "nunchux-kling-task", status: "processing" }] },
+      state: "processing",
+      done: (url: string) => ({ code: 0, message: "SUCCEED", data: [{ id: "nunchux-kling-task", status: "succeeded", outputs: [{ type: "video", url, duration: "5" }] }] }),
+    },
+    {
+      family: "kling_flash",
+      args: { model: "nunchux:klingai/omni-video/kling-4.0-flash", mode: "r2v", prompt: "the kite waves", refs: { image: [FRAME] }, options: { duration: 5, aspect_ratio: "16:9" } },
+      submitPath: "/v2/klingai/omni-video/kling-4.0-flash",
+      body: { contents: [{ type: "prompt", text: "the kite waves" }, { type: "refer_image", url: FRAME, id: "image_1" }], settings: { duration: 5, aspect_ratio: "16:9" } },
+      taskId: "nunchux-kling-flash-task",
+      pollPath: "/v2/klingai/tasks?task_ids=nunchux-kling-flash-task",
+      running: { code: 0, message: "SUCCEED", data: [{ id: "nunchux-kling-flash-task", status: "submitted" }] },
+      state: "submitted",
+      done: (url: string) => ({ code: 0, message: "SUCCEED", data: [{ id: "nunchux-kling-flash-task", status: "succeeded", outputs: [{ type: "video", url, duration: "5" }] }] }),
     },
   ] as const;
 
-  it.each(FAMILIES)("submits, polls and downloads a $family video with the Nunchux key", async ({ args, submitPath, body, taskId, pollPath, running, done }) => {
+  it.each(FAMILIES)("submits, polls and downloads a $family video with the Nunchux key", async ({ args, submitPath, body, taskId, pollPath, running, state, done }) => {
     const assetId = await submitted(args);
     const submit = recorded.find((entry) => entry.method === "POST")!;
     expect(submit).toMatchObject({ path: submitPath, authorization: "Bearer local-nunchux-key" });
@@ -445,13 +519,15 @@ describe("Nunchux provider tasks", () => {
       value: { taskId, taskType: "nunchux_media", meta: { model: args.model, media: "video", nunchuxModel: args.model.slice("nunchux:".length) } },
     });
     const usage = () => engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
-    expect(usage()).toMatchObject({ provider: "nunchux", model: body.model, activity: "video", status: "pending", externalId: taskId });
-    expect(await readProviderTaskStatus(engine, assetId)).toEqual({ provider: "nunchux", model: body.model, taskId });
+    const apiId = args.model.slice("nunchux:".length);
+    expect(usage()).toMatchObject({ provider: "nunchux", model: apiId, activity: "video", status: "pending", externalId: taskId });
+    expect(await readProviderTaskStatus(engine, assetId)).toEqual({ provider: "nunchux", model: apiId, taskId });
 
     const bookId = engine.book.get().bookId;
     pollReply = { code: 200, body: running };
     const waiting = await pollPendingProviderTasks(engine, bookId);
-    expect(waiting.pending).toEqual([expect.objectContaining({ assetId, taskType: "nunchux_media", state: "running" })]);
+    expect(waiting.pending).toEqual([expect.objectContaining({ assetId, taskType: "nunchux_media", state })]);
+    expect(usage()).toMatchObject({ status: "pending", externalId: taskId });
     expect(recorded.find((entry) => entry.path === pollPath)?.authorization).toBe("Bearer local-nunchux-key");
 
     pollReply = { code: 200, body: done(`${baseURL}/outputs/clip.mp4`) };
@@ -463,6 +539,37 @@ describe("Nunchux provider tasks", () => {
     expect(stored.ok && Buffer.from(stored.value)).toEqual(mp4);
     expect(engine.jobs.pending.read(assetId)).toMatchObject({ ok: true, value: null });
     expect(usage()).toMatchObject({ status: "completed" });
+  });
+
+  it("prices Kling submissions by their endpoint, since the body names no model", async () => {
+    for (const family of FAMILIES.filter((candidate) => candidate.family.startsWith("kling"))) {
+      const assetId = await submitted(family.args);
+      const endpoint = family.args.model.slice("nunchux:".length);
+      const listPrice = computeEstimate({ provider: "nunchux", payload: family.body as unknown as Record<string, unknown>, endpoint }).usd;
+      expect(listPrice).toBeCloseTo(family.family === "kling" ? 5 * 0.157 : 5 * 0.094, 9);
+      expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({ model: endpoint, basis: "estimated", costUsd: expect.closeTo(listPrice, 6), warnings: [] });
+    }
+  });
+
+  it("generates MiniMax H3 Fast in one call, stores the returned clip and prices the requested seconds", async () => {
+    const { assetId, jobId } = await enqueued("generate_video", {
+      model: "nunchux:nunchux-minimax-h3-fast-fl2va", prompt: "a red paper boat drifts", options: { duration: 4, resolution: "480p", tier: "radical_value", aspect_ratio: "16:9" },
+    });
+    await waitForJob(jobId, testBudget(30_000));
+    const submit = recorded.find((entry) => entry.path === "/v1/videos/generations")!;
+    expect(submit.authorization).toBe("Bearer local-nunchux-key");
+    expect(JSON.parse(submit.body)).toEqual({
+      model: "nunchux-minimax-h3-fast-fl2va", prompt: "a red paper boat drifts", tier: "radical_value", duration: 4,
+      extra: { short_edge: 480, aspect_ratio: "16:9" }, response_format: "url",
+    });
+    await expect.poll(async () => {
+      const stored = await engine.files.read(assetId, "original.mp4");
+      return stored.ok ? Buffer.from(stored.value).equals(mp4) : false;
+    }, { timeout: testBudget(30_000) }).toBe(true);
+    expect(engine.jobs.pending.read(assetId)).toMatchObject({ ok: true, value: null });
+    expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({
+      provider: "nunchux", model: "nunchux-minimax-h3-fast-fl2va", activity: "video", basis: "estimated", costUsd: expect.closeTo(4 * 0.018, 9),
+    });
   });
 
   it("prices the Wan and MiniMax submissions from @apicity/cost", async () => {

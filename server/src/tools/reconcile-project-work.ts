@@ -19,7 +19,7 @@ import { MachGenError } from "@apicity/machgen";
 import type { MachGenTaskStatusResponse } from "@apicity/machgen";
 import { WaveSpeedError } from "@apicity/wavespeed";
 import type { WaveSpeedPrediction } from "@apicity/wavespeed";
-import { NunchuxError } from "@apicity/nunchux";
+import { NunchuxError, type NunchuxKlingTasksResponse } from "@apicity/nunchux";
 import { GoogleFlowError } from "@apicity/googleflow";
 import {
   EMPTY_TAG_SUMMARY,
@@ -993,14 +993,30 @@ async function readNunchuxTask(provider: ReturnType<typeof nunchuxProvider>, api
       const task = await provider.v1.bytedance.contents.generations.tasks.retrieve(taskId);
       return { status: task.status.toLowerCase(), videoUrl: task.content?.video_url ?? null, error: nunchuxErrorText(task.error) };
     }
+    case "bytedance_v2": {
+      const task = await provider.v2.bytedance.contents.generations.tasks.retrieve(taskId);
+      return { status: task.status.toLowerCase(), videoUrl: task.content?.video_url ?? null, error: nunchuxErrorText(task.error) };
+    }
+    case "kling":
+      return klingTaskState(await provider.v1.klingai.tasks(taskId), taskId);
+    case "kling_flash":
+      return klingTaskState(await provider.v2.klingai.tasks(taskId), taskId);
     case "minimax": {
       const { task } = await provider.v1.minimax.v2.query.videoGeneration(taskId);
       return { status: task.status.toLowerCase(), videoUrl: task.content?.url ?? null, error: nunchuxErrorText(task.error) };
     }
     case "google":
     case "openai":
+    case "videos":
       throw new Error(`Nunchux ${apiId} does not run as a task`);
   }
+}
+
+function klingTaskState(response: NunchuxKlingTasksResponse, taskId: string): NunchuxTaskState {
+  const task = response.data.find((candidate) => candidate.id === taskId);
+  if (!task) return { status: "failed", videoUrl: null, error: `Nunchux has no Kling task ${taskId}` };
+  const video = task.outputs?.find((output) => output.type === "video") ?? task.outputs?.[0];
+  return { status: task.status.toLowerCase(), videoUrl: video?.url ?? null, error: task.message ?? null };
 }
 
 async function processNunchuxTask(

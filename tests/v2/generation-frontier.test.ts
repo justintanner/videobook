@@ -27,31 +27,34 @@ describe('frontier model picker', () => {
     expect(initialGenerationSelection({ type: 'generate_image', model: flare.model }, actions)?.model).toBe(flare.model)
   })
 
-  it('ranks HeyGen video endpoints and keeps Kling 4 in the other group', () => {
+  it('ranks HeyGen video endpoints and ranks Kling 4 only on the 2026-11-30 reference board it holds', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
     for (const [type, suffix] of [['t2v', 'text-to-video'], ['r2v', 'reference-to-video']] as const) {
       const groups = frontierPickerGroups(videoActions, type)
       expect(groups[0]!.rows.some(row => row.action.model === `fal:heygen/heygen-video/${suffix}` && row.ranking?.type === type)).toBe(true)
-      expect(groups[1]!.rows.some(row => row.action.model === `fal:kling/v4/${suffix}`)).toBe(true)
     }
+    expect(frontierPickerGroups(videoActions, 't2v')[1]!.rows.some(row => row.action.model === 'fal:kling/v4/text-to-video')).toBe(true)
+    expect(frontierPickerGroups(videoActions, 'r2v')[0]!.rows.find(row => row.action.model === 'fal:kling/v4/reference-to-video')?.ranking)
+      .toMatchObject({ type: 'r2v', rank: 10 })
   })
 
-  it('ranks Kie MiniMax H3 on the image-to-video board and keeps the Grok 1.5 preview and the apicity 0.18.1 Kie video models in the other group', () => {
+  it('ranks Kie MiniMax H3 and Kling 4 keyframes on the image-to-video board and keeps the Grok 1.5 preview and the other apicity 0.18.1 Kie video models in the other group', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
     const [ranked, other] = frontierPickerGroups(videoActions, 'i2v')
-    expect(ranked!.rows.find(row => row.action.model === 'kie:minimax-h3/image-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 5 })
-    for (const model of ['grok-imagine-video-1-5-preview', 'kling-4.0/reference-to-video', 'kling-4.0/keyframe-to-video', 'pixverse-v6-max/text-to-video', 'pixverse-v6-max/image-to-video', 'omnihuman-2-0']) {
+    expect(ranked!.rows.find(row => row.action.model === 'kie:minimax-h3/image-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 7 })
+    expect(ranked!.rows.find(row => row.action.model === 'kie:kling-4.0/keyframe-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 6 })
+    for (const model of ['grok-imagine-video-1-5-preview', 'kling-4.0/reference-to-video', 'pixverse-v6-max/text-to-video', 'pixverse-v6-max/image-to-video', 'omnihuman-2-0']) {
       expect(other!.rows.some(row => row.action.model === `kie:${model}`), model).toBe(true)
     }
     const choices = videoActions.map(action => ({ value: action.model, label: action.title, available: true, frontier: action.frontier }))
     for (const refs of [{ loop: ['@a1'] }, { keyframe: ['@a1', '@a2'] }]) {
       const picked = generationModelChoices(choices, 'video', { refs })
       expect(picked.find(choice => choice.value === 'kie:minimax-h3/image-to-video'))
-        .toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#5 · /u) })
+        .toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#7 · /u) })
       expect(picked.find(choice => choice.value === 'kie:grok-imagine-video-1-5-preview')).toMatchObject({ group: 'Other models' })
     }
   })

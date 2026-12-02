@@ -20,8 +20,42 @@ and the package uses [Semantic Versioning](https://semver.org/).
   in the book (`auto-edit.styles.v1`), and `get` and `render` take `style_id`
   to apply it to another clip in place of Crash replay. Crash replay is now
   written as the same beat data and renders as before.
+- New video models from `@apicity/*@0.32.0`: on WaveSpeed, MAGI-2 (text, image
+  and reference video), Kling 4.0 (text, image with up to 10 frames,
+  reference, video edit and video extend, at 720p, 1080p or 4K with an HDR
+  switch), Kling 4.0 Flash (text, image, reference and video edit) and Wan 3.0
+  Prime (text, image, reference and video edit); on Nunchux, Seedance 2.5
+  Flash, MiniMax H3 Fast (text and frames, and references, at the radical
+  speed or radical value tier) and Kling 4.0 and Kling 4.0 Flash (text, image
+  and Omni references or edits); on fal, Seedance 2.5 Flash text-to-video and
+  Kling 4.0 Flash (text, image, reference and video-to-video); and on MachGen,
+  the Gemini Omni 1.2 Flash upscale of a book video to 720p, 1080p or 2160p.
+  Each new model starts at 1080p or lower; where 4K or 2160p is offered it can
+  be chosen and shows its own estimate. A 12-second clip at the default
+  estimates at, for example, $2.82 on WaveSpeed Kling 4.0, $1.13 on Kling 4.0
+  Flash, $3.60 on Wan 3.0 Prime, $0.96 on MAGI-2 and $0.36 on MiniMax H3 Fast.
+  The WaveSpeed spicy variants of Wan 3.0 and Wan 3.0 Prime are not offered.
+- More choices on models already listed: prompt expansion on the WaveSpeed
+  MiniMax H3 video edit, MP4 or MOV output on WaveSpeed Seedance 2.5, and
+  1080p on Nunchux Seedance 2.0 (the default stays 720p; a 5-second 16:9 clip
+  estimates at $1.89 at 1080p and $0.76 at 720p). None changes a price.
 
 ### Changed
+
+- GPT-5.6 Sol costs are figured at OpenAI's Standard rates now that the
+  promotion has ended ($5 / $0.50 / $6.25 / $30 per million input / cached
+  input / cache write / output tokens, and $10 / $1 / $12.50 / $45 above
+  272,000 input tokens), so recorded Sol usage costs more. A research check
+  now costs about $0.0072 (was about $0.0053): about $8.60 a month at 40
+  checks a day and about $26 at 120.
+- MachGen Gemini Omni 1.2 Flash estimates now count each reference image
+  ($0.00168) and reference-video second ($0.008688), so frame and reference
+  clips cost slightly more than before.
+- The model picker reads the 2026-11-30 video boards: MAGI-2 ranks #1 for
+  image-to-video, Kling 4.0 enters at #6 for image-to-video and #10 for
+  reference video, and MiniMax H3 moves to #7 for image-to-video.
+- The lockfile resolves `ws` 8.23.1 (GHSA-37g9-w4hg-h9qr) and `minimatch`
+  11.0.10 (GHSA-cf2h-pxjq-68xw).
 
 - Research with `substitute_failures=true` keeps up to four runners-up per
   clip (4 × `top_n`, so 8 for the Thailand schedule's `top_n` 2; fewer when a

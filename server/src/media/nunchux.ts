@@ -1,10 +1,18 @@
 import {
   NunchuxAlibabaVideoSynthesisRequestSchema,
   NunchuxBytedanceGenerationTasksRequestSchema,
+  NunchuxBytedanceV2GenerationTasksRequestSchema,
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxKling4FlashImageToVideoRequestSchema,
+  NunchuxKling4FlashOmniVideoRequestSchema,
+  NunchuxKling4FlashTextToVideoRequestSchema,
+  NunchuxKling4ImageToVideoRequestSchema,
+  NunchuxKling4OmniVideoRequestSchema,
+  NunchuxKling4TextToVideoRequestSchema,
   NunchuxMinimaxVideoGenerationRequestSchema,
   NunchuxOpenAiImagesEditsRequestSchema,
   NunchuxOpenAiImagesGenerationsRequestSchema,
+  NunchuxVideosGenerationsRequestSchema,
 } from "@apicity/nunchux";
 import { z, type RefinementCtx, type ZodObject, type ZodRawShape, type ZodType } from "zod";
 import type { InputRules, ModeSpec, ModelEntry, RefRole, WireSpec } from "./types.js";
@@ -12,20 +20,27 @@ import type { InputRules, ModeSpec, ModelEntry, RefRole, WireSpec } from "./type
 type AnyObject = ZodObject<ZodRawShape>;
 type Value = Record<string, unknown>;
 
-export type NunchuxFamily = "alibaba" | "bytedance" | "google" | "minimax" | "openai";
+export type NunchuxFamily = "alibaba" | "bytedance" | "bytedance_v2" | "google" | "kling" | "kling_flash" | "minimax" | "openai" | "videos";
 
-const SUBMIT_DOT_PATHS: Readonly<Record<NunchuxFamily, string>> = {
+type KlingOperation = "textToVideo" | "imageToVideo" | "omniVideo";
+
+const SUBMIT_DOT_PATHS: Readonly<Record<Exclude<NunchuxFamily, "kling" | "kling_flash">, string>> = {
   alibaba: "v1.alibaba.services.aigc.videoGeneration.videoSynthesis",
   bytedance: "v1.bytedance.contents.generations.tasks",
+  bytedance_v2: "v2.bytedance.contents.generations.tasks",
   google: "v1.google.v1beta.interactions",
   minimax: "v1.minimax.v2.videoGeneration",
   openai: "v2.openai.images.generations",
+  videos: "v1.videos.generations",
 };
 
 const OPENAI_EDIT_DOT_PATH = "v2.openai.images.edits";
 
+const SYNC_FAMILIES: ReadonlySet<NunchuxFamily> = new Set(["google", "openai", "videos"]);
+
 interface NunchuxModel {
   family: NunchuxFamily;
+  dotPath?: string;
   entry: Omit<ModelEntry, "id">;
   input: AnyObject;
   wrap: (value: Value) => Value;
@@ -150,7 +165,10 @@ interface SeedanceLimits {
   videos: number;
   audios: number;
   maxSeconds: number;
+  resolutions?: readonly [string, ...string[]];
 }
+
+const SEEDANCE_RESOLUTIONS = ["480p", "720p"] as const;
 
 function seedanceInput(limits: SeedanceLimits): AnyObject {
   return z.object({
@@ -160,14 +178,14 @@ function seedanceInput(limits: SeedanceLimits): AnyObject {
     video_urls: urls(limits.videos, `Reference videos, up to ${limits.videos}`),
     audio_urls: urls(limits.audios, `Reference audio clips of up to 30 seconds, up to ${limits.audios}`),
     duration: z.number().int().min(4).max(limits.maxSeconds).default(5).describe(`Output length in whole seconds, 4-${limits.maxSeconds}`),
-    resolution: z.enum(["480p", "720p"]).default("720p").describe("Output resolution"),
+    resolution: z.enum(limits.resolutions ?? SEEDANCE_RESOLUTIONS).default("720p").describe("Output resolution"),
     generate_audio: z.boolean().default(true).describe("Generate a soundtrack with the video"),
   }).superRefine((value, ctx) => checkFrames(value, ctx));
 }
 
-function seedanceModel(model: string, title: string, guide: ModelEntry["guide"], limits: SeedanceLimits): NunchuxModel {
+function seedanceModel(model: string, title: string, guide: ModelEntry["guide"], limits: SeedanceLimits, v2 = false): NunchuxModel {
   return {
-    family: "bytedance",
+    family: v2 ? "bytedance_v2" : "bytedance",
     entry: {
       media: "video",
       operations: ["text_to_video", "image_to_video", "reference_to_video"],
@@ -175,6 +193,7 @@ function seedanceModel(model: string, title: string, guide: ModelEntry["guide"],
       guide,
       dialect: "natural_strip_frames",
       modes: [TEXT_MODE, FRAMES_MODE, referencesMode(["image", "video", "audio"])],
+      ...(limits.resolutions ? { pinnedDefaults: ["resolution"] } : {}),
     },
     input: seedanceInput(limits),
     wrap: (value) => ({
@@ -184,7 +203,7 @@ function seedanceModel(model: string, title: string, guide: ModelEntry["guide"],
       resolution: value.resolution,
       generate_audio: value.generate_audio,
     }),
-    request: NunchuxBytedanceGenerationTasksRequestSchema,
+    request: v2 ? NunchuxBytedanceV2GenerationTasksRequestSchema : NunchuxBytedanceGenerationTasksRequestSchema,
   };
 }
 
@@ -220,6 +239,274 @@ function minimaxRequest(value: Value): Value {
 }
 
 const MINIMAX_CLIPS: InputRules = { refDurationMs: { video: { minimum: 2000, maximum: 15_000, maximumTotal: 15_000 } } };
+
+const H3_FAST_MODELS = {
+  frames: "nunchux-minimax-h3-fast-fl2va",
+  references: "nunchux-minimax-h3-fast-ref2va",
+} as const;
+
+const H3_FAST_EDGES: Readonly<Record<string, number>> = { "480p": 480, "768p": 768 };
+
+function h3FastInput(references: boolean): AnyObject {
+  const media: ZodRawShape = references
+    ? {
+      image_urls: urls(9, "Reference images, up to 9"),
+      video_urls: urls(3, "Reference clips of 2-15 seconds each, 15 seconds in total, up to 3"),
+      audio_urls: urls(3, "Reference audio tracks, up to 3"),
+    }
+    : FRAME_FIELDS;
+  return z.object({
+    prompt: PROMPT,
+    ...media,
+    tier: z.enum(["radical_speed", "radical_value"]).default("radical_speed").describe("radical_speed renders faster; radical_value costs less"),
+    resolution: z.enum(["480p", "768p"]).default("768p").describe("Short edge of the output"),
+    duration: z.number().int().min(4).max(15).default(5).describe("Clip length in whole seconds, 4-15; Nunchux bills the requested length"),
+    aspect_ratio: z.enum(MINIMAX_ASPECTS).optional().describe("Aspect ratio of a text-to-video clip; frames and references keep their source shape"),
+    prompt_expansion: z.enum(["off", "fast", "standard", "balanced", "quality"]).optional().describe("Let Nunchux rewrite the prompt; omit to keep it as written"),
+  });
+}
+
+function h3FastRefs(value: Value): Value[] {
+  const item = (role: string, ref: string | null) => ref ? [{ role, url: ref }] : [];
+  return [
+    ...item("first_frame", text(value.first_frame_url)),
+    ...item("last_frame", text(value.last_frame_url)),
+    ...list(value.image_urls).map((ref) => ({ role: "reference_image", url: ref })),
+    ...list(value.video_urls).map((ref) => ({ role: "reference_video", url: ref })),
+    ...list(value.audio_urls).map((ref) => ({ role: "reference_audio", url: ref })),
+  ];
+}
+
+function h3FastRequest(model: string, value: Value): Value {
+  const refs = h3FastRefs(value);
+  const aspect = refs.length === 0 ? text(value.aspect_ratio) : null;
+  return {
+    model,
+    prompt: value.prompt,
+    tier: value.tier,
+    duration: value.duration,
+    ...(refs.length > 0 ? { refs } : {}),
+    extra: { short_edge: H3_FAST_EDGES[String(value.resolution)], ...(aspect ? { aspect_ratio: aspect } : {}) },
+    ...(text(value.prompt_expansion) ? { prompt_expansion: value.prompt_expansion } : {}),
+    response_format: "url",
+  };
+}
+
+function h3FastModel(references: boolean): NunchuxModel {
+  const model = references ? H3_FAST_MODELS.references : H3_FAST_MODELS.frames;
+  return {
+    family: "videos",
+    entry: references
+      ? {
+        media: "video",
+        operations: ["reference_to_video"],
+        title: "MiniMax H3 Fast References (Nunchux)",
+        family: "MiniMax H3 Fast",
+        dialect: "natural_strip_frames",
+        modes: [referencesMode(["image", "video", "audio"], { omit: ["aspect_ratio"] })],
+        rules: MINIMAX_CLIPS,
+      }
+      : {
+        media: "video",
+        operations: ["text_to_video", "image_to_video"],
+        title: "MiniMax H3 Fast (Nunchux)",
+        family: "MiniMax H3 Fast",
+        dialect: "natural_strip_frames",
+        modes: [TEXT_MODE, { ...FRAMES_MODE, requireAny: ["first_frame", "last_frame"], omit: ["aspect_ratio"] }],
+      },
+    input: h3FastInput(references),
+    wrap: (value) => h3FastRequest(model, value),
+    request: NunchuxVideosGenerationsRequestSchema,
+  };
+}
+
+const KLING_ASPECTS = ["21:9", "16:9", "9:16", "1:1", "4:3", "3:4"] as const;
+const KLING_FRAME_LIMIT = 10;
+const KLING_FRAME_LIMIT_MESSAGE = `The first frame, keyframes and last frame together can't exceed ${KLING_FRAME_LIMIT} images`;
+
+interface KlingTier {
+  family: "kling" | "kling_flash";
+  version: string;
+  pathPrefix: string;
+  method: string;
+  maxSeconds: number;
+  resolutions: readonly [string, ...string[]] | null;
+  videoClips: InputRules;
+}
+
+const KLING_40: KlingTier = {
+  family: "kling",
+  version: "Kling 4.0",
+  pathPrefix: "v1.klingai",
+  method: "kling4p0",
+  maxSeconds: 30,
+  resolutions: ["720p", "1080p"],
+  videoClips: { refDurationMs: { video: { minimum: 3_000, maximum: 30_000, maximumTotal: 180_000 } } },
+};
+
+const KLING_40_FLASH: KlingTier = {
+  family: "kling_flash",
+  version: "Kling 4.0 Flash",
+  pathPrefix: "v2.klingai",
+  method: "kling4p0Flash",
+  maxSeconds: 20,
+  resolutions: null,
+  videoClips: { refDurationMs: { video: { minimum: 0, maximum: 20_000, maximumTotal: 20_000 } } },
+};
+
+function klingSettingsFields(tier: KlingTier, followsSource = false): ZodRawShape {
+  const seconds = z.number().int().min(3).max(tier.maxSeconds);
+  return {
+    ...(tier.resolutions ? { resolution: z.enum(tier.resolutions).default(tier.resolutions.at(-1)!).describe("Output resolution") } : {}),
+    duration: followsSource
+      ? seconds.optional().describe(`Output seconds, 3-${tier.maxSeconds}; an edit without one follows the base video`)
+      : seconds.default(10).describe(`Output seconds, 3-${tier.maxSeconds}`),
+  };
+}
+
+function klingSettings(value: Value, extra: Value = {}): Value {
+  const settings: Value = {
+    ...(text(value.resolution) ? { resolution: value.resolution } : {}),
+    ...(typeof value.duration === "number" ? { duration: value.duration } : {}),
+    ...extra,
+  };
+  return Object.keys(settings).length > 0 ? { settings } : {};
+}
+
+function klingModel(tier: KlingTier, operation: KlingOperation, entry: Omit<ModelEntry, "id" | "media" | "family">, input: AnyObject, wrap: (value: Value) => Value, request: ZodType): NunchuxModel {
+  return {
+    family: tier.family,
+    dotPath: `${tier.pathPrefix}.${operation}.${tier.method}`,
+    entry: { media: "video", family: tier.version, ...entry },
+    input,
+    wrap,
+    request,
+  };
+}
+
+function klingTextModel(tier: KlingTier): NunchuxModel {
+  const input = z.object({
+    prompt: PROMPT,
+    ...klingSettingsFields(tier),
+    aspect_ratio: z.enum(KLING_ASPECTS).optional().describe("Output aspect ratio; Nunchux defaults to 16:9"),
+  });
+  const wrap = (value: Value) => ({ prompt: value.prompt, ...klingSettings(value, text(value.aspect_ratio) ? { aspect_ratio: value.aspect_ratio } : {}) });
+  const request = tier.family === "kling" ? NunchuxKling4TextToVideoRequestSchema : NunchuxKling4FlashTextToVideoRequestSchema;
+  return klingModel(tier, "textToVideo", { operations: ["text_to_video"], title: `${tier.version} (Nunchux)`, dialect: "natural" }, input, wrap, request);
+}
+
+function klingFrame(type: string, ref: string, id: string): Value {
+  return { type, url: ref, id };
+}
+
+function klingFramesInput(tier: KlingTier): AnyObject {
+  if (tier.family === "kling_flash") {
+    return z.object({ prompt: PROMPT, first_frame_url: z.string().min(1).describe("First frame image"), ...klingSettingsFields(tier) });
+  }
+  return z.object({
+    prompt: PROMPT,
+    ...FRAME_FIELDS,
+    keyframe_urls: urls(KLING_FRAME_LIMIT - 1, "Middle frames, in order, between the first and last frames"),
+    ...klingSettingsFields(tier),
+  }).superRefine((value, ctx) => {
+    const record = value as Value;
+    const frames = (text(record.first_frame_url) ? 1 : 0) + list(record.keyframe_urls).length + (text(record.last_frame_url) ? 1 : 0);
+    if (frames === 0) addIssue(ctx, "first_frame_url", "Connect a first frame, a keyframe or a last frame");
+    if (frames > KLING_FRAME_LIMIT) addIssue(ctx, "keyframe_urls", KLING_FRAME_LIMIT_MESSAGE);
+  });
+}
+
+function klingFramesRequest(value: Value): Value {
+  const first = text(value.first_frame_url);
+  const last = text(value.last_frame_url);
+  return {
+    contents: [
+      { type: "prompt", text: value.prompt },
+      ...(first ? [klingFrame("first_frame", first, "first_frame")] : []),
+      ...list(value.keyframe_urls).map((ref, index) => klingFrame("middle_frame", ref, `keyframe_${index + 1}`)),
+      ...(last ? [klingFrame("last_frame", last, "last_frame")] : []),
+    ],
+    ...klingSettings(value),
+  };
+}
+
+function klingFramesModel(tier: KlingTier): NunchuxModel {
+  const flash = tier.family === "kling_flash";
+  const entry: Omit<ModelEntry, "id" | "media" | "family"> = flash
+    ? { operations: ["image_to_video"], title: `${tier.version} Image (Nunchux)`, dialect: "kling4_keyframes", refs: { first_frame: "first_frame_url" } }
+    : {
+      operations: ["image_to_video"],
+      title: `${tier.version} Image (Nunchux)`,
+      dialect: "kling4_keyframes",
+      refs: { first_frame: "first_frame_url", image: "keyframe_urls", last_frame: "last_frame_url" },
+      modes: [{ id: "i2v", label: "Frames", roles: ["first_frame", "image", "last_frame"], requireAny: ["first_frame", "image", "last_frame"] }],
+      inputLimits: [{ kind: "max", roles: [{ role: "first_frame" }, { role: "image" }, { role: "last_frame" }], max: KLING_FRAME_LIMIT, message: KLING_FRAME_LIMIT_MESSAGE }],
+    };
+  const request = flash ? NunchuxKling4FlashImageToVideoRequestSchema : NunchuxKling4ImageToVideoRequestSchema;
+  return klingModel(tier, "imageToVideo", entry, klingFramesInput(tier), klingFramesRequest, request);
+}
+
+const KLING_OMNI_IMAGES = 10;
+const KLING_OMNI_VIDEOS = 5;
+const KLING_OMNI_INPUTS = 15;
+
+function klingOmniInput(tier: KlingTier): AnyObject {
+  return z.object({
+    prompt: PROMPT,
+    image_urls: urls(KLING_OMNI_IMAGES, `Reference images, up to ${KLING_OMNI_IMAGES}`),
+    video_urls: urls(KLING_OMNI_VIDEOS + 1, `Videos; with base_video the first is edited and up to ${KLING_OMNI_VIDEOS} more guide it`),
+    base_video: z.boolean().default(false).describe("Edit the first video and keep any others as references"),
+    ...klingSettingsFields(tier, tier.family === "kling"),
+    aspect_ratio: z.enum(tier.family === "kling" ? ["adaptive", ...KLING_ASPECTS] : KLING_ASPECTS).optional()
+      .describe(tier.family === "kling" ? "Output aspect ratio; adaptive follows the prompt and inputs" : "Output aspect ratio; Nunchux defaults to 16:9"),
+    audio: z.enum(["native", "original"]).optional().describe("native generates sound; original keeps the soundtrack of an input video"),
+  }).superRefine((value, ctx) => {
+    const record = value as Value;
+    const videos = list(record.video_urls).length;
+    const base = record.base_video === true;
+    if (base && videos === 0) addIssue(ctx, "video_urls", "Editing needs a video");
+    if (videos - (base ? 1 : 0) > KLING_OMNI_VIDEOS) addIssue(ctx, "video_urls", `Up to ${KLING_OMNI_VIDEOS} reference videos`);
+    if (list(record.image_urls).length + videos > KLING_OMNI_INPUTS) addIssue(ctx, "image_urls", `Images and videos together can't exceed ${KLING_OMNI_INPUTS}`);
+  });
+}
+
+function klingOmniRequest(value: Value): Value {
+  const base = value.base_video === true;
+  return {
+    contents: [
+      { type: "prompt", text: value.prompt },
+      ...list(value.image_urls).map((ref, index) => klingFrame("refer_image", ref, `image_${index + 1}`)),
+      ...list(value.video_urls).map((ref, index) => klingFrame(base && index === 0 ? "base_video" : "feature_video", ref, `video_${index + 1}`)),
+    ],
+    ...klingSettings(value, {
+      ...(text(value.aspect_ratio) ? { aspect_ratio: value.aspect_ratio } : {}),
+      ...(text(value.audio) ? { audio: value.audio } : {}),
+    }),
+  };
+}
+
+function klingOmniModel(tier: KlingTier): NunchuxModel {
+  const entry: Omit<ModelEntry, "id" | "media" | "family"> = {
+    operations: ["reference_to_video", "edit_video"],
+    title: `${tier.version} Omni (Nunchux)`,
+    dialect: "kling4",
+    modes: [
+      referencesMode(["image", "video"], { defaults: { base_video: false } }),
+      { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"], defaults: { base_video: true }, ...(tier.family === "kling" ? { omit: ["duration"] } : {}) },
+    ],
+    rules: tier.videoClips,
+  };
+  const request = tier.family === "kling" ? NunchuxKling4OmniVideoRequestSchema : NunchuxKling4FlashOmniVideoRequestSchema;
+  return klingModel(tier, "omniVideo", entry, klingOmniInput(tier), klingOmniRequest, request);
+}
+
+function klingModels(tier: KlingTier, suffix: string): Record<string, NunchuxModel> {
+  return {
+    [`klingai/text-to-video/${suffix}`]: klingTextModel(tier),
+    [`klingai/image-to-video/${suffix}`]: klingFramesModel(tier),
+    [`klingai/omni-video/${suffix}`]: klingOmniModel(tier),
+  };
+}
 
 const NANO_BANANA_ASPECTS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "1:8", "8:1", "1:4", "4:1"] as const;
 
@@ -366,7 +653,12 @@ const NUNCHUX_MODELS: Readonly<Record<string, NunchuxModel>> = {
     outputLength: "video",
   }),
   "dreamina-seedance-2-5-260628": seedanceModel("dreamina-seedance-2-5-260628", "Seedance 2.5 (Nunchux)", "seedance25", { images: 30, videos: 10, audios: 10, maxSeconds: 30 }),
-  "dreamina-seedance-2-0-260128": seedanceModel("dreamina-seedance-2-0-260128", "Seedance 2.0 (Nunchux)", "seedance2", { images: 9, videos: 3, audios: 3, maxSeconds: 15 }),
+  "dreamina-seedance-2-5-flash-261115": seedanceModel("dreamina-seedance-2-5-flash-261115", "Seedance 2.5 Flash (Nunchux)", "seedance25", { images: 10, videos: 5, audios: 5, maxSeconds: 30 }, true),
+  "dreamina-seedance-2-0-260128": seedanceModel("dreamina-seedance-2-0-260128", "Seedance 2.0 (Nunchux)", "seedance2", { images: 9, videos: 3, audios: 3, maxSeconds: 15, resolutions: ["480p", "720p", "1080p"] }),
+  [H3_FAST_MODELS.frames]: h3FastModel(false),
+  [H3_FAST_MODELS.references]: h3FastModel(true),
+  ...klingModels(KLING_40, "kling-4.0"),
+  ...klingModels(KLING_40_FLASH, "kling-4.0-flash"),
   "MiniMax-H3": {
     family: "minimax",
     entry: {
@@ -399,12 +691,16 @@ export function nunchuxFamily(apiId: string): NunchuxFamily {
 
 export function isNunchuxTaskModel(apiId: string): boolean {
   const family = nunchuxModel(apiId)?.family;
-  return family !== undefined && family !== "google" && family !== "openai";
+  return family !== undefined && !SYNC_FAMILIES.has(family);
 }
 
 export function nunchuxDotPath(apiId: string, edit = false): string {
-  const family = nunchuxFamily(apiId);
-  return family === "openai" && edit ? OPENAI_EDIT_DOT_PATH : SUBMIT_DOT_PATHS[family];
+  const found = nunchuxModel(apiId);
+  if (!found) throw new Error(`Unknown Nunchux model ${apiId}`);
+  if (found.dotPath) return found.dotPath;
+  if (found.family === "openai" && edit) return OPENAI_EDIT_DOT_PATH;
+  if (found.family === "kling" || found.family === "kling_flash") throw new Error(`Nunchux ${apiId} has no submit path`);
+  return SUBMIT_DOT_PATHS[found.family];
 }
 
 export function isNunchuxGptImage(apiId: string): boolean {
@@ -412,7 +708,8 @@ export function isNunchuxGptImage(apiId: string): boolean {
 }
 
 export function isNunchuxSeedance(apiId: string): boolean {
-  return nunchuxModel(apiId)?.family === "bytedance";
+  const family = nunchuxModel(apiId)?.family;
+  return family === "bytedance" || family === "bytedance_v2";
 }
 
 export function nunchuxWire(apiId: string): WireSpec | null {

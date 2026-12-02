@@ -6,7 +6,7 @@ import { requireApiKey } from "../../api-key.js";
 import { withQuotedEstimate } from "../../provider-usage.js";
 import { prepareAssetForUpload, uploadAssetFile, type UploadLimits } from "../../upload.js";
 import { providerEndpoints } from "../endpoints.js";
-import { machgenTopaz } from "../machgen.js";
+import { machgenSourceUpscale } from "../machgen.js";
 import type { Media } from "../types.js";
 import { nonEmpty, record, writePendingTask } from "./pending.js";
 import { MEDIA_TASK_TYPES, type ProviderAdapter, type ProviderOutput, type SubmitContext, type SubmitResult } from "./types.js";
@@ -105,8 +105,8 @@ const machgenAdapter: ProviderAdapter = {
   submit,
 };
 
-const machgenTopazAdapter: ProviderAdapter = { ...machgenAdapter, upload: uploadAssetToMachGen };
+const machgenSourceUpscaleAdapter: ProviderAdapter = { ...machgenAdapter, upload: uploadAssetToMachGen };
 
 export function machgenAdapterFor(apiId: string): ProviderAdapter {
-  return machgenTopaz(apiId) ? machgenTopazAdapter : machgenAdapter;
+  return machgenSourceUpscale(apiId) ? machgenSourceUpscaleAdapter : machgenAdapter;
 }

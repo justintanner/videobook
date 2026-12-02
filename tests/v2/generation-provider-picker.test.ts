@@ -128,6 +128,7 @@ describe('generation provider picker', () => {
       ['Alibaba', 'alibaba:wan3.0-video-prime'],
       ['Fal', 'fal:alibaba/wan-3.0-prime/reference-to-video'],
       ['Kie', 'kie:wan/3-0-video-prime'],
+      ['WaveSpeed', 'wavespeed:alibaba/wan-3.0-prime/reference-to-video'],
     ])
     const models = generationFamilyGroups(videoActions, 'r2v').flatMap(group => group.rows.map(row => row.family.title))
     expect(models).toEqual(expect.arrayContaining(['Wan 3.0', 'Wan 3.0 Prime', 'H3 Max', 'H3 Max Turbo']))

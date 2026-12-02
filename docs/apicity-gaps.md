@@ -7,7 +7,7 @@ schemas, removed obsolete shims). Where Apicity exposes a correct schema or
 registry entry, Videocity derives the corresponding enum, range, default, string
 length, slot count, model slug, or price instead of re-declaring it.
 
-Videobook now uses Apicity 0.31.1 (2026-11-26). Image, video and audio
+Videobook now uses Apicity 0.32.0 (2026-12-02). Image, video and audio
 generation run through the media catalog in `server/src/media/catalog.ts`: each
 entry names one provider endpoint, and its fields, enums, ranges, defaults and
 prices come from the installed `@apicity/*` zod schemas and `@apicity/cost`.
@@ -950,6 +950,7 @@ packages moved version only.
 | **DECIDED**  | §56 Apicity 0.28.1 WaveSpeed and MachGen additions                  | WaveSpeed image entries, mask or markup, SkyReels fast mode without sound, MachGen 2.6 quality tiers |
 | **DECIDED**  | §57 Nunchux provider (apicity 0.28.1)                               | 7 priced models; 12 unpriced ids left out; inline Nano Banana images; Seedance frame-ratio hint |
 | **DECIDED**  | §60 Apicity 0.31.1 model coverage and pricing | Seedance Flash provider differences, dynamic frame pricing and higher resolution tiers |
+| **DECIDED**  | §62 Apicity 0.32.0 models, Sol Standard rates and boards | WaveSpeed spicy variants and newly priced unlisted Nunchux models left out; 1080p defaults on new 4K tiers |
 | **RESOLVED** | §3, §11, §22–24, §26, §28, §30–32, §34–35                          | adopted upstream contracts; local workarounds deleted  |
 | **RESOLVED** | §1–2, §4–7, §9–10, §12–13, §19–21, §25, §27, §29              | no local shim                                          |
 | **N/A**      | §33 ElevenLabs MCP metadata                                         | `@apicity/mcp-server` not installed                    |
@@ -1624,7 +1625,8 @@ version pins the minor. 0.29.0 carries two breaking changes.
 - **Left out.** `kie:kling-4-0/long-image` makes one tall e-commerce detail
   page or web page design, with two skills whose fields exclude each other; it
   is not a picture for a video book and is on no board. MachGen Gemini Omni
-  1.2 Flash UPSCALE stays out because `@apicity/cost` leaves it unpriced.
+  1.2 Flash UPSCALE stays out because `@apicity/cost` leaves it unpriced
+  (offered since 0.32.0 prices it; see §62).
   MachGen's new 540p MiniMax H3 and H3 Turbo heights are private like 1080p (a
   403 for accounts without access, and no rate) and join `privateHeights`.
   MachGen and Seedream automatic sizing stays unused, as `@apicity/cost` cannot
@@ -1769,3 +1771,92 @@ Imagine Image 2.0, and fal Seedream 5 Pro.
 
 Offline checks live in `server/src/media/apicity-0312.test.ts` and
 `server/src/media/fal-dynamic-cost.test.ts`. No provider was called.
+
+## 62. Apicity 0.32.0 models, Sol Standard rates and frontier boards (2026-12-02)
+
+`@apicity/*` 0.32.0 adds 35 video operations on 34 endpoint paths (WaveSpeed
+18, Nunchux 11, fal 5) and three free Nunchux task lookups. Nothing was
+removed. Videobook offers 33 of the 35 operations and leaves out the two
+WaveSpeed spicy variants.
+
+| Provider | New in Videobook |
+| --- | --- |
+| WaveSpeed | MAGI-2 text, image and reference video. Kling 4.0 text, image (first, middle and last frames, 10 in all), reference (images, videos and audio, 15 in all), video edit and video extend, with 720p, 1080p and 4K and an HDR switch at 1080p and 4K. Kling 4.0 Flash text, image, reference and video edit (720p, up to 20 s). Wan 3.0 Prime text, image, reference and video edit. |
+| Nunchux | Seedance 2.5 Flash text, frames and references (one entry on the v2 Seedance path, up to 10 images, 5 videos and 5 audio). MiniMax H3 Fast: one entry for text and frames, one for references, with the radical speed or radical value tier at a 480p or 768p short edge. Kling 4.0 and Kling 4.0 Flash text, image and Omni (references, or an edit of the first video with any others as references). |
+| fal | Seedance 2.5 Flash text-to-video. Kling 4.0 Flash text, image, reference and video-to-video. |
+| MachGen | Gemini Omni 1.2 Flash upscale of a book video to 720p, 1080p or 2160p. It was left out in §58 only because it had no price. |
+
+Defaults. Every new entry's default request is at most 1080p (MiniMax H3
+Fast at a 768p short edge, Kling 4.0 Flash and Seedance 2.5 Flash at 720p).
+Where a new entry has a 4K tier (WaveSpeed Kling 4.0 and the MachGen
+upscale), 4K or 2160p can be chosen and shows its own estimate, and 1080p
+stays the default. No existing entry's default request changed.
+
+How Nunchux runs them. Seedance 2.5 Flash, Kling 4.0 and Kling 4.0 Flash are
+tasks: Videobook polls them with the free lookups
+`v2.bytedance.contents.generations.tasks.retrieve`, `v1.klingai.tasks` and
+`v2.klingai.tasks`. MiniMax H3 Fast answers in one call: Videobook asks for a
+URL and stores the clip. Kling requests carry no model name, so usage is
+recorded and priced under the Kling endpoint. Kling inputs get ids
+(`first_frame`, `keyframe_1`, `last_frame`, `image_1`, `video_1`) and prompt
+mentions are rewritten to them. A Kling 4.0 Omni edit with no duration
+follows the base video; a Flash Omni call without one is billed for
+Nunchux's 10-second default, so Videobook always sends Flash a duration.
+
+New options on models Videobook already listed:
+
+- WaveSpeed MiniMax H3 video edit: `enable_prompt_expansion`, off unless
+  chosen, at the same price.
+- WaveSpeed Seedance 2.5 (text, image, reference and edit): `output_format`
+  MP4 or MOV, at every resolution and the same price.
+- Nunchux Seedance 2.0: 1080p. The default stays 720p. A 5-second 16:9
+  clip estimates at $1.89 at 1080p and $0.76 at 720p.
+
+Estimates that moved:
+
+- GPT-5.6 Sol, the intelligence model, uses the Standard rates since
+  2026-12-01: $5 / $0.50 / $6.25 / $30 per million input / cached input /
+  cache write / output tokens up to 272,000 input tokens, and $10 / $1 /
+  $12.50 / $45 above. Recorded Sol usage costs more than under the
+  promotion. The research judge's check, measured at about 720 input and 120
+  output tokens on 2026-11-27, now costs about $0.0072 (was $0.0053): about
+  $8.60 a month at 40 checks a day and $26 at 120.
+- MachGen Gemini Omni 1.2 Flash: each reference image adds $0.00168 and each
+  reference-video second $0.008688, so a frame or reference request costs a
+  little more than before (a 5 s 720p frame clip: $0.3492, was $0.3475).
+- WaveSpeed Wan 3.0 keeps its list rates during WaveSpeed's 90 percent
+  promotion, so its estimates do not drop.
+- Alibaba Token Plan credits are now told apart from pay-as-you-go. Videobook
+  prices Alibaba at the International pay-as-you-go rates, so nothing moves.
+
+Left out:
+
+- WaveSpeed Wan 3.0 Spicy and Wan 3.0 Prime Spicy image-to-video. They are
+  the unfiltered variants. Videobook keeps spicy generation out of the
+  catalog, after the Grok spicy filter in §2. The operator decides whether to
+  offer them.
+- Nunchux models that 0.32.0 newly prices but Videobook did not list: Wan 3.0
+  Prime (a frontier gap in `server/src/media/frontier-gaps.ts`), Wan 2.7
+  text, image and reference video, HappyHorse 1.0 and 1.1 text, image and
+  reference video, and Seedance 2.0 Fast and Mini. Follow-up: vb-mj42o.
+- Alibaba Wan 2.7 image-to-video now takes 15 seconds, but Videobook lists no
+  Alibaba Wan 2.7 image-to-video.
+
+Frontier. The video boards were captured on 2026-11-30. MAGI-2 enters at #1
+for image-to-video, #3 for reference video and #7 for text-to-video. Kling
+4.0 and its Flash tier rank #6 for image-to-video and #10 for reference video
+on fal, KIE, WaveSpeed and Nunchux. MiniMax H3 moved to #7 for
+image-to-video, Gemini Omni 1.2 Flash to #6 for reference video and Hyperflow
+H3 to #4 for text and #5 for reference video. Nunchux Wan 3.0 Prime is the
+only new gap.
+
+Lockfile. `ws` resolves 8.23.1 (GHSA-37g9-w4hg-h9qr). `@remotion/renderer`
+pins `ws` 8.21.0 exactly, so `package.json` overrides it to `^8.23.0`.
+`minimatch` resolves 11.0.10 (GHSA-cf2h-pxjq-68xw) through a plain lockfile
+update.
+
+Offline checks live in `server/src/media/apicity-0320.test.ts`,
+`server/src/media/nunchux.test.ts` (submit, lookup and download through a
+local stub for each new Nunchux path), `server/src/media/wavespeed.test.ts`,
+`server/src/media/frontier.test.ts`, `server/src/media/input-limits.test.ts`
+and the regenerated generation-input goldens. No provider was called.

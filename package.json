@@ -85,17 +85,18 @@
     "minimatch": ">=11.0.1",
     "postcss": "^8.5.23",
     "esbuild": "0.28.1",
+    "ws": "^8.23.0",
     "@remotion/studio": {
       "zod": "^4.6.6"
     }
   },
   "devDependencies": {
-    "@apicity/cost": "^0.31.2",
-    "@apicity/elevenlabs": "^0.31.2",
-    "@apicity/har": "^0.31.2",
-    "@apicity/kie": "^0.31.2",
-    "@apicity/openai": "^0.31.2",
-    "@apicity/x": "^0.31.2",
+    "@apicity/cost": "^0.32.0",
+    "@apicity/elevenlabs": "^0.32.0",
+    "@apicity/har": "^0.32.0",
+    "@apicity/kie": "^0.32.0",
+    "@apicity/openai": "^0.32.0",
+    "@apicity/x": "^0.32.0",
     "@dolthub/doltlite": "0.51.1",
     "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/node": "2.1.2",
@@ -125,7 +126,7 @@
     "vite": "^7.3.7",
     "vitest": "^4.1.12",
     "wait-on": "^9.0.4",
-    "ws": "^8.21.0",
+    "ws": "^8.23.0",
     "zod": "^4.6.6"
   },
   "allowScripts": {

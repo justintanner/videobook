@@ -5,6 +5,10 @@ import {
   WaveSpeedAlibabaHappyhorse1p1ReferenceToVideoRequestSchema,
   WaveSpeedAlibabaWan2p7VideoEditRequestSchema,
   WaveSpeedAlibabaWan3p0ImageToVideoRequestSchema,
+  WaveSpeedAlibabaWan3p0PrimeImageToVideoRequestSchema,
+  WaveSpeedAlibabaWan3p0PrimeReferenceToVideoRequestSchema,
+  WaveSpeedAlibabaWan3p0PrimeTextToVideoRequestSchema,
+  WaveSpeedAlibabaWan3p0PrimeVideoEditRequestSchema,
   WaveSpeedAlibabaWan3p0ReferenceToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0TextToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0VideoEditRequestSchema,
@@ -35,6 +39,15 @@ import {
   WaveSpeedHeygenVideo1p0TextToVideoRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0TextToImageRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0FlashImageToVideoRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0FlashReferenceToVideoRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0FlashTextToVideoRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0FlashVideoEditRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0ImageToVideoRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0ReferenceToVideoRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0TextToVideoRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0VideoEditRequestSchema,
+  WaveSpeedKwaivgiKlingV4p0VideoExtendRequestSchema,
   WaveSpeedKwaivgiKlingVideoO3ProVideoEditRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7TextToImageRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7EditRequestSchema,
@@ -53,6 +66,9 @@ import {
   WaveSpeedOpenaiGptImage2TextToImageRequestSchema,
   WaveSpeedPrunaAiPVideo2ProImageToVideoRequestSchema,
   WaveSpeedRunwaymlAleph2RequestSchema,
+  WaveSpeedSandAiMagi2ImageToVideoRequestSchema,
+  WaveSpeedSandAiMagi2ReferenceToVideoRequestSchema,
+  WaveSpeedSandAiMagi2TextToVideoRequestSchema,
   WaveSpeedSkyworkAiSkyreelsV4ImageToVideoRequestSchema,
   WaveSpeedSkyworkAiSkyreelsV4ReferenceToVideoRequestSchema,
   WaveSpeedSkyworkAiSkyreelsV4TextToVideoRequestSchema,
@@ -63,7 +79,7 @@ import {
 } from "@apicity/wavespeed/zod";
 import { z, type ZodObject, type ZodRawShape } from "zod";
 import { storedImageFormats } from "./stored-image-formats.js";
-import { OPERATIONS_BY_MEDIA, type ItemParamSpec, type Media, type ModeSpec, type ModelEntry, type Operation, type PromptDialect, type PromptGuide, type RefRole, type WireSpec } from "./types.js";
+import { OPERATIONS_BY_MEDIA, type InputLimit, type ItemParamSpec, type Media, type ModeSpec, type ModelEntry, type Operation, type PromptDialect, type PromptGuide, type RefRole, type WireSpec } from "./types.js";
 
 type AnyObject = ZodObject<ZodRawShape>;
 
@@ -76,7 +92,7 @@ interface WaveSpeedEndpoint {
   operation?: Operation;
   input?: AnyObject;
   wrap?: (input: Record<string, unknown>) => Record<string, unknown>;
-  entry?: Pick<ModelEntry, "itemParams" | "inputLimits" | "refs" | "modes" | "rules">;
+  entry?: Pick<ModelEntry, "itemParams" | "inputLimits" | "refs" | "modes" | "rules" | "defaults" | "pinnedDefaults">;
 }
 
 type EndpointExtras = Omit<WaveSpeedEndpoint, "family" | "dotPath" | "schema">;
@@ -196,6 +212,39 @@ const SKYREELS_V4_IMAGE: EndpointExtras = {
   },
 };
 
+const WAN_PRIME_REFERENCES: EndpointExtras = {
+  entry: { modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }] },
+};
+
+const KEEP_1080P: EndpointExtras = { entry: { defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"] } };
+
+const KLING_4_FRAME_LIMIT = "The first frame, keyframes and last frame together can't exceed 10 images";
+
+const KLING_4_FRAMES: EndpointExtras = {
+  entry: {
+    ...KEEP_1080P.entry,
+    modes: [{ id: "i2v", label: "Frames", roles: ["first_frame", "last_frame", "keyframe"], requireAny: ["first_frame"] }],
+    inputLimits: [{ kind: "max", roles: [{ role: "first_frame" }, { role: "keyframe" }, { role: "last_frame" }], max: 10, message: KLING_4_FRAME_LIMIT }],
+  },
+};
+
+const KLING_4_REFERENCE_LIMIT: InputLimit = {
+  kind: "max",
+  roles: [{ role: "image" }, { role: "video" }, { role: "audio" }],
+  max: 15,
+  message: "Reference images, videos and audio together can't exceed 15 files",
+};
+
+const KLING_4_AUDIO_CLIPS = { minimum: 5_000, maximum: 30_000, maximumTotal: 90_000 };
+
+const KLING_4_REFERENCES: EndpointExtras = {
+  entry: { ...KEEP_1080P.entry, inputLimits: [KLING_4_REFERENCE_LIMIT], rules: { refDurationMs: { audio: KLING_4_AUDIO_CLIPS } } },
+};
+
+const KLING_4_EDIT: EndpointExtras = {
+  entry: { ...KEEP_1080P.entry, rules: { refDurationMs: { audio: KLING_4_AUDIO_CLIPS } } },
+};
+
 const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "openai/gpt-image-2.6-sunburst/text-to-image": endpoint("GPT Image 2.6 Sunburst", "openai.gptImage2p6Sunburst.textToImage", WaveSpeedOpenaiGptImage2p6SunburstTextToImageRequestSchema, GPT_IMAGE_26),
   "openai/gpt-image-2.6-sunburst/edit": endpoint("GPT Image 2.6 Sunburst", "openai.gptImage2p6Sunburst.edit", WaveSpeedOpenaiGptImage2p6SunburstEditRequestSchema, GPT_IMAGE_26_EDIT),
@@ -233,6 +282,10 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "alibaba/wan-3.0/image-to-video": endpoint("Wan 3.0", "alibaba.wan3p0.imageToVideo", WaveSpeedAlibabaWan3p0ImageToVideoRequestSchema),
   "alibaba/wan-3.0/reference-to-video": endpoint("Wan 3.0", "alibaba.wan3p0.referenceToVideo", WaveSpeedAlibabaWan3p0ReferenceToVideoRequestSchema),
   "alibaba/wan-3.0/video-edit": endpoint("Wan 3.0", "alibaba.wan3p0.videoEdit", WaveSpeedAlibabaWan3p0VideoEditRequestSchema),
+  "alibaba/wan-3.0-prime/text-to-video": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.textToVideo", WaveSpeedAlibabaWan3p0PrimeTextToVideoRequestSchema),
+  "alibaba/wan-3.0-prime/image-to-video": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.imageToVideo", WaveSpeedAlibabaWan3p0PrimeImageToVideoRequestSchema),
+  "alibaba/wan-3.0-prime/reference-to-video": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.referenceToVideo", WaveSpeedAlibabaWan3p0PrimeReferenceToVideoRequestSchema, WAN_PRIME_REFERENCES),
+  "alibaba/wan-3.0-prime/video-edit": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.videoEdit", WaveSpeedAlibabaWan3p0PrimeVideoEditRequestSchema),
   "alibaba/wan-2.7/video-edit": endpoint("Wan 2.7", "alibaba.wan2p7.videoEdit", WaveSpeedAlibabaWan2p7VideoEditRequestSchema),
   "alibaba/happyhorse-1.1/image-to-video": endpoint("HappyHorse 1.1", "alibaba.happyhorse1p1.imageToVideo", WaveSpeedAlibabaHappyhorse1p1ImageToVideoRequestSchema),
   "alibaba/happyhorse-1.1/reference-to-video": endpoint("HappyHorse 1.1", "alibaba.happyhorse1p1.referenceToVideo", WaveSpeedAlibabaHappyhorse1p1ReferenceToVideoRequestSchema),
@@ -255,6 +308,18 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "pruna-ai/p-video-2-pro/image-to-video": endpoint("P-Video 2 Pro", "prunaAi.pVideo2Pro.imageToVideo", WaveSpeedPrunaAiPVideo2ProImageToVideoRequestSchema),
   "x-ai/grok-imagine-video-v1.5/image-to-video": endpoint("Grok Imagine Video 1.5", "xAi.grokImagineVideoV1p5.imageToVideo", WaveSpeedXAiGrokImagineVideoV1p5ImageToVideoRequestSchema),
   "x-ai/grok-imagine-video-v1.5/reference-to-video": endpoint("Grok Imagine Video 1.5", "xAi.grokImagineVideoV1p5.referenceToVideo", WaveSpeedXAiGrokImagineVideoV1p5ReferenceToVideoRequestSchema),
+  "kwaivgi/kling-v4.0/text-to-video": endpoint("Kling 4.0", "kwaivgi.klingV4p0.textToVideo", WaveSpeedKwaivgiKlingV4p0TextToVideoRequestSchema, KEEP_1080P),
+  "kwaivgi/kling-v4.0/image-to-video": endpoint("Kling 4.0", "kwaivgi.klingV4p0.imageToVideo", WaveSpeedKwaivgiKlingV4p0ImageToVideoRequestSchema, KLING_4_FRAMES),
+  "kwaivgi/kling-v4.0/reference-to-video": endpoint("Kling 4.0", "kwaivgi.klingV4p0.referenceToVideo", WaveSpeedKwaivgiKlingV4p0ReferenceToVideoRequestSchema, KLING_4_REFERENCES),
+  "kwaivgi/kling-v4.0/video-edit": endpoint("Kling 4.0", "kwaivgi.klingV4p0.videoEdit", WaveSpeedKwaivgiKlingV4p0VideoEditRequestSchema, KLING_4_EDIT),
+  "kwaivgi/kling-v4.0/video-extend": endpoint("Kling 4.0", "kwaivgi.klingV4p0.videoExtend", WaveSpeedKwaivgiKlingV4p0VideoExtendRequestSchema, KEEP_1080P),
+  "kwaivgi/kling-v4.0-flash/text-to-video": endpoint("Kling 4.0 Flash", "kwaivgi.klingV4p0Flash.textToVideo", WaveSpeedKwaivgiKlingV4p0FlashTextToVideoRequestSchema),
+  "kwaivgi/kling-v4.0-flash/image-to-video": endpoint("Kling 4.0 Flash", "kwaivgi.klingV4p0Flash.imageToVideo", WaveSpeedKwaivgiKlingV4p0FlashImageToVideoRequestSchema),
+  "kwaivgi/kling-v4.0-flash/reference-to-video": endpoint("Kling 4.0 Flash", "kwaivgi.klingV4p0Flash.referenceToVideo", WaveSpeedKwaivgiKlingV4p0FlashReferenceToVideoRequestSchema),
+  "kwaivgi/kling-v4.0-flash/video-edit": endpoint("Kling 4.0 Flash", "kwaivgi.klingV4p0Flash.videoEdit", WaveSpeedKwaivgiKlingV4p0FlashVideoEditRequestSchema),
+  "sand-ai/magi-2/text-to-video": endpoint("MAGI-2", "sandAi.magi2.textToVideo", WaveSpeedSandAiMagi2TextToVideoRequestSchema),
+  "sand-ai/magi-2/image-to-video": endpoint("MAGI-2", "sandAi.magi2.imageToVideo", WaveSpeedSandAiMagi2ImageToVideoRequestSchema),
+  "sand-ai/magi-2/reference-to-video": endpoint("MAGI-2", "sandAi.magi2.referenceToVideo", WaveSpeedSandAiMagi2ReferenceToVideoRequestSchema),
   "kwaivgi/kling-video-o3-pro/video-edit": endpoint("Kling o3 Pro", "kwaivgi.klingVideoO3Pro.videoEdit", WaveSpeedKwaivgiKlingVideoO3ProVideoEditRequestSchema),
   "runwayml/aleph-2": endpoint("Runway Aleph 2", "runwayml.aleph2", WaveSpeedRunwaymlAleph2RequestSchema, ALEPH),
 };
@@ -266,6 +331,7 @@ const OPERATION_BY_TASK: Readonly<Record<string, Operation>> = {
   "image-to-video": "image_to_video",
   "reference-to-video": "reference_to_video",
   "video-edit": "edit_video",
+  "video-extend": "extend_video",
 };
 
 const TITLE_SUFFIX: Readonly<Record<Operation, string>> = {
@@ -276,7 +342,7 @@ const TITLE_SUFFIX: Readonly<Record<Operation, string>> = {
   image_to_video: " Image",
   reference_to_video: " References",
   edit_video: " Edit",
-  extend_video: "",
+  extend_video: " Extend",
   upscale_video: "",
   lip_sync: "",
   motion_control: "",
@@ -331,8 +397,8 @@ function refsFor(shape: ZodRawShape): Partial<Record<RefRole, string | null>> {
     first_frame: field(shape, "image") ?? field(shape, "first_frame"),
     last_frame: field(shape, "last_image") ?? field(shape, "last_frame"),
     image: field(shape, "reference_images") ?? field(shape, "images"),
-    video: field(shape, "video") ?? field(shape, "reference_videos") ?? field(shape, "ref_videos"),
-    audio: field(shape, "reference_audios"),
+    video: field(shape, "video") ?? field(shape, "reference_videos") ?? field(shape, "ref_videos") ?? field(shape, "videos"),
+    audio: field(shape, "reference_audios") ?? field(shape, "audios"),
     loop: null,
     keyframe: field(shape, "keyframes"),
   };
@@ -360,6 +426,7 @@ function dialectFor(apiId: string, media: Media, refs: Partial<Record<RefRole, s
   if (apiId === "bytedance/seedance-2.5-flash/reference-to-video") return "seedance_spaced";
   if (apiId.startsWith("bytedance/")) return "seedance";
   if (apiId.startsWith("kwaivgi/kling-video-o3")) return "kling_omni";
+  if (apiId.startsWith("kwaivgi/kling-v4.0")) return "seedance";
   if (apiId.startsWith("google/gemini-omni-") && apiId.endsWith("/reference-to-video")) return "gemini_omni";
   if (apiId === "x-ai/grok-imagine-video-v1.5/reference-to-video") return "grok";
   if (apiId.startsWith("alibaba/happyhorse-") && refs.video) return "happyhorse_edit";

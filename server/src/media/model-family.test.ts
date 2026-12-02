@@ -119,6 +119,8 @@ const ENDPOINT_VARIANTS: ReadonlySet<string> = new Set(["US", "First/Last Frame"
 const LEADERBOARD_TIERS: Readonly<Record<string, string>> = {
   "video:wan-3-0-prime": "video:wan-3-0",
   "video:h3-max-turbo": "video:h3-max",
+  "video:kling-4-0-flash": "video:kling-4-0",
+  "video:minimax-h3-fast": "video:minimax-h3",
 };
 
 function familyOf(id: string): ModelFamilyFields {

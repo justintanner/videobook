@@ -681,15 +681,27 @@ function upscaleRequest(upscale: MachGenUpscaleSpec, value: Record<string, unkno
 
 export const MACHGEN_TOPAZ_MODELS: readonly string[] = Object.keys(MACHGEN_VIDEO_UPSCALE).filter((apiId) => apiId.startsWith("Topaz-"));
 
-export function machgenTopaz(apiId: string): boolean {
-  return MACHGEN_TOPAZ_MODELS.includes(apiId);
+export const MACHGEN_GEMINI_UPSCALE = "Gemini-Omni-1.2-Flash/upscale";
+
+interface MachGenSourceUpscale {
+  model: string;
+  fallback?: string;
 }
 
+const MACHGEN_SOURCE_UPSCALES: Readonly<Record<string, MachGenSourceUpscale>> = {
+  ...Object.fromEntries(MACHGEN_TOPAZ_MODELS.map((apiId) => [apiId, { model: apiId }])),
+  [MACHGEN_GEMINI_UPSCALE]: { model: "Gemini-Omni-1.2-Flash", fallback: "1080p" },
+};
+
+export function machgenSourceUpscale(apiId: string): boolean {
+  return Object.hasOwn(MACHGEN_SOURCE_UPSCALES, apiId);
+}
 
 function topazInput(apiId: string): WireSpec["input"] {
-  const upscale = MACHGEN_VIDEO_UPSCALE[apiId]!;
+  const source = MACHGEN_SOURCE_UPSCALES[apiId]!;
+  const upscale = MACHGEN_VIDEO_UPSCALE[source.model]!;
   const labels = upscale.heights.map(resolutionLabel) as [string, ...string[]];
-  const fallback = labels.includes("2160p") ? "2160p" : labels[labels.length - 1]!;
+  const fallback = source.fallback ?? (labels.includes("2160p") ? "2160p" : labels[labels.length - 1]!);
   const engines = upscale.engines as [string, ...string[]] | undefined;
   return z.object({
     video_url: z.string().min(1).describe("A video from this book: MachGen upscales its own unedited output by task id and uploads any other"),
@@ -705,7 +717,7 @@ function topazRequest(apiId: string, value: Record<string, unknown>): Record<str
   const engine = text(value.engine);
   const source = parseTaskUrl(value.video_url);
   return {
-    model: apiId,
+    model: MACHGEN_SOURCE_UPSCALES[apiId]!.model,
     task_type: "UPSCALE",
     prompt: "",
     video_config: { height: heightOf(value), duration_secs: value.source_seconds },
@@ -727,7 +739,7 @@ const MACHGEN_ADAPTER_VARIANTS: Readonly<Record<string, MachGenAdapterVariant>> 
 export const MACHGEN_ADAPTER_MODELS: readonly string[] = Object.keys(MACHGEN_ADAPTER_VARIANTS);
 
 export function machgenWire(apiId: string): WireSpec | null {
-  if (machgenTopaz(apiId)) {
+  if (machgenSourceUpscale(apiId)) {
     return { input: topazInput(apiId), fixed: {}, wrap: (value) => topazRequest(apiId, value), request: MachGenGenerateRequestSchema };
   }
   const upscale = MACHGEN_UPSCALES[apiId];

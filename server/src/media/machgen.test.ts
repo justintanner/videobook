@@ -25,7 +25,7 @@ import { configureProviderEndpoints } from "./endpoints.js";
 import { adapterFor } from "./adapters/index.js";
 import { resetMachGenUpscaleQuotesForTests } from "./adapters/machgen.js";
 import { sourcedGenerationInput } from "./generation-source.js";
-import { MACHGEN_ADAPTER_MODELS, MACHGEN_IMAGE_SPECS, MACHGEN_MODELS, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
+import { MACHGEN_ADAPTER_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_IMAGE_SPECS, MACHGEN_MODELS, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
 import { previewGeneration } from "./preview.js";
 import type { Operation } from "./types.js";
 import { testBudget } from "../test-budget.js";
@@ -77,7 +77,7 @@ describe("MachGen catalog", () => {
       for (const task of tasks) expect(MACHGEN_VIDEO_GRIDS[apiId]?.[task as "T2V" | "I2V" | "R2V"], `${apiId} ${task}`).toBeDefined();
     }
     expect(MODEL_ENTRIES.filter((entry) => entry.id.startsWith("machgen:")).map((entry) => entry.id.slice("machgen:".length)).sort())
-      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...MACHGEN_IMAGE_MODELS, ...MACHGEN_TOPAZ_MODELS, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
+      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...MACHGEN_IMAGE_MODELS, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
   });
 
   it("takes the frame and reference inputs each model's MachGen grids accept", () => {

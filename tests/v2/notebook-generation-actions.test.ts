@@ -398,6 +398,7 @@ describe('notebook generation actions', () => {
     expect(machgen([{ kind: 'video', target: 'video' }])).toEqual([
       'machgen:Alibaba-Wan-3.0',
       'machgen:Gemini-Omni-1.2-Flash',
+      'machgen:Gemini-Omni-1.2-Flash/upscale',
       'machgen:MiniMax-H3',
       'machgen:MiniMax-H3-Turbo',
       'machgen:MiniMax-H3-Turbo/hyperflow',

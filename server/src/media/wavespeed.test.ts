@@ -77,19 +77,27 @@ async function estimateUnits(id: string, call: WireRequestInput, hints: CostHint
   return result.estimate.breakdown.units;
 }
 
+const NOT_OFFERED: Readonly<Record<string, string>> = {
+  "api.v3.alibaba.wan3p0.imageToVideoSpicy": "Spicy variant of Wan 3.0 image-to-video, kept out like Grok's spicy mode",
+  "api.v3.alibaba.wan3p0Prime.imageToVideoSpicy": "Spicy variant of Wan 3.0 Prime image-to-video, kept out like Grok's spicy mode",
+};
+
 describe("WaveSpeed catalog", () => {
   const wavespeed = MODEL_ENTRIES.filter((entry) => entry.id.startsWith("wavespeed:"));
 
-  it("catalogs every WaveSpeed image and video endpoint apicity publishes and prices each one", () => {
+  it("catalogs every WaveSpeed image and video endpoint apicity publishes apart from the spicy variants and prices each one", () => {
     const published = submitPaths(createWaveSpeed({ apiKey: "offline" }).api, ["api"]);
-    expect(wavespeed.map((entry) => wavespeedDotPath(entry.id.slice("wavespeed:".length))).sort()).toEqual(published.sort());
+    expect(Object.keys(NOT_OFFERED).filter((path) => !published.includes(path))).toEqual([]);
+    expect(wavespeed.map((entry) => wavespeedDotPath(entry.id.slice("wavespeed:".length))).sort())
+      .toEqual(published.filter((path) => !(path in NOT_OFFERED)).sort());
     for (const entry of wavespeed) {
       const model = resolveModel(entry.id);
       expect(model.title).toMatch(/\(WaveSpeed\)$/u);
       expect(model.media, entry.id).toBe(/\/(text-to-image|edit)$/u.test(model.apiId) ? "image" : "video");
       const refs: NonNullable<WireRequestInput["refUrls"]> = {};
+      const required = model.modes.find((mode) => mode.requireAny?.length)?.requireAny?.[0];
       for (const slot of model.slots) {
-        if (slot.min > 0) refs[slot.role] = Array.from({ length: slot.min }, () => SAMPLE[slot.kind]);
+        if (slot.min > 0 || slot.role === required) refs[slot.role] = Array.from({ length: Math.max(1, slot.min) }, () => SAMPLE[slot.kind]);
       }
       const built = request(entry.id, { prompt: "a red boat", refUrls: refs });
       const estimate = computeEstimate({ provider: "wavespeed", payload: built, endpoint: model.apiId, costHints: { inputDurationSeconds: 5 } });

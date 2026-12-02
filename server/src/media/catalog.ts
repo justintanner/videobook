@@ -3,7 +3,7 @@ import { LIGHTNING_SCENE_OPTIONS, LIGHTNING_VIDEO_OPTIONS } from "../lightning-d
 import { ALIBABA_VIDEO_MODEL_ENTRIES } from "./alibaba.js";
 import { GOOGLE_MODEL_ENTRIES } from "./google.js";
 import { GOOGLEFLOW_MODEL_ENTRIES } from "./googleflow.js";
-import { MACHGEN_TOPAZ_MODELS } from "./machgen.js";
+import { MACHGEN_GEMINI_UPSCALE, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
 import { OPENAI_IMAGE_MODEL_ENTRIES } from "./openai.js";
 import { WAVESPEED_MODEL_ENTRIES } from "./wavespeed.js";
 import { NUNCHUX_MODEL_ENTRIES } from "./nunchux.js";
@@ -56,6 +56,10 @@ const KEEP_1080P_DEFAULT = { defaults: { resolution: "1080p" }, pinnedDefaults: 
 
 const KLING_40_FLASH_REFERENCE_CLIPS: InputRules = {
   refDurationMs: { video: { minimum: 0, maximum: 20_000, maximumTotal: 20_000 } },
+};
+
+const FAL_KLING_40_FLASH_CLIPS: InputRules = {
+  refDurationMs: { video: { minimum: 3_000, maximum: 20_000, maximumTotal: 20_000 } },
 };
 
 const XAI_MODES: readonly ModeSpec[] = [
@@ -436,6 +440,10 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:kling/v4/image-to-video", family: "Kling 4.0", media: "video", operations: ["image_to_video"], dialect: "seedance", modes: FRAME_MODES, ...KEEP_1080P_DEFAULT },
   { id: "fal:kling/v4/reference-to-video", family: "Kling 4.0", media: "video", operations: ["reference_to_video"], dialect: "seedance", ...KEEP_1080P_DEFAULT },
   { id: "fal:kling/v4/video-to-video/edit", family: "Kling 4.0", media: "video", operations: ["edit_video"], dialect: "seedance", ...KEEP_1080P_DEFAULT },
+  { id: "fal:kling/v4/flash/text-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["text_to_video"], dialect: "seedance" },
+  { id: "fal:kling/v4/flash/image-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["image_to_video"], dialect: "seedance" },
+  { id: "fal:kling/v4/flash/reference-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["reference_to_video"], dialect: "seedance", rules: FAL_KLING_40_FLASH_CLIPS },
+  { id: "fal:kling/v4/flash/video-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["edit_video"], dialect: "seedance", refs: { video: ["video_url", "video_urls"] }, rules: FAL_KLING_40_FLASH_CLIPS },
   { id: "fal:heygen/heygen-video/text-to-video", media: "video", operations: ["text_to_video"], dialect: "natural" },
   { id: "fal:heygen/heygen-video/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames", refs: { first_frame: "image_url" } },
   { id: "fal:heygen/heygen-video/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "natural", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] }] },
@@ -516,6 +524,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:bytedance/seedance-2.0/mini/text-to-video", family: "Seedance 2.0 Mini", media: "video", operations: ["text_to_video"], guide: "seedance2", dialect: "seedance" },
   { id: "fal:bytedance/seedance-2.0/mini/image-to-video", family: "Seedance 2.0 Mini", media: "video", operations: ["image_to_video"], guide: "seedance2", dialect: "seedance", refs: { first_frame: "image_url" }, modes: FRAME_MODES },
   { id: "fal:bytedance/seedance-2.0/mini/reference-to-video", family: "Seedance 2.0 Mini", media: "video", operations: ["reference_to_video"], guide: "seedance2", dialect: "seedance", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] }] },
+  { id: "fal:bytedance/seedance-2.5/flash/text-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["text_to_video"], guide: "seedance25", dialect: "seedance" },
   { id: "fal:bytedance/seedance-2.5/flash/image-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["image_to_video"], guide: "seedance25", dialect: "seedance", refs: { first_frame: "image_url" }, modes: FRAME_MODES },
   { id: "fal:bytedance/seedance-2.5/flash/reference-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: SEEDANCE_US_REFERENCE_MODES },
   { id: "fal:bytedance/seedance-2.5/text-to-video", media: "video", operations: ["text_to_video"], guide: "seedance25", dialect: "seedance", ...KEEP_1080P_DEFAULT },
@@ -636,6 +645,15 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     operations: ["upscale_video"],
     title: "MiniMax H3 Sharpen (MachGen)",
     description: "Sharpen a 1-30 s MiniMax H3 480p or 768p video MachGen generated, keeping its length and height. Connect that video; MachGen bills its length once.",
+  },
+  {
+    id: `machgen:${MACHGEN_GEMINI_UPSCALE}`,
+    media: "video",
+    operations: ["upscale_video"],
+    title: "Gemini Omni 1.2 Flash Upscale (MachGen)",
+    description: "Re-render a book video at 720p, 1080p or 2160p, above its own short edge. MachGen upscales its own unedited output by task id and uploads any other, and bills the source's length once at the target's rate.",
+    defaults: { resolution: "1080p" },
+    pinnedDefaults: ["resolution"],
   },
   ...MACHGEN_TOPAZ_MODELS.map((apiId): ModelEntry => ({
     id: `machgen:${apiId}`,

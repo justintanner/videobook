@@ -1,6 +1,7 @@
 import { extname } from "node:path";
 import {
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxVideosGenerationsRequestSchema,
   NunchuxOpenAiImagesEditsRequestSchema,
   NunchuxOpenAiImagesGenerationsRequestSchema,
   type NunchuxGoogleInteractionsResponse,
@@ -10,12 +11,13 @@ import { createNunchux } from "../../usage-providers.js";
 import { requireApiKey } from "../../api-key.js";
 import { uploadAssetFile } from "../../upload.js";
 import { providerEndpoints } from "../endpoints.js";
-import { isNunchuxTaskModel, nunchuxFamily, type NunchuxPendingImagePart } from "../nunchux.js";
+import { isNunchuxTaskModel, nunchuxDotPath, nunchuxFamily, type NunchuxPendingImagePart } from "../nunchux.js";
 import { assetRef, readAssetRef } from "./asset-ref.js";
 import { nonEmpty, writePendingTask } from "./pending.js";
-import { MEDIA_TASK_TYPES, type ProviderAdapter, type SubmitContext, type SubmitResult } from "./types.js";
+import { MEDIA_TASK_TYPES, type ProviderAdapter, type ProviderOutput, type SubmitContext, type SubmitResult } from "./types.js";
 
 const IMAGE_TIMEOUT_MS = 5 * 60_000;
+const VIDEO_TIMEOUT_MS = 10 * 60_000;
 
 const MIME_TYPES: Readonly<Record<string, string>> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 const EXTENSIONS: Readonly<Record<string, string>> = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" };
@@ -111,26 +113,62 @@ export function runNunchuxImage(engine: Engine, apiId: string, request: Record<s
   throw new Error(`Nunchux ${apiId} runs as a task, not an image call`);
 }
 
+type NunchuxVideoResult = { taskId: string; outputs: ProviderOutput[] };
+
+async function generateVideo(apiId: string, request: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxVideoResult> {
+  const response = await nunchuxProvider(VIDEO_TIMEOUT_MS).v1.videos.generations(NunchuxVideosGenerationsRequestSchema.parse(request), signal);
+  const outputs = response.data.flatMap((clip): ProviderOutput[] => {
+    if (clip.url) return [{ url: clip.url }];
+    return clip.b64_json ? [{ bytes: Buffer.from(clip.b64_json, "base64"), extension: "mp4" }] : [];
+  });
+  if (outputs.length === 0) throw new Error(`Nunchux ${apiId} returned no video`);
+  return { taskId: `${apiId}-${response.created}-${response.seed}`, outputs };
+}
+
+type NunchuxTaskSubmit = (request: never, signal?: AbortSignal) => Promise<{ data?: { id?: string } }>;
+
+function klingSubmit(client: ReturnType<typeof createNunchux>, apiId: string): NunchuxTaskSubmit {
+  let current: unknown = client;
+  for (const segment of nunchuxDotPath(apiId).split(".")) {
+    current = current !== null && typeof current === "object" ? (current as Record<string, unknown>)[segment] : undefined;
+  }
+  if (typeof current !== "function") throw new Error(`Nunchux client has no method for ${apiId}`);
+  return current as NunchuxTaskSubmit;
+}
+
 async function submitTask(request: Record<string, unknown>, context: SubmitContext): Promise<string | null> {
   const client = nunchuxProvider();
   const signal = context.ctx.signal;
-  switch (nunchuxFamily(context.model.apiId)) {
+  const family = nunchuxFamily(context.model.apiId);
+  switch (family) {
     case "alibaba":
       return nonEmpty((await client.v1.alibaba.services.aigc.videoGeneration.videoSynthesis(request as never, signal)).output?.task_id);
     case "bytedance":
       return nonEmpty((await client.v1.bytedance.contents.generations.tasks(request as never, signal)).id);
+    case "bytedance_v2":
+      return nonEmpty((await client.v2.bytedance.contents.generations.tasks(request as never, signal)).id);
+    case "kling":
+    case "kling_flash":
+      return nonEmpty((await klingSubmit(client, context.model.apiId)(request as never, signal)).data?.id);
     case "minimax":
       return nonEmpty((await client.v1.minimax.v2.videoGeneration(request as never, signal)).task_id);
     case "google":
     case "openai":
-      throw new Error("Nunchux image generation does not run as a task");
+    case "videos":
+      throw new Error(`Nunchux ${family} generation does not run as a task`);
   }
+}
+
+async function runSync(request: Record<string, unknown>, context: SubmitContext): Promise<NunchuxVideoResult> {
+  const { apiId } = context.model;
+  if (nunchuxFamily(apiId) === "videos") return generateVideo(apiId, request, context.ctx.signal);
+  return runNunchuxImage(context.engine, apiId, request, context.ctx.signal);
 }
 
 async function submit(request: Record<string, unknown>, context: SubmitContext): Promise<SubmitResult> {
   await writeCostHints(context);
   if (!isNunchuxTaskModel(context.model.apiId)) {
-    const { taskId, outputs } = await runNunchuxImage(context.engine, context.model.apiId, request, context.ctx.signal);
+    const { taskId, outputs } = await runSync(request, context);
     return { kind: "done", taskId, outputs };
   }
   const taskId = await submitTask(request, context);

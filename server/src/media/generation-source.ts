@@ -4,7 +4,7 @@ import { readProviderTaskRecord } from "../provider-task-record.js";
 import { MEDIA_TASK_TYPES } from "./adapters/types.js";
 import { tryResolveModel } from "./descriptor.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
-import { machgenTaskUrl, machgenTopaz, machgenUpscale, machgenUpscaleRequirement, type MachGenUpscaleSpec } from "./machgen.js";
+import { machgenTaskUrl, machgenSourceUpscale, machgenUpscale, machgenUpscaleRequirement, type MachGenUpscaleSpec } from "./machgen.js";
 import { kieTaskSourceError, kieTaskSourceModel } from "./kie-task-source.js";
 import { isNunchuxGptImage, isNunchuxSeedance, nunchuxFamily } from "./nunchux.js";
 import { normalizeRefs, resolveRefInput } from "./refs.js";
@@ -88,7 +88,7 @@ async function sourceFile(engine: Engine, raw: string, assetId: string): Promise
   return manifest.ok ? manifest.value.files.find((file) => file.name === input.filename) : undefined;
 }
 
-async function resolveMachGenTopaz(engine: Engine, model: ResolvedModel, refs: MediaRefs, options: Record<string, unknown>): Promise<GenerationSource> {
+async function resolveMachGenSourceUpscale(engine: Engine, model: ResolvedModel, refs: MediaRefs, options: Record<string, unknown>): Promise<GenerationSource> {
   const raws = refs.video ?? [];
   if (raws.length !== 1) return refused(`${model.title} upscales one connected video`);
   const raw = raws[0]!;
@@ -171,7 +171,7 @@ function externalRefUrl(refs: MediaRefs): string | undefined {
 }
 
 export async function resolveGenerationSource(engine: Engine, model: ResolvedModel, refs: MediaRefs, options: Record<string, unknown> = {}): Promise<GenerationSource> {
-  if (model.provider === "machgen" && machgenTopaz(model.apiId)) return resolveMachGenTopaz(engine, model, refs, options);
+  if (model.provider === "machgen" && machgenSourceUpscale(model.apiId)) return resolveMachGenSourceUpscale(engine, model, refs, options);
   const upscale = model.provider === "machgen" ? machgenUpscale(model.apiId) : null;
   if (upscale) return resolveMachGenUpscale(engine, model, upscale, refs);
   if (model.provider === "nunchux") return resolveNunchuxSource(engine, model, refs);
@@ -186,7 +186,7 @@ export async function resolveGenerationSource(engine: Engine, model: ResolvedMod
 }
 
 function sourcedModel(model: ResolvedModel): boolean {
-  if (model.provider === "machgen") return !!machgenUpscale(model.apiId) || machgenTopaz(model.apiId);
+  if (model.provider === "machgen") return !!machgenUpscale(model.apiId) || machgenSourceUpscale(model.apiId);
   return kieTaskSourceModel(model.id);
 }
 

@@ -123,7 +123,9 @@ async function priceRequest(provider: Provider, model: string, payload: RecordVa
 
 const MEDIA_ACTIVITY: Record<Media, UsageEntry["activity"]> = { image: "images", video: "video", audio: "audio" };
 const MACHGEN_IMAGE_TASKS = new Set(["T2I", "I2I"]);
-const NUNCHUX_SUBMIT_PATH = /^\/(v1\/(alibaba\/services\/aigc\/video-generation\/video-synthesis|bytedance\/contents\/generations\/tasks|google\/v1beta\/interactions|minimax\/v2\/video_generation)|v2\/openai\/images\/(generations|edits))$/u;
+const NUNCHUX_SUBMIT_PATH = /^\/(v1\/(alibaba\/services\/aigc\/video-generation\/video-synthesis|bytedance\/contents\/generations\/tasks|google\/v1beta\/interactions|minimax\/v2\/video_generation|videos\/generations)|v2\/(openai\/images\/(generations|edits)|bytedance\/contents\/generations\/tasks))$/u;
+const NUNCHUX_KLING_PATH = /^\/v[12]\/(klingai\/(?:image-to-video|omni-video|text-to-video)\/kling-4\.0(?:-flash)?)$/u;
+const NUNCHUX_KLING_TASKS_PATH = /^\/v[12]\/klingai\/tasks$/u;
 const NUNCHUX_IMAGES_PATH = /\/v2\/openai\/images\/(generations|edits)$/u;
 
 function machgenActivity(payload: RecordValue): UsageEntry["activity"] {
@@ -134,6 +136,10 @@ function kieSunoApiId(provider: Provider, path: string): string | undefined {
   const match = provider === "kie" ? /\/api\/v1\/generate(\/sounds)?$/u.exec(path) : null;
   if (!match) return undefined;
   return match[1] ? "suno/sounds-generate" : "suno/generate";
+}
+
+function nunchuxKlingEndpoint(provider: Provider, path: string): string | undefined {
+  return provider === "nunchux" ? NUNCHUX_KLING_PATH.exec(path)?.[1] : undefined;
 }
 
 function catalogMedia(provider: Provider, model: string, path: string): Media | undefined {
@@ -171,7 +177,7 @@ function isBillable(provider: Provider, path: string, method: string): boolean {
   if (provider === "elevenlabs") return /\/(text-to-speech|speech-to-text|speech-to-speech|sound-generation|audio-isolation|music)(\/|$)/u.test(path);
   if (provider === "machgen") return path === "/api/v0/generate";
   if (provider === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");
-  if (provider === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path);
+  if (provider === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path) || nunchuxKlingEndpoint(provider, path) !== undefined;
   if (provider === "google") return /(?::generateContent|\/interactions)$/u.test(path);
   if (provider === "googleflow") return /\/(videos|images)$/u.test(path);
   return /\/(videos|images)(\/|$)/u.test(path);
@@ -195,12 +201,23 @@ async function payloadOf(input: RequestInfo | URL, init?: RequestInit): Promise<
   return {};
 }
 
+function klingLookupId(url: URL): string | null {
+  return NUNCHUX_KLING_TASKS_PATH.test(url.pathname) ? url.searchParams.get("task_ids") : null;
+}
+
+function klingLookupTask(body: RecordValue, url: URL): RecordValue | null {
+  const id = klingLookupId(url);
+  if (!id || !Array.isArray(body.data)) return null;
+  return object(body.data.find((task) => object(task).id === id));
+}
+
 function remoteId(body: RecordValue, url: URL, method: string): string | null {
   const data = object(body.data);
   const output = object(body.output);
-  const pathId = url.searchParams.get("taskId") ?? url.searchParams.get("task_id")
+  const pathId = url.searchParams.get("taskId") ?? url.searchParams.get("task_id") ?? klingLookupId(url)
     ?? (/\/(requests|tasks|jobs|videos|predictions|video_generation)\/([^/]+)(?:\/status|\/result)?$/u.exec(url.pathname)?.[2] ?? null);
   if (method === "GET" && pathId) return decodeURIComponent(pathId);
+  if (NUNCHUX_KLING_PATH.test(url.pathname)) return text(data.id);
   return text(data.taskId) ?? text(data.task_id) ?? text(body.task_id) ?? text(output.task_id) ?? text(body.request_id)
     ?? text(body.job_id) ?? text(body.jobid) ?? text(body.jobId) ?? text(body.responseId) ?? text(body.id) ?? text(data.id);
 }
@@ -215,7 +232,7 @@ function responseStatus(body: RecordValue, accepted: boolean): UsageEntry["statu
   if (state === "uncertain" || state === "expired") return "uncertain";
   if (data.successFlag === 1 || ["success", "succeeded", "completed", "done"].includes(state)) return "completed";
   if (data.successFlag === 0
-    || ["created", "pending", "queued", "in_queue", "running", "in_progress", "processing", "started", "waiting", "queuing", "generating", "text_success"].includes(state)) return "pending";
+    || ["created", "submitted", "pending", "queued", "in_queue", "running", "in_progress", "processing", "started", "waiting", "queuing", "generating", "text_success"].includes(state)) return "pending";
   return accepted ? "pending" : "completed";
 }
 
@@ -261,7 +278,7 @@ function falResultFailed(provider: Provider, url: URL, response: Response): bool
 function polledStatus(existing: UsageEntry, body: RecordValue, url: URL, response: Response, billingId: string | null): UsageEntry["status"] {
   if (!response.ok) return "failed";
   if (billingId) return existing.status === "failed" || existing.status === "cancelled" ? existing.status : "completed";
-  return responseStatus(body, /\/status$/u.test(url.pathname));
+  return responseStatus(klingLookupTask(body, url) ?? body, /\/status$/u.test(url.pathname));
 }
 
 function attributionIds(): Pick<UsageInput, "notebookId" | "cellId" | "jobId" | "runId"> {
@@ -436,7 +453,8 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
     const payload = billable ? await payloadOf(input, init) : null;
     if (billable && payload) {
       const endpoint = url.pathname.replace(/^\//u, "");
-      const model = text(payload.model) ?? text(payload.model_id) ?? endpointModel(provider, endpoint);
+      const klingEndpoint = nunchuxKlingEndpoint(provider, url.pathname);
+      const model = text(payload.model) ?? text(payload.model_id) ?? klingEndpoint ?? endpointModel(provider, endpoint);
       let hints: CostHints | undefined;
       try { hints = await costHints(engine, context.artifactId); } catch { void 0; }
       hints = mergeCostHints(hints, usageCostHints.getStore());
@@ -445,7 +463,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
         ? endpoint
         : provider === "wavespeed" || provider === "google"
           ? model
-          : kieSunoApiId(provider, url.pathname);
+          : kieSunoApiId(provider, url.pathname) ?? klingEndpoint;
       const quoted = quotedEstimates.getStore() ?? usageQuote({
         provider, method, dotPath: httpDotPath(url.pathname), payload,
         ...(quoteEndpoint ? { endpoint: quoteEndpoint } : {}),

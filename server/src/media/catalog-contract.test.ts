@@ -7,7 +7,7 @@ import { resolveModel, UnknownModelError } from "./descriptor.js";
 import { buildWireRequest, type RefParams } from "./request.js";
 import { estimateGeneration } from "./cost.js";
 import { applyPromptDialect } from "./prompt-dialects.js";
-import { MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
+import { MACHGEN_GEMINI_UPSCALE, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
 import { OPERATIONS_BY_MEDIA, type MediaRefs, type ModeSpec, type Operation, type ResolvedModel } from "./types.js";
 
 const SAMPLE_OPTIONS: Record<string, Record<string, unknown>> = {
@@ -18,11 +18,13 @@ const SAMPLE_OPTIONS: Record<string, Record<string, unknown>> = {
   ...Object.fromEntries(["text-to-video", "image-to-video", "reference-to-video"].map((leaf) =>
     [`fal:minimax/h3/${leaf}/lora`, { loras: [{ path: "https://example.com/style.safetensors" }] }])),
   ...Object.fromEntries(MACHGEN_TOPAZ_MODELS.map((apiId) => [`machgen:${apiId}`, { source_seconds: 10 }])),
+  [`machgen:${MACHGEN_GEMINI_UPSCALE}`]: { source_seconds: 10 },
   "machgen:MiniMax-H3/sharpen": { source_height: 768 },
 };
 
 const SAMPLE_REFS: Record<string, MediaRefs> = {
   ...Object.fromEntries(MACHGEN_TOPAZ_MODELS.map((apiId) => [`machgen:${apiId}`, { video: [machgenTaskUrl("task-1", 10)] }])),
+  [`machgen:${MACHGEN_GEMINI_UPSCALE}`]: { video: [machgenTaskUrl("task-1", 10)] },
   "kie:grok-imagine/image-to-video": { image: ["https://example.com/image0.png"] },
   "machgen:MiniMax-H3/upscale": { video: [machgenTaskUrl("task-1", 10)] },
   "machgen:MiniMax-H3/sharpen": { video: [machgenTaskUrl("task-1", 10)] },
