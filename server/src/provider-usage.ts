@@ -6,6 +6,7 @@ import type { Engine, UsageEntry, UsageInput } from "videobook-engine";
 import { modelEntry } from "./media/catalog.js";
 import type { Media } from "./media/types.js";
 import {
+  estimateFalBilledUnits,
   estimateFalRequest,
   FAL_HISTORICAL_ESTIMATE_SOURCE,
   historicalAverageWarnings,
@@ -58,8 +59,67 @@ export function usageIncomplete(engine: Engine): boolean {
   return incomplete.has(scoped) || scoped.settings.get<boolean>("usage-incomplete") === true;
 }
 
+function needsFalEstimateBackfill(entry: UsageEntry): boolean {
+  if (entry.provider !== "fal" || entry.artifactId === null) return false;
+  if (entry.estimateUsd === null) return true;
+  return entry.status === "completed"
+    && entry.costUsd === null
+    && entry.basis === "unknown"
+    && entry.actualBasis === "usage-only";
+}
+
+async function backfillStoredFalEstimates(engine: Engine, entries: readonly UsageEntry[]): Promise<void> {
+  for (const entry of entries) {
+    if (!needsFalEstimateBackfill(entry) || entry.artifactId === null) continue;
+    const payloadResult = await engine.metadata.artifacts.read<RecordValue>(entry.artifactId, "generation-payload");
+    if (!payloadResult.ok) continue;
+    const stored = object(payloadResult.value);
+    if (stored.endpoint_id !== entry.model) continue;
+    const rawInput = stored.input;
+    if (rawInput === null || typeof rawInput !== "object" || Array.isArray(rawInput)) continue;
+    let hints: CostHints | undefined;
+    try { hints = await costHints(engine, entry.artifactId); } catch { void 0; }
+    let estimate: CostEstimate;
+    try {
+      estimate = cost.estimate({
+        provider: "fal",
+        endpoint: entry.model,
+        payload: rawInput as RecordValue,
+        ...(hints ? { costHints: hints } : {}),
+      });
+    } catch {
+      continue;
+    }
+    const quote = catalogQuote(estimate);
+    if (!quote) continue;
+    const missingEstimate = entry.estimateUsd === null;
+    const missingUnsettledCost = entry.status === "completed"
+      && entry.costUsd === null
+      && entry.basis === "unknown"
+      && entry.actualBasis === "usage-only";
+    const patch: Partial<UsageEntry> = {
+      ...(missingEstimate ? {
+        estimateUsd: quote.estimateUsd,
+        estimateSource: quote.estimateSource,
+        estimateRateAsOf: quote.estimateRateAsOf,
+      } : {}),
+      ...(missingUnsettledCost ? {
+        costUsd: estimate.usd,
+        basis: estimate.source === "free" ? "free" : "estimated",
+        rateSource: entry.rateSource ?? rateFor("fal", entry.model)?.source.url ?? null,
+        pricingVersion: entry.pricingVersion ?? `apicity-${COST_PACKAGE_VERSION}:${estimate.rateAsOf ?? PRICING_AS_OF}`,
+      } : {}),
+    };
+    if (Object.keys(patch).length > 0) {
+      const current = engine.usage.read(entry.id) ?? entry;
+      safeRecord(engine, { ...current, ...patch });
+    }
+  }
+}
+
 export async function settleFinishedUsage(engine: Engine): Promise<void> {
-  const pending = engine.usage.recent(200).filter((entry): entry is UsageEntry & { externalId: string; artifactId: string } =>
+  const recent = engine.usage.recent(200);
+  const pending = recent.filter((entry): entry is UsageEntry & { externalId: string; artifactId: string } =>
     entry.status === "pending" && entry.externalId !== null && entry.artifactId !== null);
   for (const entry of pending) {
     const task = engine.jobs.pending.findByExternalId(entry.externalId);
@@ -69,6 +129,7 @@ export async function settleFinishedUsage(engine: Engine): Promise<void> {
     if (status.value === "ready") safeRecord(engine, { ...entry, status: "completed" });
     else if (status.value === "error") safeRecord(engine, { ...entry, status: "failed" });
   }
+  await backfillStoredFalEstimates(engine, recent);
 }
 
 function rateFor(provider: Provider, model: string): ModelPricing | undefined {
@@ -97,19 +158,31 @@ function warnedQuote(estimate: CostEstimate): UsageQuote | null {
   };
 }
 
+function catalogQuote(estimate: CostEstimate): UsageQuote | null {
+  const warned = warnedQuote(estimate);
+  if (warned) return warned;
+  if (estimate.warnings.length > 0 || estimate.source === "tokens-heuristic+table") return null;
+  if (!Number.isFinite(estimate.usd) || estimate.usd < 0) return null;
+  return {
+    estimateUsd: estimate.usd,
+    estimateSource: estimate.source,
+    estimateRateAsOf: estimate.rateAsOf,
+  };
+}
+
 async function priceRequest(provider: Provider, model: string, payload: RecordValue, endpoint: string | undefined, hints?: CostHints, baseURL?: string): Promise<PricedRequest> {
   try {
     const request: EstimateRequest = { provider, payload, baseURL, ...(endpoint ? { endpoint } : {}), ...(hints ? { costHints: hints } : {}) };
     const estimate = provider === "fal" && endpoint
       ? await estimateFalRequest(endpoint, payload, hints)
       : cost.estimate(request);
-    const quote = warnedQuote(estimate);
-    if (!quote && (estimate.warnings.length || estimate.source === "tokens-heuristic+table")) {
+    const quote = catalogQuote(estimate);
+    if (!quote) {
       return { ...unknownPrice(estimate.warnings.length ? estimate.warnings : ["Waiting for reported token usage"]), quote: null };
     }
-    const historical = quote?.estimateSource === FAL_HISTORICAL_ESTIMATE_SOURCE;
+    const historical = quote.estimateSource === FAL_HISTORICAL_ESTIMATE_SOURCE;
     return {
-      ...unknownPrice(quote ? estimate.warnings : []),
+      ...unknownPrice(estimate.warnings),
       costUsd: estimate.usd,
       basis: estimate.source === "free" ? "free" : "estimated",
       rateSource: (rateFor(provider, model) ?? (endpoint ? rateFor(provider, endpoint) : undefined))?.source.url ?? null,
@@ -189,14 +262,24 @@ function cloneHeldForBody<T extends Request | Response>(original: T): T {
   return copy;
 }
 
+function formFields(form: FormData): RecordValue {
+  return Object.fromEntries([...form.entries()].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
 async function payloadOf(input: RequestInfo | URL, init?: RequestInit): Promise<RecordValue> {
   const body = init?.body;
   if (typeof body === "string") {
     try { return object(JSON.parse(body)); } catch { return {}; }
   }
-  if (body instanceof FormData) return Object.fromEntries([...body.entries()].filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-  if (input instanceof Request && input.headers.get("content-type")?.includes("application/json")) {
-    try { return object(await cloneHeldForBody(input).json()); } catch { return {}; }
+  if (body instanceof FormData) return formFields(body);
+  if (input instanceof Request) {
+    const contentType = input.headers.get("content-type") ?? "";
+    if (contentType.includes("application/json")) {
+      try { return object(await cloneHeldForBody(input).json()); } catch { return {}; }
+    }
+    if (contentType.includes("multipart/form-data")) {
+      try { return formFields(await cloneHeldForBody(input).formData()); } catch { return {}; }
+    }
   }
   return {};
 }
@@ -376,9 +459,9 @@ async function observedPatch(engine: Engine, entry: UsageEntry | UsageInput, exc
   const actual = observedActual(engine, entry, exchange);
   const notBilled = await falNotBilledPatch(exchange, status, entry.model);
   if (notBilled) return notBilled;
-  if (exchange.provider === "fal" && isFalDynamicPricingEndpoint(entry.model) && actual.usage.billableUnits !== undefined && actual.statedUsd === null) {
-    const estimate = await estimateFalRequest(entry.model, {}, undefined, actual.usage.billableUnits);
-    if (estimate.warnings.length === 0) {
+  if (exchange.provider === "fal" && actual.usage.billableUnits !== undefined && actual.statedUsd === null) {
+    const estimate = await estimateFalBilledUnits(entry.model, actual.usage.billableUnits);
+    if (estimate && estimate.warnings.length === 0) {
       actual.usd = estimate.usd;
       actual.derivedUsd = estimate.usd;
       actual.basis = "derived";
@@ -389,7 +472,16 @@ async function observedPatch(engine: Engine, entry: UsageEntry | UsageInput, exc
   }
   const omitted = falResultOmittedUnits(exchange, status, entry, actual);
   if (omitted) return omitted;
-  return actualPatch(actual, status);
+  const patch = actualPatch(actual, status);
+  if (exchange.provider === "fal" && actual.basis === "usage-only" && entry.basis === "estimated" && entry.costUsd !== null) {
+    return {
+      ...patch,
+      costUsd: entry.costUsd,
+      basis: entry.basis,
+      pricingVersion: entry.pricingVersion,
+    };
+  }
+  return patch;
 }
 
 async function costHints(engine: Engine, artifactId?: string): Promise<CostHints | undefined> {
@@ -464,18 +556,29 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
         : provider === "wavespeed" || provider === "google"
           ? model
           : kieSunoApiId(provider, url.pathname) ?? klingEndpoint;
-      const quoted = quotedEstimates.getStore() ?? usageQuote({
+      const explicitQuote = quotedEstimates.getStore();
+      const quoted = explicitQuote ?? usageQuote({
         provider, method, dotPath: httpDotPath(url.pathname), payload,
         ...(quoteEndpoint ? { endpoint: quoteEndpoint } : {}),
         ...(hints ? { costHints: hints } : {}),
       });
-      const { quote: warned, ...price } = await priceRequest(provider, model, payload, quoteEndpoint, hints, url.href);
-      const quote = quoted.estimateUsd !== null ? quoted : warned ?? quoted;
+      const { quote: catalog, ...price } = await priceRequest(provider, model, payload, quoteEndpoint, hints, url.href);
+      const quote: UsageQuote = quoted.estimateUsd !== null
+        ? { ...quoted, estimateRateAsOf: quoted.estimateRateAsOf ?? catalog?.estimateRateAsOf ?? null }
+        : catalog ?? quoted;
+      const falQuotedPrice = provider === "fal" && explicitQuote && explicitQuote.estimateUsd !== null
+        ? {
+            costUsd: explicitQuote.estimateUsd,
+            basis: explicitQuote.estimateSource === "free" && explicitQuote.estimateUsd === 0 ? "free" as const : "estimated" as const,
+            ...(price.costUsd === null ? { warnings: [] } : {}),
+          }
+        : {};
       entry = {
         id: randomUUID(), provider, model, activity, status: "pending",
         tokenBased: /\/(responses|completions|embeddings)$/u.test(url.pathname),
         operation: context.operation ?? null, artifactId: context.artifactId ?? null,
         ...price,
+        ...falQuotedPrice,
         estimateUsd: quote.estimateUsd,
         estimateSource: quote.estimateSource,
         estimateRateAsOf: quote.estimateRateAsOf,

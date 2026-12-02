@@ -1,4 +1,5 @@
 import { createOpenAi } from "./usage-providers.js";
+import { withUsageCostHints } from "./provider-usage.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -356,6 +357,7 @@ async function transcribeMissingText(
   engine: Engine,
   sourceArtifactId: string,
   transcript: TranscriptContext,
+  durationSeconds?: number,
   signal?: AbortSignal,
 ): Promise<TranscriptContext> {
   if (transcript.text) return transcript;
@@ -378,10 +380,13 @@ async function transcribeMissingText(
       audio.name,
       { type: audioMime(audio.name) },
     );
-    const result = await provider.post.v1.audio.transcriptions({
+    const transcribe = () => provider.post.v1.audio.transcriptions({
       file,
       model: "gpt-transcribe",
     }, signal);
+    const result = durationSeconds !== undefined && Number.isFinite(durationSeconds) && durationSeconds > 0
+      ? await withUsageCostHints({ durationSeconds }, transcribe)
+      : await transcribe();
     const text = result.text.trim();
     if (!text) return transcript;
     await engine.files.write(
@@ -1211,6 +1216,7 @@ export async function analyzeNotebookSource(
     engine,
     sourceArtifactId,
     await readTranscript(engine, sourceArtifactId),
+    duration,
     options.signal,
   );
   const waveformResult = await engine.metadata.waveforms.read(sourceArtifactId);

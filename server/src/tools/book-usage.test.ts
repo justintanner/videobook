@@ -15,9 +15,17 @@ import { withBookContext, scopedBookEngine } from "../book-context.js";
 import { installFalDynamicEstimator } from "../media/cost.js";
 import { FAL_RESULT_OMITTED_UNITS_WARNING, providerUsageFetch, recordVoiceUsage, recordTranscriptionUsage, withUsageCostHints } from "../provider-usage.js";
 import { MODEL_ENTRIES } from "../media/catalog.js";
+import { resolveModel } from "../media/descriptor.js";
+import { configureProviderEndpoints } from "../media/endpoints.js";
 import { parseModelId } from "../media/model-id.js";
+import { buildWireRequest } from "../media/request.js";
 import { isKieVeoModel } from "../media/wire.js";
+import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.js";
+import { notebookCellDefinitionFingerprint, registerRunNotebookJob } from "../jobs/run-notebook.js";
+import { queue, setEngineRoot, waitForJob, type JobHandlerContext } from "../queue.js";
+import { testBudget } from "../test-budget.js";
 import { bookUsageDef } from "./book-usage.js";
+import { estimateCostDef } from "./estimate-cost.js";
 
 const SUNO_PATHS: Record<string, string> = { "suno/generate": "/api/v1/generate", "suno/sounds-generate": "/api/v1/generate/sounds" };
 const H3_EXTEND_LOWER_BOUND = "fal 'minimax/h3-max/extend-video': prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted, so this estimate is a lower bound";
@@ -772,5 +780,393 @@ describe("provider usage through real HTTP and engine storage", () => {
     recordTranscriptionUsage(engine, "unknown-transcription-model", "session", "input", { usage: { input_tokens: 20, output_tokens: 5 } });
     expect(engine.usage.summary().totals).toMatchObject({ count: 2, inputTokens: 50, outputTokens: 15, unpriced: 2 });
     expect(engine.usage.summary().groups.map((group) => group.activity)).toEqual(["analysis", "voice"]);
+  });
+
+  it("prices HeyGen Video reference-to-video from the catalog matching estimate_cost and preserves the unsettled estimate in get_book_usage", async () => {
+    const restore = installFalDynamicEstimator(null);
+    try {
+      const bookId = engine.book.get().bookId;
+      const modelId = "fal:heygen/heygen-video/reference-to-video";
+      const prompt = "A presenter greets the viewer";
+      const imageRef = "https://example.test/presenter.png";
+      const estimateResult = await estimateCostDef(engine).handler({
+        calls: [{
+          tool_name: "generate_video",
+          input: { book_id: bookId, model: modelId, prompt, refs: { image: [imageRef] }, options: { duration: 15 } },
+        }],
+      });
+      expect(estimateResult.isError).toBeFalsy();
+      const quoted = JSON.parse(estimateResult.content[0]!.text!) as { estimate: { usd: number; source: string; warnings: string[] } };
+      expect(quoted.estimate.usd).toBeCloseTo(0.9, 6);
+      expect(quoted.estimate.source).toBe("per-unit-table");
+      expect(quoted.estimate.warnings).toEqual([]);
+
+      const built = buildWireRequest(resolveModel(modelId), {
+        prompt,
+        refUrls: { image: [imageRef] },
+        options: { duration: 15 },
+      });
+      expect(built.ok).toBe(true);
+      if (!built.ok) return;
+      expect(built.request).toMatchObject({ duration: 15, resolution: "2k" });
+
+      const provider = createFal({ apiKey: "test", queueBaseURL: url });
+      reply = { request_id: "heygen-unsettled", status: "IN_QUEUE" };
+      await scoped(() => provider.post.v1.queue.submit({
+        endpoint_id: "heygen/heygen-video/reference-to-video",
+        input: built.request as never,
+      }), engine, "generate_media");
+      const pending = engine.usage.find("fal", "heygen-unsettled");
+      expect(pending).toMatchObject({
+        model: "heygen/heygen-video/reference-to-video",
+        status: "pending",
+        basis: "estimated",
+        estimateSource: "per-unit-table",
+        units: 15,
+        unit: "seconds",
+      });
+      expect(pending?.estimateUsd).toBeCloseTo(quoted.estimate.usd, 6);
+      expect(pending?.costUsd).toBeCloseTo(quoted.estimate.usd, 6);
+
+      headers = { "x-fal-billable-units": "45" };
+      reply = { video: { url: "https://example.test/out.mp4" }, seed: 1 };
+      await scoped(() => provider.v1.queue.result({
+        endpoint_id: "heygen/heygen-video",
+        request_id: "heygen-unsettled",
+      }), engine, "poll_pending_provider_tasks");
+      const completed = engine.usage.find("fal", "heygen-unsettled");
+      expect(completed).toMatchObject({
+        status: "completed",
+        basis: "estimated",
+        actualBasis: "usage-only",
+        units: 45,
+        unit: "billable-units",
+      });
+      expect(completed?.costUsd).toBeCloseTo(0.9, 6);
+      expect(completed?.estimateUsd).toBeCloseTo(0.9, 6);
+
+      const report = JSON.parse((await bookUsageDef(engine).handler({ book_id: bookId })).content[0]!.text!) as {
+        totals: { count: number; estimatedUsd: number; reportedUsd: number; unpriced: number; pendingCount: number };
+        rollup: { count: number; actualUsd: number; unsettled: number; estimateUsd: number; unestimated: number; unpriced: number };
+      };
+      expect(report.totals).toMatchObject({ count: 1, reportedUsd: 0, unpriced: 0, pendingCount: 0 });
+      expect(report.totals.estimatedUsd).toBeCloseTo(0.9, 6);
+      expect(report.rollup).toMatchObject({ count: 1, actualUsd: 0, unsettled: 1, unestimated: 0, unpriced: 0 });
+      expect(report.rollup.estimateUsd).toBeCloseTo(0.9, 6);
+    } finally {
+      restore();
+      headers = {};
+    }
+  });
+
+  it("settles billed units for statically priced fal models when the pricing estimator is available without changing dynamic fal settlement", async () => {
+    const unitCalls: Array<{ endpoint: string; quantity: number }> = [];
+    const restore = installFalDynamicEstimator(async (request) => {
+      const [endpoint, spec] = Object.entries(request.endpoints)[0]!;
+      const quantity = "unit_quantity" in spec ? spec.unit_quantity : spec.call_quantity;
+      unitCalls.push({ endpoint, quantity });
+      const perUnit = endpoint === "heygen/heygen-video/reference-to-video" ? 0.02 : 0.05;
+      return { total_cost: quantity * perUnit, currency: "USD" };
+    });
+    try {
+      const provider = createFal({ apiKey: "test", queueBaseURL: url });
+      reply = { request_id: "heygen-settled", status: "IN_QUEUE" };
+      await scoped(() => provider.post.v1.queue.submit({
+        endpoint_id: "heygen/heygen-video/reference-to-video",
+        input: { prompt: "wave", duration: 15, resolution: "2k" },
+      }), engine, "generate_media");
+      headers = { "x-fal-billable-units": "45" };
+      reply = { video: { url: "https://example.test/out.mp4" } };
+      for (let i = 0; i < 2; i += 1) {
+        await scoped(() => provider.v1.queue.result({
+          endpoint_id: "heygen/heygen-video",
+          request_id: "heygen-settled",
+        }), engine, "poll_pending_provider_tasks");
+      }
+      const settled = engine.usage.find("fal", "heygen-settled");
+      expect(settled).toMatchObject({
+        status: "completed",
+        basis: "estimated",
+        actualBasis: "derived",
+        units: 45,
+        unit: "billable-units",
+        warnings: [],
+      });
+      expect(settled?.costUsd).toBeCloseTo(0.9, 6);
+      expect(settled?.estimateUsd).toBeCloseTo(0.9, 6);
+
+      headers = {};
+      reply = { request_id: "dynamic-settled", status: "IN_QUEUE" };
+      await scoped(() => provider.post.v1.queue.submit({
+        endpoint_id: "minimax/h3-max/extend-video",
+        input: { prompt: "keep walking", video_url: "https://example.test/clip.mp4", duration: 5, resolution: "2K" },
+      }), engine, "generate_media");
+      headers = { "x-fal-billable-units": "32" };
+      reply = { video: { url: "https://example.test/ext.mp4" } };
+      await scoped(() => provider.v1.queue.result({
+        endpoint_id: "minimax/h3-max",
+        request_id: "dynamic-settled",
+      }), engine, "poll_pending_provider_tasks");
+      const dynamic = engine.usage.find("fal", "dynamic-settled");
+      expect(dynamic).toMatchObject({
+        status: "completed",
+        basis: "estimated",
+        actualBasis: "derived",
+        estimateSource: "lower-bound",
+        units: 32,
+        unit: "billable-units",
+      });
+      expect(dynamic?.costUsd).toBeCloseTo(1.6, 6);
+      expect(dynamic?.estimateUsd).toBeCloseTo(1.6, 6);
+      expect(unitCalls).toEqual([
+        { endpoint: "heygen/heygen-video/reference-to-video", quantity: 45 },
+        { endpoint: "minimax/h3-max/extend-video", quantity: 32 },
+      ]);
+      const report = JSON.parse((await bookUsageDef(engine).handler({ book_id: engine.book.get().bookId })).content[0]!.text!) as {
+        totals: { estimatedUsd: number; unpriced: number };
+        rollup: { actualUsd: number; unsettled: number; settledEstimateUsd: number };
+      };
+      expect(report.totals.unpriced).toBe(0);
+      expect(report.totals.estimatedUsd).toBeCloseTo(2.5, 6);
+      expect(report.rollup.unsettled).toBe(0);
+      expect(report.rollup.actualUsd).toBeCloseTo(2.5, 6);
+      expect(report.rollup.settledEstimateUsd).toBeCloseTo(2.5, 6);
+    } finally {
+      restore();
+      headers = {};
+    }
+  });
+
+  it("backfills stored unpriced fal usage rows from generation-payload locally and idempotently in get_book_usage", async () => {
+    const restore = installFalDynamicEstimator(null);
+    try {
+      const bookId = engine.book.get().bookId;
+      const seedRow = async (id: string, duration: number, units: number) => {
+        const created = await engine.artifacts.create("vid", `heygen-${id}`);
+        if (!created.ok) throw new Error(created.error.message);
+        const artifactId = created.value.artifactId;
+        await engine.metadata.artifacts.write(artifactId, "generation-payload", {
+          endpoint_id: "heygen/heygen-video/reference-to-video",
+          input: {
+            prompt: "hello",
+            image_urls: ["https://example.test/ref.png"],
+            duration,
+            resolution: "2k",
+          },
+        });
+        engine.usage.record({
+          id,
+          externalId: `req-${id}`,
+          provider: "fal",
+          model: "heygen/heygen-video/reference-to-video",
+          activity: "video",
+          status: "completed",
+          basis: "unknown",
+          actualBasis: "usage-only",
+          costUsd: null,
+          estimateUsd: null,
+          estimateSource: null,
+          estimateRateAsOf: null,
+          units,
+          unit: "billable-units",
+          artifactId,
+          operation: "generate_media",
+          warnings: ["x-fal-billable-units is in fal's own unit, so no USD figure is derived"],
+        });
+      };
+      await seedRow("stored-15s", 15, 45);
+      await seedRow("stored-10s", 10, 30);
+
+      const first = JSON.parse((await bookUsageDef(engine).handler({ book_id: bookId })).content[0]!.text!) as {
+        totals: { count: number; estimatedUsd: number; reportedUsd: number; unpriced: number };
+        rollup: { actualUsd: number; unsettled: number; estimateUsd: number; unestimated: number };
+      };
+      expect(first.totals).toMatchObject({ count: 2, reportedUsd: 0, unpriced: 0 });
+      expect(first.totals.estimatedUsd).toBeCloseTo(1.5, 6);
+      expect(first.rollup).toMatchObject({ actualUsd: 0, unsettled: 2, unestimated: 0 });
+      expect(first.rollup.estimateUsd).toBeCloseTo(1.5, 6);
+
+      const afterFirst = engine.usage.read("stored-15s")!;
+      expect(afterFirst).toMatchObject({
+        status: "completed",
+        basis: "estimated",
+        actualBasis: "usage-only",
+        estimateSource: "per-unit-table",
+        units: 45,
+        unit: "billable-units",
+      });
+      expect(afterFirst.costUsd).toBeCloseTo(0.9, 6);
+      expect(afterFirst.estimateUsd).toBeCloseTo(0.9, 6);
+      expect(engine.usage.read("stored-10s")?.costUsd).toBeCloseTo(0.6, 6);
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const second = JSON.parse((await bookUsageDef(engine).handler({ book_id: bookId })).content[0]!.text!) as {
+        totals: { estimatedUsd: number; unpriced: number };
+      };
+      expect(second.totals.unpriced).toBe(0);
+      expect(second.totals.estimatedUsd).toBeCloseTo(1.5, 6);
+      expect(engine.usage.read("stored-15s")?.updatedAt).toBe(afterFirst.updatedAt);
+    } finally {
+      restore();
+    }
+  });
+
+  it("carries a notebook generation plan's quoted figure into the fal usage row via withQuotedEstimate", async () => {
+    const previousFalKey = process.env.FAL_API_KEY;
+    process.env.FAL_API_KEY = "local-fal-key";
+    const restoreEndpoints = configureProviderEndpoints({ falQueueBaseURL: url });
+    const restoreEstimator = installFalDynamicEstimator(null);
+    const bookId = engine.book.get().bookId;
+    try {
+      setEngineRoot(root);
+      registerRunNotebookJob(engine);
+      const imageAsset = await engine.artifacts.create("img", "ref");
+      if (!imageAsset.ok) throw new Error(imageAsset.error.message);
+      await engine.files.write(imageAsset.value.artifactId, "original.png", Buffer.from([137, 80, 78, 71]));
+      const created = await engine.notebooks.create("plan-quote-test");
+      if (!created.ok) throw new Error(created.error.message);
+      const notebookId = created.value.id;
+      const runId = "01990000-0000-7000-8000-000000000123";
+      const planId = "01990000-0000-7000-8000-000000000456";
+      const imageCell = engine.notebooks.createCell({
+        type: "image",
+        label: "Ref",
+        slot: { row: 0, column: 0 },
+        outputArtifactId: imageAsset.value.artifactId,
+      });
+      const producer = engine.notebooks.createCell({
+        type: "generate_video",
+        label: "HeyGen Video",
+        slot: { row: 0, column: 1 },
+        provider: "fal",
+        model: "fal:heygen/heygen-video/reference-to-video",
+        operation: "reference_to_video",
+        tool: "generate_video",
+        prompt: "Presenter waves at the camera",
+        inputs: {
+          options: { duration: 15 },
+          requiresConfirmation: true,
+        },
+      });
+      const baseDoc = {
+        ...created.value,
+        cells: [imageCell, producer],
+        edges: [
+          engine.notebooks.createEdge({ source: imageCell.id, target: producer.id, targetInput: "image" }),
+        ],
+      };
+      const plan = {
+        planId,
+        sourceSurface: "ui",
+        executionClaim: { runId },
+        cellDefinitionFingerprint: notebookCellDefinitionFingerprint(baseDoc, producer),
+        stages: [{
+          stageId: `${planId}:queued:0`,
+          kind: "queued",
+          tool: "run_notebook_cell",
+          input: { notebook_id: notebookId, cell_id: producer.id },
+          provider: "fal",
+          model: "fal:heygen/heygen-video/reference-to-video",
+          estimatedCostUsd: 1.23,
+        }],
+      };
+      const saved = await engine.notebooks.write({
+        ...baseDoc,
+        generationPlans: [{
+          planId,
+          cellId: producer.id,
+          status: "queued",
+          plan,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }],
+      });
+      if (!saved.ok) throw new Error(saved.error.message);
+
+      const jobId = `run-notebook-plan-${Date.now()}`;
+      await queue.enqueue(jobId, {
+        type: "run_notebook",
+        bookId,
+        notebookId,
+        cellIds: [producer.id],
+        runId,
+        generationPlan: plan,
+      });
+      await waitForJob(jobId, testBudget(10_000));
+
+      const queuedGenerate = engine.jobs.queue.list({ type: "generate_media" })[0];
+      expect(queuedGenerate).toBeDefined();
+      const mediaJob = queuedGenerate!.payload as unknown as GenerateMediaJob;
+      expect(mediaJob.quotedEstimate).toMatchObject({ usd: 1.23, source: "per-unit-table" });
+
+      const controller = new AbortController();
+      const ctx: JobHandlerContext = {
+        jobId: 1,
+        signal: controller.signal,
+        setLease: () => {},
+        getOwnerId: () => { throw new Error("no active lease"); },
+        markAssetFailureHandled: () => {},
+      };
+      reply = { request_id: "heygen-planned", status: "IN_QUEUE" };
+      await runGenerateMedia(engine, { ...mediaJob, refs: { image: ["https://example.test/ref.png"] } }, ctx);
+
+      const row = engine.usage.find("fal", "heygen-planned");
+      expect(row).toMatchObject({
+        model: "heygen/heygen-video/reference-to-video",
+        status: "pending",
+        basis: "estimated",
+        estimateSource: "per-unit-table",
+      });
+      expect(row?.estimateUsd).toBeCloseTo(1.23, 6);
+      expect(row?.costUsd).toBeCloseTo(1.23, 6);
+    } finally {
+      await queue.stop();
+      restoreEstimator();
+      restoreEndpoints();
+      if (previousFalKey === undefined) delete process.env.FAL_API_KEY;
+      else process.env.FAL_API_KEY = previousFalKey;
+    }
+  });
+
+  it("extracts model from multipart Request bodies for OpenAI audio transcriptions and derives duration cost", async () => {
+    const openai = providerUsageFetch("openai");
+    const form = new FormData();
+    form.append("model", "gpt-transcribe");
+    form.append("file", new File([new Uint8Array([1, 2, 3, 4])], "clip.mp3", { type: "audio/mpeg" }));
+    const request = new Request(`${url}/v1/audio/transcriptions`, { method: "POST", body: form });
+    reply = { text: "hello world", usage: { type: "duration", seconds: 16 } };
+    const response = await scoped(
+      () => withUsageCostHints({ durationSeconds: 16 }, () => openai(request)),
+      engine,
+      "transcribe_video_audio",
+    );
+    expect(await response.json()).toEqual(reply);
+    expect(receivedBodies[0]).toContain("gpt-transcribe");
+    const expected = computeEstimate({
+      provider: "openai",
+      payload: { model: "gpt-transcribe" },
+      costHints: { durationSeconds: 16 },
+    });
+    const row = engine.usage.recent(1)[0];
+    expect(row).toMatchObject({
+      provider: "openai",
+      model: "gpt-transcribe",
+      activity: "analysis",
+      status: "completed",
+      basis: "estimated",
+      actualBasis: "derived",
+      units: 16,
+      unit: "seconds",
+    });
+    expect(row?.costUsd).toBeCloseTo(expected.usd, 8);
+    expect(row?.estimateUsd).toBeCloseTo(expected.usd, 8);
+    const report = JSON.parse((await bookUsageDef(engine).handler({ book_id: engine.book.get().bookId })).content[0]!.text!) as {
+      totals: { estimatedUsd: number; unpriced: number };
+      rollup: { actualUsd: number; unsettled: number };
+    };
+    expect(report.totals.unpriced).toBe(0);
+    expect(report.totals.estimatedUsd).toBeCloseTo(expected.usd, 8);
+    expect(report.rollup.unsettled).toBe(0);
+    expect(report.rollup.actualUsd).toBeCloseTo(expected.usd, 8);
   });
 });

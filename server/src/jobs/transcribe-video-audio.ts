@@ -1,4 +1,5 @@
 import { createOpenAi } from "../usage-providers.js";
+import { withUsageCostHints } from "../provider-usage.js";
 import { appendDiagnostic } from "../diagnostics.js";
 import type { Engine } from "videobook-engine";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -40,12 +41,20 @@ type TranscribeVideoAudioResult = {
 
 type OpenAiProvider = ReturnType<typeof createOpenAi>;
 
-async function transcribeBytes(provider: OpenAiProvider, bytes: Uint8Array<ArrayBuffer>, filename: string): Promise<string> {
+async function transcribeBytes(
+  provider: OpenAiProvider,
+  bytes: Uint8Array<ArrayBuffer>,
+  filename: string,
+  durationSeconds?: number,
+): Promise<string> {
   const file = new File([bytes], filename, { type: audioMimeType(filename) });
-  const result = await provider.post.v1.audio.transcriptions({
+  const transcribe = () => provider.post.v1.audio.transcriptions({
     file,
     model: "gpt-transcribe",
   });
+  const result = durationSeconds !== undefined && Number.isFinite(durationSeconds) && durationSeconds > 0
+    ? await withUsageCostHints({ durationSeconds }, transcribe)
+    : await transcribe();
   return result.text;
 }
 
@@ -61,7 +70,7 @@ async function transcribeChunked(provider: OpenAiProvider, mediaPath: string, du
       const chunkPath = join(dir, chunkName);
       await extractAudioChunk(mediaPath, start, length, chunkPath);
       const bytes = await readFile(chunkPath);
-      texts.push(await transcribeBytes(provider, new Uint8Array(bytes), chunkName));
+      texts.push(await transcribeBytes(provider, new Uint8Array(bytes), chunkName, length));
     }
     return texts.map((text) => text.trim()).filter(Boolean).join(" ");
   } finally {
@@ -109,6 +118,7 @@ export async function runTranscribeVideoAudio(
           provider,
           new Uint8Array(readResult.value),
           sourceFilename,
+          probe.duration,
         );
       }
 

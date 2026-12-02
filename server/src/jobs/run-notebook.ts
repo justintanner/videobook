@@ -1,4 +1,6 @@
 import { withBookContext } from "../book-context.js";
+import type { CostEstimate } from "@apicity/cost";
+import { FAL_HISTORICAL_ESTIMATE_SOURCE, LOWER_BOUND_ESTIMATE_SOURCE } from "../media/cost.js";
 import { generationReferenceSnapshot } from "../goal-generation-provenance.js";
 import { resolveCellGoalOrigin } from "../goal-generation-history.js";
 import { createHash } from "node:crypto";
@@ -150,7 +152,9 @@ function generationPlanStage(
       return false;
     }
     if (!cellId) return true;
-    const input = (candidate as Record<string, unknown>).input;
+    const record = candidate as Record<string, unknown>;
+    if (record.cellId === cellId) return true;
+    const input = record.input;
     return input
       && typeof input === "object"
       && !Array.isArray(input)
@@ -163,6 +167,47 @@ function generationPlanStage(
   return stage && typeof stage === "object" && !Array.isArray(stage)
     ? stage as Record<string, unknown>
     : null;
+}
+
+function plannedStageEstimate(
+  plan: Record<string, unknown> | undefined,
+  cellId: string,
+): CostEstimate | undefined {
+  if (!plan) return undefined;
+  const stages = Array.isArray(plan.stages)
+    ? plan.stages.filter((candidate): candidate is Record<string, unknown> =>
+        candidate !== null
+        && typeof candidate === "object"
+        && !Array.isArray(candidate)
+        && (candidate as Record<string, unknown>).kind === "queued")
+    : [];
+  const stage = stages.find((candidate) => {
+    if (candidate.cellId === cellId) return true;
+    const input = candidate.input;
+    return input !== null
+      && typeof input === "object"
+      && !Array.isArray(input)
+      && (input as Record<string, unknown>).cell_id === cellId;
+  }) ?? (stages.length === 1 ? stages[0] : undefined);
+  if (!stage || stage.estimateUnavailable === true) return undefined;
+  const usd = stage.estimatedCostUsd;
+  if (typeof usd !== "number" || !Number.isFinite(usd) || usd < 0) return undefined;
+  const source = stage.estimateHistorical === true
+    ? FAL_HISTORICAL_ESTIMATE_SOURCE
+    : stage.estimateLowerBound === true
+      ? LOWER_BOUND_ESTIMATE_SOURCE
+      : typeof stage.estimateSource === "string" && stage.estimateSource.length > 0
+        ? stage.estimateSource
+        : usd === 0 ? "free" : "per-unit-table";
+  const rateAsOf = typeof stage.estimateRateAsOf === "string" ? stage.estimateRateAsOf : null;
+  return {
+    usd,
+    currency: "USD",
+    source: source as CostEstimate["source"],
+    breakdown: {},
+    rateAsOf,
+    warnings: [],
+  };
 }
 
 export async function updateGenerationPlanState(
@@ -1385,6 +1430,7 @@ async function generationTool(
     outputCellId?: string;
     artifactLabel?: string;
     artifactMetadata?: Record<string, Record<string, unknown>>;
+    quotedEstimate?: CostEstimate;
   } = {},
 ): Promise<{
   artifactId: string;
@@ -1461,10 +1507,11 @@ async function generationTool(
       });
       response = { content: [{ type: "text", text: JSON.stringify({ image_asset_id: imageAssetId, job_id: jobId }) }] };
     } else {
-      const overrides: MediaGenerationOverrides | undefined = options.artifactLabel || options.artifactMetadata
+      const overrides: MediaGenerationOverrides | undefined = options.artifactLabel || options.artifactMetadata || options.quotedEstimate
         ? {
             ...(options.artifactLabel ? { label: options.artifactLabel } : {}),
             ...(options.artifactMetadata ? { metadata: options.artifactMetadata } : {}),
+            ...(options.quotedEstimate ? { quotedEstimate: options.quotedEstimate } : {}),
           }
         : undefined;
       const mediaTool: Media | null = prepared.tool === "generate_image"
@@ -1857,6 +1904,7 @@ async function executeLocalOrGeneration(
     outputCellId?: string;
     artifactLabel?: string;
     artifactMetadata?: Record<string, Record<string, unknown>>;
+    quotedEstimate?: CostEstimate;
   } = {},
 ): Promise<{
   artifactId: string;
@@ -2362,6 +2410,7 @@ async function executeLocalOrGeneration(
       ...(options.outputCellId ? { outputCellId: options.outputCellId } : {}),
       ...(options.artifactLabel ? { artifactLabel: options.artifactLabel } : {}),
       ...(options.artifactMetadata ? { artifactMetadata: options.artifactMetadata } : {}),
+      ...(options.quotedEstimate ? { quotedEstimate: options.quotedEstimate } : {}),
     });
     const surface = cell.type === "generate_image"
       ? "image_generate"
@@ -2420,6 +2469,7 @@ export async function runNotebookCell(
     outputCellId?: string;
     artifactLabel?: string;
     artifactMetadata?: Record<string, Record<string, unknown>>;
+    quotedEstimate?: CostEstimate;
   } = {},
 ): Promise<{
   document: NotebookDocument;
@@ -3939,6 +3989,11 @@ export function registerRunNotebookJob(engine: Engine): void {
         continue;
       }
       try {
+        const activePlan = input.generationPlan
+          ?? (input.runPlanId
+            ? (document.notebookRunPlans ?? []).find((candidate) => candidate.planId === input.runPlanId)?.plan
+            : undefined);
+        const quotedEstimate = plannedStageEstimate(activePlan, cell.id);
         const result = await runNotebookCell(
           engine,
           input.bookId,
@@ -3951,6 +4006,7 @@ export function registerRunNotebookJob(engine: Engine): void {
             ...(requestedOutputCellId
               ? { outputCellId: requestedOutputCellId }
               : {}),
+            ...(quotedEstimate ? { quotedEstimate } : {}),
           },
         );
         document = result.document;

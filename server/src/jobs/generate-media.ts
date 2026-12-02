@@ -3,7 +3,8 @@ import { generationHarEndpoint } from "../media/har-endpoint.js";
 import { currentBookContext, withBookContext } from "../book-context.js";
 import { isSeedanceEdit } from "../media/seedance-edit.js";
 import type { Engine } from "videobook-engine";
-import type { CostHints } from "@apicity/cost";
+import type { CostEstimate, CostHints } from "@apicity/cost";
+import { withQuotedEstimate } from "../provider-usage.js";
 import { registerJobHandler, type JobHandlerContext } from "../queue.js";
 import { assertProviderPayload } from "../provider-prompt-transform.js";
 import { requireApiKey } from "../api-key.js";
@@ -40,6 +41,7 @@ export type GenerateMediaJob = {
   replaceAudioWith?: string;
   transcribe?: false;
   goalOrigin?: GoalGenerationOrigin;
+  quotedEstimate?: CostEstimate;
 };
 
 function storedPayload(model: ResolvedModel, request: Record<string, unknown>): Record<string, unknown> {
@@ -128,7 +130,7 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   const costHints = { ...await generationSourceCostHints(engine, refs, job), ...source.costHints };
   await guardGoalSubmission(engine, job, true);
   ctx.signal.throwIfAborted();
-  const result = await adapter.submit(built.request, {
+  const submit = () => adapter.submit(built.request, {
     engine,
     ctx,
     model,
@@ -139,6 +141,9 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
     costHints,
     ...(job.goalOrigin?.creativeRetries === 0 ? { creativeRetries: 0 } : {}),
   });
+  const result = job.quotedEstimate
+    ? await withQuotedEstimate(job.quotedEstimate, submit)
+    : await submit();
   if (result.kind === "done") {
     await completeMediaGeneration({ engine, assetId: job.assetId, assetDir: job.assetDir, bookId: job.bookId, meta, outputs: result.outputs, signal: ctx.signal });
   }

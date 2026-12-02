@@ -5,12 +5,14 @@ import { quoteMachGenUpscale } from "./adapters/machgen.js";
 import {
   computeEstimate,
   createFalEstimateCache,
+  isFalDynamicPricingEndpoint,
   isMachGenQuotePriced,
   resolveFalDynamicEstimate,
   type CostEstimate,
   type CostHints,
   type EstimateRequest,
   type FalEstimateCache,
+  type FalEstimateLike,
   type FalEstimator,
 } from "@apicity/cost";
 import { isAlibabaVideoModel } from "./alibaba.js";
@@ -110,6 +112,48 @@ export async function estimateFalRequest(
     ...(unitQuantity !== undefined ? { unitQuantity } : { callQuantity: 1 }),
     cache: falEstimateCache,
   });
+}
+
+function validFalEstimate(answer: FalEstimateLike | undefined): answer is FalEstimateLike {
+  if (!answer || typeof answer.total_cost !== "number" || !Number.isFinite(answer.total_cost) || answer.total_cost < 0) {
+    return false;
+  }
+  return !answer.currency || answer.currency.toUpperCase() === "USD";
+}
+
+export async function estimateFalBilledUnits(
+  endpoint: string,
+  unitQuantity: number,
+): Promise<CostEstimate | null> {
+  if (isFalDynamicPricingEndpoint(endpoint)) {
+    return estimateFalRequest(endpoint, {}, undefined, unitQuantity);
+  }
+  if (!Number.isFinite(unitQuantity) || unitQuantity < 0.000001) return null;
+  const estimator = currentFalEstimator();
+  if (!estimator) return null;
+  const cacheKey = `${endpoint}\u0000unit_price\u0000${unitQuantity}`;
+  let answer = await falEstimateCache.get(cacheKey);
+  if (!answer) {
+    try {
+      answer = await estimator({
+        estimate_type: "unit_price",
+        endpoints: { [endpoint]: { unit_quantity: unitQuantity } },
+      });
+    } catch {
+      return null;
+    }
+    if (!validFalEstimate(answer)) return null;
+    await falEstimateCache.set(cacheKey, answer);
+  }
+  if (!validFalEstimate(answer)) return null;
+  return {
+    usd: answer.total_cost,
+    currency: "USD",
+    source: "per-unit-table",
+    breakdown: {},
+    rateAsOf: null,
+    warnings: [],
+  };
 }
 
 function costProvider(model: ResolvedModel): EstimateRequest["provider"] {

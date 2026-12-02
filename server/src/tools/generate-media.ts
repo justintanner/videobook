@@ -1,5 +1,6 @@
 import { currentBookContext } from "../book-context.js";
 import { z } from "zod";
+import type { CostEstimate } from "@apicity/cost";
 import type { Engine } from "videobook-engine";
 import { queue } from "../queue.js";
 import { generationLabel } from "../artifact-label.js";
@@ -105,6 +106,7 @@ function optionalString(raw: unknown): string | undefined {
 export interface MediaGenerationOverrides {
   label?: string;
   metadata?: Record<string, Record<string, unknown>>;
+  quotedEstimate?: CostEstimate;
 }
 
 export type EnqueueMediaResult =
@@ -174,6 +176,7 @@ export async function enqueueMediaGeneration(
     options: optionsOf(args.options),
     ...(optionalString(args.mode) ? { mode: optionalString(args.mode)! } : {}),
     ...(optionalString(args.replace_audio_with) ? { replaceAudioWith: optionalString(args.replace_audio_with)! } : {}),
+    ...(overrides?.quotedEstimate ? { quotedEstimate: overrides.quotedEstimate } : {}),
     ...(model.media === "video" && (args.transcribe === false || context?.goalOrigin?.transcribe === false && args.transcribe !== true) ? { transcribe: false as const } : {}),
   };
   await queue.enqueue(jobId, job);
