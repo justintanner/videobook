@@ -10,7 +10,7 @@ How Videobook's parts work, for people and coding agents who change them. The ru
 
 **Domain/storage (`videobook-engine`, pinned in `package.json` and `server/package.json`)**: one isolated UUIDv7 engine root per book, providing Dolt-native artifact, file/CAS, metadata, history, notebook, canonical-sequence, and runtime-job operations on embedded DoltLite. All managed data goes through the scoped book `Engine`, and the job queue runs on the engine's runtime tables. Project names are lowercase ASCII slugs with single hyphens, normalized with `videobook-engine/book-slug` before persistence and uniqueness checks. Artifacts and cells carry no slugs: identity is `artifact_id`/`cell_id` (UUIDv7) plus content-addressed `object_hash`, the user-facing handle is the grid address `@a1`-`@bl8` (lettered rows a-z, aa-az, ba-bl; numbered columns 1-8, so the top row reads `@a1` through `@a8`), and `label` is display-only text that is never parsed or looked up.
 
-Book roots live under `VIDEOBOOK_LIBRARY_DIR`. Per-book schedules use engine runtime settings; only application credentials such as X OAuth tokens live at `VIDEOBOOK_APP_STATE_PATH`. The other environment variables are in the [README](../README.md#environment).
+Book roots live under `VIDEOBOOK_LIBRARY_DIR`. Per-book schedules use engine runtime settings; only application credentials such as X OAuth tokens live at `VIDEOBOOK_APP_STATE_PATH`. The other environment variables are in [configuration.md](configuration.md) and [storage.md](storage.md#object-storage).
 
 The client compiles with `tsconfig.app.json`, the Vite config with `tsconfig.node.json`, and the server with `server/tsconfig.json`. Library versions are in `package.json` and `server/package.json`.
 

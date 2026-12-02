@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">Videobook</title>
+  <desc id="desc">A notebook studio for generative video: local-first, MCP-native, every change a revision.</desc>
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07190f"/>
+      <stop offset="1" stop-color="#030907"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.16" cy="0.22" r="0.62">
+      <stop offset="0" stop-color="#72e7aa" stop-opacity="0.17"/>
+      <stop offset="1" stop-color="#72e7aa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#071a33"/>
+      <stop offset="0.62" stop-color="#0f4f7a"/>
+      <stop offset="1" stop-color="#1fb6d6"/>
+    </linearGradient>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16213f"/>
+      <stop offset="0.6" stop-color="#7a4a52"/>
+      <stop offset="1" stop-color="#f0a35e"/>
+    </linearGradient>
+    <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06202b"/>
+      <stop offset="1" stop-color="#19c5b4"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect width="112" height="68" rx="6"/>
+    </clipPath>
+    <g id="slot">
+      <rect width="112" height="68" rx="6" fill="#06150e" fill-opacity="0.6" stroke="#65be91" stroke-opacity="0.2" stroke-dasharray="3 4"/>
+    </g>
+    <g id="footer">
+      <rect y="52" width="112" height="16" fill="#04120c"/>
+      <rect x="8" y="58" width="18" height="4" rx="2" fill="#63c7d8"/>
+      <rect x="32" y="58" width="26" height="4" rx="2" fill="#557764"/>
+    </g>
+    <g id="frame">
+      <rect width="112" height="68" rx="6" fill="none" stroke="#65be91" stroke-opacity="0.5"/>
+    </g>
+  </defs>
+
+  <rect width="1280" height="320" rx="18" fill="url(#surface)"/>
+  <rect width="1280" height="320" rx="18" fill="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="1279" height="319" rx="17.5" fill="none" stroke="#72e7aa" stroke-opacity="0.3"/>
+
+  <g transform="translate(64 86) scale(2.1)" fill="none" stroke="#72e7aa" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 7v14"/>
+    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">
+    <text x="132" y="130" font-size="54" font-weight="600" fill="#72e7aa" letter-spacing="-0.5">/videobook</text>
+    <text x="64" y="194" font-size="25" fill="#c6f2d8">A notebook studio for generative video</text>
+    <text x="64" y="236" font-size="16" fill="#7fb89a" letter-spacing="0.4">local-first  ·  MCP-native  ·  every change a revision</text>
+  </g>
+
+  <g transform="translate(744 46)">
+    <use href="#slot" x="0" y="0"/>
+    <use href="#slot" x="124" y="0"/>
+    <use href="#slot" x="372" y="0"/>
+    <use href="#slot" x="372" y="80"/>
+    <use href="#slot" x="0" y="160"/>
+    <use href="#slot" x="372" y="160"/>
+
+    <g>
+      <rect x="10" y="12" width="46" height="5" rx="2.5" fill="#557764"/>
+      <rect x="10" y="26" width="88" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.55"/>
+      <rect x="10" y="38" width="72" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.55"/>
+      <rect x="10" y="50" width="54" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.55"/>
+    </g>
+    <g transform="translate(124 0)">
+      <rect x="10" y="12" width="46" height="5" rx="2.5" fill="#557764"/>
+      <rect x="10" y="26" width="80" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.55"/>
+      <rect x="10" y="38" width="90" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.55"/>
+      <rect x="10" y="50" width="40" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.55"/>
+    </g>
+    <g transform="translate(248 0)">
+      <rect width="112" height="68" rx="6" fill="#07150e" stroke="#72e7aa" stroke-width="1.5"/>
+      <path d="M16 11v10M11 16h10" stroke="#72e7aa" stroke-width="1.8" stroke-linecap="round"/>
+      <rect x="28" y="13.5" width="52" height="5" rx="2.5" fill="#72e7aa"/>
+      <rect x="10" y="30" width="30" height="5" rx="2.5" fill="#63c7d8"/>
+      <rect x="46" y="30" width="48" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.6"/>
+      <rect x="10" y="44" width="84" height="5" rx="2.5" fill="#c6f2d8" fill-opacity="0.8"/>
+      <rect x="10" y="55" width="50" height="5" rx="2.5" fill="#c6f2d8" fill-opacity="0.8"/>
+    </g>
+
+    <g transform="translate(0 80)">
+      <g clip-path="url(#tile)">
+        <rect width="112" height="68" fill="url(#neon)"/>
+        <path d="M0 52V30h14v-8h10v14h8V18h12v20h10V26h9v12h12V14h11v24h9V28h17v24z" fill="#031118" fill-opacity="0.82"/>
+        <use href="#footer"/>
+      </g>
+      <use href="#frame"/>
+    </g>
+    <g transform="translate(124 80)">
+      <g clip-path="url(#tile)">
+        <rect width="112" height="68" fill="url(#dusk)"/>
+        <path d="M0 52V36h10v-6h8v10h12V22h9v18h7V30h13v10h9V18h10v22h8V32h12v8h14v12z" fill="#10131f" fill-opacity="0.85"/>
+        <use href="#footer"/>
+      </g>
+      <use href="#frame"/>
+    </g>
+    <g transform="translate(248 80)">
+      <g clip-path="url(#tile)">
+        <rect width="112" height="68" fill="url(#night)"/>
+        <path d="M0 52V34h9V20h10v16h7V12h12v24h8V24h10v12h9V8h11v28h8V26h12v10h16v16z" fill="#020a16" fill-opacity="0.86"/>
+        <path d="M54 52V37a4 4 0 0 1 8 0v15z" fill="#01060c"/>
+        <circle cx="58" cy="30" r="3.4" fill="#01060c"/>
+        <use href="#footer"/>
+      </g>
+      <rect width="112" height="68" rx="6" fill="none" stroke="#72e7aa" stroke-opacity="0.85"/>
+    </g>
+
+    <path d="M304 148v2a4 4 0 0 1-4 4H184a4 4 0 0 0-4 4v2" fill="none" stroke="#72e7aa" stroke-width="1.5" stroke-opacity="0.9"/>
+    <circle cx="304" cy="148" r="3.2" fill="#72e7aa"/>
+    <circle cx="180" cy="160" r="3.2" fill="#72e7aa"/>
+    <path d="M236 194h12" fill="none" stroke="#72e7aa" stroke-width="1.5" stroke-opacity="0.9"/>
+    <circle cx="236" cy="194" r="2.6" fill="#72e7aa"/>
+    <circle cx="248" cy="194" r="2.6" fill="#72e7aa"/>
+
+    <g transform="translate(124 160)">
+      <rect width="112" height="68" rx="6" fill="#07150e" stroke="#65be91" stroke-opacity="0.65"/>
+      <path d="M16 11v10M11 16h10" stroke="#72e7aa" stroke-width="1.8" stroke-linecap="round"/>
+      <rect x="28" y="13.5" width="44" height="5" rx="2.5" fill="#72e7aa"/>
+      <rect x="78" y="13.5" width="18" height="5" rx="2.5" fill="#557764"/>
+      <rect x="10" y="30" width="30" height="5" rx="2.5" fill="#63c7d8"/>
+      <rect x="46" y="30" width="40" height="5" rx="2.5" fill="#a9d6bf" fill-opacity="0.6"/>
+      <rect x="10" y="44" width="70" height="5" rx="2.5" fill="#c6f2d8" fill-opacity="0.8"/>
+      <rect x="10" y="55" width="26" height="5" rx="2.5" fill="#63c7d8" fill-opacity="0.9"/>
+      <rect x="42" y="55" width="36" height="5" rx="2.5" fill="#c6f2d8" fill-opacity="0.8"/>
+    </g>
+    <g transform="translate(248 160)">
+      <g clip-path="url(#tile)">
+        <rect width="112" height="68" fill="url(#night)"/>
+        <path d="M0 52V34h9V20h10v16h7V12h12v24h8V24h10v12h9V8h11v28h8V26h12v10h16v16z" fill="#020a16" fill-opacity="0.86"/>
+        <use href="#footer"/>
+      </g>
+      <use href="#frame"/>
+      <circle cx="56" cy="27" r="13" fill="#04120c" fill-opacity="0.72" stroke="#c6f2d8" stroke-opacity="0.85"/>
+      <path d="M52 20.5v13l11-6.5z" fill="#c6f2d8"/>
+    </g>
+  </g>
+</svg>

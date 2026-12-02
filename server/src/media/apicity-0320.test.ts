@@ -318,13 +318,13 @@ describe("apicity 0.32.0", () => {
     expect(check.usd).toBeCloseTo(720 * 5 / 1e6 + 120 * 30 / 1e6, 12);
     expect(sol({ inputTokens: 300_000, outputTokens: 1000 }).usd).toBeCloseTo(300_000 * 10 / 1e6 + 1000 * 45 / 1e6, 12);
     const perCheck = `$${check.usd.toFixed(4)}`;
-    const readme = readFileSync(resolve(root, "README.md"), "utf8");
+    const researchGuide = readFileSync(resolve(root, "docs/research-books.md"), "utf8");
     const reference = readFileSync(resolve(root, "docs/command-reference.md"), "utf8");
-    expect(readme).toContain(`that is about ${perCheck} per check, so 40 checks a day cost about $8.60 over a 30-day month and 120 about $26`);
+    expect(researchGuide).toContain(`that is about ${perCheck} per check, so 40 checks a day cost about $8.60 over a 30-day month and 120 about $26`);
     expect(reference).toContain(`costs about ${perCheck} at the Standard rates in force since 2026-12-01, using the token counts measured in Thailand research on 2026-11-27`);
     expect(check.usd * 40 * 30).toBeCloseTo(8.64, 9);
     expect(check.usd * 120 * 30).toBeCloseTo(25.92, 9);
-    for (const text of [readme, reference]) expect(text).not.toContain("0.0053");
+    for (const text of [researchGuide, reference]) expect(text).not.toContain("0.0053");
   });
 
   it("reads the 2026-11-30 video boards, ranks Kling 4.0 and MAGI-2 and records Nunchux Wan 3.0 Prime as a gap", () => {

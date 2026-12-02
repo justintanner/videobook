@@ -1,0 +1,91 @@
+# Configuration
+
+The package README ([server/README.md](../server/README.md)) covers the data home, provider keys and 1Password setup for an installed `videobook`. This page adds the settings that a source checkout and the media tools read. The storage variables are in [storage.md](storage.md).
+
+## Environment file and credentials
+
+Provider credentials continue to use the existing `@apicity` integrations.
+See `.env.tpl` for the complete set.
+`VIDEOBOOK_ENV_PATH` selects the local environment file used by Settings.
+In a source checkout it defaults to the repository's `.env`, books default to
+`books/`, and application state to `runtime/app-state.json`. An installed
+package keeps all three in `~/.videobook` instead; `VIDEOBOOK_HOME` moves that
+data home. Set `VIDEOBOOK_HOME` and `VIDEOBOOK_ENV_PATH` in the shell, because
+they choose which `.env` is read. These also allow isolated application fixtures.
+Outside `op run`, values that are `op://` references and the vault named by
+`VIDEOBOOK_OP_VAULT` resolve through the 1Password CLI when a server starts;
+`VIDEOBOOK_OP_SERVICE_TOKEN` names the service-account token, for example
+`env:OP_SERVICE_ACCOUNT_TOKEN`.
+
+## Media binaries
+
+`VIDEOBOOK_FFMPEG_PATH`, `VIDEOBOOK_FFPROBE_PATH` and `VIDEOBOOK_YTDLP_PATH`
+override the bundled media binaries; without them the server falls back to
+`ffmpeg`, `ffprobe` and `yt-dlp` on PATH when a bundled binary is missing or
+built for another CPU.
+The bundled arm64 Mac `ffprobe` is FFmpeg 4.4.1, the newest published build.
+Probers older than FFmpeg 6.0 read the format duration from the `mvhd` atom, so
+a file whose tracks all start late reports that delay as extra duration.
+`videobook doctor` warns about such a prober; set `VIDEOBOOK_FFPROBE_PATH` to a
+newer `ffprobe` to avoid it.
+
+## TikTok and URL downloads
+
+`VIDEOBOOK_YTDLP_COOKIES` names a Netscape-format cookies file for TikTok
+downloads. Each download gives yt-dlp a private copy, so the file only needs to
+be readable and is never rewritten; `videobook doctor` shows its path, never its
+contents, next to the impersonation targets the yt-dlp build supports. TikTok
+downloads use `--impersonate chrome` when available, start at least 5 seconds
+apart within a book, and retry HTTP 403, 429, 5xx and network failures up to
+three times with backoff. A failed download keeps its reason, the failure class
+and the tail of yt-dlp's message, in the artifact's `download-failure` metadata.
+If TikTok requires sign-in, select the failed cell. **Open TikTok post** opens the
+original post, and **Choose video file** imports a saved copy into that cell.
+To use a dedicated Chrome sign-in, launch Chrome with its own `--user-data-dir`,
+sign in to TikTok there, and set `VIDEOBOOK_YTDLP_CHROME_PROFILE` to the absolute
+path of its profile directory (for example, `/path/to/videobook-chrome/Default`).
+Restart Videobook after changing the setting. **Retry with Chrome** uses that
+profile for the selected TikTok download. On macOS, Keychain may ask for
+permission to read Chrome's encrypted cookies. **Retry download** uses the normal
+download configuration, including `VIDEOBOOK_YTDLP_COOKIES` when set. Each
+recovery keeps the original cell and artifact ID.
+
+Set `VIDEOBOOK_YTDLP_CHROME_ON_LOGIN=1` alongside the dedicated profile to
+enable automatic recovery for TikTok links you add to Videobook. If TikTok asks
+for sign-in, the same import tries the profile once and continues in the
+original cell. Scheduled TikTok research uses its own download settings.
+
+Chat and voice URL downloads start immediately without an approval preview and
+keep the whole source clip. Chat accepts only the URL for an import; trimming
+is a separate edit after downloading. Audio extraction also starts immediately
+without an approval preview, including extraction from notebook video cells.
+
+## Local search models
+
+Search and indexing use cached CLIP/CLAP models by default. They do not download missing models. To check readiness without downloading, run:
+
+```bash
+npm run prepare:search-models
+```
+
+To explicitly download and prepare the pinned models from Hugging Face:
+
+```bash
+npm run prepare:search-models -- --download --models all
+```
+
+Use `--models visual` for image/video search or `--models audio` for audio search. The command operates only on the model cache and exits unsuccessfully if a model cannot be prepared. Interrupting the command stops its process; rerun it to reuse completed cache files.
+
+The cache defaults to `~/.cache/videobook/models`; `VIDEOBOOK_MODEL_CACHE_DIR` selects another location. Ordinary operations remain offline after preparation. Administrators who want the server to download missing pinned models during search/indexing can explicitly set `VIDEOBOOK_MODEL_DOWNLOAD=enabled`; unset, `disabled`, and unrecognized values keep downloads disabled. The preparation command requires `--download` even when that server setting is enabled.
+
+The bundled engine requires a full `modelRevision` commit SHA for custom remote models in its compatibility similarity API. Older compatibility image/video caches require reindexing. The application uses temporal search, whose model and index identities are unchanged by this migration.
+
+Built-in providers declare local inference; the server grants model-download permission only from the explicit setting above. Injected providers must declare network capabilities and receive separate application consent.
+
+Pinned model files are checked before inference, including files already cached. Corrupted files fail with `MODEL_UNAVAILABLE`; they are not treated as missing offline models or silently accepted. Failed indexing and reference jobs preserve the source media. Replace the damaged cache files with verified model files before retrying.
+
+When models are missing, reverse-search errors include the preparation command. Missing-model semantic indexing stays deferred while preserving the original media and existing coverage. Decoder failures, timeouts and model resource failures fail the auxiliary indexing job while leaving the media itself ready; retry that job after addressing the cause. Cancelling indexing or reference preparation stops active model work. Failed or cancelled reference preparation also preserves the source media's status. Audio-only sources use the audio model without invoking the image decoder.
+
+After preparation, retry the search and reindex affected media to populate semantic coverage; preparing models alone does not index the library.
+
+Search, index jobs, ingest status, and reverse-reference preparation use local media only, even when remote storage is configured. Missing media fails an auxiliary indexing/reference job with `MEDIA_MISSING` and retrieval instructions; the source asset remains ready. Retrieve the file explicitly before retrying. Library browsing does not download absent files to generate previews. History restores commit the requested metadata and defer unavailable media hydration. Explicit file retrieval, copying, and backup retain their normal storage behavior.
