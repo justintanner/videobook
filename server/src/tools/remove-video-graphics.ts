@@ -1,3 +1,4 @@
+import { RENDER_NOTEBOOK_DESCRIPTION } from "../render-requests.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import { queue } from "../queue.js";
@@ -9,11 +10,11 @@ import { resolveVideoAssetReference } from "./video-source-reference.js";
 export function removeVideoGraphicsDef(engine: Engine): ToolDef {
   return {
     name: "remove_video_graphics",
-    description: "Locally detect burned-in titles/text, review timed regions and remove OSG, logos or text into a new video copy. get reads source/model/detection state; install_models downloads 213 MB once; detect samples local text candidates (review scene text and add non-text logos manually); render uses reviewed regions. LaMa is frame-by-frame AI inpainting and may flicker; fill is fast interpolation for simple backgrounds. No media upload or API key.",
+    description: "Locally detect burned-in titles/text, review timed regions and remove OSG, logos or text into a new video copy. get reads source/model/detection state; install_models downloads 213 MB once; detect samples local text candidates (review scene text and add non-text logos manually); render uses reviewed regions. LaMa is frame-by-frame AI inpainting and may flicker; fill is fast interpolation for simple backgrounds. No media upload or API key. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.",
     schema: {
       book_id: z.string(),
       asset_id: z.string().describe("Video artifact ID or grid address"),
-      notebook_id: z.string().optional(),
+      notebook_id: z.string().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
       op: z.enum(["get", "install_models", "detect", "render", "status"]),
       sample_interval: z.number().min(0.25).max(30).optional().describe("Detection sampling interval in seconds; default 0.5, increased for long clips"),
       force: z.boolean().optional(),

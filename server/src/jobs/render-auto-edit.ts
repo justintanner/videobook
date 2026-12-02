@@ -119,6 +119,7 @@ async function renderCopy(
     signal.throwIfAborted();
     const placement = await placeRenderedCell(engine, {
       notebookId: request.notebookId,
+      placementWarning: request.placementWarning,
       operation: AUTO_EDIT_RENDER_JOB,
       sourceArtifactId: request.sourceArtifactId,
       outputArtifactId: request.outputArtifactId,
@@ -129,8 +130,7 @@ async function renderCopy(
     return {
       result: {
         output_asset_id: request.outputArtifactId,
-        cell_id: placement.cellId,
-        address: placement.address,
+        ...placement,
         duration: writtenProbe.videoDuration,
         frames: rendered.frames,
       },

@@ -11,6 +11,8 @@ import {
   indexedRenderRequests,
   indexRenderRequest,
   renderDestination,
+  renderNotebookTarget,
+  type RenderNotebookTarget,
   renderOutput,
   renderRequestFingerprint,
   renderRequestRunning,
@@ -32,13 +34,12 @@ const BUSY_STATES: ReadonlySet<string> = new Set([
   "reversing", "changing-speed", "replacing-audio", "rendering", "downloading", "deleting",
 ]);
 
-export interface GraphicsRenderRequest {
+export interface GraphicsRenderRequest extends RenderNotebookTarget {
   requestId: string;
   fingerprint: string;
   output: RenderOutput;
   sourceArtifactId: string;
   outputArtifactId: string;
-  notebookId: string | null;
   revision: string;
   sourceHash: string;
   document: GraphicsDocument;
@@ -247,7 +248,6 @@ async function reviewedRender(engine: Engine, artifactId: string, input: Graphic
   if (input.output === "replace" && graphicsAspectChanged(reviewed.source, reviewed.frame)) {
     throw new GraphicsServiceError("invalid", "A changed aspect must render into a new video cell.");
   }
-  if (input.output === "new") checkDestination(engine, input.notebookId, artifactId);
   return reviewed;
 }
 
@@ -274,13 +274,15 @@ export async function requestGraphicsRender(engine: Engine, bookId: string, arti
     const reused = existing ? reusable(engine, existing, expected) : null;
     if (reused) return reused;
     const reviewed = await reviewedRender(engine, artifactId, input);
+    const target = input.output === "new" ? renderNotebookTarget(engine, artifactId, input.notebookId) : { notebookId: input.notebookId };
+    if (input.output === "new") checkDestination(engine, target.notebookId, artifactId);
     return enqueueRender(engine, bookId, {
       requestId: input.requestId,
       fingerprint: expected,
       output: input.output,
       sourceArtifactId: artifactId,
       outputArtifactId: input.output === "replace" ? artifactId : existing?.outputArtifactId ?? await outputArtifact(engine, reviewed.source.label),
-      notebookId: input.notebookId,
+      ...target,
       revision: reviewed.revision,
       sourceHash: reviewed.source.mediaHash,
       document: reviewed.document,

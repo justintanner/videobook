@@ -1,3 +1,4 @@
+import { RENDER_NOTEBOOK_DESCRIPTION } from "../render-requests.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import {
@@ -23,7 +24,7 @@ const AUTO_EDIT_OPS = ["get", "analyze", "render", "learn"] as const;
 const schema = {
   book_id: z.string().uuid().describe("Book id"),
   asset_id: z.string().min(1).describe("Source video artifact UUID or notebook address such as @a1; for learn, the reference edit to learn from"),
-  notebook_id: z.string().uuid().optional().describe("Notebook that resolves an @address and receives the new cell"),
+  notebook_id: z.string().uuid().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
   op: z.enum(AUTO_EDIT_OPS).optional().describe("get (default) reads the draft, the plan and the presets; analyze finds the hook, moment and subject with AI; render queues a local render; learn measures the reference edit (asset_id) against its raw source (source_id) locally and returns its segments and a preset"),
   force: z.boolean().optional().describe("analyze: re-run analysis even when a cached result already exists"),
   anchors: advertisedAs(autoEditAnchorsSchema, {
@@ -73,7 +74,7 @@ const EDIT_VIDEO_TOOL = "edit_video";
 export function autoEditDef(engine: Engine): ToolDef {
   return {
     name: EDIT_VIDEO_TOOL,
-    description: "Edit a video with a preset (Crash replay: cold open, replays, push-in and slow-motion crash; or a preset learned in this book): read the draft and presets, find the hook and best moment with AI analysis (paid), render the edit into a new cell locally for free without changing the source video, or learn a preset from a reference edit and its raw source locally.",
+    description: "Edit a video with a preset (Crash replay: cold open, replays, push-in and slow-motion crash; or a preset learned in this book): read the draft and presets, find the hook and best moment with AI analysis (paid), render the edit locally into a new copy for free, or learn a preset from a reference edit and its raw source locally. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.",
     annotations: { destructiveHint: false, readOnlyHint: false, idempotentHint: true, openWorldHint: false },
     schema,
     handler: async (rawInput) => {

@@ -99,6 +99,7 @@ async function writeProvenance(engine: Engine, artifactId: string, request: Grap
 function placeCell(engine: Engine, request: GraphicsRenderRequest): Promise<RenderedCellPlacement> {
   return placeRenderedCell(engine, {
     notebookId: request.notebookId,
+    placementWarning: request.placementWarning,
     operation: GRAPHICS_RENDER_JOB,
     sourceArtifactId: request.sourceArtifactId,
     outputArtifactId: request.outputArtifactId,
@@ -117,7 +118,7 @@ async function renderGraphicsCopy(engine: Engine, payload: RenderGraphicsPayload
     return probe.videoDuration;
   });
   const placement = await placeCell(engine, request);
-  return { output_asset_id: request.outputArtifactId, duration, cell_id: placement.cellId, address: placement.address };
+  return { output_asset_id: request.outputArtifactId, duration, ...placement };
 }
 
 async function renderGraphicsNew(engine: Engine, payload: RenderGraphicsPayload, ctx: JobHandlerContext) {
@@ -163,7 +164,7 @@ async function renderGraphicsInPlace(engine: Engine, bookId: string, request: Gr
   });
   deleteGraphicsDraft(engine, source.artifactId);
   const placement = sourceCellPlacement(engine, request.notebookId, source.artifactId);
-  return { output_asset_id: source.artifactId, cell_id: placement.cellId, address: placement.address };
+  return { output_asset_id: source.artifactId, ...placement };
 }
 
 export function registerRenderGraphicsJob(engine: Engine): void {

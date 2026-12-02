@@ -48,7 +48,7 @@ async function prepareSource(engine: Engine, input: Record<string, unknown>, ctx
   const atSeconds = recipe.sourceFrameSeconds ?? plan.remix.frame.atSeconds;
   const reference = await prepareGoalSourceReference(engine, artifactId, atSeconds, goal.notebookId, ctx.signal);
   const frame = await mentionedSourceFrame(engine, goal.bookId, goal.notebookId,
-    { artifactId, cellId: placement.cellId, address: placement.address, label: "Prepared source" }, "The prepared source", atSeconds);
+    { artifactId, cellId: placement.cell_id, address: placement.address, label: "Prepared source" }, "The prepared source", atSeconds);
   if (!frame.remix) throw new Error("The prepared source frame could not be read.");
   const [frameHash] = await goalReferenceHashes(engine, [frame.remix.frame.artifactId]);
   if (!frameHash?.objectHash) throw new Error("The prepared source frame is missing.");
@@ -70,7 +70,7 @@ async function prepareSource(engine: Engine, input: Record<string, unknown>, ctx
     saveGoal(engine, { ...current, status: "review", error: null,
       preparation: { ...current.preparation, status: reviewed ? "ready" : "review", artifactId, mediaHash: prepared.mediaHash, error: null } });
   });
-  return { goalId, output_asset_id: artifactId, cell_id: placement.cellId, address: placement.address };
+  return { goalId, output_asset_id: artifactId, ...placement };
 }
 
 export function registerPrepareGoalSourceJob(engine: Engine): void {

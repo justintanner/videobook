@@ -14,6 +14,8 @@ import {
   indexedRenderRequests,
   indexRenderRequest,
   renderDestination,
+  renderNotebookTarget,
+  type RenderNotebookTarget,
   renderOutput,
   renderRequestFingerprint,
   renderRequestRunning,
@@ -31,13 +33,12 @@ export const CAPTION_RENDER_JOB = "render_captions";
 export const CAPTION_SOURCE_OPERATION = "caption_video";
 const FULL_NOTEBOOK = "The notebook needs one empty cell for the subtitled copy.";
 
-export interface CaptionRenderRequest {
+export interface CaptionRenderRequest extends RenderNotebookTarget {
   requestId: string;
   fingerprint: string;
   output: RenderOutput;
   sourceArtifactId: string;
   outputArtifactId: string;
-  notebookId: string | null;
   language: string;
   revision: string;
   sourceHash: string;
@@ -175,7 +176,8 @@ export async function requestCaptionRender(engine: Engine, bookId: string, artif
     if (input.output === "replace" && input.graphicsLook && graphicsAspectChanged(source, { ...ORIGINAL_GRAPHICS_FRAME, aspect: draft.document.aspect })) {
       throw new CaptionServiceError("invalid", "A changed aspect must render into a new video cell.");
     }
-    if (input.output === "new") checkDestination(engine, input.notebookId, artifactId, language);
+    const target = input.output === "new" ? renderNotebookTarget(engine, artifactId, input.notebookId) : { notebookId: input.notebookId };
+    if (input.output === "new") checkDestination(engine, target.notebookId, artifactId, language);
     const request: CaptionRenderRequest = {
       requestId: input.requestId,
       fingerprint: expected,
@@ -184,7 +186,7 @@ export async function requestCaptionRender(engine: Engine, bookId: string, artif
       outputArtifactId: input.output === "replace"
         ? artifactId
         : existing?.outputArtifactId ?? await outputArtifact(engine, source.label, language),
-      notebookId: input.notebookId,
+      ...target,
       language,
       revision: draft.revision,
       sourceHash: source.mediaHash,

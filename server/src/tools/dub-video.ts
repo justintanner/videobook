@@ -1,7 +1,7 @@
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
-import { findVideoFile, resolveNotebookCellArtifactId } from "videobook-engine";
+import { findVideoFile } from "videobook-engine";
 import { normalizeNotebookReference } from "videobook-engine/notebook-mentions";
 import { dubLabel } from "../artifact-label.js";
 import { currentBookContext } from "../book-context.js";
@@ -20,6 +20,7 @@ import { referenceVideoDuration } from "../reference-video-duration.js";
 import { generationInputPort, generationInputTarget } from "../generation-input-targets.js";
 import { runNotebookCell } from "../jobs/run-notebook.js";
 import { resolveModel } from "../media/descriptor.js";
+import { resolveNotebookSourceTarget, type NotebookSourceTarget } from "../notebook-source-target.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { resolveNotebookArtifactReference } from "../notebook-reference-resolver.js";
 import { placeNewGenerator } from "../notebook-rounds-placement.js";
@@ -44,12 +45,6 @@ type DubEntry = {
   asset_id: string;
   job_id: string;
   cell_id?: string;
-};
-
-type DubNotebookTarget = {
-  notebookId: string;
-  sourceCellId: string;
-  sourceCellLabel?: string;
 };
 
 function textResult(value: unknown): ToolResult {
@@ -92,56 +87,6 @@ function findExistingDubGenerator(
       edge.target === cell.id && generationInputTarget("video", edge.targetInput) === "video");
     return videoEdges.length === 1 && videoEdges[0]!.source === sourceCellId;
   });
-}
-
-function findSourceCell(
-  document: NotebookDocument,
-  artifactId: string,
-  preferredCellId: string | undefined,
-): NotebookCell | null {
-  if (preferredCellId) {
-    const preferred = document.cells.find((cell) => cell.id === preferredCellId);
-    if (preferred && preferred.outputArtifactId === artifactId) return preferred;
-  }
-  const direct = document.cells.find((cell) => cell.outputArtifactId === artifactId);
-  if (direct) return direct;
-  if (preferredCellId) {
-    const preferred = document.cells.find((cell) =>
-      cell.id === preferredCellId && resolveNotebookCellArtifactId(document, cell) === artifactId);
-    if (preferred) return preferred;
-  }
-  return document.cells.find((cell) => resolveNotebookCellArtifactId(document, cell) === artifactId) ?? null;
-}
-
-function resolveDubNotebookTarget(
-  engine: Engine,
-  artifactId: string,
-  explicitNotebookId: string | undefined,
-  preferredCellId: string | undefined,
-): DubNotebookTarget | null {
-  if (explicitNotebookId) {
-    const notebook = engine.notebooks.read(explicitNotebookId);
-    if (!notebook.ok) return null;
-    const sourceCell = findSourceCell(notebook.value, artifactId, preferredCellId);
-    return sourceCell
-      ? {
-          notebookId: notebook.value.id,
-          sourceCellId: sourceCell.id,
-          ...(sourceCell.label ? { sourceCellLabel: sourceCell.label } : {}),
-        }
-      : null;
-  }
-  const matching = engine.notebooks.list().flatMap((document) => {
-    const sourceCell = findSourceCell(document, artifactId, preferredCellId);
-    return sourceCell ? [{ document, sourceCell }] : [];
-  });
-  if (matching.length !== 1) return null;
-  const sole = matching[0]!;
-  return {
-    notebookId: sole.document.id,
-    sourceCellId: sole.sourceCell.id,
-    ...(sole.sourceCell.label ? { sourceCellLabel: sole.sourceCell.label } : {}),
-  };
 }
 
 async function upsertDubGeneratorCell(
@@ -222,7 +167,7 @@ async function runNotebookDub(
   engine: Engine,
   input: {
     bookId: string;
-    target: DubNotebookTarget;
+    target: NotebookSourceTarget;
     sourceArtifactId: string;
     sourceLabel: string | undefined;
     language: string;
@@ -388,7 +333,8 @@ export function dubVideoDef(engine: Engine): ToolDef {
         dynamicDuration: args.dynamic_duration,
       });
       const sourceArtifact = engine.artifacts.get(artifactId);
-      const target = resolveDubNotebookTarget(engine, artifactId, explicitNotebookId, refResult.cellId);
+      const match = resolveNotebookSourceTarget(candidateNotebooks, artifactId, { preferredCellId: refResult.cellId });
+      const target = typeof match === "string" ? null : match;
       const sourceLabel = (sourceArtifact.ok ? sourceArtifact.value.label : undefined) ?? target?.sourceCellLabel;
 
       const dubs: DubEntry[] = [];

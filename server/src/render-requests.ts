@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Engine, Job, NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
+import { currentBookContext } from "./book-context.js";
+import { resolveNotebookSourceTarget } from "./notebook-source-target.js";
 import { placeAfterArtifact } from "./notebook-placement.js";
 
 export const RENDER_OUTPUTS = ["new", "replace"] as const;
@@ -12,6 +14,7 @@ export interface RenderRequestStatus {
   output_asset_id: string;
   cell_id: string | null;
   address: string | null;
+  warning?: string;
   error: string | null;
 }
 
@@ -19,6 +22,20 @@ type RenderRequestRecord = { requestId: string; jobId: number | null; outputArti
 type RenderDestination = { existing: NotebookCell | null; slot: NotebookGridSlot; cells: NotebookCell[] };
 
 const REUSABLE_JOB_STATES: ReadonlySet<string> = new Set(["queued", "running", "completing", "done"]);
+
+export const RENDER_NOTEBOOK_DESCRIPTION = "Notebook for resolving an @address and placing the rendered copy. Defaults to the active or sole notebook containing the source. If none can be selected, the copy is saved and the completed render reports a warning.";
+
+export type RenderNotebookTarget = { notebookId: string | null; placementWarning?: string };
+
+export function renderNotebookTarget(engine: Engine, artifactId: string, notebookId: string | null): RenderNotebookTarget {
+  if (notebookId) return { notebookId };
+  const match = resolveNotebookSourceTarget(engine.notebooks.list(), artifactId, { activeNotebookId: currentBookContext()?.notebookId });
+  if (typeof match !== "string") return { notebookId: match.notebookId };
+  const placementWarning = match === "missing"
+    ? "No cell was placed because no notebook contains the source video."
+    : "No cell was placed because several notebooks contain the source video and none of them is active.";
+  return { notebookId: null, placementWarning };
+}
 
 export function renderOutput(value: unknown): RenderOutput {
   return value === "replace" ? "replace" : "new";
@@ -65,6 +82,7 @@ function requestJob(engine: Engine, request: RenderRequestRecord): Job | null {
 export function renderRequestStatus(engine: Engine, request: RenderRequestRecord): RenderRequestStatus {
   const job = requestJob(engine, request);
   const status = jobStatus(job);
+  const warning = resultString(job, "warning");
   return {
     request_id: request.requestId,
     status,
@@ -72,6 +90,7 @@ export function renderRequestStatus(engine: Engine, request: RenderRequestRecord
     output_asset_id: request.outputArtifactId,
     cell_id: resultString(job, "cell_id"),
     address: resultString(job, "address"),
+    ...(warning ? { warning } : {}),
     error: status === "failed" ? job?.error?.message ?? "The render did not start." : null,
   };
 }

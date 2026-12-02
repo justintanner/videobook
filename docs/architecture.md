@@ -22,6 +22,8 @@ Each generator gets a band: its input chains end at the left, its takes stack in
 
 Derived media goes beside its source, then down the child column; unlinked cells pack after the bands; Timeline rows come last; goal notebooks keep `notebook-goal-layout.ts`. New placement code should call these helpers, not scan the grid itself.
 
+When `video_graphics`, `caption_video`, `edit_video` or `remove_video_graphics` renders a copy, an explicit `notebook_id` selects its destination. Otherwise the request uses the active notebook if it contains the source, then the sole notebook containing it. The render returns the output cell ID and grid address. If no notebook qualifies or several qualify without an active match, the rendered asset remains in the book and the completed result carries a placement warning.
+
 Generation-cell prompts name connected inputs by slot (`@image1`, `@video1`, `@audio1`, `@firstframe`, `@lastframe`; see `server/src/generation-input-mentions.ts`), never by grid address, so moving cells never changes a prompt.
 
 ## On-screen graphics

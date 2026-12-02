@@ -15,6 +15,8 @@ import {
   indexRenderRequest,
   indexedRenderRequests,
   renderDestination,
+  renderNotebookTarget,
+  type RenderNotebookTarget,
   renderRequestFingerprint,
   renderRequestRunning,
   renderRequestStatus,
@@ -98,12 +100,11 @@ export interface StoredAutoEditDraft {
   changes?: string[];
 }
 
-export interface AutoEditRenderRequest {
+export interface AutoEditRenderRequest extends RenderNotebookTarget {
   requestId: string;
   fingerprint: string;
   sourceArtifactId: string;
   outputArtifactId: string;
-  notebookId: string | null;
   sourceHash: string;
   mode: "anchors" | "plan";
   style: AutoEditStyle | null;
@@ -347,6 +348,7 @@ export function readAutoEditRenderRequest(engine: Engine, requestId: string): Au
     fingerprint: typeof raw.fingerprint === "string" ? raw.fingerprint : "",
     sourceArtifactId: typeof raw.sourceArtifactId === "string" ? raw.sourceArtifactId : "",
     outputArtifactId: raw.outputArtifactId,
+    placementWarning: typeof raw.placementWarning === "string" ? raw.placementWarning : undefined,
     notebookId: typeof raw.notebookId === "string" ? raw.notebookId : null,
     sourceHash: typeof raw.sourceHash === "string" ? raw.sourceHash : "",
     mode,
@@ -552,6 +554,7 @@ export async function requestAutoEditRender(
       if (renderRequestRunning(engine, existing) && existing.jobId !== null) {
         const job = engine.jobs.queue.get(existing.jobId);
         return {
+          ...(job?.state === "done" ? renderRequestStatus(engine, existing) : {}),
           status: job?.state === "done" ? "completed" : "queued",
           job_id: existing.jobId,
           output_asset_id: existing.outputArtifactId,
@@ -593,7 +596,8 @@ export async function requestAutoEditRender(
       savedSections = baseSections;
     }
 
-    checkAutoEditNotebook(engine, input.notebookId, source.artifactId);
+    const target = renderNotebookTarget(engine, source.artifactId, input.notebookId);
+    checkAutoEditNotebook(engine, target.notebookId, source.artifactId);
 
     if (savedAnchors && savedSections) {
       saveAutoEditDraft(engine, source.artifactId, source.sourceHash, savedAnchors, savedSections, undefined, style.id);
@@ -614,7 +618,7 @@ export async function requestAutoEditRender(
       fingerprint,
       sourceArtifactId: source.artifactId,
       outputArtifactId,
-      notebookId: input.notebookId,
+      ...target,
       sourceHash: source.sourceHash,
       mode,
       style: mode === "anchors" && style.id !== CRASH_REPLAY.id ? style : null,

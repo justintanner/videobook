@@ -4,7 +4,7 @@ import { analysisComponentKey, analysisComponentState, enqueueAnalysisComponent 
 import { cleanupSource } from "./source.js";
 import { withNotebookMutation } from "../notebook-mutations.js";
 import { queue } from "../queue.js";
-import { indexedRenderRequests, indexRenderRequest, renderDestination, renderRequestFingerprint, renderRequestRunning, renderRequestStatus, writeRenderSetting } from "../render-requests.js";
+import { indexedRenderRequests, indexRenderRequest, renderDestination, renderNotebookTarget, renderRequestFingerprint, renderRequestRunning, renderRequestStatus, writeRenderSetting } from "../render-requests.js";
 import { cleanupMethodSchema, cleanupRegionsSchema, cleanupSampleTimes, validateCleanupRegions, type CleanupMethod, type CleanupRegion } from "./model.js";
 import { cleanupModelStatus } from "./models.js";
 import { canonicalCleanupRegions, cleanupCandidate, cleanupContentKey } from "./prepared.js";
@@ -15,7 +15,7 @@ export const cleanupDetectionSchema = z.object({ regions: cleanupRegionsSchema, 
 
 const requestSchema = z.object({
   requestId: z.string(), fingerprint: z.string(), sourceArtifactId: z.string(), sourceHash: z.string(), outputArtifactId: z.string(),
-  notebookId: z.string().nullable(), method: cleanupMethodSchema, regions: cleanupRegionsSchema, jobId: z.number().nullable(),
+  notebookId: z.string().nullable(), placementWarning: z.string().optional(), method: cleanupMethodSchema, regions: cleanupRegionsSchema, jobId: z.number().nullable(),
   contentKey: z.string().optional(), progressRequestId: z.string().optional(), completedHash: z.string().optional(),
 });
 export type CleanupRequest = z.infer<typeof requestSchema>;
@@ -25,8 +25,16 @@ export function cleanupRenderStatus(engine: Engine, request: CleanupRequest) {
   const parsed = progressSchema.safeParse(engine.settings.get<unknown>(`video-cleanup.progress.${request.progressRequestId ?? request.requestId}`));
   const status = renderRequestStatus(engine, request);
   if (request.completedHash) { status.status = "completed"; status.error = null; }
-  const placement = sourceCellPlacement(engine, request.notebookId, request.outputArtifactId);
-  return { ...status, ...(status.status === "completed" ? { cell_id: placement.cellId, address: placement.address } : {}), progress: parsed.success ? parsed.data : null };
+  if (status.status === "completed" && request.notebookId) {
+    Object.assign(status, sourceCellPlacement(engine, request.notebookId, request.outputArtifactId));
+    delete status.warning;
+  }
+  if (status.status === "completed" && request.placementWarning) {
+    status.cell_id = null;
+    status.address = null;
+    status.warning = request.placementWarning;
+  }
+  return { ...status, progress: parsed.success ? parsed.data : null };
 }
 
 export function cleanupDetectionKey(mediaHash: string, interval: number): string {
@@ -74,6 +82,36 @@ export async function requestCleanupDetection(engine: Engine, bookId: string, as
   return readCleanup(engine, assetId, interval);
 }
 
+function placeCleanupCopy(engine: Engine, request: CleanupRequest) {
+  return placeRenderedCell(engine, {
+    notebookId: request.notebookId, placementWarning: request.placementWarning,
+    operation: "remove_video_graphics", sourceArtifactId: request.sourceArtifactId,
+    outputArtifactId: request.outputArtifactId, fallbackLabel: "Cleaned video",
+    destination: notebook => cleanupDestination(notebook, request.sourceArtifactId),
+    inputs: { sourceOperation: "remove_video_graphics", sourceArtifactId: request.sourceArtifactId },
+  });
+}
+
+export async function completeCleanupRender(engine: Engine, bookId: string, request: CleanupRequest, completedHash: string) {
+  const key = request.contentKey ?? cleanupContentKey(request.sourceHash, request.method, request.regions);
+  return withNotebookMutation(`video-cleanup:${bookId}:${key}`, async () => {
+    const placement = await placeCleanupCopy(engine, request);
+    writeRenderSetting(engine, `video-cleanup.request.${request.requestId}`, { ...request, completedHash });
+    for (const id of indexedRenderRequests(engine, `video-cleanup.requests.${request.outputArtifactId}`)) {
+      const alias = readCleanupRequest(engine, id);
+      if (alias?.progressRequestId !== request.requestId || alias.completedHash) continue;
+      try {
+        if (alias.notebookId !== request.notebookId || alias.sourceArtifactId !== request.sourceArtifactId) await placeCleanupCopy(engine, alias);
+        writeRenderSetting(engine, `video-cleanup.request.${id}`, { ...alias, completedHash });
+      } catch (error) {
+        const placementWarning = `No cell was placed for this request. ${error instanceof Error ? error.message : String(error)}`;
+        writeRenderSetting(engine, `video-cleanup.request.${id}`, { ...alias, completedHash, placementWarning });
+      }
+    }
+    return placement;
+  });
+}
+
 export async function requestCleanupRender(engine: Engine, bookId: string, assetId: string, input: {
   requestId: string; sourceHash: string; notebookId: string | null; method: CleanupMethod; regions: CleanupRegion[];
 }, executionJobId?: number) {
@@ -82,11 +120,6 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
     const source = await cleanupSource(engine, assetId);
     if (source.mediaHash !== input.sourceHash) throw new Error("The video changed after review. Reopen the remover and review the regions again.");
     const regions = canonicalCleanupRegions(validateCleanupRegions(input.regions, source.durationSeconds));
-    if (input.notebookId) {
-      const notebook = engine.notebooks.read(input.notebookId);
-      if (!notebook.ok) throw new Error(notebook.error.message);
-      cleanupDestination(notebook.value, assetId);
-    }
     const fingerprint = renderRequestFingerprint([assetId, input.sourceHash, input.notebookId, input.method, regions]);
     const existing = readCleanupRequest(engine, input.requestId);
     if (existing) {
@@ -99,21 +132,23 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
         return cleanupRenderStatus(engine, existing);
       }
     }
+    const target = renderNotebookTarget(engine, assetId, input.notebookId);
+    if (target.notebookId) {
+      const notebook = engine.notebooks.read(target.notebookId);
+      if (!notebook.ok) throw new Error(notebook.error.message);
+      cleanupDestination(notebook.value, assetId);
+    }
     const cachedId = engine.settings.get<string>(`video-cleanup.content.${contentKey}`);
     const cached = cachedId ? readCleanupRequest(engine, cachedId) : null;
     if (cached && cached.requestId !== input.requestId && (cached.completedHash || renderRequestRunning(engine, cached))) {
       const completed = Boolean(cached.completedHash) || engine.jobs.queue.get(cached.jobId!)?.state === "done";
       const candidate = completed ? await cleanupCandidate(engine, cached.outputArtifactId, input.sourceHash) : null;
       if (!completed || candidate?.reusable) {
-        const alias = { ...cached, ...input, fingerprint, sourceArtifactId: assetId, contentKey, progressRequestId: cached.progressRequestId ?? cached.requestId };
+        const alias = { ...cached, ...input, ...target, placementWarning: target.placementWarning, fingerprint, sourceArtifactId: assetId, contentKey, progressRequestId: cached.progressRequestId ?? cached.requestId };
+        if (completed) await placeCleanupCopy(engine, alias);
         writeRenderSetting(engine, `video-cleanup.request.${input.requestId}`, alias);
         indexRenderRequest(engine, `video-cleanup.requests.${assetId}`, input.requestId);
         indexRenderRequest(engine, `video-cleanup.requests.${alias.outputArtifactId}`, input.requestId);
-        if (completed) await placeRenderedCell(engine, {
-          notebookId: input.notebookId, operation: "remove_video_graphics", sourceArtifactId: assetId,
-          outputArtifactId: alias.outputArtifactId, fallbackLabel: "Cleaned video", destination: notebook => cleanupDestination(notebook, assetId),
-          inputs: { sourceOperation: "remove_video_graphics", sourceArtifactId: assetId },
-        });
         return cleanupRenderStatus(engine, alias);
       }
     }
@@ -121,7 +156,7 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
     const created = existing ? null : await engine.artifacts.create({ kind: "video", label: `${source.label ?? "Video"} — Cleaned` });
     if (created && !created.ok) throw new Error(created.error.message);
     const outputArtifactId = existing?.outputArtifactId ?? (created?.ok ? created.value.artifactId : "");
-    const request: CleanupRequest = { ...input, regions, fingerprint, contentKey, sourceArtifactId: assetId, outputArtifactId, jobId: null };
+    const request: CleanupRequest = { ...input, ...target, regions, fingerprint, contentKey, sourceArtifactId: assetId, outputArtifactId, jobId: null };
     writeRenderSetting(engine, `video-cleanup.request.${input.requestId}`, request);
     engine.settings.delete(`video-cleanup.progress.${input.requestId}`);
     indexRenderRequest(engine, `video-cleanup.requests.${assetId}`, input.requestId);

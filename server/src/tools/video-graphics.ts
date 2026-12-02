@@ -50,7 +50,7 @@ import {
   setWatermarkGraphicsTemplate,
 } from "../graphics/templates.js";
 import type { RenderOutput } from "../render-requests.js";
-import { RENDER_OUTPUTS } from "../render-requests.js";
+import { RENDER_NOTEBOOK_DESCRIPTION, RENDER_OUTPUTS } from "../render-requests.js";
 import type { WatermarkPlatform } from "../watermark-platform.js";
 import { WATERMARK_PLATFORMS } from "../watermark-platform.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
@@ -164,7 +164,7 @@ const schema = {
   book_id: z.string().describe("Book id"),
   asset_id: z.string().min(1).optional()
     .describe("Video artifact UUID or notebook address such as @a1. Required for get, update, render, suggest, check_placement, detect_regions, save_template and save_watermark"),
-  notebook_id: z.string().uuid().optional().describe("Notebook that resolves an @address and reports the video's cell address"),
+  notebook_id: z.string().uuid().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
   asset_ids: z.array(z.string().min(1)).min(1).max(50).optional().describe("apply_template: 1 to 50 video artifact UUIDs or notebook addresses"),
   render: z.boolean().optional().describe("apply_template: queue each video into a new cell (default true)"),
   op: z.enum([...VIDEO_OPS, ...TEMPLATE_OPS, "apply_template"]).optional()
@@ -453,7 +453,7 @@ export function videoGraphicsDef(engine: Engine, books?: BookManager): ToolDef {
   return {
     name: "video_graphics",
     description:
-      "On-screen graphics drawn over a video: text blocks, images, QR codes, shades and solid boxes that cover burned-in text, each with a position, size, opacity and time window. get reads the saved layers, or the book's default look for a video without any (built in: the TikTok handle, an empty Thai title and an English line, no QR code), with the handle, profile URL and source credit to fill slots, the starter layouts, the book's saved templates, the latest render and any graphics already burned in; update saves edits or a replacement document against the revision from get; render burns the reviewed revision in the background into a new connected video cell (the source is kept) or into the source video in place; suggest (paid, one model call) offers headline options from the video's existing analysis, transcript and download text, or translations of the headline for the second line, for the operator to pick; check_placement says for free whether a layer covers a face or on-screen text already found in the video and where the clearest spot is, and detect_regions (paid when frames are unchecked) finds them first. Templates are named layouts saved per book: save_template, rename_template, delete_template, set_default_template (the look videos without graphics start from) and copy_templates (from another book, with the images they use). set_logo sets the book's logo, an image layer (role logo) that videos without graphics start with and that applying a template keeps. watermark: true edits the platform's watermark, what apply_watermark and goal finishing burn; save_watermark saves it as their watermark template and set_watermark_template picks a saved template instead. Videos only.",
+      "On-screen graphics drawn over a video: text blocks, images, QR codes, shades and solid boxes that cover burned-in text, each with a position, size, opacity and time window. get reads the saved layers, or the book's default look for a video without any (built in: the TikTok handle, an empty Thai title and an English line, no QR code), with the handle, profile URL and source credit to fill slots, the starter layouts, the book's saved templates, the latest render and any graphics already burned in; update saves edits or a replacement document against the revision from get; render burns the reviewed revision in the background into a new copy or into the source video in place; suggest (paid, one model call) offers headline options from the video's existing analysis, transcript and download text, or translations of the headline for the second line, for the operator to pick; check_placement says for free whether a layer covers a face or on-screen text already found in the video and where the clearest spot is, and detect_regions (paid when frames are unchecked) finds them first. Templates are named layouts saved per book: save_template, rename_template, delete_template, set_default_template (the look videos without graphics start from) and copy_templates (from another book, with the images they use). set_logo sets the book's logo, an image layer (role logo) that videos without graphics start with and that applying a template keeps. watermark: true edits the platform's watermark, what apply_watermark and goal finishing burn; save_watermark saves it as their watermark template and set_watermark_template picks a saved template instead. Videos only. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     schema,
     handler: async (input) => {

@@ -10,6 +10,10 @@ import type { Client } from "@modelcontextprotocol/client";
 import sharp from "sharp";
 import type { Engine } from "videobook-engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { withBookContext } from "../book-context.js";
+import { waitForBookQueuesIdleForTests } from "../queue.js";
+import type { RenderRequestStatus } from "../render-requests.js";
+import { testBudget } from "../test-budget.js";
 import { buildRoutableTools } from "../chat-router.js";
 import { createEngineForTest } from "../engine.js";
 import { FFMPEG, probeVideo } from "../ffmpeg.js";
@@ -398,5 +402,55 @@ describe("video_graphics", () => {
     const edited = await call({ asset_id: assetId, op: "update", expected_revision: draft.revision, edits: [] });
     expect(edited.body).toMatchObject({ frame });
   });
+
+  it.each([
+    { scenario: "a sole matching notebook", count: 1, active: null, explicit: null, destination: 0, warning: null },
+    { scenario: "no source cell", count: 0, active: null, explicit: null, destination: null, warning: /no notebook contains/u },
+    { scenario: "several matching notebooks", count: 2, active: null, explicit: null, destination: null, warning: /several notebooks.*none.*active/u },
+    { scenario: "an active match", count: 2, active: 1, explicit: null, destination: 1, warning: null },
+    { scenario: "an explicit notebook", count: 2, active: 1, explicit: 0, destination: 0, warning: null },
+  ])("returns the rendered copy and its placement for $scenario", async ({ count, active, explicit, destination, warning }) => {
+    const assetId = await video();
+    const notebooks = [];
+    for (let index = 0; index < count; index++) {
+      const notebook = await engine.notebooks.create(`Graphics ${clips}-${index}`);
+      if (!notebook.ok) throw new Error(notebook.error.message);
+      const source = engine.notebooks.createCell({ type: "video", slot: { row: 2, column: 0 }, outputArtifactId: assetId });
+      expect((await engine.notebooks.insertCell(notebook.value.id, source)).ok).toBe(true);
+      notebooks.push({ id: notebook.value.id, source });
+    }
+    const fresh = await read(assetId);
+    const draft = await save(assetId, {
+      expected_revision: fresh.revision, document: { ...fresh.document, layers: [] },
+      frame: { aspect: "1:1", fit: "crop", focus: { x: 0.5, y: 0.5 } },
+    });
+    const args = {
+      op: "render", output: "new", request_id: randomUUID(), asset_id: assetId,
+      expected_revision: draft.revision, source_hash: fresh.source.source_hash,
+      ...(explicit === null ? {} : { notebook_id: notebooks[explicit]!.id }),
+    };
+    const submit = () => ok<{ render: RenderRequestStatus }>(args);
+    const queued = active === null ? await submit() : await withBookContext(
+      { bookId: engine.book.get().bookId, engine, notebookId: notebooks[active]!.id }, submit);
+    await waitForBookQueuesIdleForTests({ budgetMs: testBudget(60_000) });
+    const { render } = await ok<{ render: RenderRequestStatus }>({ asset_id: assetId });
+    expect(render, render.error ?? "").toMatchObject({ status: "completed", job_id: queued.render.job_id, error: null });
+    expect((await engine.files.manifest(render.output_asset_id)).ok).toBe(true);
+    const placed = engine.notebooks.list().filter((document) => document.cells.some((cell) => cell.outputArtifactId === render.output_asset_id));
+    if (destination === null) {
+      expect(placed).toEqual([]);
+      expect(render).toMatchObject({ cell_id: null, address: null, warning: expect.stringMatching(warning!) });
+    } else {
+      const expected = notebooks[destination]!;
+      expect(placed.map((document) => document.id)).toEqual([expected.id]);
+      expect(render).toMatchObject({ cell_id: expect.any(String), address: "@c2" });
+      expect(render.warning).toBeUndefined();
+      expect(placed[0]!.cells.find((cell) => cell.id === render.cell_id)).toMatchObject({
+        type: "video", outputArtifactId: render.output_asset_id, inputs: { sourceOperation: "video_graphics", sourceArtifactId: assetId, state: "completed" },
+      });
+      expect(placed[0]!.edges).toContainEqual(expect.objectContaining({ source: expected.source.id, target: render.cell_id }));
+    }
+    expect((await submit()).render).toEqual(render);
+  }, testBudget(90_000));
 
 });

@@ -5,16 +5,17 @@ import { probeVideo } from "../ffmpeg.js";
 import type { ProbeResult } from "../ffmpeg.js";
 import { logger } from "../logger.js";
 import { registerMediaProbe } from "../notebook-media-ops.js";
+import { findNotebookSourceCell } from "../notebook-source-target.js";
+import { renderNotebookTarget, type RenderNotebookTarget } from "../render-requests.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { queue } from "../queue.js";
 import { extractVideoPoster } from "../video-poster.js";
 import type { RenderSource } from "./_render-transcripts.js";
 import { adoptSourceTranscripts } from "./_render-transcripts.js";
 
-export type RenderedCellPlacement = { cellId: string | null; address: string | null };
+export type RenderedCellPlacement = { cell_id: string | null; address: string | null; warning?: string };
 
-type RenderedCellInput = {
-  notebookId: string | null;
+type RenderedCellInput = RenderNotebookTarget & {
   operation: string;
   sourceArtifactId: string;
   outputArtifactId: string;
@@ -23,7 +24,7 @@ type RenderedCellInput = {
   inputs: Record<string, unknown>;
 };
 
-const UNPLACED: RenderedCellPlacement = { cellId: null, address: null };
+const UNPLACED: RenderedCellPlacement = { cell_id: null, address: null };
 const RENDERED_VIDEO = "original.mp4";
 
 function versionedCell(cell: NotebookCell, artifactId: string): NotebookCell {
@@ -53,15 +54,20 @@ function placeOutput(engine: Engine, notebook: NotebookDocument, input: Rendered
 }
 
 export async function placeRenderedCell(engine: Engine, input: RenderedCellInput): Promise<RenderedCellPlacement> {
-  if (!input.notebookId) return UNPLACED;
+  const target = input.placementWarning ? input : renderNotebookTarget(engine, input.sourceArtifactId, input.notebookId);
+  if (!target.notebookId) return { ...UNPLACED, warning: target.placementWarning };
   const artifact = engine.artifacts.get(input.outputArtifactId);
   const label = artifact.ok ? artifact.value.label ?? input.fallbackLabel : input.fallbackLabel;
-  const placement: { cellId: string | null; address: string | null } = { ...UNPLACED };
-  const written = await mutateNotebook(engine, input.notebookId, input.operation, (notebook) => {
+  const placement: RenderedCellPlacement = { ...UNPLACED };
+  const written = await mutateNotebook(engine, target.notebookId, input.operation, (notebook) => {
     const result = placeOutput(engine, notebook, input, label);
-    placement.cellId = result.cell.id;
+    placement.cell_id = result.cell.id;
     placement.address = notebookGridTag(result.cell.slot);
-    return result.notebook;
+    if (result.cell.inputs?.sourceArtifactId !== input.sourceArtifactId) return result.notebook;
+    const source = findNotebookSourceCell(notebook, input.sourceArtifactId);
+    if (!source || result.notebook.edges.some((edge) => edge.target === result.cell.id && edge.targetInput === "segment")) return result.notebook;
+    const edge = engine.notebooks.createEdge({ source: source.id, target: result.cell.id, targetInput: "segment" });
+    return { ...result.notebook, edges: [...result.notebook.edges, edge] };
   }, { sourceArtifactId: input.sourceArtifactId, outputArtifactId: input.outputArtifactId }, { artifactId: input.outputArtifactId });
   if (!written.ok) throw new Error(written.error.message);
   return placement;
@@ -70,7 +76,7 @@ export async function placeRenderedCell(engine: Engine, input: RenderedCellInput
 export function sourceCellPlacement(engine: Engine, notebookId: string | null, sourceArtifactId: string): RenderedCellPlacement {
   const notebook = notebookId ? engine.notebooks.read(notebookId) : null;
   const cell = notebook?.ok ? notebook.value.cells.find((entry) => entry.outputArtifactId === sourceArtifactId) : undefined;
-  return cell ? { cellId: cell.id, address: notebookGridTag(cell.slot) } : UNPLACED;
+  return cell ? { cell_id: cell.id, address: notebookGridTag(cell.slot) } : UNPLACED;
 }
 
 export async function writeRenderedVideo(engine: Engine, artifactId: string, path: string, source: RenderSource, signal: AbortSignal): Promise<ProbeResult> {

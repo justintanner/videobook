@@ -1,6 +1,7 @@
 import type { NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
 import { NOTEBOOK_GRID_COLUMN_COUNT, NOTEBOOK_GRID_ROW_COUNT } from "videobook-engine";
 import { firstEmptyNotebookGridSlot, NOTEBOOK_GRID_FULL_ERROR, notebookOccupiedSlots } from "videobook-engine/notebook-grid";
+import { findNotebookSourceCell } from "./notebook-source-target.js";
 import { placeDerivedCell } from "./notebook-rounds-placement.js";
 
 export function placeAfterArtifact(
@@ -8,7 +9,7 @@ export function placeAfterArtifact(
   sourceArtifactId: string,
   fullMessage: string,
 ): { cells: NotebookCell[]; slot: NotebookGridSlot } {
-  const source = notebook.cells.find((cell) => cell.outputArtifactId === sourceArtifactId);
+  const source = findNotebookSourceCell(notebook, sourceArtifactId);
   try {
     return source
       ? placeDerivedCell(notebook, source.id)

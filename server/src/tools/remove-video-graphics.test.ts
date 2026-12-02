@@ -130,10 +130,11 @@ describe("remove_video_graphics", () => {
     const source = await call<Read>({ op: "get" });
     const original = await render("fill");
     const count = engine.jobs.queue.list({ type: "remove_video_graphics" }).length;
-    const reused = await call<Rendered>({ op: "render", request_id: randomUUID(), source_hash: source.source.source_hash, method: "fill", regions: [{ ...REGION, id: "renamed-region" }] });
+    const reused = await call<Rendered>({ op: "render", request_id: randomUUID(), notebook_id: undefined, source_hash: source.source.source_hash, method: "fill", regions: [{ ...REGION, id: "renamed-region" }] });
     expect(reused.status).toBe("completed");
     expect(reused.output_asset_id).toBe(original.output_asset_id);
     expect(reused.job_id).toBe(original.job_id);
+    expect(reused.cell_id).toBe(original.cell_id);
     expect(engine.jobs.queue.list({ type: "remove_video_graphics" })).toHaveLength(count);
     await engine.files.writeFromPath(original.output_asset_id, "original.mp4", fixture);
     await expect(call({ op: "render", request_id: original.request_id, source_hash: source.source.source_hash, method: "fill", regions: [REGION] })).rejects.toThrow("changed after rendering");
@@ -145,6 +146,28 @@ describe("remove_video_graphics", () => {
     const done = await render("fill", [{ ...REGION, start: 0.9, end: 1.2 }]);
     expect(await whitePixels(await path(done.output_asset_id), 0.67)).toBeGreaterThan(500);
     expect(await whitePixels(await path(done.output_asset_id), 1)).toBeLessThan(30);
+  }, testBudget(60_000));
+
+  it("shares an in-flight render and places the copy in each request's notebook", async () => {
+    const other = await engine.notebooks.create("Second cleanup");
+    if (!other.ok) throw new Error(other.error.message);
+    const read = await call<Read>({ op: "get" });
+    const args = { op: "render", method: "fill", source_hash: read.source.source_hash, regions: [{ ...REGION, end: 1.4 }] };
+    const implicit = randomUUID();
+    const explicit = randomUUID();
+    pauseBookQueueForTests(bookId);
+    try {
+      const first = await call<Rendered>({ ...args, request_id: implicit, notebook_id: undefined });
+      const second = await call<Rendered>({ ...args, request_id: explicit, notebook_id: other.value.id });
+      expect(second).toMatchObject({ job_id: first.job_id, output_asset_id: first.output_asset_id });
+    } finally { resumeBookQueueForTests(bookId); }
+    await waitForBookQueuesIdleForTests({ budgetMs: testBudget(60_000) });
+    for (const [requestId, expectedNotebook] of [[implicit, notebookId], [explicit, other.value.id]] as const) {
+      const status = await call<Rendered>({ op: "status", request_id: requestId });
+      expect(status).toMatchObject({ status: "completed", cell_id: expect.any(String) });
+      const notebook = engine.notebooks.read(expectedNotebook);
+      expect(notebook.ok && notebook.value.cells.find(cell => cell.id === status.cell_id)?.outputArtifactId).toBe(status.output_asset_id);
+    }
   }, testBudget(60_000));
 
   it("can cancel a queued removal without changing the original", async () => {

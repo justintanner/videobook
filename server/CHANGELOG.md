@@ -213,6 +213,11 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Rendered copies from `video_graphics`, `caption_video`, `edit_video` and
+  `remove_video_graphics` now appear in the active or sole notebook containing
+  the source when `notebook_id` is omitted. If the destination is missing or
+  ambiguous, the completed render returns the saved asset and a placement warning.
+
 - fal Seedance 2.5 Flash reference-to-video no longer offers the unpriced
   `auto` task; it offers `reference`, `editing`, and `extension`, matching the
   standard and US endpoints, and refuses `auto` before a run.

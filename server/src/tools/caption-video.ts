@@ -16,7 +16,7 @@ import { latestCaptionRender, requestCaptionRender } from "../captions/render.js
 import type { CaptionReadModel, CaptionResolution } from "../captions/service.js";
 import { CaptionServiceError, prepareCaptions, readCaptions, updateCaptions } from "../captions/service.js";
 import type { RenderOutput } from "../render-requests.js";
-import { RENDER_OUTPUTS } from "../render-requests.js";
+import { RENDER_NOTEBOOK_DESCRIPTION, RENDER_OUTPUTS } from "../render-requests.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 import { advertisedAs } from "./tool-json-schema.js";
 import { resolveVideoAssetReference } from "./video-source-reference.js";
@@ -73,7 +73,7 @@ const editSchema = z.discriminatedUnion("op", [
 const schema = {
   book_id: z.string().describe("Book id"),
   asset_id: z.string().min(1).describe("Video artifact UUID or notebook address such as @a1"),
-  notebook_id: z.string().uuid().optional().describe("Notebook that resolves an @address"),
+  notebook_id: z.string().uuid().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
   op: z.enum(["get", "prepare", "update", "render"]).optional()
     .describe("get (default) reads the draft and preparation status without starting work; prepare starts missing transcription, vocal timing, face/text placement, translation or translated lines (transcription, placement and translation are paid); update saves edits against expected_revision; render queues the subtitles of exactly that revision as a background job and returns at once, and refuses while translated lines are missing"),
   language: z.string().regex(/^(original|[a-z]{2})$/u).optional()
@@ -183,7 +183,7 @@ export function captionVideoDef(engine: Engine): ToolDef {
   return {
     name: "caption_video",
     description:
-      "Subtitles for a video in the TikTok style: read the editable draft and its preparation status, prepare word-timed transcription with vocal timing and face/text placement, save word, timing, phrase, position and style edits against the draft revision, or render the reviewed revision in the background into a new subtitled video cell (the source is kept) or into the source video in place. Up to two translated lines can sit under each phrase without highlighting (set_translations, e.g. Thai karaoke with English below); prepare translates them, translations in get lists missing lines, and set_phrase_translation writes one by hand.",
+      "Subtitles for a video in the TikTok style: read the editable draft and its preparation status, prepare word-timed transcription with vocal timing and face/text placement, save word, timing, phrase, position and style edits against the draft revision, or render the reviewed revision in the background into a new subtitled copy or into the source video in place. Up to two translated lines can sit under each phrase without highlighting (set_translations, e.g. Thai karaoke with English below); prepare translates them, translations in get lists missing lines, and set_phrase_translation writes one by hand. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     schema,
     handler: async (input) => {

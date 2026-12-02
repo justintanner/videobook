@@ -10,10 +10,10 @@ import { withCleanupDetector } from "../video-cleanup/detect.js";
 import { cleanupSampleTimes, trackCleanupRegions, validateCleanupRegions, type CleanupBox } from "../video-cleanup/model.js";
 import { installCleanupModels } from "../video-cleanup/models.js";
 import { renderCleanup } from "../video-cleanup/render.js";
-import { CLEANUP_DETECTION, cleanupDetectionKey, cleanupDetectionSchema, cleanupDestination, readCleanupRequest, type CleanupRequest } from "../video-cleanup/service.js";
+import { CLEANUP_DETECTION, cleanupDetectionKey, cleanupDetectionSchema, completeCleanupRender, readCleanupRequest, type CleanupRequest } from "../video-cleanup/service.js";
 import { CLEANUP_RENDER_VERSION, validateCleanupCopy } from "../video-cleanup/prepared.js";
 import { withLocalLease } from "./_lease.js";
-import { placeRenderedCell, processRenderedVideo, writeRenderedVideo } from "./_render-output.js";
+import { processRenderedVideo, writeRenderedVideo } from "./_render-output.js";
 
 export function registerRemoveVideoGraphicsJobs(engine: Engine): void {
   registerJobHandler("install_video_cleanup_models", async (_input, ctx) => {
@@ -82,14 +82,8 @@ export async function runCleanupRequest(engine: Engine, bookId: string, request:
       const verified = await validateCleanupCopy(engine, request.sourceArtifactId, request.outputArtifactId, request.sourceHash, ctx.signal);
       const provenance = await engine.files.write(request.outputArtifactId, "video-cleanup.json", JSON.stringify({ version: CLEANUP_RENDER_VERSION, sourceArtifactId: request.sourceArtifactId, sourceHash: request.sourceHash, method: request.method, regions, outputHash: verified.mediaHash }));
       if (!provenance.ok) throw new Error(provenance.error.message);
-      writeRenderSetting(engine, `video-cleanup.request.${request.requestId}`, { ...request, completedHash: verified.mediaHash });
-      const placement = await placeRenderedCell(engine, {
-        notebookId: request.notebookId, operation: "remove_video_graphics", sourceArtifactId: request.sourceArtifactId,
-        outputArtifactId: request.outputArtifactId, fallbackLabel: "Cleaned video",
-        destination: (notebook) => cleanupDestination(notebook, request.sourceArtifactId),
-        inputs: { sourceOperation: "remove_video_graphics", sourceArtifactId: request.sourceArtifactId },
-      });
-      return { output_asset_id: request.outputArtifactId, cell_id: placement.cellId, address: placement.address };
+      const placement = await completeCleanupRender(engine, bookId, request, verified.mediaHash);
+      return { output_asset_id: request.outputArtifactId, ...placement };
     } finally { await rm(outputPath, { force: true }); }
   });
   await processRenderedVideo(engine, bookId, request.outputArtifactId, { origin: "video-cleanup" });

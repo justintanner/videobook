@@ -116,6 +116,7 @@ async function renderComposition(engine: Engine, input: {
 function placeCell(engine: Engine, request: CaptionRenderRequest): Promise<RenderedCellPlacement> {
   return placeRenderedCell(engine, {
     notebookId: request.notebookId,
+    placementWarning: request.placementWarning,
     operation: CAPTION_RENDER_JOB,
     sourceArtifactId: request.sourceArtifactId,
     outputArtifactId: request.outputArtifactId,
@@ -182,7 +183,7 @@ async function renderCaptions(engine: Engine, payload: RenderCaptionsPayload, ct
     const duration = await writeOutput(engine, request, source, outputPath, ctx.signal);
     await publishCorrections(engine, payload.bookId, request);
     const placement = await placeCell(engine, request);
-    return { output_asset_id: request.outputArtifactId, duration, cell_id: placement.cellId, address: placement.address };
+    return { output_asset_id: request.outputArtifactId, duration, ...placement };
   } finally {
     await rm(outputPath, { force: true });
     await engine.files.delete(request.outputArtifactId, snapshot.name);
@@ -237,7 +238,7 @@ async function renderCaptionsInPlace(engine: Engine, bookId: string, request: Ca
   });
   if (request.graphics) deleteGraphicsDraft(engine, source.artifactId);
   const placement = sourceCellPlacement(engine, request.notebookId, request.sourceArtifactId);
-  return { output_asset_id: source.artifactId, cell_id: placement.cellId, address: placement.address };
+  return { output_asset_id: source.artifactId, ...placement };
 }
 
 export function registerRenderCaptionsJob(engine: Engine): void {
