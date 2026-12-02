@@ -37,9 +37,8 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | kie:google/gemini-omni-flash-1-1 | Kie serves the newer Gemini Omni 1.2 Flash as kie:google/gemini-omni-flash-1-2; Gemini Omni 1.1 edits are catalogued on fal and WaveSpeed. |
 | kie:wan/2-7-videoedit | This exact endpoint is not in the Videobook catalog. |
 | alibaba:wan2.7-videoedit | This exact endpoint is not in the Videobook catalog. |
-| nunchux:wan3.0-video-prime | Nunchux prices Wan 3.0 Prime since @apicity 0.32.0, but Videobook does not list it on Nunchux; Wan 3.0 Prime is catalogued on WaveSpeed and fal. |
 
-- Models: 480
+- Models: 481
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -472,6 +471,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `nunchux:gpt-image-2.6-flare` | GPT Image 2.6 Flare (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
 | `nunchux:gemini-nano-banana-2.1` | Nano Banana 2.1 (Nunchux) | image | text_to_image, edit_image | image 0-14 |  | visible |
 | `nunchux:wan3.0-video` | Wan 3.0 (Nunchux) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-10, video 0-5, audio 0-5 | t2v, i2v, r2v | visible |
+| `nunchux:wan3.0-video-prime` | Wan 3.0 Prime (Nunchux) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-10, video 0-5, audio 0-5 | t2v, i2v, r2v | visible |
 | `nunchux:wan2.7-videoedit` | Wan 2.7 Edit (Nunchux) | video | edit_video | video 1-1 |  | visible |
 | `nunchux:happyhorse-1.0-video-edit` | HappyHorse 1.0 Edit (Nunchux) | video | edit_video | video 1-1 |  | visible |
 | `nunchux:dreamina-seedance-2-5-260628` | Seedance 2.5 (Nunchux) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-30, video 0-10, audio 0-10 | t2v, i2v, r2v | visible |

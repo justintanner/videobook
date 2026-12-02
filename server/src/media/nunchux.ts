@@ -148,6 +148,17 @@ function alibabaModel(model: string, input: AnyObject, entry: Omit<ModelEntry, "
   };
 }
 
+function wan30Model(model: string, title: string): NunchuxModel {
+  return alibabaModel(model, WAN_30_INPUT, {
+    media: "video",
+    operations: ["text_to_video", "image_to_video", "reference_to_video"],
+    title,
+    dialect: "natural_strip_frames",
+    modes: [TEXT_MODE, FRAMES_MODE, referencesMode(["image", "video", "audio"])],
+    rules: { refDurationMs: { audio: { minimum: 0, maximum: 15_000, maximumTotal: 15_000 } } },
+  });
+}
+
 function contentItems(value: Value, wrapUrl: (url: string) => Value): Value[] {
   const frame = (role: string, ref: string | null) => ref ? [{ type: "image_url", role, image_url: wrapUrl(ref) }] : [];
   return [
@@ -627,14 +638,8 @@ const NUNCHUX_MODELS: Readonly<Record<string, NunchuxModel>> = {
     wrap: nanoBananaRequest,
     request: NunchuxPendingInteractionsRequestSchema,
   },
-  "wan3.0-video": alibabaModel("wan3.0-video", WAN_30_INPUT, {
-    media: "video",
-    operations: ["text_to_video", "image_to_video", "reference_to_video"],
-    title: "Wan 3.0 (Nunchux)",
-    dialect: "natural_strip_frames",
-    modes: [TEXT_MODE, FRAMES_MODE, referencesMode(["image", "video", "audio"])],
-    rules: { refDurationMs: { audio: { minimum: 0, maximum: 15_000, maximumTotal: 15_000 } } },
-  }),
+  "wan3.0-video": wan30Model("wan3.0-video", "Wan 3.0 (Nunchux)"),
+  "wan3.0-video-prime": wan30Model("wan3.0-video-prime", "Wan 3.0 Prime (Nunchux)"),
   "wan2.7-videoedit": alibabaModel("wan2.7-videoedit", alibabaEditInput(["720P", "1080P"], 2, 10), {
     media: "video",
     operations: ["edit_video"],

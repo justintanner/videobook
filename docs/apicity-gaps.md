@@ -1836,9 +1836,9 @@ Left out:
   catalog, after the Grok spicy filter in §2. The operator decides whether to
   offer them.
 - Nunchux models that 0.32.0 newly prices but Videobook did not list: Wan 3.0
-  Prime (a frontier gap in `server/src/media/frontier-gaps.ts`), Wan 2.7
-  text, image and reference video, HappyHorse 1.0 and 1.1 text, image and
-  reference video, and Seedance 2.0 Fast and Mini. Follow-up: vb-mj42o.
+  Prime (a frontier gap until §63 listed it), Wan 2.7 text, image and
+  reference video, HappyHorse 1.0 and 1.1 text, image and reference video,
+  and Seedance 2.0 Fast and Mini. Follow-up: vb-mj42o.
 - Alibaba Wan 2.7 image-to-video now takes 15 seconds, but Videobook lists no
   Alibaba Wan 2.7 image-to-video.
 
@@ -1847,8 +1847,8 @@ for image-to-video, #3 for reference video and #7 for text-to-video. Kling
 4.0 and its Flash tier rank #6 for image-to-video and #10 for reference video
 on fal, KIE, WaveSpeed and Nunchux. MiniMax H3 moved to #7 for
 image-to-video, Gemini Omni 1.2 Flash to #6 for reference video and Hyperflow
-H3 to #4 for text and #5 for reference video. Nunchux Wan 3.0 Prime is the
-only new gap.
+H3 to #4 for text and #5 for reference video. Nunchux Wan 3.0 Prime was the
+only new gap; §63 closes it.
 
 Lockfile. `ws` resolves 8.23.1 (GHSA-37g9-w4hg-h9qr). `@remotion/renderer`
 pins `ws` 8.21.0 exactly, so `package.json` overrides it to `^8.23.0`.
@@ -1859,4 +1859,36 @@ Offline checks live in `server/src/media/apicity-0320.test.ts`,
 `server/src/media/nunchux.test.ts` (submit, lookup and download through a
 local stub for each new Nunchux path), `server/src/media/wavespeed.test.ts`,
 `server/src/media/frontier.test.ts`, `server/src/media/input-limits.test.ts`
+and the regenerated generation-input goldens. No provider was called.
+
+## 63. Nunchux Wan 3.0 Prime (2026-12-02)
+
+Videobook lists `nunchux:wan3.0-video-prime` (vb-mj42o), so the Nunchux
+frontier gap from §62 is gone and `FRONTIER_CATALOG_GAPS` again holds no
+Nunchux row. The 2026-11-30 boards rank Wan 3.0 #1 for text-to-video and
+reference video, and both rows name Nunchux Prime.
+
+- Scope (mayor ruling on vb-mj42o): Prime alone. It shares the Nunchux Wan
+  3.0 entry: text, frames (a first frame and an optional last frame) and
+  references (up to 10 images, 5 videos and 5 audio clips of 15 s in all),
+  on the same `v1.alibaba.services.aigc.videoGeneration.videoSynthesis`
+  submit, polled through `v1.alibaba.tasks` as a `nunchux_media` task.
+  Nunchux refuses a `video` item for Wan 3.0 and Prime, so there is no
+  Nunchux Prime edit; no board names one.
+- Default request: 1080P and 12 seconds in every mode, the same 1080p as the
+  WaveSpeed Prime entries. Nunchux has no 4K tier. `@apicity/cost` prices
+  Prime at $0.068 / $0.14 / $0.28 per second for 480P / 720P / 1080P, so the
+  default estimates at $3.36, and a reference video adds its seconds up to
+  15 (a 4 s clip: $4.48).
+- Still left out: `wan2.7-t2v`, `wan2.7-i2v`, `wan2.7-r2v`,
+  `happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1.0-r2v`,
+  `happyhorse-1.1-t2v`, `happyhorse-1.1-i2v`, `happyhorse-1.1-r2v`,
+  `dreamina-seedance-2-0-fast-260128` and
+  `dreamina-seedance-2-0-mini-260615`. No 2026-11-30 top 10 names them, and
+  the operator's rule is the top 10 of each board.
+
+Offline checks: `server/src/media/nunchux.test.ts` (each mode's request,
+default and estimate against the `@apicity/cost` row, and a submit, poll and
+download through the local stub), `server/src/media/apicity-0320.test.ts`,
+`server/src/media/model-family.test.ts`, `server/src/media/frontier.test.ts`
 and the regenerated generation-input goldens. No provider was called.

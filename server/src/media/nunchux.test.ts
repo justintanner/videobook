@@ -51,7 +51,7 @@ const IMAGE_REF = "22222222-2222-4222-8222-222222222222";
 const VIDEO_REF = "33333333-3333-4333-8333-333333333333";
 
 const NOT_OFFERED = [
-  "wan3.0-video-prime", "wan2.7-t2v", "wan2.7-i2v", "wan2.7-r2v",
+  "wan2.7-t2v", "wan2.7-i2v", "wan2.7-r2v",
   "happyhorse-1.1-t2v", "happyhorse-1.1-i2v", "happyhorse-1.1-r2v",
   "happyhorse-1.0-t2v", "happyhorse-1.0-i2v", "happyhorse-1.0-r2v",
   "dreamina-seedance-2-0-fast-260128", "dreamina-seedance-2-0-mini-260615",
@@ -62,6 +62,7 @@ const UNPRICED = ["gemini-3.1-flash-image", "gemini-3-pro-image"].sort();
 
 const REQUEST_SCHEMAS: Readonly<Record<string, ZodType>> = {
   "wan3.0-video": NunchuxAlibabaVideoSynthesisRequestSchema,
+  "wan3.0-video-prime": NunchuxAlibabaVideoSynthesisRequestSchema,
   "wan2.7-videoedit": NunchuxAlibabaVideoSynthesisRequestSchema,
   "happyhorse-1.0-video-edit": NunchuxAlibabaVideoSynthesisRequestSchema,
   "dreamina-seedance-2-5-260628": NunchuxBytedanceGenerationTasksRequestSchema,
@@ -123,7 +124,7 @@ describe("Nunchux catalog", () => {
       ...enumModels(NunchuxVideosGenerationsRequestSchema),
     ];
     expect(accepted.filter((model) => !PRICED.includes(model)).sort()).toEqual(UNPRICED);
-    expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:"))).toEqual(["nunchux:wan3.0-video-prime"]);
+    expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:"))).toEqual([]);
   });
 
   it.each(OFFERED.filter((apiId) => apiId !== "gemini-nano-banana-2.1" && !apiId.startsWith("gpt-image-")))("%s builds every mode as a request apicity's schema accepts and @apicity/cost prices", async (apiId) => {
@@ -174,6 +175,41 @@ describe("Nunchux catalog", () => {
     expect(refusal(wan, { prompt: "x", refUrls: { first_frame: [FRAME], image: [FRAME] } })).toMatch(/Frames can't be combined with reference media/u);
     expect(refusal(wan, { prompt: "x", refUrls: { last_frame: [LAST] } })).toMatch(/A last frame needs a first frame/u);
     expect(resolveModel(wan).entry.rules?.refDurationMs?.audio).toEqual({ minimum: 0, maximum: 15_000, maximumTotal: 15_000 });
+  });
+
+  it("offers Wan 3.0 Prime in text, frames and references with a 1080P default priced at Nunchux's $0.28 per second", async () => {
+    const prime = "nunchux:wan3.0-video-prime";
+    const PRIME_RATES = { "480P": 0.068, "720P": 0.14, "1080P": 0.28 } as const;
+    const model = resolveModel(prime);
+    expect(model).toMatchObject({ title: "Wan 3.0 Prime (Nunchux)", entry: { operations: ["text_to_video", "image_to_video", "reference_to_video"] } });
+    expect(model.modes.map((mode) => mode.id)).toEqual(["t2v", "i2v", "r2v"]);
+    expect(model.options.find((option) => option.name === "resolution")).toMatchObject({ enumValues: ["480P", "720P", "1080P"], defaultValue: "1080P" });
+    expect(model.slots.map((slot) => [slot.role, slot.max])).toEqual(resolveModel("nunchux:wan3.0-video").slots.map((slot) => [slot.role, slot.max]));
+    for (const mode of model.modes) {
+      const call = { prompt: "a red boat drifts", refUrls: modeRefs(prime, mode.id), mode: mode.id };
+      const built = request(prime, call);
+      expect(built, mode.id).toMatchObject({ model: "wan3.0-video-prime", parameters: { resolution: "1080P", duration: 12, watermark: false } });
+      expect(NunchuxAlibabaVideoSynthesisRequestSchema.safeParse(built).success, mode.id).toBe(true);
+      const priced = await estimate(prime, call);
+      expect(priced, mode.id).toEqual({ usd: computeEstimate({ provider: "nunchux", payload: built }).usd, warnings: [] });
+      expect(priced.usd, mode.id).toBeCloseTo(12 * PRIME_RATES["1080P"], 9);
+    }
+    for (const resolution of ["480P", "720P"] as const) {
+      expect((await estimate(prime, { prompt: "a red boat drifts", options: { resolution, duration: 5 } })).usd).toBeCloseTo(5 * PRIME_RATES[resolution], 9);
+    }
+    const referenced = { prompt: "a walk", mode: "r2v", refUrls: { video: [CLIP] } };
+    expect((await estimate(prime, referenced, { inputDurationSeconds: 4 })).usd).toBeCloseTo((12 + 4) * PRIME_RATES["1080P"], 9);
+    expect(await estimate(prime, referenced)).toMatchObject({ usd: 0, warnings: [expect.stringContaining("inputDurationSeconds")] });
+    const edit = { model: "wan3.0-video-prime", input: { prompt: "make it night", media: [{ type: "video", url: CLIP }] } };
+    expect(NunchuxAlibabaVideoSynthesisRequestSchema.safeParse(edit).success).toBe(false);
+  });
+
+  it("still leaves the eleven other newly priced Nunchux ids out of the catalog", () => {
+    expect(NOT_OFFERED).toHaveLength(11);
+    for (const apiId of NOT_OFFERED) {
+      expect(PRICED, apiId).toContain(apiId);
+      expect(MODEL_ENTRIES.some((entry) => entry.id === `nunchux:${apiId}`), apiId).toBe(false);
+    }
   });
 
   it("sends Wan 2.7 and HappyHorse edits their source video and follows its length unless a duration is set", async () => {
@@ -234,6 +270,7 @@ describe("Nunchux catalog", () => {
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 3], ["i2i", 3]]);
     expect(boards("wan3.0-video")).toEqual([["t2v", 1], ["r2v", 1]]);
+    expect(boards("wan3.0-video-prime")).toEqual([["t2v", 1], ["r2v", 1]]);
     expect(boards("MiniMax-H3")).toEqual([["t2v", 3], ["i2v", 7], ["r2v", 2]]);
     expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 5]]);
     expect(boards("wan2.7-videoedit")).toEqual([["v2v", 9]]);
@@ -549,6 +586,31 @@ describe("Nunchux provider tasks", () => {
       expect(listPrice).toBeCloseTo(family.family === "kling" ? 5 * 0.157 : 5 * 0.094, 9);
       expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({ model: endpoint, basis: "estimated", costUsd: expect.closeTo(listPrice, 6), warnings: [] });
     }
+  });
+
+  it("submits Wan 3.0 Prime on the Alibaba synthesis path, polls its Alibaba task and records the Prime price", async () => {
+    const assetId = await submitted({ model: "nunchux:wan3.0-video-prime", prompt: "a walk across the floor", refs: { first_frame: [FRAME] } });
+    const submit = recorded.find((entry) => entry.method === "POST")!;
+    expect(submit).toMatchObject({ path: "/v1/alibaba/services/aigc/video-generation/video-synthesis", authorization: "Bearer local-nunchux-key" });
+    const body = { model: "wan3.0-video-prime", input: { prompt: "a walk across the floor", media: [{ type: "first_frame", url: FRAME }] }, parameters: { resolution: "1080P", duration: 12, watermark: false } };
+    expect(JSON.parse(submit.body)).toEqual(body);
+    expect(engine.jobs.pending.read(assetId)).toMatchObject({ ok: true, value: { taskId: "nunchux-wan-video-task", taskType: "nunchux_media", meta: { nunchuxModel: "wan3.0-video-prime" } } });
+    const usage = () => engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
+    expect(usage()).toMatchObject({ provider: "nunchux", model: "wan3.0-video-prime", status: "pending", basis: "estimated", costUsd: expect.closeTo(12 * 0.28, 6), warnings: [] });
+    expect(computeEstimate({ provider: "nunchux", payload: body }).usd).toBeCloseTo(12 * 0.28, 9);
+
+    const bookId = engine.book.get().bookId;
+    pollReply = { code: 200, body: { output: { task_id: "nunchux-wan-video-task", model: "wan3.0-video-prime", task_status: "RUNNING" } } };
+    expect((await pollPendingProviderTasks(engine, bookId)).pending).toEqual([expect.objectContaining({ assetId, taskType: "nunchux_media", state: "running" })]);
+    expect(recorded.filter((entry) => entry.method === "GET").map((entry) => entry.path)).toEqual(["/v1/alibaba/tasks/nunchux-wan-video-task"]);
+
+    pollReply = { code: 200, body: { output: { task_id: "nunchux-wan-video-task", model: "wan3.0-video-prime", task_status: "SUCCEEDED", video_url: `${baseURL}/outputs/clip.mp4` }, usage: { output_video_duration: 12, duration: 12, video_count: 1 } } };
+    const finished = await pollPendingProviderTasks(engine, bookId);
+    expect(finished.completed).toEqual([expect.objectContaining({ assetId, taskType: "nunchux_media" })]);
+    await waitForJob(finished.completed[0]!.jobId, testBudget(30_000));
+    const stored = await engine.files.read(assetId, "original.mp4");
+    expect(stored.ok && Buffer.from(stored.value)).toEqual(mp4);
+    expect(usage()).toMatchObject({ status: "completed" });
   });
 
   it("generates MiniMax H3 Fast in one call, stores the returned clip and prices the requested seconds", async () => {

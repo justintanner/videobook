@@ -98,7 +98,7 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "video:veo-3-1": ["fal:fal-ai/veo3.1", "machgen:Veo-3.1"],
   "video:heygen-video": ["fal:heygen/heygen-video/text-to-video", "wavespeed:heygen/video-1.0/image-to-video"],
   "video:flux-3": ["fal:blackforestlabs/flux-3/text-to-video", "wavespeed:black-forest-labs/flux-3/image-to-video"],
-  "video:wan-3-0-prime": ["kie:wan/3-0-video-prime", "fal:alibaba/wan-3.0-prime/text-to-video", "alibaba:wan3.0-video-prime"],
+  "video:wan-3-0-prime": ["kie:wan/3-0-video-prime", "fal:alibaba/wan-3.0-prime/text-to-video", "nunchux:wan3.0-video-prime", "alibaba:wan3.0-video-prime"],
   "video:h3-max-turbo": ["fal:minimax/h3-max-turbo/text-to-video", "fal:minimax/h3-max-turbo/extend-video"],
   "video:ltx-2-5-fast": ["kie:ltx/2-5-fast-text-to-video", "kie:ltx/2-5-fast-audio-to-video", "fal:lightricks/ltx-2.5/text-to-video/fast"],
   "video:ltx-2-5-pro": ["kie:ltx/2-5-pro-image-to-video", "fal:lightricks/ltx-2.5/image-to-video/pro"],

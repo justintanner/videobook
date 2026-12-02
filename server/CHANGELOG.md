@@ -35,6 +35,13 @@ and the package uses [Semantic Versioning](https://semver.org/).
   estimates at, for example, $2.82 on WaveSpeed Kling 4.0, $1.13 on Kling 4.0
   Flash, $3.60 on Wan 3.0 Prime, $0.96 on MAGI-2 and $0.36 on MiniMax H3 Fast.
   The WaveSpeed spicy variants of Wan 3.0 and Wan 3.0 Prime are not offered.
+- Wan 3.0 Prime on Nunchux, for text, frames and references (#1 for text and
+  reference video on the 2026-11-30 boards). It starts at 1080P, and 480P and
+  720P can be chosen. At $0.28 a second, a 12-second clip at the default
+  estimates at $3.36; a reference video adds its seconds, up to 15. Nunchux
+  takes no video edit for Wan 3.0 Prime. The other Nunchux models that
+  `@apicity/cost` 0.32.0 newly prices (Wan 2.7, HappyHorse 1.0 and 1.1
+  generation, Seedance 2.0 Fast and Mini) are still not offered.
 - More choices on models already listed: prompt expansion on the WaveSpeed
   MiniMax H3 video edit, MP4 or MOV output on WaveSpeed Seedance 2.5, and
   1080p on Nunchux Seedance 2.0 (the default stays 720p; a 5-second 16:9 clip
