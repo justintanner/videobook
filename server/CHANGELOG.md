@@ -114,6 +114,13 @@ and the package uses [Semantic Versioning](https://semver.org/).
   section replaces it.
 - `/timewarp` and the `timewarp_video` tool.
 
+### Security
+
+- Dependencies move to patched releases: `videobook-engine` 5.9.4, whose book
+  archives now use `tar` 8.0.5 (fixing 18 `tar` advisories, 17 of them high;
+  archives exported before the update still import), `cross-spawn` 7.1.2 and
+  `terser` 5.51.4. `npm audit` reports no vulnerabilities.
+
 ## [0.10.0] - 2026-11-30
 
 ### Added
