@@ -15,7 +15,7 @@ import { FFPROBE, bundledFfprobe, libavformatVersion, readsDurationFromMvhd } fr
 import { inspectServerOwner } from "../server-lock.js";
 import { readOnePasswordSettings, type OnePasswordResolution } from "../one-password.js";
 import { remotionBrowserDir, remotionCacheRoot } from "../remotion/browser.js";
-import { resolveYtdlp, ytdlpCookiesSetting, ytdlpImpersonateTargets, type YtdlpCookiesSetting } from "../ytdlp-binary.js";
+import { researchProxySetting, resolveYtdlp, ytdlpCookiesSetting, ytdlpImpersonateTargets, type YtdlpCookiesSetting } from "../ytdlp-binary.js";
 
 export type CheckStatus = "ok" | "warn" | "fail";
 
@@ -195,6 +195,30 @@ async function ytdlpCheck(): Promise<DoctorCheck> {
   });
 }
 
+function researchProxyCheck(): DoctorCheck {
+  const proxy = researchProxySetting();
+  if (!proxy) {
+    return check({ id: "research-proxy", label: "Research proxy", status: "ok", detail: "not set; research downloads go direct", required: false });
+  }
+  if (!proxy.usable) {
+    return check({
+      id: "research-proxy",
+      label: "Research proxy",
+      status: "warn",
+      detail: "VIDEOBOOK_RESEARCH_PROXY is not an http:// address; research downloads go direct",
+      remedy: "Set VIDEOBOOK_RESEARCH_PROXY to an http://host:port address, or unset it.",
+      required: false,
+    });
+  }
+  return check({
+    id: "research-proxy",
+    label: "Research proxy",
+    status: "ok",
+    detail: `${proxy.address}; one more try through it for research downloads TikTok refuses with status code 10231`,
+    required: false,
+  });
+}
+
 function sharedObjects(pattern: RegExp): string[] {
   const report = process.report.getReport() as { sharedObjects?: string[] };
   return (report.sharedObjects ?? []).filter((name) => pattern.test(name));
@@ -360,6 +384,7 @@ async function collectDoctorChecks(): Promise<DoctorCheck[]> {
     await binaryCheck("ffmpeg", "ffmpeg", FFMPEG, bundledPath("ffmpeg-static"), "VIDEOBOOK_FFMPEG_PATH"),
     await binaryCheck("ffprobe", "ffprobe", FFPROBE, bundledFfprobe(), "VIDEOBOOK_FFPROBE_PATH", ffprobeVersionWarning),
     await ytdlpCheck(),
+    researchProxyCheck(),
     nativeCoreCheck(),
     searchRuntimeCheck(),
     await renderBrowserCheck(),

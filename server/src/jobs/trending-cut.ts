@@ -5,6 +5,7 @@ import { activeBookEngine } from "../book-context.js";
 import { appendDiagnostic } from "../diagnostics.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { queue, registerJobHandler } from "../queue.js";
+import { readResearchRoute } from "../research-exit.js";
 import { resolveCriteria } from "../trending/authenticity.js";
 import type { CoverFetchPolicy } from "../trending/cover.js";
 import { buildDayBook, syncDayBookDownloads } from "../trending/day-book.js";
@@ -60,6 +61,17 @@ export function recordDownloadOutcome(download: TrendingRunRecord["downloads"][n
   }
 }
 
+export async function recordDownloadRoute(
+  day: Engine, download: TrendingRunRecord["downloads"][number], job: Job,
+): Promise<void> {
+  if (job.state !== "done" && job.state !== "failed" && job.state !== "aborted") return;
+  const route = download.artifactId ? await readResearchRoute(day, download.artifactId, job.id) : null;
+  if (route) download.via = route.via;
+  else delete download.via;
+  if (route?.exit) download.exit = route.exit;
+  else delete download.exit;
+}
+
 export async function enqueueResearchDownload(
   engine: Engine, schedule: TrendingSchedule, run: TrendingRunRecord,
   download: TrendingRunRecord["downloads"][number], enqueue: typeof queue.enqueue = queue.enqueue,
@@ -80,6 +92,7 @@ export async function enqueueResearchDownload(
   download.queueJobId = job.id;
   download.attempts = attempt;
   recordDownloadOutcome(download, job);
+  await recordDownloadRoute(engine, download, job);
   if (run.notebookId) {
     const result = await mutateNotebook(engine, run.notebookId, "trending-download", (notebook) => ({
       ...notebook,

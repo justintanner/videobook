@@ -22,7 +22,7 @@ describe('videobook doctor', () => {
     const report = JSON.parse(result.stdout) as { ok: boolean; checks: DoctorCheck[] }
     expect(report.ok).toBe(true)
     expect(report.checks.map((check) => check.id)).toEqual([
-      'node', 'data-home', 'har-capture', 'library', 'ffmpeg', 'ffprobe', 'yt-dlp', 'native-runtime', 'search-runtime', 'render-browser', 'one-password', 'provider-keys', 'owner',
+      'node', 'data-home', 'har-capture', 'library', 'ffmpeg', 'ffprobe', 'yt-dlp', 'research-proxy', 'native-runtime', 'search-runtime', 'render-browser', 'one-password', 'provider-keys', 'owner',
     ])
     const byId = new Map(report.checks.map((check) => [check.id, check]))
     expect(byId.get('data-home')?.detail).toContain(`${home} (VIDEOBOOK_HOME)`)
@@ -73,6 +73,22 @@ describe('videobook doctor', () => {
     expect(unreadable.stdout).toMatch(/warn\s+yt-dlp\s+.*no-yt-dlp \(VIDEOBOOK_YTDLP_PATH\); impersonation: none; cookies: .*missing-cookies\.txt \(not readable\)/u)
     expect(unreadable.stdout).toContain('fix: Point VIDEOBOOK_YTDLP_COOKIES at a readable Netscape cookies file, or unset it.')
   }, testBudget(60_000))
+
+  it('says in one line whether a research proxy is configured, without its credentials', async () => {
+    const home = join(await tempDir(), 'home')
+    const unset = await runCli(['doctor', '--home', home], cliEnv({ VIDEOBOOK_RESEARCH_PROXY: '' }))
+    expect(unset.stdout).toMatch(/^ok\s+Research proxy\s+not set; research downloads go direct$/mu)
+
+    const configured = await runCli(['doctor', '--home', home], cliEnv({ VIDEOBOOK_RESEARCH_PROXY: 'http://exit-user:exit-secret@127.0.0.1:18080' }))
+    expect(configured.stdout).toMatch(/^ok\s+Research proxy\s+http:\/\/127\.0\.0\.1:18080; one more try through it for research downloads TikTok refuses with status code 10231$/mu)
+    expect(configured.stdout.match(/Research proxy/gu)).toHaveLength(1)
+    expect(configured.stdout + configured.stderr).not.toContain('exit-secret')
+
+    const unusable = await runCli(['doctor', '--home', home], cliEnv({ VIDEOBOOK_RESEARCH_PROXY: 'socks5://127.0.0.1:18080' }))
+    expect(unusable.code, unusable.stdout + unusable.stderr).toBe(0)
+    expect(unusable.stdout).toMatch(/^warn\s+Research proxy\s+VIDEOBOOK_RESEARCH_PROXY is not an http:\/\/ address; research downloads go direct$/mu)
+    expect(unusable.stdout).toContain('fix: Set VIDEOBOOK_RESEARCH_PROXY to an http://host:port address, or unset it.')
+  }, testBudget(90_000))
 
   it('fails with the install remedy when ffmpeg cannot run', async () => {
     const home = join(await tempDir(), 'home')

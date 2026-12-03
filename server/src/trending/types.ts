@@ -211,6 +211,24 @@ export interface TrendingSubstitution {
   at: string;
 }
 
+export type TrendingDownloadVia = "direct" | "exit";
+
+export interface TrendingExitCheck {
+  checkedAt: string;
+  ok: boolean;
+  country?: string;
+  reason?: string;
+}
+
+export interface TrendingDownloadExit extends TrendingExitCheck {
+  tried: boolean;
+}
+
+export interface TrendingDownloadRoute {
+  via: TrendingDownloadVia;
+  exit?: TrendingDownloadExit;
+}
+
 export interface TrendingRunRecord {
   date: string;
   cutAt: string;
@@ -231,6 +249,8 @@ export interface TrendingRunRecord {
     nextRetryAt?: string;
     status: "pending" | "completed" | "failed";
     error?: string;
+    via?: TrendingDownloadVia;
+    exit?: TrendingDownloadExit;
     archivedAt?: string;
   }[];
   spend: number;

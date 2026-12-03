@@ -122,6 +122,8 @@ which `.env` is read.
 
 Caches live in `~/.cache/videobook`. Other settings: `PORT`,
 `VIDEOBOOK_FFMPEG_PATH`, `VIDEOBOOK_FFPROBE_PATH`, `VIDEOBOOK_YTDLP_PATH`,
+`VIDEOBOOK_RESEARCH_PROXY` (one more try through an `http://` proxy for research
+picks TikTok refuses with status code 10231),
 `VIDEOBOOK_REMOTION_CACHE_DIR`, `VIDEOBOOK_MODEL_CACHE_DIR`,
 `VIDEOBOOK_DOWNLOADS_DIR` and `VIDEOBOOK_LOG_LEVEL`.
 

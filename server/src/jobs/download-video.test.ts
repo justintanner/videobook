@@ -1,6 +1,8 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { access, chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Client } from "@modelcontextprotocol/client";
@@ -24,6 +26,7 @@ import { createTestClient } from "../test-client.js";
 import { testBudget } from "../test-budget.js";
 import { materializeVideoFixture } from "../test-media-fixtures.js";
 import { ytdlpRunOptions } from "../ytdlp-binary.js";
+import { RESEARCH_EXIT_CHECK_URL, RESEARCH_ROUTE_METADATA_KEY } from "../research-exit.js";
 
 type FakeStep = "probe" | "info" | "download";
 
@@ -37,6 +40,8 @@ interface FakeYtdlpConfig {
   targets?: string;
   error?: string;
   failures?: Partial<Record<FakeStep, number>>;
+  refuse?: "direct" | "always";
+  hangThroughProxy?: boolean;
 }
 
 const TIKTOK_URL = "https://www.tiktok.com/@creator/video/7430000000000000001";
@@ -63,6 +68,9 @@ const FAKE_YTDLP_SCRIPT = [
   "const cookies = cookiesAt < 0 ? null : fs.readFileSync(args[cookiesAt + 1], \"utf8\");",
   "fs.appendFileSync(path.join(__dirname, \"calls.jsonl\"), JSON.stringify({ step, args, cookies }) + \"\\n\");",
   "if (step === \"probe\") { process.stdout.write(config.targets); process.exit(0); }",
+  "const proxied = args.includes(\"--proxy\");",
+  "if (config.refuse === \"always\" || (config.refuse === \"direct\" && !proxied)) { process.stderr.write(\"ERROR: [TikTok] 7430000000000000001: Video not available, status code 10231\\n\"); process.exit(1); }",
+  "if (proxied && config.hangThroughProxy) { setInterval(() => undefined, 1000); return; }",
   "if (cookies !== null) fs.appendFileSync(args[cookiesAt + 1], \"# rewritten by yt-dlp\\n\");",
   "const counter = path.join(__dirname, step + \".count\");",
   "const count = (fs.existsSync(counter) ? Number(fs.readFileSync(counter, \"utf8\")) : 0) + 1;",
@@ -79,6 +87,8 @@ async function writeFakeYtdlp(directory: string, config: FakeYtdlpConfig = {}): 
     targets: config.targets ?? IMPERSONATE_TARGETS,
     error: config.error ?? FORBIDDEN,
     failures: config.failures ?? {},
+    ...(config.refuse ? { refuse: config.refuse } : {}),
+    ...(config.hangThroughProxy ? { hangThroughProxy: true } : {}),
     info: { title: "Rank one", uploader: "creator", extractor: "TikTok", ext: "mp4", vcodec: "h264", duration: 1 },
     fixture,
   }));
@@ -707,4 +717,304 @@ describe("download_video job failure reasons", () => {
     expect(download?.args.slice(-7)).toEqual(["--progress", "--newline", "--merge-output-format", "mp4", "--no-playlist", "--", OTHER_URL]);
     expect(await fakeCalls(fakeDir, "probe")).toEqual([]);
   });
+});
+
+describe("research downloads TikTok refuses with status code 10231", () => {
+  const previousPath = process.env.VIDEOBOOK_YTDLP_PATH;
+  const previousProxy = process.env.VIDEOBOOK_RESEARCH_PROXY;
+  const POST_URL = "http://127.0.0.1:9/@creator/video/7430000000000000001";
+  const REFUSED = "geo-blocked: 7430000000000000001: TikTok shows this post only in its home region (status code 10231, cross_border_violation)";
+  let client: Client;
+  let dir: string;
+  let fakeDir: string;
+  let engine: Engine;
+  let sleeps: number[];
+  let clock: number;
+  let servers: Server[];
+
+  interface ProxyRequest {
+    method?: string;
+    url?: string;
+    host?: string;
+  }
+
+  beforeAll(async () => {
+    await queue.start();
+  });
+
+  afterAll(async () => {
+    await queue.stop();
+  }, testBudget(30_000));
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "videobook-research-exit-"));
+    fakeDir = await mkdtemp(join(tmpdir(), "videobook-research-exit-ytdlp-"));
+    client = await createTestClient(dir);
+    engine = createEngineForTest(dir);
+    registerJobHandler("process_video", async () => ({ stubbed: true }));
+    servers = [];
+    sleeps = [];
+    clock = 1_000_000;
+    configureDownloadClockForTests({
+      now: () => clock,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+    });
+    delete process.env.VIDEOBOOK_RESEARCH_PROXY;
+  });
+
+  afterEach(async () => {
+    configureDownloadClockForTests(null);
+    restoreEnv("VIDEOBOOK_YTDLP_PATH", previousPath);
+    restoreEnv("VIDEOBOOK_RESEARCH_PROXY", previousProxy);
+    for (const server of servers) {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    await client?.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    await rm(fakeDir, { recursive: true, force: true });
+  });
+
+  async function listen(server: Server): Promise<string> {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+
+  async function standInProxy(answer: string | null): Promise<{ url: string; requests: ProxyRequest[] }> {
+    const requests: ProxyRequest[] = [];
+    const server = createServer((request, response) => {
+      requests.push({ method: request.method, url: request.url, host: request.headers.host });
+      if (answer === null) return;
+      response.writeHead(200, { "content-type": "text/plain" });
+      response.end(`fl=1\nh=www.cloudflare.com\nip=203.0.113.7\nts=0\nvisit_scheme=http\ncolo=BKK\nloc=${answer}\ntls=off\n`);
+    });
+    servers.push(server);
+    return { url: await listen(server), requests };
+  }
+
+  async function closedPort(): Promise<string> {
+    const server = createServer();
+    const url = await listen(server);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    return url;
+  }
+
+  async function useFake(config: FakeYtdlpConfig): Promise<void> {
+    process.env.VIDEOBOOK_YTDLP_PATH = await writeFakeYtdlp(fakeDir, config);
+  }
+
+  async function startDownload(options: { research?: boolean; attempt?: boolean } = {}): Promise<{ artifactId: string; jobId: string }> {
+    const created = await engine.artifacts.create("video", "#1 creator");
+    if (!created.ok) throw new Error(created.error.message);
+    const artifactId = created.value.artifactId;
+    const jobId = `research-download-${artifactId}`;
+    await queue.enqueue(jobId, {
+      type: "download_video",
+      bookId: engine.book.get().bookId,
+      assetId: artifactId,
+      assetDir: created.value.path,
+      url: POST_URL,
+      exportVideos: false,
+      full: true,
+      sourcePrefix: "tiktok",
+      ...(options.research === false ? {} : { research: { rank: 1, videoId: "7430000000000000001", country: "TH", scheduleId: "th-daily" } }),
+      ...(options.research === false || options.attempt === false ? {} : { researchAttempt: 1 }),
+    });
+    return { artifactId, jobId };
+  }
+
+  async function route(artifactId: string): Promise<Record<string, unknown> | null> {
+    const recorded = await engine.metadata.artifacts.read<Record<string, unknown>>(artifactId, RESEARCH_ROUTE_METADATA_KEY);
+    return recorded.ok ? recorded.value : null;
+  }
+
+  function queueJobId(artifactId: string): number {
+    return engine.jobs.queue.list({ type: "download_video", artifactId })[0]!.id;
+  }
+
+  async function proxiedCalls(): Promise<FakeYtdlpCall[]> {
+    return (await fakeCalls(fakeDir)).filter((call) => call.args.includes("--proxy"));
+  }
+
+  async function failure(artifactId: string): Promise<unknown> {
+    const recorded = await engine.metadata.artifacts.read<Record<string, unknown>>(artifactId, DOWNLOAD_FAILURE_METADATA_KEY);
+    if (!recorded.ok) return null;
+    const { failedAt: _failedAt, ...rest } = recorded.value;
+    return rest;
+  }
+
+  it("never passes --proxy and keeps today's failure text when VIDEOBOOK_RESEARCH_PROXY is unset", async () => {
+    const proxy = await standInProxy("TH");
+    await useFake({ refuse: "always" });
+    const { artifactId, jobId } = await startDownload();
+
+    await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${REFUSED}`));
+
+    expect((await fakeCalls(fakeDir)).map((call) => call.step)).toEqual(["info"]);
+    expect(await proxiedCalls()).toEqual([]);
+    expect(proxy.requests).toEqual([]);
+    expect(await route(artifactId)).toBeNull();
+    expect(await failure(artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
+    expect(sleeps).toEqual([]);
+
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    const configured = await startDownload();
+    await expect(waitForJob(configured.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${configured.jobId} failed: ${REFUSED}`));
+    expect(proxy.requests).toHaveLength(1);
+    expect((await proxiedCalls()).map((call) => call.step)).toEqual(["info"]);
+  }, testBudget(90_000));
+
+  it("delivers a refused pick through the exit when the check finds the schedule's country", async () => {
+    const proxy = await standInProxy("TH");
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    await useFake({ refuse: "direct" });
+    const { artifactId, jobId } = await startDownload();
+
+    await waitForJob(jobId, testBudget(60_000));
+
+    expect(proxy.requests).toEqual([{ method: "GET", url: RESEARCH_EXIT_CHECK_URL, host: "www.cloudflare.com" }]);
+    const calls = await fakeCalls(fakeDir);
+    expect(calls.map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true], ["download", true]]);
+    expect(await route(artifactId)).toEqual({
+      jobId: queueJobId(artifactId),
+      via: "exit",
+      exit: { checkedAt: new Date(1_000_000).toISOString(), ok: true, country: "TH", tried: true },
+    });
+    expect(await failure(artifactId)).toBeNull();
+    expect(engine.jobs.queue.list({ type: "download_video", artifactId })[0]?.state).toBe("done");
+    expect(sleeps).toEqual([5_000]);
+  }, testBudget(90_000));
+
+  it("keeps today's failure without a try through the exit when the check gets no answer", async () => {
+    process.env.VIDEOBOOK_RESEARCH_PROXY = await closedPort();
+    await useFake({ refuse: "direct" });
+    const refusedPort = await startDownload();
+    const started = Date.now();
+
+    await expect(waitForJob(refusedPort.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${refusedPort.jobId} failed: ${REFUSED}`));
+
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(await proxiedCalls()).toEqual([]);
+    expect(await route(refusedPort.artifactId)).toEqual({
+      jobId: queueJobId(refusedPort.artifactId),
+      via: "direct",
+      exit: { checkedAt: new Date(1_000_000).toISOString(), ok: false, tried: false, reason: "no answer: ECONNREFUSED" },
+    });
+    expect(await failure(refusedPort.artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
+    expect(sleeps).toEqual([]);
+
+    configureDownloadClockForTests({ now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; }, exitCheckTimeoutMs: 200 });
+    const silent = await standInProxy(null);
+    process.env.VIDEOBOOK_RESEARCH_PROXY = silent.url;
+    const unanswered = await startDownload();
+
+    await expect(waitForJob(unanswered.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${unanswered.jobId} failed: ${REFUSED}`));
+
+    expect(silent.requests).toHaveLength(1);
+    expect(await proxiedCalls()).toEqual([]);
+    expect(await route(unanswered.artifactId)).toMatchObject({ via: "direct", exit: { ok: false, tried: false, reason: "no answer in 0.2 s" } });
+    expect(sleeps).toEqual([]);
+  }, testBudget(90_000));
+
+  it("does not use an exit that leaves from another country and names that country", async () => {
+    const proxy = await standInProxy("FI");
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    await useFake({ refuse: "direct" });
+    const { artifactId, jobId } = await startDownload();
+
+    await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${REFUSED}`));
+
+    expect(proxy.requests).toHaveLength(1);
+    expect(await proxiedCalls()).toEqual([]);
+    expect(await route(artifactId)).toEqual({
+      jobId: queueJobId(artifactId),
+      via: "direct",
+      exit: { checkedAt: new Date(1_000_000).toISOString(), ok: false, country: "FI", tried: false, reason: "the exit leaves from FI, wanted TH" },
+    });
+    expect(await failure(artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
+  }, testBudget(90_000));
+
+  it("keeps today's failure when TikTok refuses the post through the exit as well", async () => {
+    const proxy = await standInProxy("TH");
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    await useFake({ refuse: "always" });
+    const { artifactId, jobId } = await startDownload();
+
+    await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${REFUSED}`));
+
+    const calls = await fakeCalls(fakeDir);
+    expect(calls.map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true]]);
+    expect(await route(artifactId)).toEqual({
+      jobId: queueJobId(artifactId),
+      via: "exit",
+      exit: { checkedAt: new Date(1_000_000).toISOString(), ok: true, country: "TH", tried: true, reason: REFUSED },
+    });
+    expect(await failure(artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
+    expect(sleeps).toEqual([5_000]);
+  }, testBudget(90_000));
+
+  it("never uses the proxy for other downloads or for research failures other than 10231", async () => {
+    const proxy = await standInProxy("TH");
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    await useFake({ refuse: "always" });
+    const userLink = await startDownload({ research: false });
+    await expect(waitForJob(userLink.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${userLink.jobId} failed: ${REFUSED}`));
+    const remakeCandidate = await startDownload({ attempt: false });
+    await expect(waitForJob(remakeCandidate.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${remakeCandidate.jobId} failed: ${REFUSED}`));
+
+    await useFake({ failures: { info: 9 }, error: "[TikTok] 7430000000000000001: Video unavailable" });
+    const unavailable = await startDownload();
+    await expect(waitForJob(unavailable.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${unavailable.jobId} failed: unavailable: 7430000000000000001: Video unavailable`));
+
+    await useFake({});
+    const delivered = await startDownload();
+    await waitForJob(delivered.jobId, testBudget(60_000));
+
+    expect(proxy.requests).toEqual([]);
+    expect(await proxiedCalls()).toEqual([]);
+    expect(await route(userLink.artifactId)).toBeNull();
+    expect(await route(remakeCandidate.artifactId)).toBeNull();
+    expect(await route(unavailable.artifactId)).toEqual({ jobId: queueJobId(unavailable.artifactId), via: "direct" });
+    expect(await route(delivered.artifactId)).toEqual({ jobId: queueJobId(delivered.artifactId), via: "direct" });
+    expect(sleeps).toEqual([]);
+  }, testBudget(120_000));
+
+  it("adds only the proxy to the arguments of the try through the exit", async () => {
+    const proxy = await standInProxy("TH");
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    await useFake({ refuse: "direct" });
+    const exit = await startDownload();
+    await waitForJob(exit.jobId, testBudget(60_000));
+    await useFake({});
+    const direct = await startDownload();
+    await waitForJob(direct.jobId, testBudget(60_000));
+
+    const [directInfo, exitInfo, exitDownload, , directDownload] = await fakeCalls(fakeDir);
+    const withProxy = (args: readonly string[]) => [...args.slice(0, -2), "--proxy", proxy.url, ...args.slice(-2)];
+    const anyOutput = (args: readonly string[]) => args.map((arg, index) => args[index - 1] === "-o" ? "<output>" : arg);
+    expect(directInfo?.args.includes("--proxy")).toBe(false);
+    expect(exitInfo?.args).toEqual(withProxy(directInfo?.args ?? []));
+    expect(anyOutput(exitDownload?.args ?? [])).toEqual(withProxy(anyOutput(directDownload?.args ?? [])));
+    expect(exitDownload?.args.filter((arg) => arg === "--proxy")).toHaveLength(1);
+  }, testBudget(120_000));
+
+  it("stops the try through the exit at its time limit and keeps today's failure", async () => {
+    configureDownloadClockForTests({ now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; }, exitTryLimitMs: 500 });
+    const proxy = await standInProxy("TH");
+    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+    await useFake({ refuse: "direct", hangThroughProxy: true });
+    const { artifactId, jobId } = await startDownload();
+
+    await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${REFUSED}`));
+
+    expect((await fakeCalls(fakeDir)).map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true]]);
+    expect(await route(artifactId)).toMatchObject({
+      via: "exit",
+      exit: { ok: true, country: "TH", tried: true, reason: "error: Failed to fetch video info: no result through the exit within 0.5 s" },
+    });
+    expect(await failure(artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
+  }, testBudget(90_000));
 });

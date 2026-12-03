@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getApiKey } from "../api-key.js";
 import type { BookManager, ManagedBook } from "../book-manager.js";
 import { queue } from "../queue.js";
+import { lastExitCheck } from "../research-exit.js";
 import { resolveCriteria } from "../trending/authenticity.js";
 import { ensureControlBook } from "../trending/control-book.js";
 import { defaultTrendingSources, omkarSourceAvailability } from "../trending/default-sources.js";
@@ -14,7 +15,8 @@ import {
   checkRemakeCharacter, mergeRemakeConfig, resolveRemakeConfig, validateRemakeConfig,
 } from "../trending/remake-config.js";
 import { hasUnsettledDownloads, nextTrendingEvents, trendingCutTime } from "../trending/scheduler.js";
-import type { TrendingRemakeConfig, TrendingSchedule } from "../trending/types.js";
+import type { TrendingRemakeConfig, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
+import { researchProxySetting } from "../ytdlp-binary.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
 const countries = new Set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" "));
@@ -95,6 +97,16 @@ function makeSchedule(
   };
 }
 
+function exitStatus(runs: readonly TrendingRunRecord[]) {
+  const proxy = researchProxySetting();
+  return {
+    configured: proxy !== null,
+    ...(proxy ? { address: proxy.address } : {}),
+    ...(proxy && !proxy.usable ? { error: "VIDEOBOOK_RESEARCH_PROXY is not an http:// address; research downloads stay direct" } : {}),
+    lastCheck: lastExitCheck(runs),
+  };
+}
+
 async function status(
   books: BookManager,
   book: ManagedBook,
@@ -115,7 +127,7 @@ async function status(
   const characterCheck = remakeConfig.character ? await checkRemakeCharacter(books, remakeConfig.character) : null;
   const remakeRun = (date ? runs.find((run) => run.date === date)?.remake : undefined) ?? lastRun?.remake ?? null;
   return {
-    bookId: book.bookId, schedule, criteria, ledgerDate, ledgerCounts: counts, sourceHealth,
+    bookId: book.bookId, exit: exitStatus(runs), schedule, criteria, ledgerDate, ledgerCounts: counts, sourceHealth,
     judge: { available: Boolean(getApiKey("OPENAI_API_KEY")), limit: criteria.judgeLimit },
     optionalSources: { omkar: omkarSourceAvailability() },
     remake: {
@@ -165,6 +177,7 @@ export function trendingResearchDef(books: BookManager, options: {
     description: "Schedule, unschedule, list, run or inspect country TikTok research. New schedules default to ranking=authentic. This skips clips picked on earlier days and screens out likely paid reach, photo posts, posts flagged as AI-generated, and clips outside the view, age or duration limits. At the cut, a vision model checks screened candidates against the brief using the post and its cover when available. Clips scoring at least 6/10 for fit are ranked by fit and earned engagement. "
       + "The optional criteria object sets minViews (minimum views), maxAgeDays (maximum days since posting), maxDurationSeconds (maximum clip length), brief (what the researcher wants to find) and judgeLimit (maximum new checks per cut, default 40). Each gpt-5.6-sol check records usage on the control book and costs about $0.0072 at the Standard rates in force since 2026-12-01, using the token counts measured in Thailand research on 2026-11-27. The cut reuses cached verdicts for the same brief. With judgeLimit=0, a missing OPENAI_API_KEY, or no usable verdicts, the cut ranks on earned engagement alone. Status shows the effective criteria and the judge's availability and limit. "
       + "With substitute_failures=true, the cut keeps up to four runners-up per clip, and a clip whose download fails for good (after three attempts, or at once when the post is removed, unavailable or shown by TikTok only in its home region, and a runner-up is left) is replaced on the cut's local date by the next runner-up from the same cut, never delivering more than top_n clips; authentic cuts substitute only runners-up whose check scored at least 6/10. "
+      + "When the server sets VIDEOBOOK_RESEARCH_PROXY (an http:// proxy), a ranked clip's download that TikTok refuses with status code 10231 gets one more try through it: first one request through the proxy to Cloudflare's trace page (10 s limit), and only if it answers with the schedule's country, the same yt-dlp request plus --proxy, at least 5 s after the direct try and stopped after 3 minutes. If that delivers the clip, no runner-up is used; otherwise the refusal and substitution stand as without the setting. No other download uses the proxy. Status shows exit (configured, address, lastCheck) and, per download of a run, via (direct or exit) and the exit check. "
       + "The optional remake setting (default off) runs one nightly HeyGen person-swap remake after a day book's downloads settle, guarded by nightlyBudgetUsd, a validated image character reference ({ bookId, artifactId, description }), and optional ownHandle. It checks at most 3 candidates in rank order (delivered clips first, then runners-up), trims clips over 15 s, submits at most one fal:heygen/heygen-video/reference-to-video request with no paid retries, renders graphics with inherited creator credit, and stages a TikTok draft Post cell without publishing or exporting to iCloud. Use op=remake with an existing cut date (or omit date for the latest cut) to run or resume a remake under the same guards. "
       + "The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule disables future automatic runs and preserves research history. After each cutoff, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book; archive_top_clips archives their completed clips first, and the archiving's provider usage is copied into the control book too. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, Endless and TikTok Creative Center, and transcription off. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: comedy, daily-life, animals, cars). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, and status use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.",
     scope: "global",

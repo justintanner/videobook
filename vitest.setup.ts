@@ -62,7 +62,7 @@ const ACESTEP_ENV_VARS = [
   "VIDEOBOOK_ACESTEP_KEEP_LOADED",
 ];
 
-for (const name of [...SECRET_ENV_VARS, ...ACESTEP_ENV_VARS, "VIDEOBOOK_HAR_CAPTURE"]) {
+for (const name of [...SECRET_ENV_VARS, ...ACESTEP_ENV_VARS, "VIDEOBOOK_HAR_CAPTURE", "VIDEOBOOK_RESEARCH_PROXY"]) {
   delete process.env[name];
 }
 process.env.VIDEOBOOK_YTDLP_CHROME_PROFILE = "";

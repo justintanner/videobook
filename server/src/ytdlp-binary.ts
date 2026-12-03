@@ -22,8 +22,15 @@ export interface YtdlpCookiesSetting {
   readable: boolean;
 }
 
+export interface ResearchProxySetting {
+  url: string;
+  address: string;
+  usable: boolean;
+}
+
 const YTDLP_OVERRIDE = "VIDEOBOOK_YTDLP_PATH";
 const YTDLP_COOKIES = "VIDEOBOOK_YTDLP_COOKIES";
+const RESEARCH_PROXY = "VIDEOBOOK_RESEARCH_PROXY";
 const IMPERSONATE_PROBE_TIMEOUT_MS = 15_000;
 const require = createRequire(import.meta.url);
 const execFileAsync = promisify(execFile);
@@ -95,6 +102,22 @@ export function ytdlpRunOptions(env: NodeJS.ProcessEnv = process.env, bundled: s
 export function ytdlpCookiesSetting(env: NodeJS.ProcessEnv = process.env): YtdlpCookiesSetting | null {
   const path = env[YTDLP_COOKIES]?.trim();
   return path ? { path, readable: isAccessibleFile(path, constants.R_OK) } : null;
+}
+
+function parseHttpProxy(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" && url.hostname && (url.pathname === "/" || url.pathname === "") && !url.search && !url.hash ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export function researchProxySetting(env: NodeJS.ProcessEnv = process.env): ResearchProxySetting | null {
+  const value = env[RESEARCH_PROXY]?.trim();
+  if (!value) return null;
+  const url = parseHttpProxy(value);
+  return { url: value, address: url ? `http://${url.host}` : "(not an http:// address)", usable: url !== null };
 }
 
 export function ytdlpChromeProfile(env: NodeJS.ProcessEnv = process.env): string | null {

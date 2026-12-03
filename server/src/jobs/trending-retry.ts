@@ -6,7 +6,7 @@ import { addDayBookSubstitute, syncDayBookDownloads } from "../trending/day-book
 import { localDate, readRuns, readSchedule, writeRun } from "../trending/ledger.js";
 import { awaitsSubstitution, isFinalFailure, nextRunnerUp } from "../trending/substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
-import { enqueueResearchDownload, ensureResearchArtifact, recordDownloadOutcome } from "./trending-cut.js";
+import { enqueueResearchDownload, ensureResearchArtifact, recordDownloadOutcome, recordDownloadRoute } from "./trending-cut.js";
 
 const pending = new WeakMap<Engine, Promise<unknown>>();
 
@@ -54,6 +54,7 @@ export async function retryTrending(
       const job = day.jobs.queue.get(download.queueJobId);
       if (!job) continue;
       recordDownloadOutcome(download, job);
+      await recordDownloadRoute(day, download, job);
       if (job.state !== "failed" && job.state !== "aborted") continue;
       download.nextRetryAt ??= new Date((job.finishedAt ?? now.getTime()) + 60_000 * 2 ** ((download.attempts ?? 1) - 1)).toISOString();
       await writeRun(control, run);

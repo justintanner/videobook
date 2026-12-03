@@ -50,6 +50,19 @@ permission to read Chrome's encrypted cookies. **Retry download** uses the norma
 download configuration, including `VIDEOBOOK_YTDLP_COOKIES` when set. Each
 recovery keeps the original cell and artifact ID.
 
+`VIDEOBOOK_RESEARCH_PROXY` names an `http://host:port` proxy for one purpose:
+a ranked clip of scheduled TikTok research whose download TikTok refuses with
+status code 10231 (the post is shown only in its home region) gets one more try
+through it. Before that try the server sends one request through the proxy to
+`http://www.cloudflare.com/cdn-cgi/trace` with a 10-second limit and uses the
+proxy only if the answer's `loc=` country is the research schedule's country.
+The try repeats the same yt-dlp request with `--proxy` added, starts at least
+5 seconds after the direct try and is stopped after 3 minutes. If it fails, or
+the check does not pass, the download fails with the usual `geo-blocked` reason.
+No other download uses the proxy. Unset, the default, leaves every download
+direct. `videobook doctor` shows whether it is set, without any credentials in
+the address.
+
 Set `VIDEOBOOK_YTDLP_CHROME_ON_LOGIN=1` alongside the dedicated profile to
 enable automatic recovery for TikTok links you add to Videobook. If TikTok asks
 for sign-in, the same import tries the profile once and continues in the

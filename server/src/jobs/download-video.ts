@@ -4,7 +4,10 @@ import { chmod, copyFile, mkdtemp, rm, stat, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { setTimeout as sleepFor } from "node:timers/promises";
 import { YtDlp } from "ytdlp-nodejs";
-import { ytdlpChromeProfile, ytdlpCookiesSetting, ytdlpImpersonateTargets, ytdlpRunOptions } from "../ytdlp-binary.js";
+import { researchProxySetting, ytdlpChromeProfile, ytdlpCookiesSetting, ytdlpImpersonateTargets, ytdlpRunOptions } from "../ytdlp-binary.js";
+import type { ResearchProxySetting } from "../ytdlp-binary.js";
+import { checkResearchExit, formatLimit, writeResearchRoute } from "../research-exit.js";
+import type { TrendingDownloadRoute } from "../trending/types.js";
 import { clearDownloadFailure, DOWNLOAD_FAILURE_METADATA_KEY, downloadFailureMessage, isTikTokSignInFailure, isTikTokUrl } from "../download-recovery.js";
 import { extractOpenGraph } from "@devmehq/open-graph-extractor";
 import type { IOGResult } from "@devmehq/open-graph-extractor";
@@ -26,6 +29,8 @@ const LOCK_DURATION_MS = 600_000;
 const TIKTOK_DOWNLOAD_SPACING_MS = 5_000;
 const YTDLP_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
 const FAILURE_TAIL_CHARS = 240;
+const EXIT_CHECK_TIMEOUT_MS = 10_000;
+const EXIT_TRY_LIMIT_MS = 180_000;
 
 export type DownloadFailureClass =
   | "private"
@@ -49,6 +54,7 @@ export interface DownloadFailure {
 export interface YtdlpSession {
   readonly args: readonly string[];
   readonly attempts: number;
+  readonly stop?: AbortSignal;
   run<T>(step: () => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
@@ -79,13 +85,19 @@ function defaultDownloadSleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 let downloadNow: () => number = Date.now;
 let downloadSleep: DownloadSleep = defaultDownloadSleep;
+let exitCheckTimeoutMs = EXIT_CHECK_TIMEOUT_MS;
+let exitTryLimitMs = EXIT_TRY_LIMIT_MS;
 
 export function configureDownloadClockForTests(options: {
   now?: () => number;
   sleep?: DownloadSleep;
+  exitCheckTimeoutMs?: number;
+  exitTryLimitMs?: number;
 } | null): void {
   downloadNow = options?.now ?? Date.now;
   downloadSleep = options?.sleep ?? defaultDownloadSleep;
+  exitCheckTimeoutMs = options?.exitCheckTimeoutMs ?? EXIT_CHECK_TIMEOUT_MS;
+  exitTryLimitMs = options?.exitTryLimitMs ?? EXIT_TRY_LIMIT_MS;
 }
 
 function errorMessage(error: unknown): string {
@@ -112,9 +124,9 @@ export function classifyDownloadFailure(message: string): DownloadFailure {
   };
 }
 
-async function waitForTikTokTurn(bookId: string, signal?: AbortSignal): Promise<void> {
+async function waitForTikTokTurn(bookId: string, signal?: AbortSignal, notBefore = 0): Promise<void> {
   const now = downloadNow();
-  const start = Math.max(now, tiktokTurns.get(bookId) ?? now);
+  const start = Math.max(now, notBefore, tiktokTurns.get(bookId) ?? now);
   tiktokTurns.set(bookId, start + TIKTOK_DOWNLOAD_SPACING_MS);
   if (start > now) await downloadSleep(start - now, signal);
 }
@@ -188,12 +200,34 @@ export async function openYtdlpSession(input: YtdlpSessionInput): Promise<YtdlpS
   };
 }
 
+async function untilStopped<B extends { kill(): boolean }, T>(
+  stop: AbortSignal | undefined,
+  builder: B,
+  start: (builder: B) => Promise<T>,
+): Promise<T> {
+  if (!stop) return start(builder);
+  stop.throwIfAborted();
+  const kill = () => {
+    builder.kill();
+  };
+  stop.addEventListener("abort", kill, { once: true });
+  try {
+    const result = await start(builder);
+    stop.throwIfAborted();
+    return result;
+  } catch (error) {
+    stop.throwIfAborted();
+    throw error;
+  } finally {
+    stop.removeEventListener("abort", kill);
+  }
+}
+
 export async function fetchVideoInfo(ytdlp: YtDlp, url: string, session: YtdlpSession): Promise<InfoResult> {
-  const result = await session.run(() => ytdlp
+  const result = await session.run(() => untilStopped(session.stop, ytdlp
     .execBuilder(url)
     .options({ dumpSingleJson: true, flatPlaylist: true })
-    .addArgs(...session.args)
-    .exec());
+    .addArgs(...session.args), (builder) => builder.exec()));
   return JSON.parse(result.output) as InfoResult;
 }
 
@@ -204,13 +238,114 @@ export async function downloadVideoFile(
   playlistItem: number | undefined,
   session: YtdlpSession,
 ): Promise<void> {
-  await session.run(() => ytdlp
+  await session.run(() => untilStopped(session.stop, ytdlp
     .download(url)
     .setOutputTemplate(outputPath)
     .addArgs("--merge-output-format", "mp4")
     .addArgs(...(playlistItem === undefined ? ["--no-playlist"] : ["--playlist-items", String(playlistItem)]))
-    .addArgs(...session.args)
-    .run());
+    .addArgs(...session.args), (builder) => builder.run()));
+}
+
+interface ResearchExitInput {
+  engine: Engine;
+  assetId: string;
+  bookId: string;
+  jobId: number;
+  research?: Record<string, unknown>;
+  researchAttempt?: unknown;
+  signal: AbortSignal;
+}
+
+function isHomeRegionRefusal(error: unknown): boolean {
+  const message = errorMessage(error);
+  return classifyDownloadFailure(message).class === "geo-blocked" && /status code 10231\b/u.test(message);
+}
+
+function researchExitProxy(input: ResearchExitInput): ResearchProxySetting | null {
+  if (!input.research || typeof input.researchAttempt !== "number") return null;
+  return researchProxySetting();
+}
+
+function exitSession(direct: YtdlpSession, proxy: ResearchProxySetting, signal: AbortSignal) {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(new Error(`no result through the exit within ${formatLimit(exitTryLimitMs)}`)), exitTryLimitMs);
+  const stop = AbortSignal.any([signal, deadline.signal]);
+  const args = [...direct.args, "--proxy", proxy.url];
+  let attempts = 0;
+  const session: YtdlpSession = {
+    args,
+    stop,
+    get attempts() {
+      return attempts;
+    },
+    async run<T>(step: () => Promise<T>): Promise<T> {
+      stop.throwIfAborted();
+      attempts += 1;
+      return step();
+    },
+    async close() {
+      clearTimeout(timer);
+    },
+  };
+  return session;
+}
+
+type ExitTry<T> =
+  | { delivered: true; route: TrendingDownloadRoute; result: T }
+  | { delivered: false; route: TrendingDownloadRoute };
+
+async function tryThroughExit<T>(
+  input: ResearchExitInput,
+  proxy: ResearchProxySetting,
+  direct: YtdlpSession,
+  deliver: (session: YtdlpSession) => Promise<T>,
+): Promise<ExitTry<T>> {
+  const directEndedAt = downloadNow();
+  const country = typeof input.research?.country === "string" ? input.research.country : undefined;
+  const check = await checkResearchExit(proxy, country, {
+    checkedAt: new Date(directEndedAt).toISOString(),
+    timeoutMs: exitCheckTimeoutMs,
+    signal: input.signal,
+  });
+  if (!check.ok) return { delivered: false, route: { via: "direct", exit: { ...check, tried: false } } };
+  await waitForTikTokTurn(input.bookId, input.signal, directEndedAt + TIKTOK_DOWNLOAD_SPACING_MS);
+  const session = exitSession(direct, proxy, input.signal);
+  try {
+    const result = await deliver(session);
+    return { delivered: true, route: { via: "exit", exit: { ...check, tried: true } }, result };
+  } catch (error) {
+    if (input.signal.aborted) throw error;
+    const reason = classifyDownloadFailure(errorMessage(error)).reason;
+    return { delivered: false, route: { via: "exit", exit: { ...check, tried: true, reason } } };
+  } finally {
+    await session.close();
+  }
+}
+
+async function withResearchExit<T>(
+  input: ResearchExitInput,
+  session: YtdlpSession,
+  deliver: (session: YtdlpSession) => Promise<T>,
+): Promise<T> {
+  const proxy = researchExitProxy(input);
+  if (!proxy) return deliver(session);
+  let refused: unknown;
+  try {
+    const result = await deliver(session);
+    await writeResearchRoute(input.engine, input.assetId, input.jobId, { via: "direct" });
+    return result;
+  } catch (error) {
+    if (input.signal.aborted) throw error;
+    refused = error;
+  }
+  if (!isHomeRegionRefusal(refused)) {
+    await writeResearchRoute(input.engine, input.assetId, input.jobId, { via: "direct" });
+    throw refused;
+  }
+  const exit = await tryThroughExit(input, proxy, session, deliver);
+  await writeResearchRoute(input.engine, input.assetId, input.jobId, exit.route);
+  if (exit.delivered) return exit.result;
+  throw refused;
 }
 
 async function recordDownloadFailure(
@@ -396,6 +531,7 @@ type DownloadVideoPayload = {
   sourcePrefix: string;
   requestedRange?: { start?: number; end?: number };
   research?: Record<string, unknown>;
+  researchAttempt?: number;
 };
 
 type InfoResult = {
@@ -474,7 +610,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
     const {
       url,
       assetId, assetDir, exportVideos,
-      sourcePrefix, requestedRange, research, remakeCandidate, useChromeProfile, userAddedLink, _playlistItem,
+      sourcePrefix, requestedRange, research, researchAttempt, remakeCandidate, useChromeProfile, userAddedLink, _playlistItem,
     } = payload as DownloadVideoPayload;
     const bookId = (payload as DownloadVideoPayload).bookId ?? "";
     const outputPath = join(assetDir, "original.mp4");
@@ -495,6 +631,8 @@ export function registerDownloadVideoJob(engine: Engine): void {
         await stageOpenGraphImage(engine, ogData, assetId);
       }
 
+      const exitInput = { engine, assetId, bookId, jobId: ctx.jobId, research, researchAttempt, signal: ctx.signal };
+      return withResearchExit(exitInput, session, async (session) => {
       // (b) Fetch ytdlp metadata
       let info: InfoResult;
       try {
@@ -749,6 +887,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
       } as unknown as Record<string, unknown>);
 
       return { success: true, exports };
+      });
       }),
       { durationMs: LOCK_DURATION_MS },
     );

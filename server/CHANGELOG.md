@@ -12,6 +12,21 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `VIDEOBOOK_RESEARCH_PROXY` (unset by default; an `http://host:port` proxy)
+  gives a ranked research clip whose download TikTok refuses with status code
+  10231 one more try through that proxy. The server first sends one request
+  through it to Cloudflare's trace page (`http://www.cloudflare.com/cdn-cgi/trace`,
+  10 s limit) and uses the proxy only if the answer's country is the schedule's
+  country. The extra try is the same yt-dlp request plus `--proxy`, at least
+  5 s after the direct try, stopped after 3 minutes. A delivered clip completes
+  its pick and no runner-up replaces it; otherwise the download fails with the
+  same `geo-blocked` text and substitution as before. Links you add, remake
+  candidates, other failures and the cut itself never use the proxy. Each
+  download record of a run gains `via` (`direct` or `exit`) and, when the proxy
+  was considered, `exit` (`checkedAt`, `ok`, `country`, `tried`, `reason`);
+  `trending_research` `op: "status"` adds `exit: { configured, address,
+  lastCheck }`, and `videobook doctor` adds a `Research proxy` line. With the
+  variable unset nothing changes.
 - Nightly single-clip HeyGen person-swap remake on `trending_research` (off by
   default): `op: "schedule"` now accepts an opt-in `remake` block (`enabled`,
   `nightlyBudgetUsd`, validated image `character: { bookId, artifactId,

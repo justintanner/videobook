@@ -10,12 +10,13 @@ import { cutTrending } from "../../server/src/jobs/trending-cut.js";
 import { retryTrending } from "../../server/src/jobs/trending-retry.js";
 import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
 import { enqueueOptions } from "../../server/src/queue.js";
+import { writeResearchRoute } from "../../server/src/research-exit.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { localDate, readRuns, readSchedule, updateLedger, writeSchedule } from "../../server/src/trending/ledger.js";
 import { rankAuthentic, rankLegacyCut, type ScoredCandidate } from "../../server/src/trending/ranking.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
-import type { Sighting, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
+import type { Sighting, TrendingDownloadRoute, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { candidate, cutAt, schedule, sighting } from "./trending-fixtures.js";
 import { closeServer, completedResponse, postTextOf, startServer, type CapturedRequest } from "./trending-judge-fixtures.js";
 
@@ -95,6 +96,15 @@ async function settle(day: Engine, failures: Record<string, string>) {
   for (let job = day.jobs.queue.dequeue(process.pid, testBudget(60_000)); job; job = day.jobs.queue.dequeue(process.pid, testBudget(60_000))) {
     const message = failures[String(job.payload.url).split("/").at(-1) ?? ""];
     if (message) await day.jobs.queue.fail(job.id, { error: { message }, allowRetry: false });
+    else await day.jobs.queue.complete(job.id);
+  }
+}
+
+async function settleRouted(day: Engine, outcomes: Record<string, { route: TrendingDownloadRoute; failure?: string }>) {
+  for (let job = day.jobs.queue.dequeue(process.pid, testBudget(60_000)); job; job = day.jobs.queue.dequeue(process.pid, testBudget(60_000))) {
+    const outcome = outcomes[String(job.payload.url).split("/").at(-1) ?? ""];
+    if (outcome) await writeResearchRoute(day, String(job.payload.assetId), job.id, outcome.route);
+    if (outcome?.failure) await day.jobs.queue.fail(job.id, { error: { message: outcome.failure }, allowRetry: false });
     else await day.jobs.queue.complete(job.id);
   }
 }
@@ -200,6 +210,77 @@ describe("research substitutes for failed downloads", () => {
     expect(final.substitutions?.map(({ videoId, substituteId }) => [videoId, substituteId])).toEqual([["b", "c"], ["c", "d"], ["d", "e"]]);
     expect(final.downloads.map(({ videoId, status, attempts }) => [videoId, status, attempts])).toEqual([
       ["a", "completed", 1], ["b", "failed", 1], ["c", "failed", 1], ["d", "failed", 1], ["e", "completed", 1],
+    ]);
+    for (const unused of ["f", "g", "h", "i", "j", "k"]) expect(downloadJobs(day, unused)).toHaveLength(0);
+    expect(tableRows(day, final).map((row) => [row[0], row[6], row[8]])).toEqual([
+      ["1", "completed", ""],
+      ["2", "failed", "Replaced by #3."],
+      ["3", "failed", "Substitute for #2. Replaced by #4."],
+      ["4", "failed", "Substitute for #3. Replaced by #5."],
+      ["5", "completed", "Substitute for #4."],
+    ]);
+    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-video-2")?.inputs)
+      .toMatchObject({ state: "failed", error: homeRegionOnly("b") });
+  }, testBudget(90_000));
+
+  it("completes a refused pick delivered through the exit, records via and uses no runner-up", async () => {
+    const control = await setup({ substituteFailures: true });
+    await seedViews(control.engine, ["a", "b", "c", "d"]);
+    const run = (await cutTrending(control.engine, books!, date, cutAt, enqueue))!;
+    const day = dayEngine(run);
+    const exit = { checkedAt: cutAt, ok: true, country: "TH", tried: true };
+
+    await settleRouted(day, { a: { route: { via: "direct" } }, b: { route: { via: "exit", exit } } });
+    await retryTrending(control.engine, day, date, new Date(), enqueue);
+
+    const final = runOf(control.engine);
+    expect(final.downloads.map(({ videoId, status, via, exit: route }) => [videoId, status, via, route])).toEqual([
+      ["a", "completed", "direct", undefined], ["b", "completed", "exit", exit],
+    ]);
+    expect(final.substitutions).toBeUndefined();
+    expect(downloadJobs(day, "c")).toHaveLength(0);
+    expect(tableRows(day, final).map((row) => [row[0], row[6]])).toEqual([["1", "completed"], ["2", "completed"]]);
+  }, testBudget(90_000));
+
+  it("keeps the run record of today's 10231 case when TikTok refuses the posts through the exit as well", async () => {
+    const control = await setup({ substituteFailures: true });
+    const ids = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"];
+    await updateLedger(control.engine, "2026-10-27", (ledger) => ({
+      ...ledger,
+      sightings: ids.map((id, index) => sighting(id, { author: { handle: `${id}-handle` }, metrics: { views: 2_000 - index * 100, likes: 10 } })),
+    }));
+    const run = (await cutTrending(control.engine, books!, date, cutAt, enqueue))!;
+    const day = dayEngine(run);
+    const refusedThere = (videoId: string) => ({
+      via: "exit" as const,
+      exit: { checkedAt: cutAt, ok: true, country: "TH", tried: true, reason: homeRegionOnly(videoId) },
+    });
+
+    for (const refused of ["b", "c", "d"]) {
+      await settleRouted(day, { a: { route: { via: "direct" } }, [refused]: { route: refusedThere(refused), failure: homeRegionOnly(refused) } });
+      const download = runOf(control.engine).downloads.find((entry) => entry.videoId === refused)!;
+      const failedAt = day.jobs.queue.get(download.queueJobId!)!.finishedAt!;
+      await retryTrending(control.engine, day, date, new Date(failedAt), enqueue);
+      await retryTrending(control.engine, day, date, new Date(failedAt + 600_000), enqueue);
+    }
+    await settleRouted(day, { e: { route: { via: "direct" } } });
+    await retryTrending(control.engine, day, date, new Date(), enqueue);
+
+    const final = runOf(control.engine);
+    expect(final.substitutions?.map(({ videoId, substituteId }) => [videoId, substituteId])).toEqual([["b", "c"], ["c", "d"], ["d", "e"]]);
+    expect(final.downloads.map(({ videoId, status, attempts, error }) => [videoId, status, attempts, error])).toEqual([
+      ["a", "completed", 1, undefined],
+      ["b", "failed", 1, homeRegionOnly("b")],
+      ["c", "failed", 1, homeRegionOnly("c")],
+      ["d", "failed", 1, homeRegionOnly("d")],
+      ["e", "completed", 1, undefined],
+    ]);
+    expect(final.downloads.map(({ videoId, via, exit }) => [videoId, via, exit])).toEqual([
+      ["a", "direct", undefined],
+      ["b", "exit", refusedThere("b").exit],
+      ["c", "exit", refusedThere("c").exit],
+      ["d", "exit", refusedThere("d").exit],
+      ["e", "direct", undefined],
     ]);
     for (const unused of ["f", "g", "h", "i", "j", "k"]) expect(downloadJobs(day, unused)).toHaveLength(0);
     expect(tableRows(day, final).map((row) => [row[0], row[6], row[8]])).toEqual([

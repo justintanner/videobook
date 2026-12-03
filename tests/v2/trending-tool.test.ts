@@ -8,7 +8,7 @@ import { enqueueOptions } from "../../server/src/queue.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { getCanonicalCommands } from "../../server/src/tools/commands.js";
 import { defaultTrendingSources, omkarSourceAvailability } from "../../server/src/trending/default-sources.js";
-import { readSchedule, updateLedger, writeSourceHealth } from "../../server/src/trending/ledger.js";
+import { readSchedule, updateLedger, writeRun, writeSourceHealth } from "../../server/src/trending/ledger.js";
 import { nextTrendingEvents, trendingCutTime } from "../../server/src/trending/scheduler.js";
 import { applyInjectedCommandArgs, parseTrendingCommandArgs } from "../../src/lib/command-registry.js";
 import { testBudget } from "../../server/src/test-budget.js";
@@ -52,6 +52,46 @@ describe("trending_research", () => {
       vi.stubEnv("OPENAI_API_KEY", "offline-openai-key");
       await tool.handler({ op: "schedule", criteria: { judgeLimit: 0 } });
       expect(await judge()).toEqual({ available: true, limit: 0 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("shows whether a research proxy is configured, the last exit check and each download's route", async () => {
+    const tool = await setup();
+    await tool.handler({ op: "schedule" });
+    const status = async () => JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0];
+    expect((await status()).exit).toEqual({ configured: false, lastCheck: null });
+
+    const refused = "geo-blocked: c: TikTok shows this post only in its home region (status code 10231, cross_border_violation)";
+    const delivered = { checkedAt: "2026-10-27T17:31:04.000Z", ok: true, country: "TH", tried: true };
+    const asleep = { checkedAt: "2026-10-27T17:32:10.000Z", ok: false, tried: false, reason: "no answer in 10 s" };
+    await writeRun(control().engine, {
+      date: "2026-10-28", cutAt: "2026-10-27T17:30:00.000Z", dayBookId: "", videos: [], completed: true, spend: 0, errors: [],
+      downloads: [
+        { videoId: "a", status: "completed", via: "direct" },
+        { videoId: "b", status: "completed", via: "exit", exit: delivered },
+        { videoId: "c", status: "failed", error: refused, via: "direct", exit: asleep },
+      ],
+    });
+    try {
+      vi.stubEnv("VIDEOBOOK_RESEARCH_PROXY", "http://exit-user:exit-secret@127.0.0.1:18080");
+      const configured = await status();
+      expect(configured.exit).toEqual({
+        configured: true,
+        address: "http://127.0.0.1:18080",
+        lastCheck: { checkedAt: asleep.checkedAt, ok: false, reason: "no answer in 10 s" },
+      });
+      expect(JSON.stringify(configured)).not.toContain("exit-secret");
+      expect(configured.lastRun.downloads.map(({ videoId, via, exit }: { videoId: string; via?: string; exit?: unknown }) => [videoId, via, exit])).toEqual([
+        ["a", "direct", undefined], ["b", "exit", delivered], ["c", "direct", asleep],
+      ]);
+      vi.stubEnv("VIDEOBOOK_RESEARCH_PROXY", "socks5://127.0.0.1:18080");
+      expect((await status()).exit).toMatchObject({
+        configured: true,
+        address: "(not an http:// address)",
+        error: "VIDEOBOOK_RESEARCH_PROXY is not an http:// address; research downloads stay direct",
+      });
     } finally {
       vi.unstubAllEnvs();
     }
