@@ -643,7 +643,7 @@ async function runRemake(
         ? `${ownHandle} + ${sourceHandle}`
         : (sourceHandle ?? ownHandle);
       const document = buildRemakeGraphicsDocument({
-        headlineTh: remake.plan!.headlineTh,
+        plan: remake.plan!,
         creditLine,
         ownHandle,
       });

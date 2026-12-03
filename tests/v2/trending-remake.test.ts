@@ -294,11 +294,12 @@ function usableDecision(overrides: Record<string, unknown> = {}): Record<string,
     hasSingleAdultPerson: true,
     hasChildSubject: false,
     hasObstructingText: false,
+    sourceTextPosition: "none",
     swapTarget: "the man feeding the kittens",
     windowStartSeconds: 0,
     windowEndSeconds: 15,
     heygenPrompt: "exactly same as @video1 replace the man feeding the kittens with the man in the green shirt @image1 no talking no osg",
-    headlineTh: "ลูกแมวเกาะกำแพงรอกินขนม",
+    headlineTh: "",
     captionTh: "เกาะรอขนม 🐱😋\n\n#fyp #bkk #ลูกแมว #ขนมแมว",
     ...overrides,
   };
@@ -311,6 +312,7 @@ function rejectedDecision(reason: string, overrides: Record<string, unknown> = {
     hasSingleAdultPerson: false,
     hasChildSubject: false,
     hasObstructingText: false,
+    sourceTextPosition: "none",
     swapTarget: "",
     windowStartSeconds: 0,
     windowEndSeconds: 0,
@@ -1033,10 +1035,9 @@ describe("trending nightly HeyGen remake", () => {
     expect(credit).toMatchObject({ platform: "TikTok", handle: "kezzo819", text: "TikTok/@kezzo819" });
 
     const draft = readGraphicsDraft(day.engine, result!.generationArtifactId!);
-    expect(draft?.document.layers.some((layer) =>
-      layer.kind === "text" && layer.items.some((item) => item.text === "jtbkk + kezzo819"))).toBe(true);
-    expect(draft?.document.layers.some((layer) =>
-      layer.kind === "text" && layer.items.some((item) => item.text === "ลูกแมวเกาะกำแพงรอกินขนม"))).toBe(true);
+    expect(draft?.document.layers).toMatchObject([
+      { kind: "text", plate: null, items: [{ text: "jtbkk + kezzo819", icon: "tiktok" }] },
+    ]);
 
     const posts = listPosts(day.engine);
     expect(posts).toHaveLength(1);
@@ -1088,6 +1089,48 @@ describe("trending nightly HeyGen remake", () => {
       hasOpenAiKey: true,
       hasElevenLabsKey: true,
     })).toEqual([]);
+  }, testBudget(90_000));
+
+  it.each(["top", "bottom"] as const)("covers burned-in text at the %s of the selected window", async (edge) => {
+    const imagePath = join(fixturesDir, `caption-${edge}.png`);
+    const videoPath = join(fixturesDir, `caption-${edge}.mp4`);
+    const y = edge === "top" ? 30 : 174;
+    await sharp(Buffer.from(`<svg width="144" height="256">
+      <rect width="100%" height="100%" fill="navy"/>
+      <text x="64" y="${y}" text-anchor="middle" fill="white">Hello</text>
+    </svg>`)).png().toFile(imagePath);
+    await runFfmpeg(["-y", "-loop", "1", "-framerate", "2", "-i", imagePath, "-t", "20",
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", videoPath]);
+    const { control, day, date } = await seedDayBookRun({
+      delivered: [{ video: makeRankedVideo("captioned", 1, "creator", { durationSeconds: 20 }), bytes: await readFile(videoPath) }],
+      ownHandle: "jtbkk",
+    });
+    const decision = usableDecision({
+      sourceTextPosition: edge, headlineTh: "ลูกแมวเกาะกำแพงรอกินขนม", windowStartSeconds: 4, windowEndSeconds: 16,
+    });
+    stub.openaiQueue.push({ decision });
+    const result = await remakeTrending(control.engine, books, date);
+    expect(result?.stage).toBe("completed");
+    const draft = readGraphicsDraft(day.engine, result!.generationArtifactId!);
+    expect(draft?.document.layers).toMatchObject([
+      { kind: "scrim", edge },
+      { kind: "text", position: { anchor: edge }, plate: { color: "#FFFFFF", opacity: 1 }, items: [{ text: decision.headlineTh }] },
+      { kind: "text", plate: null, items: [{ text: "jtbkk + creator" }] },
+    ]);
+    const finished = await day.engine.files.manifest(result!.finishedArtifactId!);
+    if (!finished.ok) throw new Error(finished.error.message);
+    const coveredText = join(fixturesDir, `covered-${edge}.png`);
+    await runFfmpeg(["-y", "-i", join(finished.value.path, "original.mp4"), "-vf", `crop=30:8:50:${y - 8}`,
+      "-frames:v", "1", coveredText]);
+    const { channels } = await sharp(coveredText).stats();
+    expect(channels[2]!.mean).toBeGreaterThan(75);
+    expect(result?.plan).toMatchObject({ sourceTextPosition: edge, trimStartSeconds: 4, trimEndSeconds: 16 });
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.openaiRequests[0]).toMatchObject({ max_output_tokens: 4096,
+      text: { format: { schema: { required: expect.arrayContaining(["sourceTextPosition"]) } } },
+    });
+    expect(stub.falSubmissions).toHaveLength(1);
+    expect(listPosts(day.engine)[0]?.definition.caption).toBe(decision.captionTh);
   }, testBudget(90_000));
 
   it("(2) trims clips longer than 15 s and sends duration <= 15 s to HeyGen with credit preserved through the trim", async () => {

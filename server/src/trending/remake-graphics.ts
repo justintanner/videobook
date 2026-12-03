@@ -8,7 +8,7 @@ import { burnGraphics } from "../graphics/burn.js";
 import { writeGraphicsDraft } from "../graphics/drafts.js";
 import { graphicsCanvas, ORIGINAL_GRAPHICS_FRAME } from "../graphics/frame.js";
 import { graphicsDocumentImages } from "../graphics/images.js";
-import { parseGraphicsDocument, type GraphicsDocument } from "../graphics/model.js";
+import { parseGraphicsDocument, type GraphicsDocument, type GraphicsLayer } from "../graphics/model.js";
 import {
   burnedLayers,
   GRAPHICS_RENDER_JOB,
@@ -19,17 +19,16 @@ import {
 import { renderGraphicsStills } from "../graphics/render-stills.js";
 import { placeRenderedCell, writeRenderedVideo } from "../jobs/_render-output.js";
 import { processVideoFiles } from "../jobs/process-video.js";
+import type { TrendingRemakePlan } from "./types.js";
 
 const SCRATCH_PREFIX = "videobook-remake-graphics-";
 const OUTPUT_NAME = "graphics.mp4";
+const timing = { enter: "fade", exit: "fade", start: null, end: null, tail: null, fade: 0 } as const;
 
-export function buildRemakeGraphicsDocument(input: {
-  headlineTh: string;
-  creditLine: string | null;
-  ownHandle: string | null;
-}): GraphicsDocument {
-  const timing = { enter: "fade", exit: "fade", start: null, end: null, tail: null, fade: 0 } as const;
-  const layers: Array<Record<string, unknown>> = [
+function headlineLayers(plan: TrendingRemakePlan): GraphicsLayer[] {
+  const edge = plan.sourceTextPosition;
+  if (edge !== "top" && edge !== "bottom") return [];
+  return [
     {
       id: "l1",
       name: "Shade",
@@ -37,7 +36,7 @@ export function buildRemakeGraphicsDocument(input: {
       opacity: 1,
       timing,
       kind: "scrim",
-      edge: "top",
+      edge,
       height: 0.35,
       color: "#000000",
       strength: 0.6,
@@ -49,7 +48,7 @@ export function buildRemakeGraphicsDocument(input: {
       opacity: 1,
       timing,
       kind: "text",
-      position: { anchor: "top", x: 0.5, y: 0, space: "safe" },
+      position: { anchor: edge, x: 0.5, y: edge === "top" ? 0 : 0.88, space: "safe" },
       width: 0.9,
       align: "center",
       gap: 0.012,
@@ -57,7 +56,7 @@ export function buildRemakeGraphicsDocument(input: {
       items: [
         {
           id: "t1",
-          text: input.headlineTh.trim(),
+          text: plan.headlineTh.trim(),
           slot: "headline",
           font: "display",
           size: 0.08,
@@ -72,6 +71,14 @@ export function buildRemakeGraphicsDocument(input: {
       ],
     },
   ];
+}
+
+export function buildRemakeGraphicsDocument(input: {
+  plan: TrendingRemakePlan;
+  creditLine: string | null;
+  ownHandle: string | null;
+}): GraphicsDocument {
+  const layers = headlineLayers(input.plan);
   if (input.creditLine && input.creditLine.trim().length > 0) {
     layers.push({
       id: "l3",

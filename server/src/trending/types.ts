@@ -85,10 +85,13 @@ export interface TrendingRemakeCandidateRecord {
   trimWindow?: { startSeconds: number; endSeconds: number };
 }
 
+export type SourceTextPosition = "none" | "top" | "bottom";
+
 export interface TrendingRemakePlan {
   swapTarget: string;
   prompt: string;
   headlineTh: string;
+  sourceTextPosition?: SourceTextPosition;
   captionTh: string;
   trimStartSeconds?: number;
   trimEndSeconds?: number;

@@ -17,7 +17,7 @@ import {
   HEYGEN_R2V_MAX_DURATION_SECONDS,
   HEYGEN_R2V_MIN_DURATION_SECONDS,
 } from "./remake-config.js";
-import type { RankedVideo, TrendingRemakePlan, TrendingVerdict } from "./types.js";
+import type { RankedVideo, SourceTextPosition, TrendingRemakePlan, TrendingVerdict } from "./types.js";
 
 const ANALYSIS_TIMEOUT_MS = 60_000;
 const ANALYSIS_RETRIES = 0;
@@ -41,6 +41,7 @@ const REMAKE_CANDIDATE_SCHEMA = {
     swapTarget: { type: "string", maxLength: 160 },
     windowStartSeconds: { type: "number" },
     windowEndSeconds: { type: "number" },
+    sourceTextPosition: { type: "string", enum: ["none", "top", "bottom"] },
     heygenPrompt: { type: "string", maxLength: 500 },
     headlineTh: { type: "string", maxLength: 120 },
     captionTh: { type: "string", maxLength: 500 },
@@ -54,6 +55,7 @@ const REMAKE_CANDIDATE_SCHEMA = {
     "swapTarget",
     "windowStartSeconds",
     "windowEndSeconds",
+    "sourceTextPosition",
     "heygenPrompt",
     "headlineTh",
     "captionTh",
@@ -69,6 +71,7 @@ interface RawCandidateDecision {
   swapTarget: string;
   windowStartSeconds: number;
   windowEndSeconds: number;
+  sourceTextPosition: SourceTextPosition;
   heygenPrompt: string;
   headlineTh: string;
   captionTh: string;
@@ -159,7 +162,8 @@ function buildInstructions(characterDescription: string): string {
     "- Pick the best continuous window [windowStartSeconds, windowEndSeconds] of 5 to 15 seconds. If the clip is already <= 15 seconds, use 0 to the clip duration.",
     "- swapTarget: concise English phrase describing the person and what they are doing (e.g. 'the man feeding the kittens').",
     `- heygenPrompt: follow this exact style: 'exactly same as @video1 replace <swapTarget> with ${characterDescription} @image1 no talking no osg'.`,
-    "- headlineTh: short, natural Thai headline (3 to 8 words, no hashtags) for the white-plate top overlay.",
+    "- sourceTextPosition: inspect the sampled frames inside your chosen window. If they show a burned-in title or caption overlay to cover, return its edge (top or bottom). Otherwise return none. Ignore the post caption, text elsewhere in the scene, and overlays outside the window.",
+    "- headlineTh: for top or bottom, write a short, natural Thai headline (3 to 8 words, no hashtags) for the plate covering the source text. For none, leave it empty.",
     "- captionTh: short, natural Thai TikTok caption with 1-2 emoji and a blank line followed by #fyp #bkk and 2-3 relevant Thai hashtags.",
     "",
     "When usable=false:",
@@ -202,6 +206,7 @@ function parseDecision(rawText: string): RawCandidateDecision {
     || typeof value.swapTarget !== "string"
     || typeof value.windowStartSeconds !== "number"
     || typeof value.windowEndSeconds !== "number"
+    || (value.sourceTextPosition !== "none" && value.sourceTextPosition !== "top" && value.sourceTextPosition !== "bottom")
     || typeof value.heygenPrompt !== "string"
     || typeof value.headlineTh !== "string"
     || typeof value.captionTh !== "string"
@@ -247,7 +252,7 @@ function normalizeRemakeDecision(
   const swapTarget = decision.swapTarget.trim() || "the person";
   const headlineTh = decision.headlineTh.trim();
   const captionTh = decision.captionTh.trim();
-  if (!headlineTh || !captionTh) {
+  if ((!headlineTh && decision.sourceTextPosition !== "none") || !captionTh) {
     return { usable: false, reason: "Candidate analysis returned empty Thai headline or caption" };
   }
   const prompt = normalizePrompt(decision.heygenPrompt, swapTarget, characterDescription);
@@ -259,6 +264,7 @@ function normalizeRemakeDecision(
         swapTarget,
         prompt,
         headlineTh,
+        sourceTextPosition: decision.sourceTextPosition,
         captionTh,
         durationSeconds: clampDurationInt(durationSeconds),
       },
@@ -282,6 +288,7 @@ function normalizeRemakeDecision(
       swapTarget,
       prompt,
       headlineTh,
+      sourceTextPosition: decision.sourceTextPosition,
       captionTh,
       trimStartSeconds,
       trimEndSeconds,

@@ -41,10 +41,12 @@ and the package uses [Semantic Versioning](https://semver.org/).
   copies the character sheet once without `describe_image`, submits at most one
   `fal:heygen/heygen-video/reference-to-video` take (`ultraquality`, `2k`,
   safety checker off, no paid retries, restart-resumable by provider request),
-  renders top-shade + white-plate Thai headline + `<own handle> + <source
-  handle>` graphics without automatic `analyze_video` or transcription, and
-  stages a TikTok draft Post cell in the day book (never publishing or exporting
-  to iCloud). Every paid call checks recorded plus pending spend against
+  renders the `<own handle> + <source handle>` credit by default, adds a shade
+  and white Thai headline plate only where the clip check finds a burned-in
+  title or caption at the top or bottom of the selected window, and
+  stages a TikTok draft Post cell in the day book. Finishing skips automatic
+  `analyze_video`, transcription, publishing and iCloud export.
+  Every paid call checks recorded plus pending spend against
   `nightlyBudgetUsd`, 402/403 stops immediately, and `op: "status"` plus the day
   book's Trending summary report the remake stage, chosen clip, candidates and
   spend.
