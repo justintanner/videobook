@@ -1,6 +1,13 @@
 import type { Engine, NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
+import {
+  firstEmptyNotebookGridSlot,
+  NOTEBOOK_GRID_COLUMN_COUNT,
+  NOTEBOOK_GRID_ROW_COUNT,
+  notebookOccupiedSlots,
+} from "videobook-engine/notebook-grid";
 import type { BookManager } from "../book-manager.js";
 import { mutateNotebook } from "../notebook-mutations.js";
+import { placeLooseCell } from "../notebook-rounds-placement.js";
 import { dayBookSlug } from "./ledger.js";
 import type {
   RankedVideo,
@@ -213,7 +220,8 @@ function researchOf(video: RankedVideo, replaced?: RankedVideo): Record<string, 
   };
 }
 
-const RESEARCH_COLUMNS = 8;
+const RESEARCH_COLUMNS = NOTEBOOK_GRID_COLUMN_COUNT;
+const TRENDING_NOTES_ROLE = /^trending-notes-(\d+)$/u;
 
 function researchLayout(count: number) {
   const clipRows = Math.ceil(count / RESEARCH_COLUMNS);
@@ -222,6 +230,32 @@ function researchLayout(count: number) {
     summary: { row: clipRows, column: 0 },
     notes: (rank: number) => ({ row: clipRows + Math.floor(rank / RESEARCH_COLUMNS), column: rank % RESEARCH_COLUMNS }),
   };
+}
+
+function ownedNoteRank(cell: NotebookCell, scheduleId: string): number | null {
+  if (!owned(cell, scheduleId)) return null;
+  const role = cell.inputs?.workflowRole;
+  if (role === "trending-summary") return 0;
+  if (typeof role !== "string") return null;
+  const match = TRENDING_NOTES_ROLE.exec(role);
+  return match ? Number(match[1]) : null;
+}
+
+function slotKey(slot: NotebookGridSlot): string {
+  return `${slot.row}:${slot.column}`;
+}
+
+function nextFreeSlotFrom(
+  occupied: readonly NotebookGridSlot[],
+  taken: ReadonlySet<string>,
+  startRow: number,
+): NotebookGridSlot {
+  for (let row = startRow; row < NOTEBOOK_GRID_ROW_COUNT; row += 1) {
+    for (let column = 0; column < RESEARCH_COLUMNS; column += 1) {
+      if (!taken.has(`${row}:${column}`)) return { row, column };
+    }
+  }
+  return firstEmptyNotebookGridSlot(occupied);
 }
 
 function videoCellInput(
@@ -391,24 +425,89 @@ export async function addDayBookSubstitute(
   }
   const research = researchOf(video, replaced);
   const written = await mutateNotebook(engine, run.notebookId, "trending-substitute", (current) => {
-    const cells = [...current.cells];
-    const put = (role: string, input: CellInput): void => {
-      const index = cells.findIndex((cell) => owned(cell, schedule.scheduleId) && cell.inputs?.workflowRole === role);
-      if (index >= 0) {
-        cells[index] = { ...cells[index], ...input };
-        return;
-      }
-      if (cells.some((cell) => cell.slot?.row === input.slot?.row && cell.slot?.column === input.slot?.column)) {
-        throw new Error(`Research slot is occupied: ${role}`);
-      }
-      cells.push(engine.notebooks.createCell(input));
-    };
-    const previous = cells.find((cell) => owned(cell, schedule.scheduleId)
-      && cell.inputs?.workflowRole === `trending-video-${video.rank}` && cell.outputArtifactId === artifactId);
+    const replacedNoteRole = replaced.rank !== video.rank ? `trending-notes-${replaced.rank}` : undefined;
+    const removedIds = new Set(
+      replacedNoteRole
+        ? current.cells
+          .filter((cell) => owned(cell, schedule.scheduleId) && cell.inputs?.workflowRole === replacedNoteRole)
+          .map((cell) => cell.id)
+        : [],
+    );
+    const otherCells: NotebookCell[] = [];
+    const noteCells: NotebookCell[] = [];
+    for (const cell of current.cells) {
+      if (removedIds.has(cell.id)) continue;
+      if (ownedNoteRank(cell, schedule.scheduleId) !== null) noteCells.push(cell);
+      else otherCells.push(cell);
+    }
+
     const layout = researchLayout(run.videos.length);
-    put(`trending-video-${video.rank}`, videoCellInput(schedule, video, artifactId, research, previous, layout.clip(video.rank)));
-    put(`trending-notes-${video.rank}`, notesCellInput(schedule, video, research, layout.notes(video.rank), replaced));
-    return { ...current, cells };
+    const videoRole = `trending-video-${video.rank}`;
+    const existingVideoIndex = otherCells.findIndex(
+      (cell) => owned(cell, schedule.scheduleId) && cell.inputs?.workflowRole === videoRole,
+    );
+    const existingVideo = existingVideoIndex >= 0 ? otherCells[existingVideoIndex] : undefined;
+    const preferredClipSlot = layout.clip(video.rank);
+    const otherOccupied = notebookOccupiedSlots(otherCells.filter((_, index) => index !== existingVideoIndex));
+    const clipOccupied = otherOccupied.some(
+      (slot) => slot.row === preferredClipSlot.row && slot.column === preferredClipSlot.column,
+    );
+    const clipSlot = existingVideo
+      ? (clipOccupied ? existingVideo.slot : preferredClipSlot)
+      : (clipOccupied ? placeLooseCell({ cells: otherCells, edges: current.edges }) : preferredClipSlot);
+    const videoInput = videoCellInput(
+      schedule,
+      video,
+      artifactId,
+      research,
+      existingVideo?.outputArtifactId === artifactId ? existingVideo : undefined,
+      clipSlot,
+    );
+    const videoCell = existingVideo
+      ? { ...existingVideo, ...videoInput }
+      : engine.notebooks.createCell(videoInput);
+    if (existingVideoIndex >= 0) otherCells[existingVideoIndex] = videoCell;
+    else otherCells.push(videoCell);
+
+    const summaryCell = noteCells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
+    const existingNotesRow = summaryCell
+      ? summaryCell.slot.row
+      : (noteCells.length > 0 ? Math.min(...noteCells.map((cell) => cell.slot.row)) : layout.summary.row);
+    const notesStartRow = Math.max(layout.summary.row, existingNotesRow, videoCell.slot.row + 1);
+
+    const notesRole = `trending-notes-${video.rank}`;
+    const existingNotesIndex = noteCells.findIndex((cell) => cell.inputs?.workflowRole === notesRole);
+    const notesInput = notesCellInput(schedule, video, research, layout.notes(video.rank), replaced);
+    const substituteNotesCell = existingNotesIndex >= 0
+      ? { ...noteCells[existingNotesIndex]!, ...notesInput }
+      : engine.notebooks.createCell(notesInput);
+    if (existingNotesIndex >= 0) noteCells[existingNotesIndex] = substituteNotesCell;
+    else noteCells.push(substituteNotesCell);
+
+    noteCells.sort((left, right) =>
+      (ownedNoteRank(left, schedule.scheduleId) ?? Number.MAX_SAFE_INTEGER)
+      - (ownedNoteRank(right, schedule.scheduleId) ?? Number.MAX_SAFE_INTEGER));
+
+    const occupied = notebookOccupiedSlots(otherCells);
+    const taken = new Set(occupied.map(slotKey));
+    const placedNotes = noteCells.map((cell) => {
+      const slot = nextFreeSlotFrom(occupied, taken, notesStartRow);
+      occupied.push(slot);
+      taken.add(slotKey(slot));
+      return { ...cell, slot };
+    });
+
+    const cells = [...otherCells, ...placedNotes];
+    const ids = new Set(cells.map((cell) => cell.id));
+    const edges = current.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target));
+    return {
+      ...current,
+      cells,
+      edges,
+      ...(current.execution
+        ? { execution: Object.fromEntries(Object.entries(current.execution).filter(([id]) => ids.has(id))) }
+        : {}),
+    };
   });
   if (!written.ok) throw new Error(written.error.message);
 }

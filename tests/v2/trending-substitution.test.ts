@@ -9,10 +9,12 @@ import { classifyDownloadFailure } from "../../server/src/jobs/download-video.js
 import { cutTrending } from "../../server/src/jobs/trending-cut.js";
 import { retryTrending } from "../../server/src/jobs/trending-retry.js";
 import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
+import { arrangeNotebookRounds } from "../../server/src/notebook-rounds-arrange.js";
 import { enqueueOptions } from "../../server/src/queue.js";
 import { writeResearchRoute } from "../../server/src/research-exit.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
+import { addDayBookSubstitute, syncDayBookDownloads } from "../../server/src/trending/day-book.js";
 import { localDate, readRuns, readSchedule, updateLedger, writeSchedule } from "../../server/src/trending/ledger.js";
 import { rankAuthentic, rankLegacyCut, type ScoredCandidate } from "../../server/src/trending/ranking.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
@@ -74,10 +76,25 @@ function dayEngine(run: TrendingRunRecord): Engine {
   return selected.value.engine;
 }
 
-function notebookCells(day: Engine, run: TrendingRunRecord) {
+function notebookDoc(day: Engine, run: TrendingRunRecord) {
   const notebook = day.notebooks.read(run.notebookId!);
   if (!notebook.ok) throw new Error(notebook.error.message);
-  return notebook.value.cells;
+  return notebook.value;
+}
+
+function notebookCells(day: Engine, run: TrendingRunRecord) {
+  return notebookDoc(day, run).cells;
+}
+
+function assertCleanMatch(day: Engine, run: TrendingRunRecord) {
+  const doc = notebookDoc(day, run);
+  const arranged = arrangeNotebookRounds(doc);
+  expect(arranged.ok).toBe(true);
+  if (!arranged.ok) return;
+  const expected = new Map(arranged.slots.map((slot) => [slot.id, { row: slot.row, column: slot.column }]));
+  for (const cell of doc.cells) {
+    expect(cell.slot).toEqual(expected.get(cell.id));
+  }
 }
 
 function summaryOf(day: Engine, run: TrendingRunRecord): string {
@@ -166,8 +183,13 @@ describe("research substitutes for failed downloads", () => {
     const cells = notebookCells(day, substituted);
     const videoCell = cells.find((cell) => cell.inputs?.workflowRole === "trending-video-3")!;
     expect(videoCell).toMatchObject({ slot: { row: 0, column: 2 }, outputArtifactId: download.artifactId, inputs: { state: "pending", jobId } });
-    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")!.prompt)
-      .toContain("Substitute for #2 b-handle, whose download failed.");
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-2")).toBeUndefined();
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")?.slot).toEqual({ row: 1, column: 0 });
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-1")?.slot).toEqual({ row: 1, column: 1 });
+    const substituteNotes = cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")!;
+    expect(substituteNotes.slot).toEqual({ row: 1, column: 2 });
+    expect(substituteNotes.prompt).toContain("Substitute for #2 b-handle, whose download failed.");
+    assertCleanMatch(day, substituted);
 
     const summary = summaryOf(day, substituted);
     expect(summary).toContain("Substitute: #3 c-handle replaces #2 b-handle, whose download failed.");
@@ -219,8 +241,18 @@ describe("research substitutes for failed downloads", () => {
       ["4", "failed", "Substitute for #3. Replaced by #5."],
       ["5", "completed", "Substitute for #4."],
     ]);
-    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-video-2")?.inputs)
+    const finalCells = notebookCells(day, final);
+    expect(finalCells.find((cell) => cell.inputs?.workflowRole === "trending-video-2")?.inputs)
       .toMatchObject({ state: "failed", error: homeRegionOnly("b") });
+    expect(
+      finalCells
+        .filter((cell) => typeof cell.inputs?.workflowRole === "string" && cell.inputs.workflowRole.startsWith("trending-notes-"))
+        .map((cell) => [cell.inputs?.workflowRole, cell.slot]),
+    ).toEqual([
+      ["trending-notes-1", { row: 1, column: 1 }],
+      ["trending-notes-5", { row: 1, column: 2 }],
+    ]);
+    assertCleanMatch(day, final);
   }, testBudget(90_000));
 
   it("completes a refused pick delivered through the exit, records via and uses no runner-up", async () => {
@@ -290,8 +322,18 @@ describe("research substitutes for failed downloads", () => {
       ["4", "failed", "Substitute for #3. Replaced by #5."],
       ["5", "completed", "Substitute for #4."],
     ]);
-    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-video-2")?.inputs)
+    const finalCells = notebookCells(day, final);
+    expect(finalCells.find((cell) => cell.inputs?.workflowRole === "trending-video-2")?.inputs)
       .toMatchObject({ state: "failed", error: homeRegionOnly("b") });
+    expect(
+      finalCells
+        .filter((cell) => typeof cell.inputs?.workflowRole === "string" && cell.inputs.workflowRole.startsWith("trending-notes-"))
+        .map((cell) => [cell.inputs?.workflowRole, cell.slot]),
+    ).toEqual([
+      ["trending-notes-1", { row: 1, column: 1 }],
+      ["trending-notes-5", { row: 1, column: 2 }],
+    ]);
+    assertCleanMatch(day, final);
   }, testBudget(90_000));
 
   it("keeps today's retries and day book when substitute_failures is off", async () => {
@@ -345,6 +387,7 @@ describe("research substitutes for failed downloads", () => {
     expect(final.downloads.find((entry) => entry.videoId === "b")).toMatchObject({ status: "failed", attempts: 3, error: GONE });
     expect(summaryOf(day, final)).toContain("No eligible runner-up left to replace #2 b-handle, whose download failed.");
     expect(tableRows(day, final).map((row) => [row[6], row[8]])).toEqual([["completed", ""], ["failed", "No runner-up left."]]);
+    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-notes-2")).toBeDefined();
 
     vi.setSystemTime(Date.parse(cutAt) + 3_600_000);
     const tick = scheduler(control.engine);
@@ -427,6 +470,133 @@ describe("research substitutes for failed downloads", () => {
       ["failed", "Replaced by #2. c-best in one take"],
       ["failed", "Substitute for #1. No runner-up left. a-good in one take"],
     ]);
+    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-notes-1")).toBeUndefined();
+    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-notes-2")?.slot).toEqual({ row: 1, column: 1 });
+    assertCleanMatch(day, final);
+  }, testBudget(90_000));
+
+  it("removes replaced notes and shifts notes below a new clip row without collisions when topN is 8", async () => {
+    const control = await setup({ substituteFailures: true, topN: 8 });
+    const ids = Array.from({ length: 12 }, (_, index) => `clip-${String(index + 1).padStart(2, "0")}`);
+    await updateLedger(control.engine, "2026-10-27", (ledger) => ({
+      ...ledger,
+      sightings: ids.map((id, index) => sighting(id, {
+        author: { handle: `${id}-handle` },
+        metrics: { views: 5_000 - index * 100, likes: 10 },
+      })),
+    }));
+    const run = (await cutTrending(control.engine, books!, date, cutAt, enqueue))!;
+    const day = dayEngine(run);
+
+    await settle(day, {
+      "clip-02": homeRegionOnly("clip-02"),
+      "clip-03": homeRegionOnly("clip-03"),
+    });
+    await retryTrending(control.engine, day, date, new Date(), enqueue);
+    await settle(day, {});
+    await retryTrending(control.engine, day, date, new Date(), enqueue);
+
+    const final = runOf(control.engine);
+    expect(final.substitutions?.map(({ videoId, substituteId }) => [videoId, substituteId])).toEqual([
+      ["clip-02", "clip-09"],
+      ["clip-03", "clip-10"],
+    ]);
+    const cells = notebookCells(day, final);
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-2")).toBeUndefined();
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")).toBeUndefined();
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-video-9")?.slot).toEqual({ row: 1, column: 0 });
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-video-10")?.slot).toEqual({ row: 1, column: 1 });
+    expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")?.slot).toEqual({ row: 2, column: 0 });
+    expect(
+      cells
+        .filter((cell) => typeof cell.inputs?.workflowRole === "string" && cell.inputs.workflowRole.startsWith("trending-notes-"))
+        .map((cell) => [cell.inputs?.workflowRole, cell.slot]),
+    ).toEqual([
+      ["trending-notes-1", { row: 2, column: 1 }],
+      ["trending-notes-4", { row: 2, column: 2 }],
+      ["trending-notes-5", { row: 2, column: 3 }],
+      ["trending-notes-6", { row: 2, column: 4 }],
+      ["trending-notes-7", { row: 2, column: 5 }],
+      ["trending-notes-8", { row: 2, column: 6 }],
+      ["trending-notes-9", { row: 2, column: 7 }],
+      ["trending-notes-10", { row: 3, column: 0 }],
+    ]);
+    assertCleanMatch(day, final);
+
+    const summary = summaryOf(day, final);
+    expect(summary).toContain("Substitute: #9 clip-09-handle replaces #2 clip-02-handle, whose download failed.");
+    expect(summary).toContain("Substitute: #10 clip-10-handle replaces #3 clip-03-handle, whose download failed.");
+    expect(tableRows(day, final).filter((row) => row[0] === "2" || row[0] === "3").map((row) => [row[0], row[6], row[8]])).toEqual([
+      ["2", "failed", "Replaced by #9."],
+      ["3", "failed", "Replaced by #10."],
+    ]);
+  }, testBudget(90_000));
+
+  it("preserves user cells during substitution, stays idempotent on repeat calls, and leaves existing leftover notes untouched on sync", async () => {
+    const control = await setup({ substituteFailures: true, topN: 2 });
+    await seedViews(control.engine, ["a", "b", "c"]);
+    const run = (await cutTrending(control.engine, books!, date, cutAt, enqueue))!;
+    const day = dayEngine(run);
+    const activeSchedule = readSchedule(control.engine)!;
+
+    const initial = notebookDoc(day, run);
+    const generator = day.notebooks.createCell({
+      type: "generate_video",
+      label: "User stage",
+      slot: { row: 1, column: 0 },
+      prompt: "Animate @video1",
+    });
+    const userNote = day.notebooks.createCell({
+      type: "prompt",
+      label: "User note",
+      slot: { row: 2, column: 3 },
+      prompt: "Keep me",
+    });
+    const shiftedCells = initial.cells.map((cell) =>
+      cell.slot.row >= 1 ? { ...cell, slot: { row: cell.slot.row + 1, column: cell.slot.column } } : cell);
+    const video1 = shiftedCells.find((cell) => cell.inputs?.workflowRole === "trending-video-1")!;
+    const wroteUserEdit = await day.notebooks.write({
+      ...initial,
+      cells: [...shiftedCells, generator, userNote],
+      edges: [...initial.edges, day.notebooks.createEdge({ source: video1.id, target: generator.id, targetInput: "video" })],
+    });
+    expect(wroteUserEdit.ok).toBe(true);
+
+    await failOnce(control.engine, day, "b", homeRegionOnly("b"));
+    const substituted = runOf(control.engine);
+    const afterFirst = notebookDoc(day, substituted);
+    expect(afterFirst.cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-2")).toBeUndefined();
+    expect(afterFirst.cells.find((cell) => cell.id === generator.id)?.slot).toEqual({ row: 1, column: 0 });
+    expect(afterFirst.cells.find((cell) => cell.id === userNote.id)?.slot).toEqual({ row: 2, column: 3 });
+    expect(afterFirst.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")?.slot).toEqual({ row: 2, column: 0 });
+    expect(afterFirst.cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-1")?.slot).toEqual({ row: 2, column: 1 });
+    expect(afterFirst.cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")?.slot).toEqual({ row: 2, column: 2 });
+
+    const subVideo = substituted.videos.find((entry) => entry.videoId === "c")!;
+    const replacedVideo = substituted.videos.find((entry) => entry.videoId === "b")!;
+    const subArtifactId = substituted.downloads.find((entry) => entry.videoId === "c")!.artifactId!;
+    const video3IdBefore = afterFirst.cells.find((cell) => cell.inputs?.workflowRole === "trending-video-3")!.id;
+    const notes3IdBefore = afterFirst.cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")!.id;
+    await addDayBookSubstitute(day, activeSchedule, substituted, subVideo, replacedVideo, subArtifactId);
+    const afterRepeat = notebookDoc(day, substituted);
+    expect(afterRepeat.cells.find((cell) => cell.inputs?.workflowRole === "trending-video-3")?.id).toBe(video3IdBefore);
+    expect(afterRepeat.cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")?.id).toBe(notes3IdBefore);
+    expect(afterRepeat.cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-2")).toBeUndefined();
+
+    const legacyNotes = day.notebooks.createCell({
+      type: "prompt",
+      label: "#2 notes",
+      slot: { row: 4, column: 0 },
+      prompt: "Legacy pre-fix notes",
+      inputs: { trendingScheduleId: activeSchedule.scheduleId, workflowRole: "trending-notes-2" },
+    });
+    const wroteLegacy = await day.notebooks.write({
+      ...afterRepeat,
+      cells: [...afterRepeat.cells, legacyNotes],
+    });
+    expect(wroteLegacy.ok).toBe(true);
+    await syncDayBookDownloads(day, activeSchedule, substituted);
+    expect(notebookCells(day, substituted).find((cell) => cell.id === legacyNotes.id)?.prompt).toBe("Legacy pre-fix notes");
   }, testBudget(90_000));
 });
 
