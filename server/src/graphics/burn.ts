@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import sharp from "sharp";
 import { displayDimensions } from "../captions/geometry.js";
-import { AUDIO_OPTS, H264_MEDIUM, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { AUDIO_OPTS, H264_MEDIUM, H264_VISUALLY_LOSSLESS, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import type { ProbeResult } from "../ffmpeg.js";
 import type { GraphicsTransitionFrames } from "./render-stills.js";
 import type { ResolvedGraphicsTiming } from "./timing.js";
@@ -11,7 +11,15 @@ import type { ResolvedGraphicsTiming } from "./timing.js";
 export type BurnFades = { fadeIn: number; fadeOut: number };
 
 type GraphicsBurnStill = { path: string; timing: ResolvedGraphicsTiming; transitions?: GraphicsTransitionFrames[] };
-type GraphicsBurnInput = { framing?: GraphicsFraming; videoPath: string; outputPath: string; stills: readonly GraphicsBurnStill[]; probe: ProbeResult; signal: AbortSignal };
+type GraphicsBurnInput = {
+  quality?: "standard" | "visually-lossless";
+  framing?: GraphicsFraming;
+  videoPath: string;
+  outputPath: string;
+  stills: readonly GraphicsBurnStill[];
+  probe: ProbeResult;
+  signal: AbortSignal;
+};
 type Frame = { width: number; height: number };
 type Box = { left: number; top: number; width: number; height: number };
 type PlacedStill = { path: string; left: number; top: number; start?: number; end?: number; fades: BurnFades; sequenceFps?: number; exclusiveEnd?: boolean };
@@ -217,8 +225,7 @@ export async function burnGraphics(input: GraphicsBurnInput): Promise<void> {
       "-filter_complex", burnFilter(placed, input.probe, frame, framing),
       "-map", "[vout]",
       "-map", "0:a?",
-      ...H264_MEDIUM,
-      "-pix_fmt", "yuv420p",
+      ...(input.quality === "visually-lossless" ? H264_VISUALLY_LOSSLESS : H264_MEDIUM),
       ...AUDIO_OPTS,
       input.outputPath,
     ], { signal: input.signal });

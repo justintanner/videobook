@@ -36,6 +36,8 @@ An image layer with `role: "logo"` is the video's logo: `video_graphics` `set_lo
 
 The `video_graphics` tool (one `op` argument, including `apply_template` for up to 50 videos) backs the editor (`src/videobook/useGraphicsEditor.ts`, `src/components/videobook/graphics/`); chat opens the editor through the `show_graphics` view action, and `apply_watermark` and goal finishing (with a short's burned title) burn their watermark through the same renderer.
 
+The nightly remake selects the graphics renderer's visually lossless H.264 setting (CRF 12, slow preset). Its reference trim uses the same encoder settings and passes through source frame timestamps. Other graphics renders use CRF 23 and the medium preset.
+
 ## Generation memory
 
 Two book settings (`server/src/generation-memory.ts`, `server/src/generation-model-memory.ts`) that every notebook payload (`get_notebook`, `list_notebooks`, `create_notebook`, `ensure_notebook_workflow_scaffold`) carries back. Both read as `{}` when nothing is stored, and reads drop malformed entries.

@@ -147,7 +147,10 @@ export async function renderRemakeGraphics(input: {
       signal,
     });
     const outputPath = join(scratch, OUTPUT_NAME);
-    await burnGraphics({ videoPath: source.path, outputPath, stills: groups, probe, signal, framing: ORIGINAL_GRAPHICS_FRAME });
+    await burnGraphics({
+      videoPath: source.path, outputPath, stills: groups, probe, signal,
+      framing: ORIGINAL_GRAPHICS_FRAME, quality: "visually-lossless",
+    });
     signal.throwIfAborted();
     await writeRenderedVideo(engine, outputArtifactId, outputPath, source, signal);
     const provenance: GraphicsProvenance = {

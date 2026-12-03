@@ -247,11 +247,11 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
   return stub;
 }
 
-async function makeTestMp4(dir: string, name: string, durationSec: number, color: string): Promise<Buffer> {
+async function makeTestMp4(dir: string, name: string, durationSec: number, color: string, fps = 12): Promise<Buffer> {
   const path = join(dir, `${name}.mp4`);
   await runFfmpeg([
     "-y",
-    "-f", "lavfi", "-i", `color=c=${color}:s=144x256:r=12:d=${durationSec}`,
+    "-f", "lavfi", "-i", `color=c=${color}:s=144x256:r=${fps}:d=${durationSec}`,
     "-f", "lavfi", "-i", `anullsrc=r=44100:cl=mono:d=${durationSec}`,
     "-shortest",
     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
@@ -343,7 +343,7 @@ describe("trending nightly HeyGen remake", () => {
     fixturesDir = await mkdtemp(join(tmpdir(), "trending-remake-fixtures-"));
     [media15, media21, output15, characterPng] = await Promise.all([
       makeTestMp4(fixturesDir, "clip15", 15, "navy"),
-      makeTestMp4(fixturesDir, "clip21", 21, "teal"),
+      makeTestMp4(fixturesDir, "clip21", 21, "teal", 21),
       makeTestMp4(fixturesDir, "output15", 15, "olive"),
       makeTestPng(),
     ]);
@@ -1022,6 +1022,13 @@ describe("trending nightly HeyGen remake", () => {
     expect(stub.uploads.has(videoUrls[0]!)).toBe(true);
     expect(new URL(videoUrls[0]!).hash).toBe("");
 
+    const finished = await day.engine.files.manifest(result!.finishedArtifactId!);
+    if (!finished.ok) throw new Error(finished.error.message);
+    const finishedPath = join(finished.value.path, "original.mp4");
+    const take = await probeVideo(join(fixturesDir, "output15.mp4"));
+    expect(await probeVideo(finishedPath)).toMatchObject({ width: take.width, height: take.height, avgFps: take.avgFps });
+    expect((await readFile(finishedPath)).includes("crf=12.0 ")).toBe(true);
+
     const credit = await sourceCredit(day.engine, result!.generationArtifactId!);
     expect(credit).toMatchObject({ platform: "TikTok", handle: "kezzo819", text: "TikTok/@kezzo819" });
 
@@ -1110,8 +1117,14 @@ describe("trending nightly HeyGen remake", () => {
 
     const manifest = await day.engine.files.manifest(result!.workingArtifactId!);
     if (!manifest.ok) throw new Error(manifest.error.message);
-    const trimmedProbe = await probeVideo(join(manifest.value.path, "original.mp4"));
+    const trimmedPath = join(manifest.value.path, "original.mp4");
+    const trimmedProbe = await probeVideo(trimmedPath);
     expect(trimmedProbe.duration).toBeLessThanOrEqual(15.05);
+    expect(trimmedProbe).toMatchObject({ fps: 21, avgFps: 21, width: 144, height: 256 });
+    const trimmedBytes = await readFile(trimmedPath);
+    const [referenceUrl] = stub.falSubmissions[0]!.body.reference_video_urls as string[];
+    expect(stub.uploads.get(referenceUrl!)?.equals(trimmedBytes)).toBe(true);
+    expect(trimmedBytes.includes("crf=12.0 ")).toBe(true);
 
     const credit = await sourceCredit(day.engine, result!.finishedArtifactId!);
     expect(credit?.handle).toBe("poppular");

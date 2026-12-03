@@ -6,13 +6,12 @@ import { BOOK_AUTOMATION_PAUSED_KEY, findPrimaryMediaFile, type Engine, type Not
 import { getApiKey } from "../api-key.js";
 import type { BookManager } from "../book-manager.js";
 import { appendDiagnostic } from "../diagnostics.js";
-import { probeVideo } from "../ffmpeg.js";
+import { AUDIO_OPTS, H264_VISUALLY_LOSSLESS, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { sourceCredit } from "../graphics/credit.js";
 import { bookWatermarkProfile } from "../graphics/service.js";
 import { describeFalError } from "../jobs/_fal-shared.js";
 import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.js";
 import { processVideoFiles } from "../jobs/process-video.js";
-import { trimRangeExact } from "../jobs/trim-video.js";
 import { estimateGeneration } from "../media/cost.js";
 import { resolveModel } from "../media/descriptor.js";
 import { providerEndpoints } from "../media/endpoints.js";
@@ -312,7 +311,11 @@ async function ensureTrimmedClip(input: {
   const scratch = await mkdtemp(join(tmpdir(), "videobook-remake-trim-"));
   try {
     const trimmedPath = join(scratch, "trimmed.mp4");
-    await trimRangeExact(sourcePath, trimmedPath, start, durationSec);
+    await runFfmpeg([
+      "-y", "-ss", String(start), "-i", sourcePath, "-t", String(durationSec),
+      "-map", "0:v:0", "-map", "0:a:0?", ...H264_VISUALLY_LOSSLESS, ...AUDIO_OPTS,
+      "-movflags", "+faststart", trimmedPath,
+    ], { signal });
     const written = await dayEngine.files.writeFromPath(trimmedArtifactId, "original.mp4", trimmedPath);
     if (!written.ok) throw new Error(written.error.message);
   } finally {
