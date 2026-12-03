@@ -2917,6 +2917,10 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
+.cell-route-step {
+  white-space: nowrap;
+}
+
 .cell-state-phase {
   display: flex;
   flex-direction: column;

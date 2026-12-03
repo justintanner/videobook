@@ -114,6 +114,33 @@ describe("sourceCredit", () => {
     expect((await sourceCredit(engine, graphics))?.text).toBe("TikTok/@pomkondeena");
   });
 
+  it("follows typed derived edges (subtitles, graphics, edit, cleanup, copy) back to the source", async () => {
+    const source = await video(TIKTOK);
+    const cleaned = await video({});
+    const edited = await video({});
+    const subtitled = await video({});
+    const graphics = await video({});
+    const copied = await video({});
+    const sourceCell = cell(source, { sourceOperation: "download_video" });
+    const cleanupCell = cell(cleaned);
+    const editCell = cell(edited);
+    const subtitlesCell = cell(subtitled);
+    const graphicsCell = cell(graphics);
+    const copyCell = cell(copied);
+    await notebook(
+      [sourceCell, cleanupCell, editCell, subtitlesCell, graphicsCell, copyCell],
+      [
+        engine.notebooks.createEdge({ source: sourceCell.id, target: cleanupCell.id, targetInput: "cleanup" }),
+        engine.notebooks.createEdge({ source: cleanupCell.id, target: editCell.id, targetInput: "edit" }),
+        engine.notebooks.createEdge({ source: editCell.id, target: subtitlesCell.id, targetInput: "subtitles" }),
+        engine.notebooks.createEdge({ source: subtitlesCell.id, target: graphicsCell.id, targetInput: "graphics" }),
+        engine.notebooks.createEdge({ source: graphicsCell.id, target: copyCell.id, targetInput: "copy" }),
+      ],
+    );
+    expect([...sourceChain(engine, copied)]).toEqual([copied, graphics, subtitled, edited, cleaned, source]);
+    expect((await sourceCredit(engine, copied))?.text).toBe("TikTok/@pomkondeena");
+  });
+
   it("follows original.source_videos metadata when a generated take has no notebook edges", async () => {
     const source = await video(TIKTOK);
     const generated = await video({

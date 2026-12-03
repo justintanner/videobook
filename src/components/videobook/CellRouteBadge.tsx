@@ -50,7 +50,10 @@ export function CellRouteBadge({ direction, badge, detail = null, detailLabel = 
   detail?: ReactNode
   detailLabel?: string | null
 }) {
-  if (!badge && !detail) return null
+  const effectiveDetail = detail ?? (direction === 'incoming' && badge?.step
+    ? <span className="cell-route-step">{badge.step}</span>
+    : null)
+  if (!badge && !effectiveDetail) return null
   const label = [badge?.label, detailLabel].filter(Boolean).join(' · ')
   return (
     <span
@@ -65,7 +68,7 @@ export function CellRouteBadge({ direction, badge, detail = null, detailLabel = 
             <RouteSegment key={segment.address} direction={direction} segment={segment} />
           ))}
           {badge && badge.hidden > 0 && <span className="cell-route-more">+{badge.hidden}</span>}
-          {detail && <span className="cell-route-detail">{detail}</span>}
+          {effectiveDetail && <span className="cell-route-detail">{effectiveDetail}</span>}
         </span>
       </span>
     </span>

@@ -6,6 +6,7 @@ import { probeVideo } from "../ffmpeg.js";
 import type { ProbeResult } from "../ffmpeg.js";
 import { logger } from "../logger.js";
 import { registerMediaProbe } from "../notebook-media-ops.js";
+import { sourceCellForPostedArtifact } from "../notebook-published-post.js";
 import { findNotebookSourceCell } from "../notebook-source-target.js";
 import { renderNotebookTarget, type RenderNotebookTarget } from "../render-requests.js";
 import { mutateNotebook } from "../notebook-mutations.js";
@@ -23,25 +24,86 @@ type RenderedCellInput = RenderNotebookTarget & {
   fallbackLabel: string;
   destination: (notebook: NotebookDocument) => { existing: NotebookCell | null; slot: NotebookGridSlot; cells: NotebookCell[] };
   inputs: Record<string, unknown>;
+  edgeTargetInput?: string;
 };
 
 const UNPLACED: RenderedCellPlacement = { cell_id: null, address: null };
 const RENDERED_VIDEO = "original.mp4";
 
-function versionedCell(cell: NotebookCell, artifactId: string): NotebookCell {
+const DERIVED_TARGET_INPUT_BY_OPERATION: Readonly<Record<string, string>> = {
+  caption_video: "subtitles",
+  render_captions: "subtitles",
+  video_graphics: "graphics",
+  render_graphics: "graphics",
+  auto_edit: "edit",
+  edit_video: "edit",
+  render_auto_edit: "edit",
+  remove_video_graphics: "cleanup",
+  goal_prepare: "cleanup",
+};
+
+function derivedEdgeTargetInput(input: RenderedCellInput): string {
+  if (typeof input.edgeTargetInput === "string" && input.edgeTargetInput.length > 0) {
+    return input.edgeTargetInput;
+  }
+  const sourceOperation = typeof input.inputs.sourceOperation === "string"
+    ? input.inputs.sourceOperation
+    : undefined;
+  return (sourceOperation ? DERIVED_TARGET_INPUT_BY_OPERATION[sourceOperation] : undefined)
+    ?? DERIVED_TARGET_INPUT_BY_OPERATION[input.operation]
+    ?? "segment";
+}
+
+function renderedSourceCell(notebook: NotebookDocument, input: RenderedCellInput): NotebookCell | null {
+  const preferredCellId = typeof input.inputs.sourceCellId === "string" && input.inputs.sourceCellId.length > 0
+    ? input.inputs.sourceCellId
+    : undefined;
+  if (preferredCellId) {
+    return findNotebookSourceCell(notebook, input.sourceArtifactId, preferredCellId);
+  }
+  return sourceCellForPostedArtifact(notebook, input.sourceArtifactId)
+    ?? findNotebookSourceCell(notebook, input.sourceArtifactId);
+}
+
+function withSourceCellId(cell: NotebookCell, sourceArtifactId: string, sourceCellId: string | null): NotebookCell {
+  if (!sourceCellId || sourceCellId === cell.id) return cell;
+  if (cell.inputs?.sourceArtifactId !== sourceArtifactId) return cell;
+  if (cell.inputs?.sourceCellId === sourceCellId) return cell;
+  return { ...cell, inputs: { ...cell.inputs, sourceCellId } };
+}
+
+function versionedCell(cell: NotebookCell, artifactId: string, sourceArtifactId: string, sourceCellId: string | null): NotebookCell {
   const previous = Array.isArray(cell.inputs?.outputVersionArtifactIds)
     ? cell.inputs.outputVersionArtifactIds.filter((value): value is string => typeof value === "string")
     : [];
   const versions = [...new Set([...previous, ...(cell.outputArtifactId ? [cell.outputArtifactId] : []), artifactId])];
-  return { ...cell, outputArtifactId: artifactId, inputs: { ...cell.inputs, outputVersionArtifactIds: versions, state: "completed" } };
+  const updated: NotebookCell = {
+    ...cell,
+    outputArtifactId: artifactId,
+    inputs: { ...cell.inputs, outputVersionArtifactIds: versions, state: "completed" },
+  };
+  return withSourceCellId(updated, sourceArtifactId, sourceCellId);
 }
 
-function placeOutput(engine: Engine, notebook: NotebookDocument, input: RenderedCellInput, label: string): { notebook: NotebookDocument; cell: NotebookCell } {
+function placeOutput(
+  engine: Engine,
+  notebook: NotebookDocument,
+  input: RenderedCellInput,
+  label: string,
+  sourceCellId: string | null,
+): { notebook: NotebookDocument; cell: NotebookCell } {
   const placed = notebook.cells.find((cell) => cell.outputArtifactId === input.outputArtifactId);
-  if (placed) return { notebook, cell: placed };
+  if (placed) {
+    const updated = withSourceCellId(placed, input.sourceArtifactId, sourceCellId);
+    if (updated === placed) return { notebook, cell: placed };
+    return {
+      notebook: { ...notebook, cells: notebook.cells.map((candidate) => (candidate.id === updated.id ? updated : candidate)) },
+      cell: updated,
+    };
+  }
   const destination = input.destination(notebook);
   if (destination.existing) {
-    const cell = versionedCell(destination.existing, input.outputArtifactId);
+    const cell = versionedCell(destination.existing, input.outputArtifactId, input.sourceArtifactId, sourceCellId);
     return { notebook: { ...notebook, cells: notebook.cells.map((candidate) => (candidate.id === cell.id ? cell : candidate)) }, cell };
   }
   const cell = engine.notebooks.createCell({
@@ -49,9 +111,36 @@ function placeOutput(engine: Engine, notebook: NotebookDocument, input: Rendered
     label,
     slot: destination.slot,
     outputArtifactId: input.outputArtifactId,
-    inputs: { ...input.inputs, state: "completed" },
+    inputs: {
+      ...input.inputs,
+      ...(sourceCellId ? { sourceCellId } : {}),
+      state: "completed",
+    },
   });
   return { notebook: { ...notebook, cells: [...destination.cells, cell] }, cell };
+}
+
+function withDerivedEdge(
+  engine: Engine,
+  notebook: NotebookDocument,
+  sourceId: string,
+  targetId: string,
+  targetInput: string,
+): NotebookDocument {
+  if (notebook.edges.some((edge) => edge.target === targetId && edge.targetInput === targetInput)) {
+    return notebook;
+  }
+  const legacySegment = targetInput !== "segment"
+    ? notebook.edges.find((edge) => edge.source === sourceId && edge.target === targetId && edge.targetInput === "segment")
+    : undefined;
+  if (legacySegment) {
+    return {
+      ...notebook,
+      edges: notebook.edges.map((edge) => (edge.id === legacySegment.id ? { ...edge, targetInput } : edge)),
+    };
+  }
+  const edge = engine.notebooks.createEdge({ source: sourceId, target: targetId, targetInput });
+  return { ...notebook, edges: [...notebook.edges, edge] };
 }
 
 export async function placeRenderedCell(engine: Engine, input: RenderedCellInput): Promise<RenderedCellPlacement> {
@@ -63,14 +152,13 @@ export async function placeRenderedCell(engine: Engine, input: RenderedCellInput
     : input.fallbackLabel;
   const placement: RenderedCellPlacement = { ...UNPLACED };
   const written = await mutateNotebook(engine, target.notebookId, input.operation, (notebook) => {
-    const result = placeOutput(engine, notebook, input, label);
+    const source = renderedSourceCell(notebook, input);
+    const result = placeOutput(engine, notebook, input, label, source?.id ?? null);
     placement.cell_id = result.cell.id;
     placement.address = notebookGridTag(result.cell.slot);
+    if (!source || source.id === result.cell.id) return result.notebook;
     if (result.cell.inputs?.sourceArtifactId !== input.sourceArtifactId) return result.notebook;
-    const source = findNotebookSourceCell(notebook, input.sourceArtifactId);
-    if (!source || result.notebook.edges.some((edge) => edge.target === result.cell.id && edge.targetInput === "segment")) return result.notebook;
-    const edge = engine.notebooks.createEdge({ source: source.id, target: result.cell.id, targetInput: "segment" });
-    return { ...result.notebook, edges: [...result.notebook.edges, edge] };
+    return withDerivedEdge(engine, result.notebook, source.id, result.cell.id, derivedEdgeTargetInput(input));
   }, { sourceArtifactId: input.sourceArtifactId, outputArtifactId: input.outputArtifactId }, { artifactId: input.outputArtifactId });
   if (!written.ok) throw new Error(written.error.message);
   return placement;

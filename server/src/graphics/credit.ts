@@ -81,6 +81,15 @@ function stringInput(cell: NotebookCell, key: string): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+const DERIVED_VIDEO_TARGET_INPUTS = new Set([
+  "segment",
+  "subtitles",
+  "graphics",
+  "edit",
+  "cleanup",
+  "copy",
+]);
+
 function isVideoInputPort(targetInput: string): boolean {
   return targetInput === "video" || /^video\d+$/u.test(targetInput);
 }
@@ -119,7 +128,8 @@ function cellSource(notebook: NotebookDocument, cell: NotebookCell): string | nu
     const upstream = generatorVideoSource(notebook, producer);
     if (upstream) return upstream;
   }
-  const directEdge = notebook.edges.find((edge) => edge.target === cell.id && (edge.targetInput === "segment" || isVideoInputPort(edge.targetInput)));
+  const directEdge = notebook.edges.find((edge) =>
+    edge.target === cell.id && (DERIVED_VIDEO_TARGET_INPUTS.has(edge.targetInput) || isVideoInputPort(edge.targetInput)));
   if (directEdge) {
     const upstreamCell = notebook.cells.find((candidate) => candidate.id === directEdge.source);
     if (upstreamCell) return resolveNotebookCellArtifactId(notebook, upstreamCell) ?? null;

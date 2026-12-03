@@ -103,6 +103,7 @@ import {
 } from '@/videobook/cell-preview'
 import { notebookTypeLane } from '../../../server/src/notebook-lanes'
 import {
+  notebookDerivedStepLabel,
   notebookIncomingRouteBadge,
   notebookOutgoingRouteBadge,
 } from '@/videobook/notebook-route-tags'
@@ -596,6 +597,7 @@ function cellSourceDetail({
   promptVersion,
   toolName,
   frameProvenance,
+  derivedStep,
   hasIncoming,
 }: {
   generator: GenerationIdentity | null
@@ -604,6 +606,7 @@ function cellSourceDetail({
   promptVersion: NotebookPromptVersion | null
   toolName: string | null
   frameProvenance: CanvasCellData['frameProvenance']
+  derivedStep: string | null
   hasIncoming: boolean
 }): CellSourceDetail | null {
   if (generator) return generatorDetail(generator, generatorProvider, generatorModel, promptVersion)
@@ -615,6 +618,12 @@ function cellSourceDetail({
   }
   const frame = frameDetail(frameProvenance, hasIncoming)
   if (frame) return frame
+  if (derivedStep) {
+    return {
+      node: <span className="cell-route-step">{derivedStep}</span>,
+      label: derivedStep,
+    }
+  }
   return toolName
     ? generatorDetail({ provider: null, model: toolName, label: toolName }, null, abbreviateGenerationPhrases(toolName))
     : null
@@ -796,6 +805,8 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const visualMetadataLabel = previewMetadataLabel(typeLabel, visualBadges, visualMeter, imagePrompt)
   const incomingBadge = notebookIncomingRouteBadge(data.incomingRoutes ?? [])
   const outgoingBadge = notebookOutgoingRouteBadge(data.outgoingRoutes ?? [])
+  const derivedStep = data.derivedStep ?? notebookDerivedStepLabel(data.inputs, data.targetInputs)
+  const fallbackDerivedStep = incomingBadge?.step ? null : derivedStep
   const sourceDetail = visualMediaCell && !emptyMediaSlot
     ? cellSourceDetail({
       generator: generationResult ? generator : null,
@@ -808,9 +819,12 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
         ? catalogEntry?.title ?? data.model
         : mediaTile ? data.tool ?? null : null,
       frameProvenance: data.frameProvenance,
+      derivedStep: fallbackDerivedStep,
       hasIncoming: Boolean(incomingBadge),
     })
-    : null
+    : !emptyMediaSlot && fallbackDerivedStep
+      ? { node: <span className="cell-route-step">{fallbackDerivedStep}</span>, label: fallbackDerivedStep }
+      : null
   const outputVersions = notebookOutputVersionArtifactIds(
     data.inputs,
     data.outputArtifactId,

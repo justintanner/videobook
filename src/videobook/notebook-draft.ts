@@ -20,6 +20,9 @@ import {
 } from './notebook-routing'
 import {
   notebookCellRouteTags,
+  notebookDerivedParentLinks,
+  notebookDerivedStepLabel,
+  type NotebookDerivedCell,
   type NotebookRouteTag,
 } from './notebook-route-tags'
 import { generationInputTarget, nextGenerationInputPort } from '../../server/src/generation-input-targets'
@@ -53,6 +56,7 @@ export interface NotebookCellData extends Record<string, unknown> {
   outgoingRoutes?: NotebookRouteTag[]
   incomingRoutes?: NotebookRouteTag[]
   frameProvenance?: NotebookFrameProvenance
+  derivedStep?: string
   producerProvider?: string
   producerModel?: string
   promptVersion?: NotebookPromptVersion
@@ -203,6 +207,7 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
   }
   return document.cells.map((cell) => {
     const frameProvenance = cellFrameProvenance(cellsById, cell)
+    const derivedStep = notebookDerivedStepLabel(cell.inputs, targetInputs.get(cell.id))
     const producer = mediaGenerationProducer(cell, document.cells, document.edges)
     const promptVersion = promptVersions.get(cell.id)
     return {
@@ -240,6 +245,7 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
           : { outputArtifactId: cell.outputArtifactId }),
         ...(cell.inputs === undefined ? {} : { inputs: cell.inputs }),
         ...(frameProvenance === null ? {} : { frameProvenance }),
+        ...(derivedStep === null ? {} : { derivedStep }),
         ...(producer?.provider === undefined
           ? {}
           : { producerProvider: producer.provider }),
@@ -338,12 +344,25 @@ function notebookCellLineage(
   }
 }
 
+function combinedLineageEdges(
+  edges: readonly NotebookLineageEdge[],
+  cells?: readonly NotebookDerivedCell[],
+): readonly NotebookLineageEdge[] {
+  if (!cells || cells.length === 0) return edges
+  const existing = new Set(edges.map((edge) => `${edge.source}\u0000${edge.target}`))
+  const derived = notebookDerivedParentLinks(cells)
+    .filter((link) => !existing.has(`${link.source.id}\u0000${link.target.id}`))
+    .map((link) => ({ source: link.source.id, target: link.target.id }))
+  return derived.length > 0 ? [...edges, ...derived] : edges
+}
+
 export function notebookLineageCellIds(
   edges: readonly NotebookLineageEdge[],
   cellId: string | null,
+  cells?: readonly NotebookDerivedCell[],
 ): ReadonlySet<string> | null {
   if (!cellId) return null
-  const lineage = notebookCellLineage(edges, cellId)
+  const lineage = notebookCellLineage(combinedLineageEdges(edges, cells), cellId)
   if (lineage.upstream.size === 0 && lineage.downstream.size === 0) return null
   return new Set([cellId, ...lineage.upstream, ...lineage.downstream])
 }
@@ -363,9 +382,10 @@ function edgeInLineage(
 export function notebookEdgesWithCellFocus(
   edges: NotebookFlowEdge[],
   selectedCellId: string | null,
+  cells?: readonly NotebookDerivedCell[],
 ): NotebookFlowEdge[] {
   if (!selectedCellId) return edges
-  const lineage = notebookCellLineage(edges, selectedCellId)
+  const lineage = notebookCellLineage(combinedLineageEdges(edges, cells), selectedCellId)
   return edges.map((edge) => {
     const classNames = new Set(
       (edge.className ?? '').split(/\s+/).filter(Boolean),

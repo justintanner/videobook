@@ -2694,9 +2694,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
     })
   }, [cellRunErrors, highlightedCellIds, nodes, notebook?.id, pendingPlaceholders, queuedCellIds, revealingCellIds])
+  const lineageCells = useMemo(
+    () => presentedNodes.map((node) => ({
+      id: node.id,
+      type: node.data.kind,
+      slot: node.data.slot,
+      outputArtifactId: node.data.outputArtifactId,
+      inputs: node.data.inputs,
+    })),
+    [presentedNodes],
+  )
   const lineageCellIds = useMemo(
-    () => notebookLineageCellIds(edges, selectedCellId),
-    [edges, selectedCellId],
+    () => notebookLineageCellIds(edges, selectedCellId, lineageCells),
+    [edges, lineageCells, selectedCellId],
   )
   const canvasPresentationNodes = useMemo(() => presentedNodes.map((node) => {
     const selected = selectedCellIds.has(node.id)
@@ -2713,8 +2723,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       : { ...node, selected, className, position }
   }), [lineageCellIds, movingCellId, notebookCellHeight, pendingReviewRoles, presentedNodes, selectedCellIds])
   const focusedEdges = useMemo(
-    () => notebookEdgesWithCellFocus(edges, selectedCellId),
-    [edges, selectedCellId],
+    () => notebookEdgesWithCellFocus(edges, selectedCellId, lineageCells),
+    [edges, lineageCells, selectedCellId],
   )
   const notebookOccupiedSlots = useMemo(
     () => nodes.flatMap((node) => notebookCellOccupiedSlots({ type: node.data.kind, slot: node.data.slot })),

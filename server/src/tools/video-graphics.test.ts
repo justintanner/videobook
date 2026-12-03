@@ -446,9 +446,12 @@ describe("video_graphics", () => {
       expect(render).toMatchObject({ cell_id: expect.any(String), address: "@c2" });
       expect(render.warning).toBeUndefined();
       expect(placed[0]!.cells.find((cell) => cell.id === render.cell_id)).toMatchObject({
-        type: "video", outputArtifactId: render.output_asset_id, inputs: { sourceOperation: "video_graphics", sourceArtifactId: assetId, state: "completed" },
+        type: "video", outputArtifactId: render.output_asset_id,
+        inputs: { sourceOperation: "video_graphics", sourceArtifactId: assetId, sourceCellId: expected.source.id, state: "completed" },
       });
-      expect(placed[0]!.edges).toContainEqual(expect.objectContaining({ source: expected.source.id, target: render.cell_id }));
+      expect(placed[0]!.edges).toContainEqual(expect.objectContaining({
+        source: expected.source.id, target: render.cell_id, targetInput: "graphics",
+      }));
     }
     expect((await submit()).render).toEqual(render);
   }, testBudget(90_000));

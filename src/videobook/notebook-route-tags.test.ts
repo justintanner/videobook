@@ -6,7 +6,7 @@ import {
   notebookOutgoingRouteBadge,
   type NotebookRouteTag,
 } from './notebook-route-tags'
-import { notebookNodes } from './notebook-draft'
+import { notebookLineageCellIds, notebookNodes } from './notebook-draft'
 
 function cell(
   id: string,
@@ -14,12 +14,14 @@ function cell(
   row: number,
   column: number,
   inputs?: Record<string, unknown>,
+  outputArtifactId?: string,
 ): NotebookCell {
   return {
     id,
     type,
     slot: { row, column },
     ...(inputs === undefined ? {} : { inputs }),
+    ...(outputArtifactId === undefined ? {} : { outputArtifactId }),
   } as NotebookCell
 }
 
@@ -114,5 +116,108 @@ describe('notebook route tags', () => {
     ])
     expect(nodes.get('018f7cf5-0d31-7d96-8c0f-8000000000a2')?.outgoingRoutes).toEqual([])
     expect(nodes.get('018f7cf5-0d31-7d96-8c0f-8000000000a2')?.incomingRoutes).toEqual([])
+  })
+
+  it('backfills parent step badges and outgoing route chips for legacy sourceArtifactId-only derived cells', () => {
+    const sourceVideo = cell('018f7cf5-0d31-7d96-8c0f-8000000001a1', 'video', 0, 0, { sourceOperation: 'download_video' }, 'art-a1')
+    const cleaned = cell('018f7cf5-0d31-7d96-8c0f-8000000001a2', 'video', 0, 1, { sourceOperation: 'remove_video_graphics', sourceArtifactId: 'art-a1' }, 'art-a2')
+    const takeB4 = cell('018f7cf5-0d31-7d96-8c0f-8000000001b4', 'video', 1, 3, { mediaRole: 'generate-video-output' }, 'art-b4')
+    const edited = cell('018f7cf5-0d31-7d96-8c0f-8000000001b5', 'video', 1, 4, { sourceOperation: 'auto_edit', sourceArtifactId: 'art-b4' }, 'art-b5')
+    const takeB6 = cell('018f7cf5-0d31-7d96-8c0f-8000000001b6', 'video', 1, 5, { mediaRole: 'generate-video-output' }, 'art-b6')
+    const publishedB6 = cell('018f7cf5-0d31-7d96-8c0f-8000000001e6', 'video', 4, 5, { sourceOperation: 'post_to_x', tweetId: 'T1', tweetUrl: 'https://x.com/u/status/1', postedAt: '2026-12-01T00:00:00Z', status: 'posted' }, 'art-b6')
+    const subtitles = cell('018f7cf5-0d31-7d96-8c0f-8000000001b7', 'video', 1, 6, { sourceOperation: 'caption_video', sourceArtifactId: 'art-b6' }, 'art-b7')
+    const graphics = cell('018f7cf5-0d31-7d96-8c0f-8000000001b8', 'video', 1, 7, { sourceOperation: 'video_graphics', sourceArtifactId: 'art-b7' }, 'art-b8')
+    const takeC5 = cell('018f7cf5-0d31-7d96-8c0f-8000000001c5', 'video', 2, 4, { mediaRole: 'generate-video-output' }, 'art-c5')
+    const copied = cell('018f7cf5-0d31-7d96-8c0f-8000000001d5', 'video', 3, 4, { sourceOperation: 'duplicate_asset', sourceArtifactId: 'art-c5' }, 'art-d5')
+    const legacyDoc: NotebookDocument = {
+      id: '018f7cf5-0d31-7d96-8c0f-800000000100',
+      name: 'tiktok-th-2026-12-01',
+      cells: [publishedB6, sourceVideo, cleaned, takeB4, edited, takeB6, subtitles, graphics, takeC5, copied],
+      edges: [],
+      createdAt: '2026-12-01T00:00:00.000Z',
+    }
+
+    const tags = notebookCellRouteTags(legacyDoc)
+    expect(notebookIncomingRouteBadge(tags.get(subtitles.id)?.incoming ?? [])).toEqual({
+      segments: [{ address: 'b6', slots: [], family: 'video' }],
+      hidden: 0,
+      tone: 'video',
+      label: 'Fed by @b6 · Subtitles',
+      step: 'Subtitles',
+    })
+    expect(notebookIncomingRouteBadge(tags.get(graphics.id)?.incoming ?? [])).toEqual({
+      segments: [{ address: 'b7', slots: [], family: 'video' }],
+      hidden: 0,
+      tone: 'video',
+      label: 'Fed by @b7 · Graphics',
+      step: 'Graphics',
+    })
+    expect(notebookIncomingRouteBadge(tags.get(copied.id)?.incoming ?? [])).toEqual({
+      segments: [{ address: 'c5', slots: [], family: 'video' }],
+      hidden: 0,
+      tone: 'video',
+      label: 'Fed by @c5 · Copy',
+      step: 'Copy',
+    })
+    expect(notebookIncomingRouteBadge(tags.get(edited.id)?.incoming ?? [])).toEqual({
+      segments: [{ address: 'b4', slots: [], family: 'video' }],
+      hidden: 0,
+      tone: 'video',
+      label: 'Fed by @b4 · Edit',
+      step: 'Edit',
+    })
+    expect(notebookIncomingRouteBadge(tags.get(cleaned.id)?.incoming ?? [])).toEqual({
+      segments: [{ address: 'a1', slots: [], family: 'video' }],
+      hidden: 0,
+      tone: 'video',
+      label: 'Fed by @a1 · Clean OSG',
+      step: 'Clean OSG',
+    })
+
+    expect(notebookOutgoingRouteBadge(tags.get(takeB6.id)?.outgoing ?? [])?.segments).toEqual([
+      { address: 'b7', slots: [], family: 'video' },
+    ])
+    expect(notebookOutgoingRouteBadge(tags.get(subtitles.id)?.outgoing ?? [])?.segments).toEqual([
+      { address: 'b8', slots: [], family: 'video' },
+    ])
+    expect(notebookOutgoingRouteBadge(tags.get(takeC5.id)?.outgoing ?? [])?.segments).toEqual([
+      { address: 'd5', slots: [], family: 'video' },
+    ])
+    expect(tags.get(publishedB6.id)?.outgoing ?? []).toEqual([])
+
+    const nodes = new Map(notebookNodes(legacyDoc).map((node) => [node.id, node.data]))
+    expect(nodes.get(subtitles.id)?.derivedStep).toBe('Subtitles')
+    expect(nodes.get(graphics.id)?.derivedStep).toBe('Graphics')
+    expect(nodes.get(copied.id)?.derivedStep).toBe('Copy')
+    expect(nodes.get(edited.id)?.derivedStep).toBe('Edit')
+    expect(nodes.get(cleaned.id)?.derivedStep).toBe('Clean OSG')
+    expect([...notebookLineageCellIds(legacyDoc.edges, graphics.id, legacyDoc.cells) ?? []].sort())
+      .toEqual([takeB6.id, subtitles.id, graphics.id].sort())
+  })
+
+  it('deduplicates route tags when derived cells also carry persisted typed edges and sourceCellId', () => {
+    const takeB6 = cell('018f7cf5-0d31-7d96-8c0f-8000000002b6', 'video', 1, 5, { mediaRole: 'generate-video-output' }, 'art-b6')
+    const subtitles = cell('018f7cf5-0d31-7d96-8c0f-8000000002b7', 'video', 1, 6, {
+      sourceOperation: 'caption_video',
+      sourceArtifactId: 'art-b6',
+      sourceCellId: takeB6.id,
+    }, 'art-b7')
+    const wiredDoc: NotebookDocument = {
+      id: '018f7cf5-0d31-7d96-8c0f-800000000200',
+      name: 'Wired',
+      cells: [takeB6, subtitles],
+      edges: [
+        { id: '018f7cf5-0d31-7d96-8c0f-8000000002e1', source: takeB6.id, target: subtitles.id, targetInput: 'subtitles' },
+      ],
+      createdAt: '2026-12-01T00:00:00.000Z',
+    }
+
+    const tags = notebookCellRouteTags(wiredDoc)
+    expect(tags.get(subtitles.id)?.incoming).toEqual([
+      { address: '@b6', tokens: [], type: 'video', step: 'Subtitles' },
+    ])
+    expect(tags.get(takeB6.id)?.outgoing).toEqual([
+      { address: '@b7', tokens: [], type: 'video', step: 'Subtitles' },
+    ])
   })
 })

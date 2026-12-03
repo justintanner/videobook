@@ -192,9 +192,10 @@ export function duplicateAssetDef(engine: Engine): ToolDef {
             notebook_id,
             "duplicate_asset",
             (notebook) => {
+              const sourceCell = sourceCellForArtifact(notebook, asset_id, cellType);
               const slot = duplicateDestination(
                 notebook,
-                sourceCellForArtifact(notebook, asset_id, cellType),
+                sourceCell,
                 destination,
               );
               placement.cell = engine.notebooks.createCell({
@@ -204,13 +205,25 @@ export function duplicateAssetDef(engine: Engine): ToolDef {
                 inputs: {
                   sourceOperation: "duplicate_asset",
                   sourceArtifactId: asset_id,
+                  ...(sourceCell ? { sourceCellId: sourceCell.id } : {}),
                   state: "completed",
                 },
                 outputArtifactId: newAssetId,
               });
+              const edges = sourceCell
+                ? [
+                    ...notebook.edges,
+                    engine.notebooks.createEdge({
+                      source: sourceCell.id,
+                      target: placement.cell.id,
+                      targetInput: "copy",
+                    }),
+                  ]
+                : notebook.edges;
               return {
                 ...notebook,
                 cells: [...notebook.cells, placement.cell],
+                edges,
               };
             },
             {

@@ -107,4 +107,26 @@ describe('cell route badges', () => {
       badge: notebookIncomingRouteBadge([]),
     }))).toBe('')
   })
+
+  it('renders parent icons and step role labels for derived cells', () => {
+    const cases: Array<[string, string]> = [
+      ['@b6', 'Subtitles'],
+      ['@b7', 'Graphics'],
+      ['@c5', 'Copy'],
+      ['@b4', 'Edit'],
+      ['@a1', 'Clean OSG'],
+    ]
+    for (const [address, step] of cases) {
+      const html = renderToStaticMarkup(createElement(CellRouteBadge, {
+        direction: 'incoming',
+        badge: notebookIncomingRouteBadge([{ address, tokens: [], type: 'video', step }]),
+      }))
+      const short = address.slice(1)
+      expect(html).toContain('data-tone="video"')
+      expect(html).toContain('lucide-play')
+      expect(html).toContain(`<span class="cell-route-address">${short}</span>`)
+      expect(html).toContain(`<span class="cell-route-detail"><span class="cell-route-step">${step}</span></span>`)
+      expect(html).toContain(`<span class="sr-only">Fed by ${address} · ${step}</span>`)
+    }
+  })
 })

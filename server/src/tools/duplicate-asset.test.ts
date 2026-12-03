@@ -171,7 +171,20 @@ describe("duplicate_asset tool", () => {
       type: "image",
       slot: { row: 63, column: 7 },
       outputArtifactId: parsed.new_asset_id,
+      inputs: {
+        sourceOperation: "duplicate_asset",
+        sourceArtifactId: source.value.artifactId,
+        sourceCellId: sourceCell.id,
+        state: "completed",
+      },
     });
+    expect(notebook.value.edges).toEqual([
+      expect.objectContaining({
+        source: sourceCell.id,
+        target: parsed.cell_id,
+        targetInput: "copy",
+      }),
+    ]);
   });
 
   it("defaults a notebook duplicate to the neighboring cell below", async () => {
@@ -202,8 +215,22 @@ describe("duplicate_asset tool", () => {
     expect(result.isError).not.toBe(true);
     const parsed = JSON.parse(
       (result.content as Array<{ type: string; text: string }>)[0].text,
-    ) as { address: string };
+    ) as { address: string; cell_id: string };
     expect(parsed.address).toBe("@f3");
+    const notebook = fs.notebooks.read(createdNotebook.value.id);
+    if (!notebook.ok) throw new Error(notebook.error.message);
+    expect(notebook.value.cells.find((cell) => cell.id === parsed.cell_id)?.inputs).toMatchObject({
+      sourceOperation: "duplicate_asset",
+      sourceArtifactId: source.value.artifactId,
+      sourceCellId: sourceCell.id,
+    });
+    expect(notebook.value.edges).toEqual([
+      expect.objectContaining({
+        source: sourceCell.id,
+        target: parsed.cell_id,
+        targetInput: "copy",
+      }),
+    ]);
   });
 
   it("places a duplicate from the original media cell, not a published-post tile", async () => {
@@ -246,8 +273,18 @@ describe("duplicate_asset tool", () => {
     expect(result.isError).not.toBe(true);
     const parsed = JSON.parse(
       (result.content as Array<{ type: string; text: string }>)[0].text,
-    ) as { address: string };
+    ) as { address: string; cell_id: string };
     expect(parsed.address).toBe("@b1");
+    const notebook = fs.notebooks.read(createdNotebook.value.id);
+    if (!notebook.ok) throw new Error(notebook.error.message);
+    expect(notebook.value.cells.find((cell) => cell.id === parsed.cell_id)?.inputs?.sourceCellId).toBe(sourceCell.id);
+    expect(notebook.value.edges).toEqual([
+      expect.objectContaining({
+        source: sourceCell.id,
+        target: parsed.cell_id,
+        targetInput: "copy",
+      }),
+    ]);
   });
 
   it("rejects an occupied default destination before copying the asset", async () => {
