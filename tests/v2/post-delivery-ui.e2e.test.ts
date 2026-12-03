@@ -218,10 +218,11 @@ describe('Post delivery review in the chat composer', () => {
     await review().waitFor({ state: 'hidden' })
 
     const postNode = () => page.locator(`.react-flow__node[data-id="${post.id}"]`)
-    await expect.poll(() => postNode().getByText('iPhone', { exact: true }).count(), { timeout: testBudget(15_000) }).toBe(1)
-    await expect.poll(() => postNode().getByText('Downloaded', { exact: true }).count(), { timeout: testBudget(15_000) }).toBe(1)
+    await expect.poll(() => postNode().locator('.post-tile-hint-attention').count(), { timeout: testBudget(15_000) }).toBe(1)
+    expect(await postNode().getByText('iPhone', { exact: true }).count()).toBe(0)
+    expect(await postNode().getByText('Downloaded', { exact: true }).count()).toBe(0)
     await page.reload()
-    await expect.poll(() => postNode().getByText('iPhone', { exact: true }).count(), { timeout: testBudget(30_000) }).toBe(1)
+    await expect.poll(() => postNode().locator('.post-tile-hint-attention').count(), { timeout: testBudget(30_000) }).toBe(1)
 
     const collapse = page.getByLabel('Collapse chat', { exact: true })
     if (await collapse.isVisible()) await collapse.click()

@@ -1,5 +1,5 @@
 import { notebookGridTag } from 'videobook-engine/notebook-grid'
-import { placeNewGenerator } from '../../server/src/notebook-rounds-placement'
+import { notebookNewGeneratorPlacement } from '../../server/src/notebook-rounds-placement'
 import type { NotebookDocument } from 'videobook-engine'
 import { nonBlankStringValue, recordValue } from './value-decoders'
 
@@ -79,7 +79,7 @@ export async function materializeNotebookSpeakCommand(input: {
   const voiceId = input.voiceId.trim()
   if (!prompt) throw new Error('Speak text is required')
   if (!voiceId) throw new Error('Speak voice is required')
-  const slot = placeNewGenerator(input.document)
+  const { slot, makeRoom } = notebookNewGeneratorPlacement(input.document)
   let cellId: string | null = null
   let outputCellId: string | null = null
   try {
@@ -89,6 +89,7 @@ export async function materializeNotebookSpeakCommand(input: {
       ...(input.expectedRevision
         ? { expected_revision: input.expectedRevision }
         : {}),
+      ...(makeRoom ? { make_room: true } : {}),
       cell: {
         type: 'generate_audio',
         label: 'Speak',

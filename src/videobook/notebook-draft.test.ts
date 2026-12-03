@@ -264,9 +264,13 @@ describe('notebook draft conversion', () => {
     expect(notebookEdges(connected)[0]).toMatchObject({
       sourceHandle: 'route-right-1',
       targetHandle: 'reference-video',
-      type: 'busRiver',
-      className: 'workflow-edge edge-family-gen',
+      type: 'wired',
+      className: 'workflow-edge edge-family-image wire-kind-cable',
       data: {
+        kind: 'cable',
+        family: 'image',
+        onRoute: true,
+        derived: false,
         sourceSide: 'right',
         sourcePortIndex: 1,
         targetSide: 'left',
@@ -285,7 +289,7 @@ describe('notebook draft conversion', () => {
     ).toEqual(connected.edges)
   })
 
-  it('tints each edge by its source cell family and draws no arrowheads', () => {
+  it('colours each wire by the medium it carries and leaves arrowheads to the wire itself', () => {
     const secondSource = {
       ...source.cells[0]!,
       id: '018f7cf5-0d31-7d96-8c0f-800000000008',
@@ -323,8 +327,8 @@ describe('notebook draft conversion', () => {
       'reference-audio',
     ])
     expect(rendered.map((edge) => edge.className)).toEqual([
-      'workflow-edge edge-family-gen',
-      'workflow-edge edge-family-video',
+      'workflow-edge edge-family-image wire-kind-cable',
+      'workflow-edge edge-family-video wire-kind-cable',
     ])
     expect(rendered.every((edge) => edge.markerEnd === undefined)).toBe(true)
     expect(
@@ -418,7 +422,7 @@ describe('notebook draft conversion', () => {
     expect(sourceFocused.find((edge) => edge.source === secondSource.id)?.className)
       .toContain('workflow-edge-cell-focus')
     expect(sourceFocused.find((edge) => edge.source === source.cells[0]!.id)?.className)
-      .toBe('workflow-edge edge-family-gen workflow-edge-cell-dim')
+      .toBe('workflow-edge edge-family-image wire-kind-cable workflow-edge-cell-dim')
     expect(targetFocused.every((edge) =>
       edge.className?.includes('workflow-edge-cell-focus'))).toBe(true)
     expect(notebookEdgesWithCellFocus(rendered, null)).toBe(rendered)

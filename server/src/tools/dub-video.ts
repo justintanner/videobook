@@ -23,7 +23,7 @@ import { resolveModel } from "../media/descriptor.js";
 import { resolveNotebookSourceTarget, type NotebookSourceTarget } from "../notebook-source-target.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { resolveNotebookArtifactReference } from "../notebook-reference-resolver.js";
-import { placeNewGenerator } from "../notebook-rounds-placement.js";
+import { placeNewGeneratorCells } from "../notebook-rounds-placement.js";
 import { queue } from "../queue.js";
 import { requireArtifactKind, toolError } from "./_shared.js";
 import { enqueueMediaGeneration, validateMediaGeneration } from "./generate-media.js";
@@ -129,10 +129,11 @@ async function upsertDubGeneratorCell(
             : cell),
         };
       }
+      const placed = placeNewGeneratorCells(notebook, [input.sourceCellId]);
       const created = engine.notebooks.createCell({
         type: "generate_video",
         label: input.label,
-        slot: placeNewGenerator(notebook, [input.sourceCellId]),
+        slot: placed.slot,
         provider: "fal",
         model: input.modelId,
         operation: "edit_video",
@@ -149,7 +150,7 @@ async function upsertDubGeneratorCell(
       targetCellId = created.id;
       return {
         ...notebook,
-        cells: [...notebook.cells, created],
+        cells: [...placed.cells, created],
         edges: [...notebook.edges, edge],
       };
     },

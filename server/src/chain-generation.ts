@@ -7,7 +7,7 @@ import {
   allocateGenerateVideoResult,
   allocateGenerateAudioResult,
 } from "./notebook-cell-outputs.js";
-import { placeNewGenerator } from "./notebook-rounds-placement.js";
+import { placeNewGeneratorCells } from "./notebook-rounds-placement.js";
 import { notebookCellFingerprint } from "./jobs/run-notebook.js";
 import { tryResolveModel } from "./media/descriptor.js";
 import { generationLabel } from "./artifact-label.js";
@@ -111,10 +111,11 @@ async function placeGeneration(input: ChainGenerationPlacementInput): Promise<Ch
         return anchor ? [{ anchor, pin }] : [];
       });
       const model = producerModel(input.params);
+      const placed = placeNewGeneratorCells(notebook, anchors.map(({ anchor }) => anchor.id));
       const producer = input.engine.notebooks.createCell({
         type: input.placement,
         label: producerLabel(input.params, input.placement),
-        slot: placeNewGenerator(notebook, anchors.map(({ anchor }) => anchor.id)),
+        slot: placed.slot,
         tool: input.tool,
         ...(model ? { model: model.id, provider: model.provider, operation: model.entry.operations[0]! } : {}),
         ...(typeof input.params.prompt === "string"
@@ -130,7 +131,7 @@ async function placeGeneration(input: ChainGenerationPlacementInput): Promise<Ch
         input.engine.notebooks.createEdge({ source: anchor.id, target: producer.id, targetInput: pinTargetInput(pin) }));
       const withProducer = {
         ...notebook,
-        cells: [...notebook.cells, producer],
+        cells: [...placed.cells, producer],
         edges: [...notebook.edges, ...provenance],
       };
       const allocate = {

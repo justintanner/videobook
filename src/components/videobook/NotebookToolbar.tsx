@@ -52,7 +52,7 @@ export function NotebookToolbar({
         <button
           type="button"
           className="canvas-auto-arrange"
-          title="Arrange into rounds: inputs, then each prompt version over its takes, then finishing and posts"
+          title="Arrange into stages: sources on top, each generator with its takes in a row, finishes under their take, the post below"
           aria-label="Clean up notebook"
           disabled={arrangeDisabled}
           onClick={() => void onArrange()}

@@ -9,11 +9,14 @@ import {
   notebookRoundsModel,
 } from '../../server/src/notebook-rounds.js'
 import {
+  notebookLooseCellPlacement,
+  notebookNewGeneratorPlacement,
   placeDerivedCell,
   placeDerivedCells,
   placeGenerationTake,
   placeLooseCell,
-  placeNewGenerator,
+  placeNewGeneratorCells,
+  placePostCell,
 } from '../../server/src/notebook-rounds-placement.js'
 import {
   notebookPromptChange,
@@ -121,29 +124,29 @@ function legacyVerticalLoyk2(): Notebook {
 }
 
 describe('causal stage-per-row layout (Clean)', () => {
-  it('lays sources on top, anchors generators in col 1 with takes left-to-right, and finishes underneath', () => {
+  it('lays sources on top, puts each generator under its primary input with takes to the right, and finishes under their take', () => {
     const clean = arranged(loyk2())
     expect(slotsOf(clean)).toEqual({
       '01-source': at(0, 0),
       '02-trim': at(0, 1),
       '03-character': at(0, 2),
-      '05-gen': at(1, 0),
-      '06-take1': at(1, 1),
-      '07-take2': at(1, 2),
-      '08-take3': at(1, 3),
-      '09-take4': at(1, 4),
-      '10-take5': at(1, 5),
-      '11-take6': at(1, 6),
-      '12-graphics': at(2, 0),
-      '14-post': at(2, 1),
-      '04-pending': at(3, 0),
-      '13-logo': at(4, 0),
+      '05-gen': at(1, 1),
+      '06-take1': at(1, 2),
+      '07-take2': at(1, 3),
+      '08-take3': at(1, 4),
+      '09-take4': at(1, 5),
+      '10-take5': at(1, 6),
+      '11-take6': at(1, 7),
+      '12-graphics': at(2, 6),
+      '14-post': at(3, 6),
+      '04-pending': at(4, 0),
+      '13-logo': at(5, 0),
     })
     expect(notebookRoundHeaderSlots(notebookRoundsModel(clean))).toEqual([])
     expectClean(clean)
   })
 
-  it('wraps more than 7 takes onto continuation rows while keeping the generator anchored at col 1', () => {
+  it('wraps more than 7 takes onto continuation rows from column 2 while the generator keeps its column', () => {
     const prompts = Array.from({ length: 9 }, (_, index) => `version ${index + 1}`)
     const notebook: Notebook = {
       cells: [
@@ -156,8 +159,8 @@ describe('causal stage-per-row layout (Clean)', () => {
     expect(clean['05-gen']).toEqual(at(0, 0))
     expect(clean['take-1']).toEqual(at(0, 1))
     expect(clean['take-7']).toEqual(at(0, 7))
-    expect(clean['take-8']).toEqual(at(1, 0))
-    expect(clean['take-9']).toEqual(at(1, 1))
+    expect(clean['take-8']).toEqual(at(1, 1))
+    expect(clean['take-9']).toEqual(at(1, 2))
   })
 
   it('lays linked cells without a generator out as chains, then loose cells, then Timeline rows', () => {
@@ -199,73 +202,56 @@ describe('causal stage-per-row layout (Clean)', () => {
   })
 })
 
-describe('legacy rounds placement helpers (pre-Child 4)', () => {
-  it('puts a take with an unchanged prompt under its round and pushes the next band down', () => {
-    const board = legacyVerticalLoyk2()
-    const placed = placeGenerationTake(board, '05-gen')
-    expect(placed.slot).toEqual(at(3, 5))
-    const next = withCell(board, placed.cells, take('15-take7', V4, { slot: placed.slot }), [edge('05-gen', '15-take7', 'media')])
-    expect(slotsOf(next)['04-pending']).toEqual(at(4, 2))
+describe('live placement keeps a cleaned board in wired stages', () => {
+  it('continues takes right of the last take and opens a row under a full stage row', () => {
+    const clean = arranged(loyk2())
+    const placed = placeGenerationTake(clean, '05-gen')
+    expect(placed.slot).toEqual(at(2, 2))
+    const next = withCell(clean, placed.cells, take('15-take7', V4, { slot: placed.slot }), [edge('05-gen', '15-take7', 'media')])
+    expect(slotsOf(next)['12-graphics']).toEqual(at(3, 6))
+    expect(slotsOf(next)['14-post']).toEqual(at(4, 6))
   })
 
-  it('opens a new round for a changed prompt and moves the generator onto it', () => {
-    const board = legacyVerticalLoyk2()
-    const edited = { ...board, cells: board.cells.map((item) => item.id === '05-gen' ? { ...item, prompt: `${V4}, slow motion` } : item) }
-    const placed = placeGenerationTake(edited, '05-gen')
-    expect(placed.slot).toEqual(at(4, 2))
-    const next = withCell(edited, placed.cells, take('15-take7', `${V4}, slow motion`, { slot: placed.slot }), [edge('05-gen', '15-take7', 'media')])
-    expect(slotsOf(next)['05-gen']).toEqual(at(3, 2))
-    expect(notebookRoundHeaderSlots(notebookRoundsModel(next)).map(({ slot }) => slot)).toContainEqual(at(0, 5))
-  })
-
-  it('opens a new round beside the generator when nothing is in the way', () => {
-    const notebook: Notebook = {
-      cells: [
-        cell('05-gen', 'generate_video', { prompt: 'two', slot: at(0, 1) }),
-        take('06-take1', 'one', { slot: at(1, 0) }),
-        take('07-take2', 'two', { slot: at(1, 1) }),
-      ],
-      edges: [],
-    }
-    const edited = { ...notebook, cells: notebook.cells.map((item) => item.id === '05-gen' ? { ...item, prompt: 'three' } : item) }
-    const placed = placeGenerationTake(edited, '05-gen')
-    expect(placed.slot).toEqual(at(1, 2))
-    const next = withCell(edited, placed.cells, take('08-take3', 'three', { slot: placed.slot }))
-    expect(slotsOf(next)['05-gen']).toEqual(at(0, 2))
-  })
-
-  it('gives a generator its first take directly underneath', () => {
+  it('gives a generator its first take beside it', () => {
     const notebook: Notebook = {
       cells: [
         cell('source', 'video', { slot: at(0, 0) }),
-        cell('05-gen', 'generate_video', { prompt: 'go', slot: at(0, 1) }),
+        cell('05-gen', 'generate_video', { prompt: 'go', slot: at(1, 0) }),
       ],
       edges: [edge('source', '05-gen', 'video')],
     }
-    const placed = placeGenerationTake(notebook, '05-gen')
-    expect(placed.slot).toEqual(at(1, 1))
+    expect(placeGenerationTake(notebook, '05-gen').slot).toEqual(at(1, 1))
   })
 
-  it('finishes a take beside its round and a post beside its render', () => {
-    const board = legacyVerticalLoyk2()
-    const render = placeDerivedCell(board, '11-take6')
-    expect(render.slot).toEqual(at(2, 6))
-    const rendered = withCell(board, render.cells, cell('15-graphics', 'video', { slot: render.slot, inputs: { sourceCellId: '11-take6' } }))
-    const post = placeDerivedCell(rendered, '15-graphics')
-    expect(post.slot).toEqual(at(2, 7))
+  it('drops a finish under its take, continues later steps right and drops a post below its render', () => {
+    const clean = arranged(loyk2())
+    expect(placeDerivedCell(clean, '11-take6').slot).toEqual(at(2, 7))
+    expect(placeDerivedCell(clean, '12-graphics').slot).toEqual(at(2, 7))
+    expect(placePostCell(clean, '12-graphics').slot).toEqual(at(3, 7))
   })
 
-  it('keeps clips of an input in the input area instead of a round column', () => {
-    const board = legacyVerticalLoyk2()
-    expect(placeDerivedCell(board, '01-source').slot).toEqual(at(2, 1))
-    expect(placeDerivedCells(board, '02-trim', 2).slots).toEqual([at(2, 1), at(3, 1)])
+  it('keeps prep of a source in the source rows', () => {
+    const clean = arranged(loyk2())
+    expect(placeDerivedCell(clean, '01-source').slot).toEqual(at(0, 3))
+    expect(placeDerivedCells(clean, '02-trim', 2).slots).toEqual([at(0, 3), at(0, 4)])
   })
 
-  it('starts a new generator on its own band and appends loose media after the loose cells', () => {
-    const board = legacyVerticalLoyk2()
-    expect(placeNewGenerator(board)).toEqual(at(5, 2))
-    expect(placeLooseCell(board)).toEqual(at(4, 1))
-    expect(placeNewGenerator({ cells: [cell('source', 'video')], edges: [] }, ['source'])).toEqual(at(0, 1))
+  it('opens a row after the last stage, under the primary input, for a new generator', () => {
+    const clean = arranged(loyk2())
+    expect(notebookNewGeneratorPlacement(clean, ['02-trim'])).toEqual({ slot: at(5, 1), makeRoom: true })
+    const opened = placeNewGeneratorCells(clean, ['02-trim'])
+    expect(opened.slot).toEqual(at(5, 1))
+    expect(slotsOf({ ...clean, cells: opened.cells })['13-logo']).toEqual(at(6, 0))
+    expect(notebookNewGeneratorPlacement(clean, ['11-take6'])).toEqual({ slot: at(5, 6), makeRoom: true })
+    expect(notebookNewGeneratorPlacement(clean)).toEqual({ slot: at(5, 0), makeRoom: true })
+    expect(notebookNewGeneratorPlacement({ cells: [cell('source', 'video')], edges: [] }, ['source']))
+      .toEqual({ slot: at(1, 0), makeRoom: false })
+  })
+
+  it('adds loose media to the loose rows after the stages, where Clean keeps them', () => {
+    const clean = arranged(loyk2())
+    expect(notebookLooseCellPlacement(clean)).toEqual({ slot: at(5, 1), makeRoom: false })
+    expect(placeLooseCell(clean)).toEqual(at(5, 1))
   })
 })
 
@@ -524,5 +510,68 @@ describe('canonical prompt normalization and structured run deltas', () => {
         }],
       },
     ])
+  })
+})
+
+describe('a creation session laid out by live placement alone', () => {
+  const placed = (notebook: Notebook, added: NotebookCell, slot: NotebookGridSlot, edges: NotebookEdge[], cells = notebook.cells): Notebook =>
+    withCell(notebook, cells, { ...added, slot }, edges)
+
+  function addDerived(notebook: Notebook, sourceId: string, added: NotebookCell, targetInput: string): Notebook {
+    const { cells, slot } = placeDerivedCell(notebook, sourceId)
+    return placed(notebook, added, slot, [edge(sourceId, added.id, targetInput)], cells)
+  }
+
+  function addGenerator(notebook: Notebook, inputs: Array<[string, string]>, added: NotebookCell): Notebook {
+    const { cells, slot } = placeNewGeneratorCells(notebook, inputs.map(([id]) => id))
+    return placed(notebook, added, slot, inputs.map(([id, input]) => edge(id, added.id, input)), cells)
+  }
+
+  function addTake(notebook: Notebook, generatorId: string, added: NotebookCell): Notebook {
+    const { cells, slot } = placeGenerationTake(notebook, generatorId)
+    return placed(notebook, added, slot, [edge(generatorId, added.id, 'media')], cells)
+  }
+
+  it('builds clip, trim, frame, both generators, four takes, subtitles, graphics and the post where Clean would put them', () => {
+    const steps: Array<(notebook: Notebook) => Notebook> = [
+      (notebook) => placed(notebook, cell('01-clip', 'video', { inputs: { sourceOperation: 'download_video' } }), placeLooseCell(notebook), []),
+      (notebook) => addDerived(notebook, '01-clip', cell('02-trim', 'video', { inputs: { mediaRole: 'cut-clip-output', sourceCellId: '01-clip' } }), 'segment'),
+      (notebook) => addDerived(notebook, '02-trim', cell('03-frame', 'image', { inputs: { mediaRole: 'extract-frame-output', sourceCellId: '02-trim' } }), 'segment'),
+      (notebook) => addGenerator(notebook, [['03-frame', 'image']], cell('04-gen-image', 'generate_image', { prompt: 'the man from @image1 on a fishing line' })),
+      (notebook) => addTake(notebook, '04-gen-image', cell('05-still', 'image', {
+        prompt: 'the man from @image1 on a fishing line',
+        inputs: { producerCellId: '04-gen-image', mediaRole: 'generate-image-output', runOrdinal: 1 },
+      })),
+      (notebook) => addGenerator(notebook, [['02-trim', 'video'], ['05-still', 'image']], cell('06-gen-video', 'generate_video', { prompt: V2 })),
+      ...[1, 2, 3, 4].map((run) => (notebook: Notebook) => addTake(notebook, '06-gen-video', take(`07-take${run}`, V2, {
+        inputs: { producerCellId: '06-gen-video', mediaRole: 'generate-video-output', runOrdinal: run },
+      }))),
+      (notebook) => addDerived(notebook, '07-take4', cell('08-subtitles', 'video', { inputs: { sourceOperation: 'caption_video', sourceCellId: '07-take4' } }), 'subtitles'),
+      (notebook) => addDerived(notebook, '08-subtitles', cell('09-graphics', 'video', { inputs: { sourceOperation: 'video_graphics', sourceCellId: '08-subtitles' } }), 'graphics'),
+      (notebook) => {
+        const { cells, slot } = placePostCell(notebook, '09-graphics')
+        return placed(notebook, cell('10-post', 'post', { inputs: { post: { source: { cellId: '09-graphics' } } } }), slot, [edge('09-graphics', '10-post', 'post')], cells)
+      },
+    ]
+    let notebook: Notebook = { cells: [], edges: [] }
+    for (const step of steps) {
+      notebook = step(notebook)
+      expectClean(notebook)
+    }
+    expect(slotsOf(notebook)).toEqual({
+      '01-clip': at(0, 0),
+      '02-trim': at(0, 1),
+      '03-frame': at(0, 2),
+      '04-gen-image': at(1, 2),
+      '05-still': at(1, 3),
+      '06-gen-video': at(2, 1),
+      '07-take1': at(2, 2),
+      '07-take2': at(2, 3),
+      '07-take3': at(2, 4),
+      '07-take4': at(2, 5),
+      '08-subtitles': at(3, 5),
+      '09-graphics': at(3, 6),
+      '10-post': at(4, 6),
+    })
   })
 })

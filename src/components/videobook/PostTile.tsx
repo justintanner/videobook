@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react'
-import { Check, Link, Plus, RotateCcw } from 'lucide-react'
+import { Link, Plus, RotateCcw } from 'lucide-react'
 import type { PostView } from '../../../server/src/posts/post-contract'
 import type { PostSourcePreview } from '@/videobook/notebook-canvas'
 import { formatMediaTime } from '@/videobook/notebook-cell-presentation'
@@ -29,7 +29,7 @@ export function PostTile({
   return (
     <div className="post-tile">
       {sourced
-        ? <PostTileClip post={sourced} source={source} />
+        ? <PostTileClip source={source} />
         : <PostTileClipSlot onSourceDrop={onSourceDrop} />}
       <div className="post-tile-body">
         {sourced ? (
@@ -43,13 +43,12 @@ export function PostTile({
   )
 }
 
-function PostTileClip({ post, source }: { post: PostView; source: PostSourcePreview | undefined }) {
+function PostTileClip({ source }: { source: PostSourcePreview | undefined }) {
   const asset = source?.asset
   const isVideo = asset?.type === 'video'
   const posterUrl = asset?.thumbnailUrl ?? (isVideo ? null : asset?.mediaUrl ?? null)
   const videoUrl = posterUrl || !isVideo ? null : asset?.mediaUrl ?? null
   const duration = asset?.duration ?? null
-  const delivered = postDeliveryBadges(post)
   return (
     <div className="post-tile-media">
       {posterUrl && (
@@ -61,13 +60,6 @@ function PostTileClip({ post, source }: { post: PostView; source: PostSourcePrev
       )}
       {posterUrl && <img src={posterUrl} alt="" draggable={false} />}
       {videoUrl && <video src={`${videoUrl}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" />}
-      {delivered.length > 0 && (
-        <span className="post-tile-overlay post-tile-overlay-top">
-          {delivered.map(badge => (
-            <span key={badge} className="post-badge"><Check size={10} strokeWidth={2.6} aria-hidden="true" />{badge}</span>
-          ))}
-        </span>
-      )}
       {duration != null && duration > 0 && <span className="post-tile-overlay post-tile-overlay-end">{formatMediaTime(duration)}</span>}
     </div>
   )

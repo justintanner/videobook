@@ -14,8 +14,12 @@ import type {
 import { NOTEBOOK_GRID_COLUMN_COUNT, NOTEBOOK_GRID_ROW_COUNT } from 'videobook-engine/notebook-grid'
 import { BookManager } from '../../server/src/book-manager.js'
 import { notebookDocumentsEqual, relayoutNotebookDocument } from '../../server/src/notebook-relayout.js'
-import { arrangeNotebookRounds } from '../../server/src/notebook-rounds-arrange.js'
 import {
+  arrangeNotebookRounds,
+  notebookGeneratorPrimaryInputId,
+} from '../../server/src/notebook-rounds-arrange.js'
+import {
+  isPostLikeCell,
   isRoundsGenerator,
   notebookRoundHeaderSlots,
   notebookRoundsModel,
@@ -69,7 +73,6 @@ function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<t
   expect(arranged.rowCount).toBeLessThanOrEqual(NOTEBOOK_GRID_ROW_COUNT)
 
   const occupied = new Set<string>()
-  const columnsByRow = new Map<number, number[]>()
   for (const cell of arranged.cells) {
     expect(cell.slot.row).toBeGreaterThanOrEqual(0)
     expect(cell.slot.row).toBeLessThan(NOTEBOOK_GRID_ROW_COUNT)
@@ -78,29 +81,43 @@ function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<t
     const key = `${cell.slot.row}:${cell.slot.column}`
     expect(occupied.has(key), `duplicate slot ${key} for cell ${cell.id}`).toBe(false)
     occupied.add(key)
-    columnsByRow.set(cell.slot.row, [...(columnsByRow.get(cell.slot.row) ?? []), cell.slot.column])
   }
 
-  for (const [row, cols] of columnsByRow) {
-    const sorted = [...cols].sort((left, right) => left - right)
-    expect(sorted, `row ${row} has alignment holes: ${sorted.join(',')}`)
-      .toEqual(sorted.map((_, index) => index))
-  }
-
+  const lastColumn = NOTEBOOK_GRID_COLUMN_COUNT - 1
   const model = notebookRoundsModel(arranged)
   for (const stage of model.generators) {
     const genSlot = arranged.slots.get(stage.generatorId)!
-    expect(genSlot.column).toBe(0)
     for (const upstreamId of stage.upstreamGeneratorIds) {
       const upstreamSlot = arranged.slots.get(upstreamId)!
       expect(upstreamSlot.row).toBeLessThan(genSlot.row)
     }
+    const inputId = notebookGeneratorPrimaryInputId(arranged, model, stage.generatorId)
+    const inputColumn = inputId ? arranged.slots.get(inputId)!.column : 0
+    const expectedColumn = stage.takes.length > lastColumn ? 0 : Math.min(inputColumn, lastColumn - stage.takes.length)
+    expect(genSlot.column, `${stage.generatorId} sits under its primary input`).toBe(expectedColumn)
+    const perRow = lastColumn - genSlot.column
     stage.takes.forEach((take, index) => {
-      const takeSlot = arranged.slots.get(take.takeId)!
-      const expectedRow = genSlot.row + Math.floor((index + 1) / NOTEBOOK_GRID_COLUMN_COUNT)
-      const expectedCol = (index + 1) % NOTEBOOK_GRID_COLUMN_COUNT
-      expect(takeSlot).toEqual({ row: expectedRow, column: expectedCol })
+      expect(arranged.slots.get(take.takeId)).toEqual({
+        row: genSlot.row + Math.floor(index / perRow),
+        column: genSlot.column + 1 + (index % perRow),
+      })
     })
+    const members = new Set([stage.generatorId, ...stage.takes.map((take) => take.takeId)])
+    const stageRows = new Set([...members].map((id) => arranged.slots.get(id)!.row))
+    for (const cell of arranged.cells) {
+      if (stageRows.has(cell.slot.row)) {
+        expect(members.has(cell.id), `${cell.id} shares the stage row of ${stage.generatorId}`).toBe(true)
+      }
+    }
+    const lastStageRow = Math.max(...stageRows)
+    const finishes = model.finishesOf.get(stage.generatorId) ?? []
+    const finishRows = finishes.map((id) => ({ id, row: arranged.slots.get(id)!.row }))
+    for (const finish of finishRows) expect(finish.row).toBeGreaterThan(lastStageRow)
+    const postRows = finishRows.filter((finish) => isPostLikeCell(model.cellsById.get(finish.id)!)).map((finish) => finish.row)
+    const stepRows = finishRows.filter((finish) => !isPostLikeCell(model.cellsById.get(finish.id)!)).map((finish) => finish.row)
+    if (postRows.length > 0 && stepRows.length > 0) {
+      expect(Math.min(...postRows)).toBeGreaterThan(Math.max(...stepRows))
+    }
   }
 
   expect(notebookRoundHeaderSlots(model)).toEqual([])
@@ -140,7 +157,7 @@ function makeEdge(source: string, target: string, targetInput: string): Notebook
 }
 
 describe('causal stage-per-row 8-column layout on real book snapshots', () => {
-  it('arranges tiktok-th-2026-12-01 with GEN IMAGE above GEN VIDEO, zero holes, finishes attached, and notes at the bottom', () => {
+  it('arranges tiktok-th-2026-12-01 as wired stages: generators under their inputs, finishes under their take, the post below, the unrun stage last and notes at the bottom', () => {
     const fixture = loadFixture('tiktok-th-2026-12-01')
     const arranged = assertLayoutInvariants(fixture)
     const model = notebookRoundsModel(arranged)
@@ -181,17 +198,17 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
       [trimId]: { row: 0, column: 1 },
       [frameId]: { row: 0, column: 2 },
       [charsheetId]: { row: 0, column: 3 },
-      [genImgId]: { row: 1, column: 0 },
-      [twistId]: { row: 1, column: 1 },
-      [genVidId]: { row: 2, column: 0 },
-      [take1Id]: { row: 2, column: 1 },
-      [take2Id]: { row: 2, column: 2 },
-      [take3Id]: { row: 2, column: 3 },
-      [take4Id]: { row: 2, column: 4 },
-      [copyId]: { row: 3, column: 0 },
-      [subtitlesId]: { row: 4, column: 0 },
-      [graphicsId]: { row: 4, column: 1 },
-      [postId]: { row: 4, column: 2 },
+      [genImgId]: { row: 1, column: 2 },
+      [twistId]: { row: 1, column: 3 },
+      [genVidId]: { row: 2, column: 1 },
+      [take1Id]: { row: 2, column: 2 },
+      [take2Id]: { row: 2, column: 3 },
+      [take3Id]: { row: 2, column: 4 },
+      [take4Id]: { row: 2, column: 5 },
+      [copyId]: { row: 3, column: 4 },
+      [subtitlesId]: { row: 3, column: 5 },
+      [graphicsId]: { row: 3, column: 6 },
+      [postId]: { row: 4, column: 6 },
       [pendingGenId]: { row: 5, column: 0 },
       [summaryId]: { row: 6, column: 0 },
       [note1Id]: { row: 6, column: 1 },
@@ -224,24 +241,24 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
     const summary = fixture.cells.find((cell) => cell.inputs?.workflowRole === 'trending-summary')!
 
     expect(model.generators.map((stage) => stage.generatorId)).toEqual([genImg.id, genVid.id])
-    expect(arranged.rowCount).toBe(7)
+    expect(arranged.rowCount).toBe(8)
 
     expect(arranged.slots.get(activeSource.id)).toEqual({ row: 0, column: 0 })
     expect(arranged.slots.get(trim.id)).toEqual({ row: 0, column: 1 })
     expect(frames.map((frame) => arranged.slots.get(frame.id)!.row)).toEqual([0, 0])
     expect(arranged.slots.get(charsheet.id)).toEqual({ row: 0, column: 4 })
 
-    expect(arranged.slots.get(genImg.id)).toEqual({ row: 1, column: 0 })
+    expect(arranged.slots.get(genImg.id)).toEqual({ row: 1, column: 3 })
     const imageTakes = model.generators[0]!.takes.map((take) => take.takeId)
     expect(imageTakes).toHaveLength(4)
     imageTakes.forEach((id, index) => {
-      expect(arranged.slots.get(id)).toEqual({ row: 1, column: index + 1 })
+      expect(arranged.slots.get(id)).toEqual({ row: 1, column: index + 4 })
     })
 
-    expect(arranged.slots.get(genVid.id)).toEqual({ row: 2, column: 0 })
-    expect(arranged.slots.get(videoTake.id)).toEqual({ row: 2, column: 1 })
-    expect(arranged.slots.get(graphics.id)).toEqual({ row: 3, column: 0 })
-    expect(arranged.slots.get(post.id)).toEqual({ row: 3, column: 1 })
+    expect(arranged.slots.get(genVid.id)).toEqual({ row: 2, column: 1 })
+    expect(arranged.slots.get(videoTake.id)).toEqual({ row: 2, column: 2 })
+    expect(arranged.slots.get(graphics.id)).toEqual({ row: 3, column: 2 })
+    expect(arranged.slots.get(post.id)).toEqual({ row: 4, column: 2 })
 
     const unusedClips = fixture.cells
       .filter((cell) => {
@@ -255,20 +272,20 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
       })
     expect(unusedClips).toHaveLength(8)
     unusedClips.forEach((clip, index) => {
-      expect(arranged.slots.get(clip.id)).toEqual({ row: 4, column: index })
+      expect(arranged.slots.get(clip.id)).toEqual({ row: 5, column: index })
     })
 
-    expect(arranged.slots.get(summary.id)).toEqual({ row: 5, column: 0 })
+    expect(arranged.slots.get(summary.id)).toEqual({ row: 6, column: 0 })
     for (let rank = 1; rank <= 10; rank += 1) {
       const note = fixture.cells.find((cell) => cell.inputs?.workflowRole === `trending-notes-${rank}`)!
       expect(arranged.slots.get(note.id)).toEqual({
-        row: 5 + Math.floor(rank / NOTEBOOK_GRID_COLUMN_COUNT),
+        row: 6 + Math.floor(rank / NOTEBOOK_GRID_COLUMN_COUNT),
         column: rank % NOTEBOOK_GRID_COLUMN_COUNT,
       })
     }
   })
 
-  it('arranges loyk2 with all 6 video takes consecutively beside the anchored generator and graphics/post underneath', () => {
+  it('arranges loyk2 with all 6 video takes beside the generator under its trim, graphics under its take and the post below', () => {
     const fixture = loadFixture('loyk2')
     const arranged = assertLayoutInvariants(fixture)
     const model = notebookRoundsModel(arranged)
@@ -281,20 +298,21 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
     const post = fixture.cells.find((cell) => cell.type === 'post')!
 
     expect(model.generators.map((stage) => stage.generatorId)).toEqual([activeGen.id, pendingGen.id])
-    expect(arranged.rowCount).toBe(5)
+    expect(arranged.rowCount).toBe(6)
     expect(arranged.slots.get(source.id)).toEqual({ row: 0, column: 0 })
     expect(arranged.slots.get(trim.id)).toEqual({ row: 0, column: 1 })
-    expect(arranged.slots.get(activeGen.id)).toEqual({ row: 1, column: 0 })
+    expect(arranged.slots.get(activeGen.id)).toEqual({ row: 1, column: 1 })
     expect(model.generators[0]!.takes).toHaveLength(6)
     model.generators[0]!.takes.forEach((take, index) => {
-      expect(arranged.slots.get(take.takeId)).toEqual({ row: 1, column: index + 1 })
+      expect(arranged.slots.get(take.takeId)).toEqual({ row: 1, column: index + 2 })
     })
-    expect(arranged.slots.get(graphics.id)).toEqual({ row: 2, column: 0 })
-    expect(arranged.slots.get(post.id)).toEqual({ row: 2, column: 1 })
-    expect(arranged.slots.get(pendingGen.id)).toEqual({ row: 3, column: 0 })
+    const graphicsParent = model.parents.get(graphics.id)![0]!
+    expect(arranged.slots.get(graphics.id)).toEqual({ row: 2, column: arranged.slots.get(graphicsParent)!.column })
+    expect(arranged.slots.get(post.id)).toEqual({ row: 3, column: arranged.slots.get(graphics.id)!.column })
+    expect(arranged.slots.get(pendingGen.id)).toEqual({ row: 4, column: 0 })
   })
 
-  it('arranges toilet into three dense rows: sources, generator + 4 takes, and Subtitles -> Edit -> Graphics -> Post', () => {
+  it('arranges toilet as sources, the generator with 4 takes, Subtitles -> Edit -> Graphics under the captioned take, and the post below', () => {
     const fixture = loadFixture('toilet')
     const arranged = assertLayoutInvariants(fixture)
     const model = notebookRoundsModel(arranged)
@@ -306,7 +324,7 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
     const graphics = fixture.cells.find((cell) => cell.inputs?.sourceOperation === 'video_graphics')!
     const post = fixture.cells.find((cell) => cell.type === 'post')!
 
-    expect(arranged.rowCount).toBe(3)
+    expect(arranged.rowCount).toBe(4)
     expect(images.map((image) => arranged.slots.get(image.id))).toEqual([
       { row: 0, column: 0 },
       { row: 0, column: 1 },
@@ -317,10 +335,12 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
     model.generators[0]!.takes.forEach((take, index) => {
       expect(arranged.slots.get(take.takeId)).toEqual({ row: 1, column: index + 1 })
     })
-    expect(arranged.slots.get(subtitles.id)).toEqual({ row: 2, column: 0 })
-    expect(arranged.slots.get(edit.id)).toEqual({ row: 2, column: 1 })
-    expect(arranged.slots.get(graphics.id)).toEqual({ row: 2, column: 2 })
-    expect(arranged.slots.get(post.id)).toEqual({ row: 2, column: 3 })
+    const captioned = model.parents.get(subtitles.id)![0]!
+    const column = arranged.slots.get(captioned)!.column
+    expect(arranged.slots.get(subtitles.id)).toEqual({ row: 2, column })
+    expect(arranged.slots.get(edit.id)).toEqual({ row: 2, column: column + 1 })
+    expect(arranged.slots.get(graphics.id)).toEqual({ row: 2, column: column + 2 })
+    expect(arranged.slots.get(post.id)).toEqual({ row: 3, column: column + 2 })
   })
 
   it('persists idempotent relayout_notebook through a real BookManager engine on the 12-01 snapshot', async () => {
@@ -353,8 +373,8 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
       const genImg = first.cells.find((cell) => cell.type === 'generate_image')!
       const genVid = first.cells.find((cell) => cell.id === '01a22f54-1f71-77dd-8bf4-ecbf4a317fe1')!
       expect(genImg.slot.row).toBeLessThan(genVid.slot.row)
-      expect(genImg.slot.column).toBe(0)
-      expect(genVid.slot.column).toBe(0)
+      expect(genImg.slot.column).toBe(2)
+      expect(genVid.slot.column).toBe(1)
     } finally {
       await books.close()
       await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
@@ -401,13 +421,13 @@ describe('causal DAG ordering and geometry edge cases', () => {
       src: { row: 0, column: 0 },
       'gen-img': { row: 1, column: 0 },
       't-img': { row: 1, column: 1 },
-      'gen-v1': { row: 2, column: 0 },
-      't-v1': { row: 2, column: 1 },
-      frame: { row: 3, column: 0 },
-      'gen-v2': { row: 4, column: 0 },
-      't-v2': { row: 4, column: 1 },
-      sub: { row: 5, column: 0 },
-      post: { row: 5, column: 1 },
+      'gen-v1': { row: 2, column: 1 },
+      't-v1': { row: 2, column: 2 },
+      frame: { row: 3, column: 2 },
+      'gen-v2': { row: 4, column: 2 },
+      't-v2': { row: 4, column: 3 },
+      sub: { row: 5, column: 3 },
+      post: { row: 6, column: 3 },
     })
   })
 
@@ -479,13 +499,13 @@ describe('causal DAG ordering and geometry edge cases', () => {
     const arranged = assertLayoutInvariants(doc)
     expect(arranged.slots.get('gen-1')).toEqual({ row: 0, column: 0 })
     expect(arranged.slots.get('gen-2')).toEqual({ row: 1, column: 0 })
-    expect(arranged.slots.get('concat')).toEqual({ row: 2, column: 0 })
-    expect(arranged.slots.get('gfx-a')).toEqual({ row: 2, column: 1 })
-    expect(arranged.slots.get('post-a')).toEqual({ row: 2, column: 2 })
-    expect(arranged.slots.get('gfx-b')).toEqual({ row: 3, column: 0 })
+    expect(arranged.slots.get('concat')).toEqual({ row: 2, column: 1 })
+    expect(arranged.slots.get('gfx-a')).toEqual({ row: 2, column: 2 })
+    expect(arranged.slots.get('gfx-b')).toEqual({ row: 3, column: 2 })
+    expect(arranged.slots.get('post-a')).toEqual({ row: 4, column: 2 })
   })
 
-  it('keeps generator anchored in column 1 as takes grow past 7 and keeps Notes above Timeline rows', () => {
+  it('keeps the generator under its input as takes grow past 7, wraps takes from column 2, and keeps Notes above Timeline rows', () => {
     const baseCells: NotebookCell[] = [
       makeCell('src', 'image'),
       makeCell('gen', 'generate_video', { prompt: 'run' }),
@@ -508,7 +528,7 @@ describe('causal DAG ordering and geometry edge cases', () => {
         edges: [...baseEdges, ...takeEdges],
       })
       expect(arranged.slots.get('gen')).toEqual({ row: 1, column: 0 })
-      const expectedStageRows = Math.ceil((1 + index) / NOTEBOOK_GRID_COLUMN_COUNT)
+      const expectedStageRows = Math.ceil(index / (NOTEBOOK_GRID_COLUMN_COUNT - 1))
       expect(arranged.slots.get('note-summary')).toEqual({ row: 1 + expectedStageRows, column: 0 })
       expect(arranged.slots.get('note-1')).toEqual({ row: 1 + expectedStageRows, column: 1 })
       expect(arranged.slots.get('note-free')).toEqual({ row: 1 + expectedStageRows, column: 2 })
@@ -537,8 +557,8 @@ describe('causal DAG ordering and geometry edge cases', () => {
     expect(arranged.slots.size).toBe(4)
     expect(arranged.slots.get('gen-a')).toEqual({ row: 0, column: 0 })
     expect(arranged.slots.get('01-ta')).toEqual({ row: 0, column: 1 })
-    expect(arranged.slots.get('gen-b')).toEqual({ row: 1, column: 0 })
-    expect(arranged.slots.get('02-tb')).toEqual({ row: 1, column: 1 })
+    expect(arranged.slots.get('gen-b')).toEqual({ row: 1, column: 1 })
+    expect(arranged.slots.get('02-tb')).toEqual({ row: 1, column: 2 })
     expect(applyArrangement(arranged).slots).toEqual(arranged.slots)
     expect(isRoundsGenerator(doc.cells[0]!)).toBe(true)
   })

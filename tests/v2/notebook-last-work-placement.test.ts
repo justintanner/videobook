@@ -66,7 +66,7 @@ describe('last-work placement', () => {
     expect(lastCreatedCellSlot([later, earlier])).toEqual(later.slot)
   })
 
-  it('places each new tile by the rounds rules and keeps a cleaned board clean', async () => {
+  it('places each new tile by the wired stage rules and keeps a cleaned board clean', async () => {
     const defs = videobookDomainDefs(scopedBookEngine, books)
     const byName = new Map(defs.map((def) => [def.name, def]))
     const created = resultJson(await byName.get('create_book')!.handler({
@@ -107,18 +107,19 @@ describe('last-work placement', () => {
     expect(image.placement).toEqual({ slot: { row: 1, column: 0 }, makeRoom: false })
     const audio = await place('generate_audio', 'gen-audio')
     expect(audio.placement).toEqual({ slot: { row: 2, column: 0 }, makeRoom: false })
-    expect(slotOf(audio.output_cell!.id)).toEqual({ row: 3, column: 0 })
+    expect(slotOf(audio.output_cell!.id)).toEqual({ row: 2, column: 1 })
     const frame = await place('image', 'frame')
-    expect(frame.placement).toEqual({ slot: { row: 4, column: 0 }, makeRoom: false })
+    expect(frame.placement).toEqual({ slot: { row: 3, column: 0 }, makeRoom: false })
     const video = await place('generate_video', 'gen-video')
-    expect(video.placement).toEqual({ slot: { row: 5, column: 0 }, makeRoom: false })
+    expect(video.placement).toEqual({ slot: { row: 3, column: 0 }, makeRoom: true })
+    expect(slotOf(frame.id)).toEqual({ row: 4, column: 0 })
     const secondSource = await place('video', 'second-source')
-    expect(secondSource.placement).toEqual({ slot: { row: 6, column: 0 }, makeRoom: false })
+    expect(secondSource.placement).toEqual({ slot: { row: 4, column: 1 }, makeRoom: false })
 
     const notebook = value(engine.notebooks.read(notebookId))
     expect(findGenerateImageOutput(notebook, image.id)).toBeNull()
     expect(findGenerateVideoOutput(notebook, video.id)).toBeNull()
-    expect(findGenerateAudioOutput(notebook, audio.id)?.outputCell.slot).toEqual({ row: 3, column: 0 })
+    expect(findGenerateAudioOutput(notebook, audio.id)?.outputCell.slot).toEqual({ row: 2, column: 1 })
     const occupiedKeys = notebook.cells.map((cell) =>
       `${cell.slot.row}:${cell.slot.column}`)
     expect(new Set(occupiedKeys).size).toBe(occupiedKeys.length)

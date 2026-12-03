@@ -220,7 +220,7 @@ describe('notebook grid', () => {
     expect(() => nextNotebookGridSlot(full)).toThrow('Notebook grid is full')
   })
 
-  it('appends new media after the loose cells and starts a new band for a new generator', () => {
+  it('adds new media after the stages and starts a new band for a new generator', () => {
     const looseOnly = doc([laneCell('source', 'video', 0, 0), laneCell('image', 'image', 0, 1)])
     expect(notebookCreationPlacement('video', looseOnly)).toEqual({ slot: { row: 0, column: 2 }, makeRoom: false })
     expect(notebookCreationPlacement('generate_video', looseOnly)).toEqual({ slot: { row: 1, column: 0 }, makeRoom: false })
@@ -233,7 +233,7 @@ describe('notebook grid', () => {
       laneCell('logo', 'image', 2, 0),
     ], [{ source: 'source', target: 'gen', targetInput: 'video' }])
     expect(notebookCreationPlacement('image', banded)).toEqual({ slot: { row: 2, column: 1 }, makeRoom: false })
-    expect(notebookCreationPlacement('generate_video', banded)).toEqual({ slot: { row: 3, column: 1 }, makeRoom: false })
+    expect(notebookCreationPlacement('generate_video', banded)).toEqual({ slot: { row: 2, column: 0 }, makeRoom: true })
     expect(notebookCreationPlacement('timeline', banded)).toEqual({ slot: { row: 3, column: 0 }, makeRoom: false })
   })
 

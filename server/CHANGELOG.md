@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Notebooks draw as wired stages. Clean puts sources on top, each generator in a row of its own under its main input with its takes to the right, finishes under the take they finish and each post in a row below; new cells land where Clean would put them, and research day books start that way. Wires are coloured by medium, carry the prompt slot they fill (`image1`, `video1`) and stay solid on the way to a post. Each cell has one header with its role (`Trim`, `Gen video`, `Take #3`, `Post · TikTok`), a green pip on the post's route and its address; takes say what changed since the take before and where they went. `create_notebook_cell`'s `make_room` now opens a row whenever the target row is in use.
+
 ### Fixed
 
 - Nightly remakes check that research charges leave room for both clip analysis and a 15-second take. A truncated analysis stops paid work for the night. Pending takes keep collecting through pauses, provider errors and expired work leases. Request lookup ends after two hours and collection ends after 48 hours.

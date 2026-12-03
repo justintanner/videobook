@@ -74,19 +74,19 @@ describe("one-step posting tools", () => {
 
   it("downloads a clip for a manual upload in one step and keeps the frozen files", async () => {
     const delivered = await invoke<DeliveredPost>(post, { book_id: bookId, to: "download", asset_id: source.outputArtifactId, text: "Rain or shine", platform: "instagram" });
-    expect(delivered.post.address).toBe("@a2");
+    expect(delivered.post.address).toBe("@b1");
     expect(delivered.post.definition).toMatchObject({ platform: "instagram", caption: "Rain or shine", source: { cellId: source.id } });
     expect(delivered.post.runtime.status).toBe("ready");
     expect(delivered.post.runtime.download?.completedAt).toEqual(expect.any(String));
     const outbound = delivered.post.runtime.outbound!;
-    const name = `${engine.book.get().name}-post-a2-${delivered.post.id.slice(-6)}`;
+    const name = `${engine.book.get().name}-post-b1-${delivered.post.id.slice(-6)}`;
     expect(delivered.download).toEqual({
       clip_url: `/files/${bookId}/${outbound.artifactId}/original.mp4?download=${encodeURIComponent(`${name}.mp4`)}`,
       caption_url: `/files/${bookId}/${outbound.artifactId}/caption.txt?download=${encodeURIComponent(`${name}.txt`)}`,
       filename: `${name}.mp4`,
       caption: "Rain or shine",
     });
-    expect(delivered.message).toBe(`@a2 is ready to download as ${name}.mp4 with its caption`);
+    expect(delivered.message).toBe(`@b1 is ready to download as ${name}.mp4 with its caption`);
     expect(value(await engine.files.read(outbound.artifactId, "original.mp4")).toString()).toBe("original clip");
     expect(value(await engine.files.read(outbound.artifactId, "caption.txt")).toString()).toBe("Rain or shine");
 

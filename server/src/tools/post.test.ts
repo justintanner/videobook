@@ -159,7 +159,7 @@ describe("post tool published cell result", () => {
     const payload = postToolResultPayload(result, "x");
     expect(payload.cell_id).toBe(result.cell_id);
     expect(payload.message).toBe(`Posted to X as ${result.cell_address}`);
-    expect(String(payload.message)).toContain("@a2");
+    expect(String(payload.message)).toContain("@b1");
     expect(readPostRuntime(fs, result.cell_id!).x?.tweetId).toBe("TWEET");
     const after = fs.notebooks.read(notebook.value.id);
     if (!after.ok) throw new Error(after.error.message);

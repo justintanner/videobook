@@ -165,7 +165,7 @@ describe("research substitutes for failed downloads", () => {
     expect(metadata.ok && metadata.value).toMatchObject({ research: { substituteFor: { videoId: "b", rank: 2 } } });
     const cells = notebookCells(day, substituted);
     const videoCell = cells.find((cell) => cell.inputs?.workflowRole === "trending-video-3")!;
-    expect(videoCell).toMatchObject({ slot: { row: 3, column: 0 }, outputArtifactId: download.artifactId, inputs: { state: "pending", jobId } });
+    expect(videoCell).toMatchObject({ slot: { row: 0, column: 2 }, outputArtifactId: download.artifactId, inputs: { state: "pending", jobId } });
     expect(cells.find((cell) => cell.inputs?.workflowRole === "trending-notes-3")!.prompt)
       .toContain("Substitute for #2 b-handle, whose download failed.");
 

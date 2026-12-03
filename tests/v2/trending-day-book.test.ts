@@ -54,7 +54,7 @@ describe("trending persistence", () => {
     expect(readRuns(control)).toEqual([{ ...run, errors: ["retry"] }]);
   }, testBudget(60_000));
 
-  it("builds ten rows and updates them in place, preserving user cells and download state", async () => {
+  it("builds ten clips in rank order with the summary and notes below, updates them in place and preserves user cells and download state", async () => {
     root = await mkdtemp(join(tmpdir(), "trending-day-"));
     books = new BookManager({ libraryDir: root });
     const videos = rankVideos(Array.from({ length: 10 }, (_, index) => sighting(String(index), { metrics: { views: 1000 - index, likes: index } })), schedule, { cutAt });
@@ -79,18 +79,18 @@ describe("trending persistence", () => {
     expect(read.value.fixture?.trending).toMatchObject({ version: 1, scheduleId: schedule.scheduleId, date: "2026-10-28", cutAt });
     expect(read.value.cells).toHaveLength(21);
     const summary = read.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
-    expect(summary?.slot).toEqual({ row: 0, column: 0 });
+    expect(summary?.slot).toEqual({ row: 2, column: 0 });
     expect(summary?.prompt).toContain("Contributing sources: endless");
     for (const row of first.ranks) {
       const video = read.value.cells.find((cell) => cell.id === row.videoCellId)!;
       const notes = read.value.cells.find((cell) => cell.id === row.notesCellId)!;
-      expect(video.slot).toEqual({ row: row.rank, column: 0 });
-      expect(notes.slot).toEqual({ row: row.rank, column: 1 });
+      expect(video.slot).toEqual({ row: Math.floor((row.rank - 1) / 8), column: (row.rank - 1) % 8 });
+      expect(notes.slot).toEqual({ row: 2 + Math.floor(row.rank / 8), column: row.rank % 8 });
       expect(video.inputs?.research).toMatchObject({ rank: row.rank, sources: ["endless"], fallback: false });
       expect(notes.inputs?.research).toEqual(video.inputs?.research);
       expect(notes.prompt).toContain("A video");
     }
-    const user = engine.notebooks.createCell({ type: "prompt", prompt: "My notes", slot: { row: 1, column: 2 } });
+    const user = engine.notebooks.createCell({ type: "prompt", prompt: "My notes", slot: { row: 5, column: 0 } });
     read.value.cells.push(user);
     const firstVideo = read.value.cells.find((cell) => cell.id === first.ranks[0].videoCellId)!;
     firstVideo.inputs = { ...firstVideo.inputs, state: "completed" };

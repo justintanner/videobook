@@ -10,12 +10,8 @@ import {
   compareRoundsInputs,
   generatorRoundsOf,
   isLinkedCell,
-  notebookPromptKey,
-  notebookRoundHeaderSlots,
   notebookRoundsModel,
   notebookSlotKey,
-  roundsTakeIds,
-  type GeneratorRounds,
   type NotebookRoundsModel,
   type RoundsCell,
   type RoundsDocument,
@@ -26,41 +22,20 @@ export interface RoundsPlacement<T extends RoundsCell> {
   slot: NotebookGridSlot;
 }
 
+export interface NotebookSlotPlacement {
+  slot: NotebookGridSlot;
+  makeRoom: boolean;
+}
+
 const PENDING_CELL = "rounds-pending-";
+const LAST_COLUMN = NOTEBOOK_GRID_COLUMN_COUNT - 1;
 
-function cellsOf(model: NotebookRoundsModel, ids: readonly string[]): RoundsCell[] {
-  return ids.flatMap((id) => {
-    const cell = model.cellsById.get(id);
-    return cell ? [cell] : [];
-  });
+function takenKeys(cells: readonly RoundsCell[]): Set<string> {
+  return new Set(notebookOccupiedSlots(cells).map(notebookSlotKey));
 }
 
-function roundsAreaKeys(model: NotebookRoundsModel): string[] {
-  return model.generators.filter((rounds) => rounds.rounds.length > 0).flatMap((rounds) => {
-    const generator = model.cellsById.get(rounds.generatorId)!;
-    const cells = [generator, ...cellsOf(model, roundsTakeIds(rounds))];
-    const rows = cells.map((cell) => cell.slot.row);
-    const columns = cells.map((cell) => cell.slot.column);
-    const keys: string[] = [];
-    for (let row = Math.min(...rows); row <= Math.max(...rows); row += 1) {
-      for (let column = Math.min(...columns); column <= Math.max(...columns); column += 1) {
-        keys.push(notebookSlotKey({ row, column }));
-      }
-    }
-    return keys;
-  });
-}
-
-function takenKeys(cells: readonly RoundsCell[], model: NotebookRoundsModel, areas = true): Set<string> {
-  return new Set([
-    ...notebookOccupiedSlots(cells).map(notebookSlotKey),
-    ...notebookRoundHeaderSlots(model).map((header) => notebookSlotKey(header.slot)),
-    ...(areas ? roundsAreaKeys(model) : []),
-  ]);
-}
-
-function below(slot: NotebookGridSlot): NotebookGridSlot {
-  return { row: slot.row + 1, column: slot.column };
+function isTaken(taken: ReadonlySet<string>, row: number, column: number): boolean {
+  return taken.has(notebookSlotKey({ row, column }));
 }
 
 function onBoard(slot: NotebookGridSlot): boolean {
@@ -71,10 +46,6 @@ function firstFree<T extends RoundsCell>(cells: T[]): RoundsPlacement<T> {
   return { cells, slot: firstEmptyNotebookGridSlot(notebookOccupiedSlots(cells)) };
 }
 
-function moveCell<T extends RoundsCell>(cells: readonly T[], id: string, slot: NotebookGridSlot): T[] {
-  return cells.map((cell) => (cell.id === id ? { ...cell, slot } : cell));
-}
-
 function shiftRowsDown<T extends RoundsCell>(cells: readonly T[], from: number, count: number): T[] | null {
   const lowest = Math.max(-1, ...cells.filter((cell) => cell.slot.row >= from).map((cell) => cell.slot.row));
   if (lowest + count >= NOTEBOOK_GRID_ROW_COUNT) return null;
@@ -83,70 +54,49 @@ function shiftRowsDown<T extends RoundsCell>(cells: readonly T[], from: number, 
     : cell);
 }
 
-function foreignRow(cells: readonly RoundsCell[], model: NotebookRoundsModel, row: number, band: string | undefined): boolean {
-  return cells.some((cell) => cell.slot.row === row
-    && (cell.type === "timeline" || model.bandOf.get(cell.id) !== band));
+function rowIsEmpty(cells: readonly RoundsCell[], row: number): boolean {
+  return !cells.some((cell) => cell.slot.row === row);
 }
 
-function settleInBand<T extends RoundsCell>(
-  cells: T[],
-  model: NotebookRoundsModel,
-  slot: NotebookGridSlot,
-  band: string | undefined,
-  areas = true,
-): RoundsPlacement<T> | null {
+function rowOwnedBy(cells: readonly RoundsCell[], model: NotebookRoundsModel, row: number, band: string): boolean {
+  return cells.every((cell) => cell.slot.row !== row
+    || (cell.type !== "timeline" && model.bandOf.get(cell.id) === band && !model.sourceIds.includes(cell.id)));
+}
+
+function openRowAt<T extends RoundsCell>(cells: T[], slot: NotebookGridSlot): RoundsPlacement<T> | null {
   if (!onBoard(slot)) return null;
-  if (!takenKeys(cells, model, areas).has(notebookSlotKey(slot)) && !foreignRow(cells, model, slot.row, band)) {
-    return { cells, slot };
-  }
+  if (rowIsEmpty(cells, slot.row)) return { cells, slot };
   const shifted = shiftRowsDown(cells, slot.row, 1);
   return shifted ? { cells: shifted, slot } : null;
 }
 
-function lowestCell(cells: readonly RoundsCell[]): RoundsCell | undefined {
-  return [...cells].sort((left, right) => right.slot.row - left.slot.row || compareIds(right.id, left.id))[0];
+function readingOrder(left: RoundsCell, right: RoundsCell): number {
+  return left.slot.row - right.slot.row || left.slot.column - right.slot.column || compareIds(left.id, right.id);
 }
 
-function bandBottom(cells: readonly RoundsCell[], model: NotebookRoundsModel, band: string): number {
-  return Math.max(-1, ...cells.filter((cell) => model.bandOf.get(cell.id) === band).map((cell) => cell.slot.row));
+function isSourceRowCell(model: NotebookRoundsModel, cell: RoundsCell): boolean {
+  if (cell.type === "timeline") return false;
+  return model.sourceIds.includes(cell.id) || !model.bandOf.has(cell.id);
 }
 
-function headsEmptyColumn(model: NotebookRoundsModel, generator: RoundsCell, rounds: GeneratorRounds): boolean {
-  return !cellsOf(model, roundsTakeIds(rounds)).some((take) =>
-    take.slot.column === generator.slot.column && take.slot.row > generator.slot.row);
+function isStageCell(model: NotebookRoundsModel, cell: RoundsCell): boolean {
+  return cell.type !== "timeline" && model.bandOf.has(cell.id) && !model.sourceIds.includes(cell.id);
 }
 
-function roundEdges(model: NotebookRoundsModel, generator: RoundsCell, rounds: GeneratorRounds): { left: number; right: number } {
-  const columns = [generator, ...cellsOf(model, roundsTakeIds(rounds))].map((cell) => cell.slot.column);
-  return { left: Math.min(...columns), right: Math.max(...columns) };
+function sourceRegionEnd(cells: readonly RoundsCell[], model: NotebookRoundsModel): number {
+  const rows = cells
+    .filter((cell) => cell.type === "timeline" || model.noteIds.includes(cell.id) || isStageCell(model, cell))
+    .map((cell) => cell.slot.row);
+  return rows.length > 0 ? Math.min(...rows) : nextOpenRow(cells);
 }
 
-function wrapRound<T extends RoundsCell>(
-  cells: T[],
-  model: NotebookRoundsModel,
-  generator: RoundsCell,
-  column: number,
-): RoundsPlacement<T> | null {
-  const top = bandBottom(cells, model, generator.id) + 1;
-  const crowded = cells.some((cell) => cell.slot.row === top || cell.slot.row === top + 1);
-  const room = crowded ? shiftRowsDown(cells, top, 2) : cells;
-  if (!room || top + 1 >= NOTEBOOK_GRID_ROW_COUNT) return null;
-  return { cells: moveCell(room, generator.id, { row: top, column }), slot: { row: top + 1, column } };
+function stagesEnd(cells: readonly RoundsCell[], model: NotebookRoundsModel): number {
+  const rows = cells.filter((cell) => isStageCell(model, cell)).map((cell) => cell.slot.row);
+  return rows.length > 0 ? Math.max(...rows) + 1 : sourceRegionEnd(cells, model);
 }
 
-function openRound<T extends RoundsCell>(
-  cells: T[],
-  model: NotebookRoundsModel,
-  generator: RoundsCell,
-  rounds: GeneratorRounds,
-): RoundsPlacement<T> | null {
-  const edges = roundEdges(model, generator, rounds);
-  const head = { row: generator.slot.row, column: edges.right + 1 };
-  const taken = takenKeys(cells, model, false);
-  const fits = onBoard(head) && onBoard(below(head))
-    && !taken.has(notebookSlotKey(head)) && !taken.has(notebookSlotKey(below(head)));
-  if (fits) return { cells: moveCell(cells, generator.id, head), slot: below(head) };
-  return wrapRound(cells, model, generator, edges.left);
+function nextOpenRow(cells: readonly RoundsCell[]): number {
+  return Math.max(-1, ...cells.map((cell) => cell.slot.row)) + 1;
 }
 
 export function placeGenerationTake<T extends RoundsCell>(
@@ -158,62 +108,66 @@ export function placeGenerationTake<T extends RoundsCell>(
   const generator = model.cellsById.get(producerId);
   const rounds = generatorRoundsOf(model, producerId);
   if (!generator || !rounds) return firstFree(cells);
-  const key = notebookPromptKey(generator.prompt ?? "");
-  const round = rounds.rounds.find((candidate) => candidate.key === key);
-  const anchor = round
-    ? lowestCell(cellsOf(model, round.takeIds))
-    : headsEmptyColumn(model, generator, rounds) ? generator : undefined;
-  const placed = anchor
-    ? settleInBand(cells, model, below(anchor.slot), producerId, false)
-    : openRound(cells, model, generator, rounds);
-  return placed ?? firstFree(cells);
+  const takes = rounds.takes.flatMap((take) => {
+    const cell = model.cellsById.get(take.takeId);
+    return cell ? [cell] : [];
+  }).sort(readingOrder);
+  const last = takes.at(-1) ?? generator;
+  const taken = takenKeys(cells);
+  if (last.slot.column < LAST_COLUMN && !isTaken(taken, last.slot.row, last.slot.column + 1)) {
+    return { cells, slot: { row: last.slot.row, column: last.slot.column + 1 } };
+  }
+  const column = Math.min(generator.slot.column + 1, LAST_COLUMN);
+  return openRowAt(cells, { row: last.slot.row + 1, column }) ?? firstFree(cells);
+}
+
+function sourcePlacement<T extends RoundsCell>(
+  cells: T[],
+  model: NotebookRoundsModel,
+  anchor: RoundsCell,
+): RoundsPlacement<T> | null {
+  const taken = takenKeys(cells);
+  if (anchor.slot.column < LAST_COLUMN && !isTaken(taken, anchor.slot.row, anchor.slot.column + 1)) {
+    return { cells, slot: { row: anchor.slot.row, column: anchor.slot.column + 1 } };
+  }
+  const end = Math.max(sourceRegionEnd(cells, model), anchor.slot.row + 1);
+  for (let row = anchor.slot.row; row < end; row += 1) {
+    for (let column = 0; column < NOTEBOOK_GRID_COLUMN_COUNT; column += 1) {
+      if (!isTaken(taken, row, column)) return { cells, slot: { row, column } };
+    }
+  }
+  return openRowAt(cells, { row: end, column: 0 });
+}
+
+function columnPlacement<T extends RoundsCell>(
+  cells: T[],
+  model: NotebookRoundsModel,
+  band: string,
+  fromRow: number,
+  column: number,
+): RoundsPlacement<T> | null {
+  const taken = takenKeys(cells);
+  for (let row = fromRow; row < NOTEBOOK_GRID_ROW_COUNT; row += 1) {
+    if (rowIsEmpty(cells, row)) return { cells, slot: { row, column } };
+    if (!rowOwnedBy(cells, model, row, band)) return openRowAt(cells, { row, column });
+    if (!isTaken(taken, row, column)) return { cells, slot: { row, column } };
+  }
+  return null;
 }
 
 function finishPlacement<T extends RoundsCell>(
   cells: T[],
   model: NotebookRoundsModel,
-  take: RoundsCell,
-  generatorId: string,
-): RoundsPlacement<T> | null {
-  const generator = model.cellsById.get(generatorId);
-  const rounds = generatorRoundsOf(model, generatorId);
-  if (!generator || !rounds) return null;
-  const start = roundEdges(model, generator, rounds).right + 1;
-  if (start >= NOTEBOOK_GRID_COLUMN_COUNT) return null;
-  const taken = takenKeys(cells, model);
-  const bottom = bandBottom(cells, model, generatorId);
-  for (let row = take.slot.row; row <= bottom; row += 1) {
-    for (let column = start; column < NOTEBOOK_GRID_COLUMN_COUNT; column += 1) {
-      if (!taken.has(notebookSlotKey({ row, column }))) return { cells, slot: { row, column } };
-    }
-  }
-  return settleInBand(cells, model, { row: bottom + 1, column: start }, generatorId);
-}
-
-function siblingColumn(model: NotebookRoundsModel, anchor: RoundsCell): number {
-  const rounds = new Set(roundsAreaKeys(model));
-  const right = { row: anchor.slot.row, column: anchor.slot.column + 1 };
-  const child = below(right);
-  const blocked = rounds.has(notebookSlotKey(right)) || rounds.has(notebookSlotKey(child));
-  return onBoard(child) && !blocked ? child.column : anchor.slot.column;
-}
-
-function besidePlacement<T extends RoundsCell>(
-  cells: T[],
-  model: NotebookRoundsModel,
   anchor: RoundsCell,
+  band: string,
 ): RoundsPlacement<T> | null {
-  const band = model.bandOf.get(anchor.id);
-  const taken = takenKeys(cells, model);
-  const right = { row: anchor.slot.row, column: anchor.slot.column + 1 };
-  if (onBoard(right) && !taken.has(notebookSlotKey(right))) return { cells, slot: right };
-  const column = siblingColumn(model, anchor);
-  for (let row = anchor.slot.row + 1; row < NOTEBOOK_GRID_ROW_COUNT; row += 1) {
-    const slot = { row, column };
-    if (foreignRow(cells, model, row, band)) return settleInBand(cells, model, slot, band);
-    if (!taken.has(notebookSlotKey(slot))) return { cells, slot };
+  const stageAnchor = model.takeOwner.has(anchor.id) || model.cellsById.get(band)?.id === anchor.id;
+  if (stageAnchor) return columnPlacement(cells, model, band, anchor.slot.row + 1, anchor.slot.column);
+  const taken = takenKeys(cells);
+  if (anchor.slot.column < LAST_COLUMN && !isTaken(taken, anchor.slot.row, anchor.slot.column + 1)) {
+    return { cells, slot: { row: anchor.slot.row, column: anchor.slot.column + 1 } };
   }
-  return null;
+  return columnPlacement(cells, model, band, anchor.slot.row + 1, Math.min(anchor.slot.column + 1, LAST_COLUMN));
 }
 
 function derivedPlacement<T extends RoundsCell>(
@@ -224,9 +178,10 @@ function derivedPlacement<T extends RoundsCell>(
   const model = notebookRoundsModel(document);
   const anchor = model.cellsById.get(anchorId);
   if (!anchor) return firstFree(cells);
-  const owner = model.takeOwner.get(anchorId);
-  const placed = (owner ? finishPlacement(cells, model, anchor, owner) : null)
-    ?? besidePlacement(cells, model, anchor);
+  const band = model.bandOf.get(anchorId);
+  const placed = band === undefined || isSourceRowCell(model, anchor)
+    ? sourcePlacement(cells, model, anchor)
+    : finishPlacement(cells, model, anchor, band);
   return placed ?? firstFree(cells);
 }
 
@@ -265,52 +220,145 @@ export function placeDerivedCell<T extends RoundsCell>(
   return { cells: placed.cells, slot: placed.slots[0]! };
 }
 
-function nextOpenRow(cells: readonly RoundsCell[]): number {
-  const timelineRows = new Set(cells.filter((cell) => cell.type === "timeline").map((cell) => cell.slot.row));
-  let row = Math.max(-1, ...cells.filter((cell) => cell.type !== "timeline").map((cell) => cell.slot.row)) + 1;
-  while (timelineRows.has(row)) row += 1;
-  return row;
+function nearestFreeColumn(taken: ReadonlySet<string>, row: number, column: number): number | undefined {
+  for (let distance = 0; distance <= LAST_COLUMN; distance += 1) {
+    const right = column + distance;
+    if (right <= LAST_COLUMN && !isTaken(taken, row, right)) return right;
+    const left = column - distance;
+    if (distance > 0 && left >= 0 && !isTaken(taken, row, left)) return left;
+  }
+  return undefined;
 }
 
-function openRowSlot(cells: readonly RoundsCell[], column: number): NotebookGridSlot {
-  const row = nextOpenRow(cells);
-  return row < NOTEBOOK_GRID_ROW_COUNT
-    ? { row, column }
-    : firstEmptyNotebookGridSlot(notebookOccupiedSlots(cells));
+export function placePostCell<T extends RoundsCell>(
+  document: RoundsDocument<T>,
+  sourceId: string,
+): RoundsPlacement<T> {
+  const cells = [...document.cells];
+  const model = notebookRoundsModel(document);
+  const source = model.cellsById.get(sourceId);
+  if (!source) return firstFree(cells);
+  const band = model.bandOf.get(sourceId);
+  const taken = takenKeys(cells);
+  const siblings = (row: number) => cells.every((cell) => cell.slot.row !== row
+    || (model.parents.get(cell.id) ?? []).includes(sourceId));
+  for (let row = source.slot.row + 1; row < NOTEBOOK_GRID_ROW_COUNT; row += 1) {
+    if (rowIsEmpty(cells, row)) return { cells, slot: { row, column: source.slot.column } };
+    const owned = (band !== undefined && rowOwnedBy(cells, model, row, band)) || siblings(row);
+    if (!owned) return openRowAt(cells, { row, column: source.slot.column }) ?? firstFree(cells);
+    const column = nearestFreeColumn(taken, row, source.slot.column);
+    if (column !== undefined) return { cells, slot: { row, column } };
+  }
+  return firstFree(cells);
 }
 
-function roundStartColumn(model: NotebookRoundsModel): number {
-  const columns = model.generators.flatMap((rounds) =>
-    cellsOf(model, [rounds.generatorId, ...roundsTakeIds(rounds)]).map((cell) => cell.slot.column));
-  return Math.min(...columns);
+function notesTopRow(cells: readonly RoundsCell[], model: NotebookRoundsModel): number {
+  const rows = cells
+    .filter((cell) => cell.type === "timeline" || model.noteIds.includes(cell.id))
+    .map((cell) => cell.slot.row);
+  const contentRows = cells.filter((cell) => !rows.includes(cell.slot.row)).map((cell) => cell.slot.row);
+  const below = Math.max(-1, ...contentRows) + 1;
+  const notes = rows.filter((row) => row >= below);
+  return notes.length > 0 ? Math.min(...notes) : nextOpenRow(cells);
 }
 
-export function placeNewGenerator(document: RoundsDocument, inputIds: readonly string[] = []): NotebookGridSlot {
+function newGeneratorSlot(document: RoundsDocument, inputIds: readonly string[]): NotebookGridSlot {
   const model = notebookRoundsModel(document);
   const primary = inputIds
-    .filter((id) => model.cellsById.has(id) && !model.bandOf.has(id))
+    .filter((id) => model.cellsById.has(id))
     .sort(compareRoundsInputs(model.cellsById))[0];
   const anchor = primary === undefined ? undefined : model.cellsById.get(primary)!;
-  const right = anchor ? { row: anchor.slot.row, column: anchor.slot.column + 1 } : null;
-  if (right && onBoard(right) && !takenKeys(document.cells, model).has(notebookSlotKey(right))) return right;
-  return openRowSlot(document.cells, model.generators.length > 0 ? roundStartColumn(model) : 0);
+  const end = stagesEnd(document.cells, model);
+  if (!anchor) return { row: end, column: 0 };
+  return {
+    row: Math.max(end, anchor.slot.row + 1),
+    column: Math.min(anchor.slot.column, LAST_COLUMN - 1),
+  };
 }
 
-function looseRow(model: NotebookRoundsModel, cells: readonly RoundsCell[]): boolean {
-  return cells.every((cell) => !model.bandOf.has(cell.id) && !isLinkedCell(model, cell.id));
+function timelineRow(cells: readonly RoundsCell[], row: number): boolean {
+  return cells.some((cell) => cell.type === "timeline" && cell.slot.row === row);
+}
+
+function slotPlacement(cells: readonly RoundsCell[], slot: NotebookGridSlot): NotebookSlotPlacement {
+  const fallback = { slot: firstEmptyNotebookGridSlot(notebookOccupiedSlots(cells)), makeRoom: false };
+  if (!onBoard(slot)) return fallback;
+  if (rowIsEmpty(cells, slot.row)) return { slot, makeRoom: false };
+  if (timelineRow(cells, slot.row)) {
+    const row = nextOpenRow(cells);
+    return row < NOTEBOOK_GRID_ROW_COUNT ? { slot: { row, column: slot.column }, makeRoom: false } : fallback;
+  }
+  return nextOpenRow(cells) < NOTEBOOK_GRID_ROW_COUNT ? { slot, makeRoom: true } : fallback;
+}
+
+export function notebookNewGeneratorPlacement(
+  document: RoundsDocument,
+  inputIds: readonly string[] = [],
+): NotebookSlotPlacement {
+  return slotPlacement(document.cells, newGeneratorSlot(document, inputIds));
+}
+
+export function placeNewGeneratorCells<T extends RoundsCell>(
+  document: RoundsDocument<T>,
+  inputIds: readonly string[] = [],
+): RoundsPlacement<T> {
+  const cells = [...document.cells];
+  return openRowAt(cells, newGeneratorSlot(document, inputIds)) ?? firstFree(cells);
+}
+
+function isLooseCell(model: NotebookRoundsModel, cell: RoundsCell): boolean {
+  return cell.type !== "timeline"
+    && !model.bandOf.has(cell.id)
+    && !isLinkedCell(model, cell.id)
+    && !model.noteIds.includes(cell.id);
+}
+
+function looseSlot(document: RoundsDocument): NotebookSlotPlacement {
+  const model = notebookRoundsModel(document);
+  const cells = document.cells;
+  const stageRows = cells
+    .filter((cell) => cell.type !== "timeline" && model.bandOf.has(cell.id))
+    .map((cell) => cell.slot.row);
+  const start = stageRows.length > 0 ? Math.max(...stageRows) + 1 : 0;
+  const end = notesTopRow(cells, model);
+  const taken = takenKeys(cells);
+  for (let row = start; row < end; row += 1) {
+    const rowCells = cells.filter((cell) => cell.slot.row === row);
+    if (rowCells.length === 0) return { slot: { row, column: 0 }, makeRoom: false };
+    if (!rowCells.every((cell) => isLooseCell(model, cell))) continue;
+    for (let column = 0; column < NOTEBOOK_GRID_COLUMN_COUNT; column += 1) {
+      if (!isTaken(taken, row, column)) return { slot: { row, column }, makeRoom: false };
+    }
+  }
+  return slotPlacement(cells, { row: end, column: 0 });
+}
+
+export function notebookLooseCellPlacement(document: RoundsDocument): NotebookSlotPlacement {
+  return looseSlot(document);
+}
+
+function compareSlots(left: RoundsCell, right: RoundsCell): number {
+  return left.slot.row - right.slot.row || left.slot.column - right.slot.column;
+}
+
+export function notebookNotePlacement(document: RoundsDocument): NotebookSlotPlacement {
+  const model = notebookRoundsModel(document);
+  const cells = document.cells;
+  const last = cells.filter((cell) => model.noteIds.includes(cell.id)).sort(compareSlots).at(-1);
+  if (!last) return slotPlacement(cells, { row: notesTopRow(cells, model), column: 0 });
+  const taken = takenKeys(cells);
+  const column = last.slot.column + 1;
+  if (column < NOTEBOOK_GRID_COLUMN_COUNT && !isTaken(taken, last.slot.row, column)) {
+    return { slot: { row: last.slot.row, column }, makeRoom: false };
+  }
+  return slotPlacement(cells, { row: last.slot.row + 1, column: 0 });
 }
 
 export function placeLooseCell(document: RoundsDocument): NotebookGridSlot {
-  const model = notebookRoundsModel(document);
-  const content = document.cells.filter((cell) => cell.type !== "timeline");
-  const lastRow = Math.max(-1, ...content.map((cell) => cell.slot.row));
-  const rowCells = content.filter((cell) => cell.slot.row === lastRow);
-  if (rowCells.length > 0 && looseRow(model, rowCells)) {
-    const taken = takenKeys(document.cells, model);
-    const after = Math.max(...rowCells.map((cell) => cell.slot.column)) + 1;
-    for (let column = after; column < NOTEBOOK_GRID_COLUMN_COUNT; column += 1) {
-      if (!taken.has(notebookSlotKey({ row: lastRow, column }))) return { row: lastRow, column };
-    }
-  }
-  return openRowSlot(document.cells, 0);
+  const placement = looseSlot(document);
+  if (!placement.makeRoom) return placement.slot;
+  const row = nextOpenRow(document.cells);
+  return row < NOTEBOOK_GRID_ROW_COUNT
+    ? { row, column: 0 }
+    : firstEmptyNotebookGridSlot(notebookOccupiedSlots(document.cells));
 }

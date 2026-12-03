@@ -15,7 +15,7 @@ import {
 } from '../../src/videobook/use-coarse-pointer'
 
 const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-const canvasNodes = readFileSync(new URL('../../src/components/videobook/NotebookCanvasNodes.tsx', import.meta.url), 'utf8')
+const cellHeader = readFileSync(new URL('../../src/components/videobook/CellHeader.tsx', import.meta.url), 'utf8')
 
 class PointerQueryList extends EventTarget {
   readonly media: string
@@ -171,7 +171,7 @@ describe('notebook flow pointer settings', () => {
   })
 })
 
-describe('cell footer address drags', () => {
+describe('cell header address drags', () => {
   it('starts a ref drag from a primary mouse or pen press but never from a touch', () => {
     expect(startsCellRefPointerDrag({ button: 0, isPrimary: true, pointerType: 'mouse' })).toBe(true)
     expect(startsCellRefPointerDrag({ button: 0, isPrimary: true, pointerType: 'pen' })).toBe(true)
@@ -180,8 +180,8 @@ describe('cell footer address drags', () => {
     expect(startsCellRefPointerDrag({ button: 0, isPrimary: false, pointerType: 'mouse' })).toBe(false)
   })
 
-  it('guards the footer address press with the touch check', () => {
-    const address = canvasNodes.slice(canvasNodes.indexOf('function CellRefAddress('))
+  it('guards the header address press with the touch check', () => {
+    const address = cellHeader.slice(cellHeader.indexOf('function CellRefAddress('))
     const press = address.slice(address.indexOf('onPointerDown='), address.indexOf('trackCellRefPointerDrag('))
     expect(press).toContain('if (!startsCellRefPointerDrag(event)) return')
   })

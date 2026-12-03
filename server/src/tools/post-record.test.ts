@@ -59,7 +59,7 @@ describe("Post publication records", () => {
 
   it("freezes media and idea lineage, follows source moves and isolates a repost", async () => {
     const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, platform: "tiktok", caption: "First take", credits: "Creator credit" });
-    expect(post.address).toBe("@d3");
+    expect(post.address).toBe("@e2");
     expect(post.definition.lineage.map(item => item.prompt).filter(Boolean)).toEqual(["A dog learns to skate"]);
     value(await engine.files.write(source.outputArtifactId!, "original.mp4", Buffer.from("edited later")));
     const outbound = await freezePostOutbound(engine, post.id);

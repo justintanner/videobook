@@ -1985,78 +1985,6 @@ textarea:focus-visible {
   z-index: 2;
 }
 
-/* Edges carry the source cell's family hue at low opacity so long runs and
-   crossings separate by color instead of stacking into one green tangle. */
-.notebook-flow .react-flow__edge-path {
-  stroke: #72e7aa;
-  stroke-opacity: 0.38;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-
-.notebook-flow .edge-family-image .react-flow__edge-path {
-  stroke: #5fc4d6;
-}
-
-.notebook-flow .edge-family-audio .react-flow__edge-path {
-  stroke: #c989a2;
-}
-
-.notebook-flow .bus-river-entry-dot {
-  fill: #72e7aa;
-  fill-opacity: 0.63;
-  pointer-events: none;
-}
-
-.notebook-flow .edge-family-image .bus-river-entry-dot {
-  fill: #5fc4d6;
-}
-
-.notebook-flow .edge-family-audio .bus-river-entry-dot {
-  fill: #c989a2;
-}
-
-.notebook-flow .react-flow__connection-path {
-  stroke: rgba(108, 224, 160, 0.32);
-  stroke-width: 1.2;
-}
-
-.notebook-flow .workflow-edge:hover .react-flow__edge-path,
-.notebook-flow .workflow-edge.selected .react-flow__edge-path {
-  stroke-opacity: 0.7;
-  stroke-width: 1.8;
-}
-
-.notebook-flow .workflow-edge-cell-focus .react-flow__edge-path {
-  stroke: #9af4bd;
-  stroke-opacity: 0.95;
-  stroke-width: 2;
-  filter: drop-shadow(0 0 6px rgba(114, 231, 170, 0.52));
-}
-
-.notebook-flow .workflow-edge-cell-focus.edge-family-image .react-flow__edge-path {
-  stroke: #9be2ef;
-  filter: drop-shadow(0 0 6px rgba(95, 196, 214, 0.52));
-}
-
-.notebook-flow .workflow-edge-cell-focus.edge-family-audio .react-flow__edge-path {
-  stroke: #e3b8c9;
-  filter: drop-shadow(0 0 6px rgba(201, 137, 162, 0.52));
-}
-
-.notebook-flow .workflow-edge-cell-focus .bus-river-entry-dot {
-  fill-opacity: 0.95;
-}
-
-/* Wires are drawn for one chain at a time: select a cell and its lineage
-   appears, every wire into it and out of it as far as the chain runs. At
-   rest, and for the rest of the board, the wiring steps out of the way. */
-.notebook-flow .workflow-edge-cell-dim,
-.notebook-flow-at-rest .workflow-edge {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 .notebook-flow .react-flow__node.notebook-lineage-dim {
   opacity: 0.38;
   transition: opacity 160ms ease;
@@ -3553,14 +3481,6 @@ textarea:focus-visible {
 }
 
 @media (pointer: coarse) {
-  .cell-node-footer {
-    padding-left: calc(10px * var(--notebook-detail-scale, 1));
-  }
-
-  .cell-node-footer-actions {
-    min-width: calc(32px * var(--notebook-detail-scale, 1));
-  }
-
   .cell-context-menu-trigger {
     width: calc(32px * var(--notebook-detail-scale, 1));
     height: calc(32px * var(--notebook-detail-scale, 1));
@@ -4098,22 +4018,6 @@ textarea:focus-visible {
   pointer-events: none;
 }
 
-/* A media tile is all picture above one solid footer strip: the address, the
-   media's badges and meter, and the cell menu sit in the strip, never over
-   the picture, so nothing needs a scrim. */
-.cell-node-header-overlay {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 3;
-  justify-content: flex-end;
-  pointer-events: none;
-}
-
-.cell-node-header-overlay > * {
-  pointer-events: auto;
-}
 
 .cell-node-bare .cell-node-body {
   border-top-left-radius: inherit;
@@ -4135,49 +4039,6 @@ textarea:focus-visible {
   background: var(--surface);
 }
 
-.cell-node-generation .cell-copy-text,
-.cell-node-generation .cell-node-header {
-  padding-inline: calc(16px * var(--notebook-detail-scale, 1));
-}
-
-.cell-node-generation .cell-node-header {
-  flex-wrap: nowrap;
-  column-gap: calc(5px * var(--notebook-detail-scale, 1));
-  min-height: 0;
-  padding-top: calc(13px * var(--notebook-detail-scale, 1));
-  padding-bottom: 0;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-
-.cell-node-generation .cell-node-type {
-  gap: calc(6px * var(--notebook-detail-scale, 1));
-  line-height: 1.2;
-}
-
-.cell-node-generation .cell-node-type > svg {
-  width: calc(12px * var(--notebook-detail-scale, 1));
-  height: calc(12px * var(--notebook-detail-scale, 1));
-}
-
-.cell-node:not(.cell-node-generation) .cell-node-header:not(.cell-node-header-overlay) {
-  flex-wrap: nowrap;
-  column-gap: calc(5px * var(--notebook-detail-scale, 1));
-  min-height: 0;
-  padding: calc(13px * var(--notebook-detail-scale, 1)) calc(16px * var(--notebook-detail-scale, 1)) 0;
-}
-
-.cell-node:not(.cell-node-generation) .cell-node-header .cell-node-type {
-  gap: calc(6px * var(--notebook-detail-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  line-height: 1.2;
-}
-
-.cell-node:not(.cell-node-generation) .cell-node-header .cell-node-type > svg {
-  width: calc(12px * var(--notebook-detail-scale, 1));
-  height: calc(12px * var(--notebook-detail-scale, 1));
-}
 
 .cell-node-type-mode::before {
   margin: 0 calc(6px * var(--notebook-detail-scale, 1));

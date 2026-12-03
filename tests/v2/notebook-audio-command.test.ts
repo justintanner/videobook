@@ -171,7 +171,7 @@ describe('notebook audio commands', () => {
       reusedAction: false,
       sourceCellId: source.id,
       sourceAddress: '@a1',
-      actionAddress: '@b2',
+      actionAddress: '@a3',
       outputCellId: firstRun.actionCellId,
     })
     expect(calledTools.at(-1)).toBe('extract_notebook_audio')
@@ -183,7 +183,7 @@ describe('notebook audio commands', () => {
     expect(action).toMatchObject({
       type: 'audio',
       label: 'Extract audio',
-      slot: { row: 1, column: 1 },
+      slot: { row: 0, column: 2 },
       outputArtifactId: expect.any(String),
       inputs: expect.objectContaining({
         state: 'completed',
@@ -223,7 +223,7 @@ describe('notebook audio commands', () => {
     })
     expect(secondRun).toMatchObject({
       actionCellId: firstRun.actionCellId,
-      actionAddress: '@b2',
+      actionAddress: '@a3',
       outputCellId: firstRun.actionCellId,
       reusedAction: true,
       sourceCellId: source.id,

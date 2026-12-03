@@ -216,7 +216,7 @@ describe('notebook frame commands', () => {
       reusedAction: false,
       sourceCellId,
       sourceAddress: '@a1',
-      actionAddress: '@b2',
+      actionAddress: '@a3',
     })
     expect(firstRun.outputCellId).toBe(firstRun.actionCellId)
     await waitForJob(firstRun.jobId)
@@ -280,7 +280,7 @@ describe('notebook frame commands', () => {
     })
     expect(secondRun.reusedAction).toBe(false)
     expect(secondRun.actionCellId).not.toBe(firstRun.actionCellId)
-    expect(secondRun.actionAddress).toBe('@c2')
+    expect(secondRun.actionAddress).toBe('@a4')
     await waitForJob(secondRun.jobId)
     const afterSecond = engine.notebooks.read(notebookId)
     expect(afterSecond.ok).toBe(true)

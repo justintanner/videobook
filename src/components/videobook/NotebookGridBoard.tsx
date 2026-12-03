@@ -12,12 +12,14 @@ import {
 import type { NotebookReviewRole } from '@/videobook/notebook-review-focus'
 import type { NotebookLaneSection } from '@/videobook/notebook-lane-policy'
 import type { NotebookRoundHeader } from '@/videobook/notebook-round-headers'
+import type { NotebookRowBand } from '@/videobook/notebook-row-bands'
 import { generationPromptSegments } from '@/videobook/output-generation'
 
 interface NotebookGridBoardProps {
   sections: readonly NotebookLaneSection[]
   metrics: NotebookGridMetrics
   occupiedSlots: readonly NotebookGridSlot[]
+  rowBands: readonly NotebookRowBand[]
   previewSlot: NotebookGridSlot | null
   mediaDropActive: boolean
   mediaDropSlot: NotebookGridSlot | null
@@ -31,6 +33,19 @@ interface NotebookGridBoardProps {
 // How far a lane band reaches past its squares, so a cell never sits flush
 // against the band's edge. Under half the gap, so stacked lanes stay apart.
 const LANE_BAND_INSET = 10
+
+const ROW_BAND_SIDE = 16
+const ROW_BAND_EDGE = 10
+
+function rowBandStyle(row: number, cellHeight: number) {
+  const width = notebookGrid.columnCount * notebookGrid.columnPitch - notebookGrid.gap
+  const y = notebookGrid.originY + row * (cellHeight + notebookGrid.gap) - ROW_BAND_EDGE
+  return {
+    width: width + ROW_BAND_SIDE * 2,
+    height: cellHeight + ROW_BAND_EDGE * 2,
+    transform: `translate(${notebookGrid.originX - ROW_BAND_SIDE}px, ${y}px)`,
+  }
+}
 
 function laneBandStyle(section: NotebookLaneSection, cellHeight: number) {
   const rowPitch = cellHeight + notebookGrid.gap
@@ -112,6 +127,7 @@ export function NotebookGridBoard({
   sections,
   metrics,
   occupiedSlots,
+  rowBands,
   previewSlot,
   mediaDropActive,
   mediaDropSlot,
@@ -148,6 +164,14 @@ export function NotebookGridBoard({
             />
           )
         })}
+        {rowBands.map((band) => (
+          <div
+            key={`band-${band.row}`}
+            className={`notebook-row-band notebook-row-band-${band.tone}`}
+            data-row-band={band.row}
+            style={rowBandStyle(band.row, metrics.cellHeight)}
+          />
+        ))}
         {Array.from({ length: metrics.rowCount }, (_, row) => (
           Array.from({ length: metrics.columnCount }, (_, index) => {
             const column = metrics.minColumn + index

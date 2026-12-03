@@ -150,7 +150,7 @@ describe('voice generation review in the browser', () => {
       const slot = { ...cell.slot, row: 10 + turn }
       await call('update_notebook_cell', { cell_id: cell.id, cell: { slot, inputs: { ...cell.inputs, resolvedPrompt: prompt, state: 'completed', runId: `preview-${turn}` } } })
       await page.bringToFront()
-      await expect.poll(() => page.locator(`.react-flow__node[data-id="${cell.id}"] .cell-node-footer strong`).textContent(), { timeout }).toBe(notebookGridTag(slot))
+      await expect.poll(() => page.locator(`.react-flow__node[data-id="${cell.id}"] .cell-node-header .cell-ref-address`).textContent(), { timeout }).toBe(notebookGridTag(slot))
       await expect.poll(() => payload.textContent(), { timeout }).toContain(prompt)
       expect(await editor.locator('.generation-review-estimate').innerText()).not.toContain('Updating')
     }

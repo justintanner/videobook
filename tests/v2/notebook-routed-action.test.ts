@@ -67,7 +67,7 @@ describe('routedMediaCellInputs', () => {
     }])).toEqual([])
   })
 
-  it('places a completed splice under the square beside its first source when that square is taken', () => {
+  it('keeps a completed splice in the source row, after its sources', () => {
     expect(routed('splice_video', {
       asset_id: SPLICE_ARTIFACT_ID,
       first: SOURCE_ARTIFACT_ID,
@@ -89,7 +89,7 @@ describe('routedMediaCellInputs', () => {
     ])).toEqual([{
       cell: {
         type: 'video',
-        slot: { row: 1, column: 1 },
+        slot: { row: 0, column: 2 },
         inputs: {
           sourceOperation: 'splice_video',
           first_asset_id: SOURCE_ARTIFACT_ID,
@@ -103,7 +103,7 @@ describe('routedMediaCellInputs', () => {
     }])
   })
 
-  it('stacks a splice in the child column of its first source', () => {
+  it('keeps a splice in the source row even when rows below hold other cells', () => {
     expect(routed('splice_video', {
       asset_id: SPLICE_ARTIFACT_ID,
       first: SOURCE_ARTIFACT_ID,
@@ -130,7 +130,7 @@ describe('routedMediaCellInputs', () => {
         slot: { row: 2, column: 0 },
       } as NotebookCell,
     ])).toMatchObject([{
-      cell: { type: 'video', slot: { row: 1, column: 1 } },
+      cell: { type: 'video', slot: { row: 0, column: 2 } },
       makeRoom: false,
     }])
   })
@@ -172,7 +172,7 @@ describe('routedMediaCellInputs', () => {
     ])).toEqual([{
       cell: {
         type: 'video',
-        slot: { row: 1, column: 1 },
+        slot: { row: 0, column: 4 },
         inputs: {
           sourceOperation: 'splice_video',
           first_asset_id: SOURCE_ARTIFACT_ID,
@@ -216,7 +216,7 @@ describe('routedMediaCellInputs', () => {
     ])
     expect(placed?.makeRoom).toBe(false)
     expect(placed?.cell).toMatchObject({
-      slot: { row: 1, column: 1 },
+      slot: { row: 0, column: 2 },
       inputs: {
         sourceOperation: 'smooth_scene_concat',
         first_asset_id: SOURCE_ARTIFACT_ID,

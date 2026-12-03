@@ -7,7 +7,6 @@ import type {
   NotebookGridSlot,
 } from "videobook-engine";
 import {
-  NOTEBOOK_GRID_ROW_COUNT,
   notebookOccupiedSlots,
   notebookGridTag,
   parseNotebookGridAddress,
@@ -17,6 +16,7 @@ import { z } from "zod";
 import { EMPTY_TRANSFER_SUMMARY, transferAssetTags } from "../asset-tags.js";
 import { enqueueSearchIndex } from "../jobs/enqueue-search-index.js";
 import { mutateNotebook } from "../notebook-mutations.js";
+import { placeDerivedCell } from "../notebook-rounds-placement.js";
 import { sourceCellForPostedArtifact } from "../notebook-published-post.js";
 import type { ToolDef } from "./tool-def.js";
 
@@ -43,23 +43,19 @@ function duplicateDestination(
   notebook: NotebookDocument,
   source: NotebookCell | null,
   requested: string | undefined,
-): NotebookGridSlot {
-  const destination = requested
-    ? parseNotebookGridAddress(requested)
-    : source && source.slot.row + 1 < NOTEBOOK_GRID_ROW_COUNT
-      ? { row: source.slot.row + 1, column: source.slot.column }
-      : null;
-  if (!destination) {
-    throw new Error(source
-      ? `${notebookGridTag(source.slot)} has no cell below it; choose a destination`
-      : "Choose a destination because the source asset is not in this notebook");
+): { cells: NotebookCell[]; slot: NotebookGridSlot } {
+  if (!requested) {
+    if (!source) throw new Error("Choose a destination because the source asset is not in this notebook");
+    return placeDerivedCell(notebook, source.id);
   }
+  const destination = parseNotebookGridAddress(requested);
+  if (!destination) throw new Error(`${requested} is not a notebook cell address`);
   const occupied = notebookOccupiedSlots(notebook.cells).some((slot) =>
     slot.row === destination.row && slot.column === destination.column);
   if (occupied) {
     throw new Error(`Notebook cell ${notebookGridTag(destination)} is occupied`);
   }
-  return destination;
+  return { cells: notebook.cells, slot: destination };
 }
 
 function failure(message: string) {
@@ -193,7 +189,7 @@ export function duplicateAssetDef(engine: Engine): ToolDef {
             "duplicate_asset",
             (notebook) => {
               const sourceCell = sourceCellForArtifact(notebook, asset_id, cellType);
-              const slot = duplicateDestination(
+              const placed = duplicateDestination(
                 notebook,
                 sourceCell,
                 destination,
@@ -201,7 +197,7 @@ export function duplicateAssetDef(engine: Engine): ToolDef {
               placement.cell = engine.notebooks.createCell({
                 type: cellType,
                 ...(name ? { label: name } : {}),
-                slot,
+                slot: placed.slot,
                 inputs: {
                   sourceOperation: "duplicate_asset",
                   sourceArtifactId: asset_id,
@@ -222,7 +218,7 @@ export function duplicateAssetDef(engine: Engine): ToolDef {
                 : notebook.edges;
               return {
                 ...notebook,
-                cells: [...notebook.cells, placement.cell],
+                cells: [...placed.cells, placement.cell],
                 edges,
               };
             },

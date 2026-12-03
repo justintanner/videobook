@@ -306,7 +306,7 @@ describe('derived cell lineage persistence and presentation', () => {
         notebook_id: createdNotebook.id,
       }),
     )
-    expect(copyResult.address).toBe('@d5')
+    expect(copyResult.address).toBe('@c6')
 
     const doc = unwrap(engine.notebooks.read(createdNotebook.id))
     const cellById = new Map(doc.cells.map((cell) => [cell.id, cell]))
@@ -340,10 +340,10 @@ describe('derived cell lineage persistence and presentation', () => {
       step: string,
     ) => {
       const html = renderCanvasTile(id, nodesById.get(id)!)
-      expect(html).toContain('lucide-play')
-      expect(html).toContain(`<span class="cell-route-address">${parentAddress}</span>`)
-      expect(html).toContain(`<span class="cell-route-detail"><span class="cell-route-step">${step}</span></span>`)
-      expect(html).toContain(`<span class="sr-only">Fed by @${parentAddress} · ${step}</span>`)
+      const relation = step === 'Copy' ? `Copy of @${parentAddress}` : `On @${parentAddress}`
+      expect(html).toContain(`<span class="cell-node-role-label">${step}</span>`)
+      expect(html).toContain(`<span class="cell-info-label">${relation}</span>`)
+      expect(html).not.toContain('cell-route-badge')
     }
 
     verifyTileHtml(newNodes, subtitlesPlacement.cell_id!, 'b6', 'Subtitles')
@@ -352,9 +352,7 @@ describe('derived cell lineage persistence and presentation', () => {
     verifyTileHtml(newNodes, editPlacement.cell_id!, 'b4', 'Edit')
     verifyTileHtml(newNodes, cleanupPlacement.cell_id!, 'a1', 'Clean OSG')
 
-    const takeB6Html = renderCanvasTile(takeB6.id, newNodes.get(takeB6.id)!)
-    expect(takeB6Html).toContain('cell-route-badge-outgoing')
-    expect(takeB6Html).toContain('<span class="cell-route-address">b7</span>')
+    expect(newNodes.get(takeB6.id)?.outgoingRoutes?.map((route) => route.address)).toContain('@b7')
 
     const legacyDoc: NotebookDocument = {
       ...doc,
@@ -372,12 +370,8 @@ describe('derived cell lineage persistence and presentation', () => {
     verifyTileHtml(legacyNodes, editPlacement.cell_id!, 'b4', 'Edit')
     verifyTileHtml(legacyNodes, cleanupPlacement.cell_id!, 'a1', 'Clean OSG')
 
-    const legacyTakeB6Html = renderCanvasTile(takeB6.id, legacyNodes.get(takeB6.id)!)
-    expect(legacyTakeB6Html).toContain('cell-route-badge-outgoing')
-    expect(legacyTakeB6Html).toContain('<span class="cell-route-address">b7</span>')
-    const legacyTakeC5Html = renderCanvasTile(takeC5.id, legacyNodes.get(takeC5.id)!)
-    expect(legacyTakeC5Html).toContain('cell-route-badge-outgoing')
-    expect(legacyTakeC5Html).toContain('<span class="cell-route-address">d5</span>')
+    expect(legacyNodes.get(takeB6.id)?.outgoingRoutes?.map((route) => route.address)).toContain('@b7')
+    expect(legacyNodes.get(takeC5.id)?.outgoingRoutes?.map((route) => route.address)).toContain('@c6')
 
     const orphanDoc: NotebookDocument = {
       ...legacyDoc,
@@ -385,8 +379,8 @@ describe('derived cell lineage persistence and presentation', () => {
     }
     const orphanNode = canvasNodes(orphanDoc, assets, [])[0]!
     const orphanHtml = renderCanvasTile(orphanNode.id, orphanNode.data)
-    expect(orphanHtml).toContain('<span class="cell-route-step">Subtitles</span>')
-    expect(orphanHtml).toContain('<span class="sr-only">Subtitles</span>')
+    expect(orphanHtml).toContain('<span class="cell-node-role-label">Subtitles</span>')
+    expect(orphanHtml).not.toContain('On @')
   }, testBudget(30_000))
 
   it('upgrades a legacy segment edge and backfills sourceCellId when re-rendering a derived cell', async () => {

@@ -159,46 +159,73 @@ function renderTile(
   ))
 }
 
-function footerOf(html: string): string {
-  return html.slice(html.indexOf('<footer'), html.indexOf('</footer>'))
+function headerOf(html: string): string {
+  return html.slice(html.indexOf('<header class="cell-node-header"'), html.indexOf('</header>'))
 }
 
-describe('the tile footer', () => {
-  it('drops the grip and makes the address the reference handle', () => {
+function footOf(html: string): string {
+  return html.slice(html.indexOf('<div class="cell-gen-foot"'), html.indexOf('</div>', html.indexOf('<div class="cell-gen-foot"')))
+}
+
+function infoOf(html: string): string {
+  return html.slice(html.indexOf('<div class="cell-info'), html.indexOf('</div>', html.indexOf('<div class="cell-info')))
+}
+
+describe('the tile header', () => {
+  it('names the cell by what it does and keeps the address as the reference handle', () => {
     const html = renderTile(video())
+    const header = headerOf(html)
 
     expect(html).not.toContain('cell-ref-grip')
-    expect(footerOf(html)).toContain(
+    expect(html).not.toContain('<footer')
+    expect(header).toContain('<span class="cell-node-role-label">Source</span>')
+    expect(header).toContain(
       '<strong class="cell-ref-address cell-ref-address-draggable nodrag nopan" data-hint="Drag into an input">@d3</strong>',
     )
+    expect(header).toContain('aria-label="Open @d3 cell menu"')
   })
 
   it('keeps an address with nothing to hand over as plain text', () => {
     const html = renderTile(video({ outputArtifactId: undefined, asset: undefined, status: 'ready' }))
 
-    expect(footerOf(html)).toContain('<strong class="cell-ref-address">@d3</strong>')
+    expect(headerOf(html)).toContain('<strong class="cell-ref-address">@d3</strong>')
     expect(html).toContain('cell-media-slot')
   })
 
-  it('reads address, shape and length, then the menu, on a ready video with no flag', () => {
-    const footer = footerOf(renderTile(video()))
+  it('sets the picture beside its length and shape on a ready video with no flag', () => {
+    const html = renderTile(video())
 
-    expect(footer).toContain('<time class="cell-node-footer-meter" dateTime="PT15S" title="Duration">0:15</time>')
-    expect(footer).toContain('<span class="cell-media-badge" title="Aspect ratio">9:16</span>')
-    expect(footer).not.toContain('cell-state-flag')
-    expect(footer).not.toContain('cell-status')
+    expect(html).toContain('<div class="cell-media-row"><div class="cell-media"')
+    expect(infoOf(html)).toContain('<span class="cell-info-value">0:15</span>')
+    expect(infoOf(html)).toContain('<span class="cell-info-meta">video · 9:16</span>')
+    expect(headerOf(html)).not.toContain('cell-state-flag')
   })
 
-  it('lets a flag take the place of the facts while a picture is being edited', () => {
-    const html = renderTile(video({ status: 'trimming' }))
-    const footer = footerOf(html)
+  it('names where a derived cell came from', () => {
+    const trim = renderTile(video({
+      inputs: { mediaRole: 'cut-clip-output' },
+      incomingRoutes: [{ address: '@d1', tokens: [], type: 'video' }],
+    }))
+    const finish = renderTile(video({
+      derivedStep: 'Subtitles',
+      incomingRoutes: [{ address: '@c6', tokens: [], type: 'video' }],
+    }))
 
-    expect(footer).toContain('<span class="cell-state-flag" data-tone="working" title="Trimming"><span>Trimming</span></span>')
-    expect(footer).not.toContain('cell-node-footer-meta')
+    expect(headerOf(trim)).toContain('<span class="cell-node-role-label">Trim</span>')
+    expect(infoOf(trim)).toContain('<span class="cell-info-label">Trim of @d1</span>')
+    expect(headerOf(finish)).toContain('<span class="cell-node-role-label">Subtitles</span>')
+    expect(infoOf(finish)).toContain('<span class="cell-info-label">On @c6</span>')
+  })
+
+  it('keeps the header to role and address and puts the flag beside the picture while it is edited', () => {
+    const html = renderTile(video({ status: 'trimming' }))
+
+    expect(headerOf(html)).not.toContain('cell-state-flag')
+    expect(infoOf(html)).toContain('<span class="cell-state-flag" data-tone="working" title="Trimming"><span>Trimming</span></span>')
     expect(html).toContain('cell-state-overlay-over-picture')
   })
 
-  it('swaps the kind icon for what the clock is doing', () => {
+  it('swaps the role icon for what the clock is doing', () => {
     expect(renderTile(video({ status: 'queued' }))).toContain('lucide-hourglass')
     expect(renderTile(video({ status: 'downloading' }))).toContain('lucide-download')
     expect(renderTile(video({ status: 'trimming' }))).toContain('lucide-scissors')
@@ -214,36 +241,85 @@ describe('the tile footer', () => {
     )
 
     expect(html).toContain('<span class="cell-media-slot-file">IMG_4412.HEIC</span>')
-    expect(footerOf(html)).toContain('title="Uploading"')
+    expect(headerOf(html)).toContain('title="Uploading"')
   })
 
-  it('counts versions in the footer of a media tile', () => {
-    const footer = footerOf(renderTile(video({
+  it('counts versions in the header of a media tile', () => {
+    const header = headerOf(renderTile(video({
       inputs: { outputVersionArtifactIds: ['artifact-d3-a', 'artifact-d3'] },
     })))
 
-    expect(footer).toContain('aria-label="Current output version 2 of 2"')
+    expect(header).toContain('aria-label="Current output version 2 of 2"')
   })
 
-  it('names a take\'s model by its compact id in the source chip and keeps the full id in the tooltip', () => {
-    const html = renderTile(video({
-      inputs: { mediaRole: 'generate-video-output' },
-      provider: 'fal',
-      model: 'fal:blackforestlabs/flux-3/text-to-video',
-      incomingRoutes: [{ address: '@b2', tokens: [], type: 'generate_video' }],
+  it('marks a cell on the way to the post with the route pip', () => {
+    expect(headerOf(renderTile(video({ onRoute: true })))).toContain('class="cell-route-pip"')
+    expect(headerOf(renderTile(video()))).not.toContain('cell-route-pip')
+  })
+})
+
+describe('the take tile', () => {
+  const take = (overrides: Partial<CanvasCellData> = {}) => video({
+    inputs: { mediaRole: 'generate-video-output', producerCellId: 'gen-c2' },
+    provider: 'fal',
+    model: 'fal:blackforestlabs/flux-3/text-to-video',
+    incomingRoutes: [{ address: '@c2', tokens: [], type: 'generate_video' }],
+    take: {
+      generatorId: 'gen-c2',
+      number: 2,
+      model: 'flux-3 · T2V',
+      changes: [
+        { label: 'prompt', value: '+ cliff hanger', tone: 'added' },
+        { label: 'image1', value: '@a4 → @b4', tone: 'plain' },
+        { label: 'model', value: 'never shown', tone: 'plain' },
+      ],
+    },
+    ...overrides,
+  })
+
+  it('numbers the take and says what changed since the take before it', () => {
+    const html = renderTile(take())
+    const info = infoOf(html)
+
+    expect(headerOf(html)).toContain('<span class="cell-node-role-label">Take #2</span>')
+    expect(info).toContain('<span class="cell-info-label">prompt</span><span class="cell-info-delta" data-tone="added">+ cliff hanger</span>')
+    expect(info).toContain('<span class="cell-info-delta" data-tone="plain">@a4 → @b4</span>')
+    expect(info).not.toContain('never shown')
+  })
+
+  it('names both models of a model change by their catalog titles', () => {
+    const html = renderTile(take({
+      take: {
+        generatorId: 'gen-c2',
+        number: 3,
+        model: 'minimax-h3 · R2V',
+        changes: [{ label: 'model', value: 'wan/3-0-video → minimax-h3 · R2V', tone: 'plain', models: { from: { model: 'wan/3-0-video', provider: 'kie' }, to: { model: 'kie:minimax-h3/reference-to-video', provider: 'kie' } } }],
+      },
     }), new Map([
-      ['fal:blackforestlabs/flux-3/text-to-video', { title: 'FLUX.3 Text to Video', promptRequired: true }],
+      ['kie:wan/3-0-video', { title: 'Wan 3.0', promptRequired: true }],
+      ['kie:minimax-h3/reference-to-video', { title: 'MiniMax H3', promptRequired: true }],
     ]))
 
-    expect(html).toContain('class="cell-route-generator" title="Fal · blackforestlabs/flux-3/text-to-video"')
-    expect(html).toContain('<span class="cell-generator-model">flux-3 · T2V</span>')
+    expect(infoOf(html)).toContain('<span class="cell-info-delta" data-tone="plain">Wan 3.0 → MiniMax H3</span>')
+    expect(infoOf(renderTile(take({
+      take: { generatorId: 'gen-c2', number: 3, model: null, changes: [{ label: 'model', value: 'a → b', tone: 'plain', models: { from: { model: 'x', provider: null }, to: { model: 'y', provider: null } } }] },
+    })))).toContain('>a → b</span>')
   })
 
-  it('gives image and video tiles no header row', () => {
-    const html = renderTile(video())
+  it('names the take\'s model by its catalog title and falls back to the compact id', () => {
+    const titled = renderTile(take(), new Map([
+      ['fal:blackforestlabs/flux-3/text-to-video', { title: 'FLUX.3', promptRequired: true }],
+    ]))
 
-    expect(html).toContain('cell-node-bare')
-    expect(html).not.toContain('class="cell-node-header')
+    expect(infoOf(titled)).toContain('<span class="cell-info-meta">FLUX.3</span>')
+    expect(infoOf(renderTile(take()))).toContain('<span class="cell-info-meta">flux-3 · T2V</span>')
+  })
+
+  it('says where a used take went instead of its shape', () => {
+    const used = renderTile(take({ outgoingRoutes: [{ address: '@d6', tokens: [], type: 'video' }] }))
+
+    expect(infoOf(used)).toContain('used → @d6')
+    expect(infoOf(renderTile(take()))).toContain('<span class="cell-info-meta">video · 9:16</span>')
   })
 })
 
@@ -270,7 +346,6 @@ describe('the tile frame', () => {
 
     expect(choose).toContain('class="lucide lucide-sparkle"')
     expect(choose).toContain('<strong>Choose a generation action</strong>')
-    expect(html).not.toContain('lucide-sparkles')
   })
 
   it('points the post next step with the chain-link icon', () => {
@@ -279,18 +354,15 @@ describe('the tile frame', () => {
 })
 
 describe('the gen tile', () => {
-  it('names the kind in its header and moves length and shape into the footer', () => {
+  it('names what it makes in the header and its settings beside the model', () => {
     const html = renderTile(generation())
 
-    expect(html).toContain('<span class="cell-node-type" aria-label="GEN VIDEO · I2V">')
-    expect(html).toContain('<span class="cell-node-type-label" aria-hidden="true">GEN VIDEO<span class="cell-node-type-mode">I2V</span></span>')
-    expect(html).not.toContain('class="cell-aspect-ratio"')
-    expect(footerOf(html)).toContain(
-      '<span class="cell-media-badge" title="Duration">10s</span><span class="cell-media-badge" title="Aspect ratio">9:16</span>',
-    )
+    expect(headerOf(html)).toContain('<span class="cell-node-role-label">Gen video</span>')
+    expect(html).toContain('cell-tone-video')
+    expect(html).toContain('<span class="cell-gen-settings" title="Kie · I2V · 10s">Kie · I2V · 10s</span>')
   })
 
-  it('reads shape and size on an image gen tile and never more than two facts', () => {
+  it('reads mode and shape on an image gen tile and never more than two settings', () => {
     const image = renderTile(generation({
       kind: 'generate_image',
       provider: 'fal',
@@ -301,26 +373,27 @@ describe('the gen tile', () => {
       inputs: { generationMode: 'i2v', generationSettings: { duration: '10', aspect_ratio: '9:16', resolution: '720p' } },
     }))
 
-    expect(footerOf(image)).toContain('<span class="cell-media-badge" title="Aspect ratio">1:1</span><span class="cell-media-badge" title="Resolution">2K</span>')
-    expect(image).toContain('<span class="cell-node-type-label" aria-hidden="true">GEN IMAGE<span class="cell-node-type-mode">EDIT</span></span>')
-    expect(footerOf(video)).not.toContain('720p')
+    expect(headerOf(image)).toContain('<span class="cell-node-role-label">Gen image</span>')
+    expect(image).toContain('<span class="cell-gen-settings" title="fal · EDIT · 1:1">fal · EDIT · 1:1</span>')
+    expect(image).not.toContain('2K')
+    expect(video).not.toContain('720p')
   })
 
-  it('puts the provider before the model and marks the input slots in the prompt', () => {
+  it('puts the model first and marks the input slots in the prompt', () => {
     const html = renderTile(generation())
 
     expect(html).toContain(
-      '<span class="cell-generation-model"><span class="cell-generator-provider">Kie</span><span class="cell-model-line" title="kie:wan/3-0-video-prime">wan/3-0-video-prime</span></span>',
+      '<span class="cell-generation-model"><span class="cell-model-line" title="kie:wan/3-0-video-prime">wan/3-0-video-prime</span>',
     )
     expect(html).toContain('<span class="cell-prompt-token" data-family="image">@image1</span>')
   })
 
-  it('keeps the compact id on the tile and moves the catalog title to the tooltip', () => {
+  it('shows the catalog title on the tile and keeps the model id in the tooltip', () => {
     const html = renderTile(generation(), new Map([
-      ['kie:wan/3-0-video-prime', { title: 'Wan 3.0 Prime Image to Video', promptRequired: true }],
+      ['kie:wan/3-0-video-prime', { title: 'Wan 3.0 Prime', promptRequired: true }],
     ]))
 
-    expect(html).toContain('<span class="cell-model-line" title="Wan 3.0 Prime Image to Video">wan/3-0-video-prime</span>')
+    expect(html).toContain('<span class="cell-model-line" title="kie:wan/3-0-video-prime">Wan 3.0 Prime</span>')
   })
 
   it('names the sound-effect mode on an audio gen tile', () => {
@@ -332,7 +405,8 @@ describe('the gen tile', () => {
       inputs: {},
     }))
 
-    expect(html).toContain('<span class="cell-node-type-label" aria-hidden="true">GEN AUDIO<span class="cell-node-type-mode">SFX</span></span>')
+    expect(headerOf(html)).toContain('<span class="cell-node-role-label">Gen audio</span>')
+    expect(html).toContain('<span class="cell-gen-settings" title="Kie · SFX">Kie · SFX</span>')
   })
 
   it('writes fal in lower case on a tile, as the design does', () => {
@@ -342,19 +416,30 @@ describe('the gen tile', () => {
       inputs: {},
     }))
 
-    expect(html).toContain('<span class="cell-generator-provider">fal</span>')
+    expect(html).toContain('<span class="cell-gen-settings" title="fal · R2V">fal · R2V</span>')
   })
 
-  it('takes the header mode from the endpoint when the cell names none', () => {
+  it('takes the mode from the endpoint when the cell names none', () => {
     const html = renderTile(generation({
       provider: 'fal',
       model: 'fal:bytedance/seedance-2.0/fast/reference-to-video',
       inputs: { generationSettings: { duration: '10', aspect_ratio: '9:16' } },
     }))
 
-    expect(html).toContain('<span class="cell-node-type-label" aria-hidden="true">GEN VIDEO<span class="cell-node-type-mode">R2V</span></span>')
+    expect(html).toContain('<span class="cell-gen-settings" title="fal · R2V · 10s">fal · R2V · 10s</span>')
     expect(html).toContain('<span class="cell-model-line" title="fal:bytedance/seedance-2.0/fast/reference-to-video">seedance-2.0/fast</span>')
-    expect(html).toContain('lucide-sparkle')
+    expect(html).toContain('lucide-sparkles')
+  })
+
+  it('counts its takes and names the next one on Run', () => {
+    const fresh = renderTile(generation(), new Map(), { ready: true })
+    const fourth = renderTile(generation({ takeCount: 4 }), new Map(), { ready: true })
+
+    expect(fresh).toContain('<span class="cell-gen-takes">No takes yet</span>')
+    expect(fresh).toMatch(/<button type="button" class="cell-run-button cell-gen-run nodrag">.*Run<\/button>/)
+    expect(fourth).toContain('<span class="cell-gen-takes">4 takes →</span>')
+    expect(fourth).toContain('Run take #5</button>')
+    expect(renderTile(generation({ takeCount: 4 }))).toContain('class="cell-run-button cell-gen-run nodrag" disabled=""')
   })
 
   it('keeps its prompt readable and docks a band while its takes run', () => {
@@ -365,23 +450,25 @@ describe('the gen tile', () => {
     expect(html).toContain('class="cell-state-dock cell-state-dock-clock"')
     expect(html).toContain('<span class="cell-state-dock-label">2 takes running</span>')
     expect(html).toContain('Slow dolly across the pool.')
-    expect(footerOf(html)).toContain('title="Running"')
+    expect(headerOf(html)).not.toContain('cell-state-flag')
+    expect(footOf(html)).toContain('title="Running"')
     expect(html).not.toContain('cell-state-overlay')
   })
 
-  it('flags a missing prompt only when the model needs one', () => {
+  it('flags a missing prompt only when the model needs one and holds the run', () => {
     const needs = renderTile(generation({ prompt: undefined }), new Map([
       ['kie:wan/3-0-video-prime', { title: 'Wan 3.0 Prime', promptRequired: true }],
-    ]))
+    ]), { ready: true })
     const optional = renderTile(generation({ prompt: undefined }), new Map([
       ['kie:wan/3-0-video-prime', { title: 'Wan 3.0 Prime', promptRequired: false }],
-    ]))
+    ]), { ready: true })
 
-    expect(footerOf(needs)).toContain('<span class="cell-state-flag" data-tone="attention" title="No prompt"><span>No prompt</span></span>')
+    expect(footOf(needs)).toContain('<span class="cell-state-flag" data-tone="attention" title="No prompt"><span>No prompt</span></span>')
     expect(needs).toContain('cell-node-attention')
+    expect(needs).toContain('class="cell-run-button cell-gen-run nodrag" disabled=""')
     expect(optional).not.toContain('cell-node-attention')
     expect(needs).toContain('Describe the shot. Name inputs like <span class="cell-prompt-token" data-family="image">@image1</span>.')
-    expect(footerOf(optional)).not.toContain('cell-state-flag')
+    expect(optional).not.toContain('cell-state-flag')
     expect(optional).toContain('Prompt optional')
   })
 
@@ -389,32 +476,31 @@ describe('the gen tile', () => {
     const html = renderTile(generation({ provider: undefined, model: undefined, prompt: undefined, inputs: {} }))
 
     expect(html).toContain('<strong>Choose a generation action</strong>')
-    expect(footerOf(html)).not.toContain('cell-state-flag')
+    expect(html).not.toContain('cell-gen-run')
+    expect(headerOf(html)).not.toContain('cell-state-flag')
   })
 })
 
 describe('the post tile', () => {
-  it('sets the clip beside the caption and names the platform in the footer', () => {
+  it('names the platform in the header and sets the clip beside the caption', () => {
     const html = renderTile(post(postView()))
+    const header = headerOf(html)
 
-    expect(html).toContain('cell-node-bare')
-    expect(html).not.toContain('class="cell-node-header')
+    expect(header).toContain('<span class="cell-node-role" data-tone="post">')
+    expect(header).toContain('<span class="cell-node-role-label">Post · X</span>')
+    expect(header).not.toContain('cell-state-flag')
     expect(html).toContain('<div class="post-tile"><div class="post-tile-media">')
     expect(html).toContain('<img src="/media/d3.jpg" alt="" draggable="false"/>')
     expect(html).toContain('Sunday at the pool, one take. Which frame wins?')
-    expect(html).not.toContain('from @d3')
-    expect(html).toContain('<span class="cell-route-address">d3</span>')
-    expect(footerOf(html)).toContain('<span class="cell-media-badge" title="Platform">X</span>')
-    expect(footerOf(html)).not.toContain('cell-state-flag')
   })
 
-  it('turns the next step amber and flags the tile once the clip is on the phone, keeping the grey frame', () => {
+  it('turns the next step amber once the clip is on the phone, with no delivery chips', () => {
     const html = renderTile(post(postView({ icloud: { folder: 'pool', completedAt: '2026-11-21T08:00:00.000Z' } })))
 
     expect(html).toContain('post-tile-hint post-tile-next post-tile-hint-attention')
     expect(html).not.toContain('cell-node-attention')
-    expect(html).toContain('<span class="post-badge">')
-    expect(footerOf(html)).toContain('title="Needs link"')
+    expect(html).not.toContain('post-badge')
+    expect(html).not.toContain('iPhone')
   })
 
   it('shows the latest numbers on a posted tile', () => {
@@ -427,7 +513,6 @@ describe('the post tile', () => {
 
     expect(html).toContain('class="post-tile-stats"')
     expect(html).toContain(' views</span>')
-    expect(footerOf(html)).toContain('data-tone="done"')
   })
 
   it('shows the platform error on a failed post', () => {
@@ -435,7 +520,6 @@ describe('the post tile', () => {
 
     expect(html).toContain('<span class="post-tile-error">X turned it down: the video runs over 2:20.</span>')
     expect(html).toContain('cell-node-error')
-    expect(footerOf(html)).toContain('data-tone="failed"')
   })
 
   it('offers Retry on a failed X post once the canvas is ready', () => {

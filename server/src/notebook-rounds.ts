@@ -304,7 +304,7 @@ function stringInput(cell: RoundsCell, key: string): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function isPostLikeCell(cell: RoundsCell): boolean {
+export function isPostLikeCell(cell: RoundsCell): boolean {
   return cell.type === "post" || stringInput(cell, "sourceOperation") === PUBLISHED_POST_OPERATION;
 }
 
@@ -765,7 +765,7 @@ function orderedGenerators(
   });
 }
 
-export function roundsTakeIds(rounds: GeneratorRounds): string[] {
+function roundsTakeIds(rounds: GeneratorRounds): string[] {
   return rounds.takes.map((take) => take.takeId);
 }
 

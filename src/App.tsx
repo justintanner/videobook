@@ -152,10 +152,9 @@ import {
 import { composerReferences } from '@/videobook/composer-references'
 import { ComposerDockClose } from '@/components/videobook/ComposerDockClose'
 import { JobsScreen } from '@/components/videobook/JobsScreen'
-import {
-  BusRiverEdge,
-} from '@/components/videobook/BusRiverEdge'
+import { WiredEdge } from '@/components/videobook/WiredEdge'
 import { NotebookGridBoard } from '@/components/videobook/NotebookGridBoard'
+import { notebookRowBands } from '@/videobook/notebook-row-bands'
 import { NotebookCellMoveBar } from '@/components/videobook/NotebookCellMoveBar'
 import {
   activeNotebookCellMove,
@@ -1009,7 +1008,7 @@ type WorkspaceActionSheetState = {
 }
 type WorkspaceActionRun = WorkspaceActionResult & { close?: boolean }
 const nodeTypes = { cell: CellNode, timeline: TimelineNode, goal: GoalCellNode }
-const edgeTypes = { busRiver: BusRiverEdge }
+const edgeTypes = { wired: WiredEdge }
 const flowProOptions = { hideAttribution: true }
 const notebookDefaultEdgeOptions = { selectable: false }
 const notebookMultiSelectionKeys = ['Shift', 'Control', 'Meta']
@@ -2728,6 +2727,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   )
   const notebookOccupiedSlots = useMemo(
     () => nodes.flatMap((node) => notebookCellOccupiedSlots({ type: node.data.kind, slot: node.data.slot })),
+    [nodes],
+  )
+  const notebookRowBandList = useMemo(
+    () => notebookRowBands(nodes.map((node) => ({ type: node.data.kind, slot: node.data.slot }))),
     [nodes],
   )
   const notebookRoundHeaderList = useMemo(
@@ -9547,10 +9550,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     notebook
     && contextMenuCell
     && contextMenuDuplicateAssetId
-    && contextMenuCell.slot.row + 1 < notebookGrid.maximumRowCount
-    && !notebookOccupiedSlots.some((slot) =>
-      slot.row === contextMenuCell.slot.row + 1
-      && slot.column === contextMenuCell.slot.column),
+    && notebookOccupiedSlots.length < notebookGrid.maximumRowCount * notebookGrid.columnCount,
   )
   const contextMenuSplitSource = selectedCellId === openContextMenuCellId
     ? selectedSplitSource
@@ -11344,6 +11344,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               sections={notebookLaneSections}
                               metrics={notebookMetrics}
                               occupiedSlots={notebookOccupiedSlots}
+                              rowBands={notebookRowBandList}
                               previewSlot={previewSlot}
                               mediaDropActive={mediaDropActive && !busy}
                               mediaDropSlot={mediaDropSlot}

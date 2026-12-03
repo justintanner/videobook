@@ -133,9 +133,11 @@ describe('rounds canvas placement', () => {
       cell: { type: 'generate_image', slot: { row: 1, column: 1 }, prompt: '' },
     })) as { address: string }
     expect(free.address).toBe('@b2')
-    const unmoved = value(engine.notebooks.read(notebookId))
-    expect(frames.map((frame) => unmoved.cells.find((cell) => cell.id === frame.id)?.slot))
-      .toEqual([{ row: 3, column: 0 }, { row: 3, column: 1 }])
+    const opened = value(engine.notebooks.read(notebookId))
+    const openedSlot = (id: string) => opened.cells.find((cell) => cell.id === id)?.slot
+    expect(openedSlot(tile.id)).toEqual({ row: 3, column: 0 })
+    expect(frames.map((frame) => openedSlot(frame.id))).toEqual([{ row: 4, column: 0 }, { row: 4, column: 1 }])
+    expect(openedSlot(timeline.id)).toEqual({ row: 2, column: 0 })
 
     const timelineRow = await invoke('create_notebook_cell', {
       notebook_id: notebookId,
@@ -146,7 +148,7 @@ describe('rounds canvas placement', () => {
     expect(timelineRow.content[0]?.text).toContain('Timeline row')
   })
 
-  it('allocates generate_video takes under their generator and pushes loose rows down', async () => {
+  it('allocates generate_video takes beside their generator in run order', async () => {
     const defs = videobookDomainDefs(scopedBookEngine, books)
     const byName = new Map(defs.map((def) => [def.name, def]))
     const created = resultJson(await byName.get('create_book')!.handler({
@@ -201,7 +203,7 @@ describe('rounds canvas placement', () => {
     )
     expect(allocated.outputCell).toMatchObject({
       type: 'video',
-      slot: { row: 2, column: 3 },
+      slot: { row: 1, column: 4 },
       inputs: {
         mediaRole: 'generate-video-output',
         producerCellId: generated.id,
@@ -218,8 +220,8 @@ describe('rounds canvas placement', () => {
       generated.id,
       { runId: 'run-video-2', acceptedAt: '2026-08-22T00:00:01.000Z' },
     )
-    expect(second.outputCell.slot).toEqual({ row: 3, column: 3 })
-    expect(second.document.cells.find((cell) => cell.type === 'image')?.slot).toEqual({ row: 4, column: 0 })
+    expect(second.outputCell.slot).toEqual({ row: 1, column: 5 })
+    expect(second.document.cells.find((cell) => cell.type === 'image')?.slot).toEqual({ row: 2, column: 0 })
 
     const tile = createdNotebook.cells.find((cell) => cell.id === generated.id)!
     expect(tile.outputArtifactId).toBeUndefined()
@@ -466,8 +468,7 @@ describe('rounds canvas placement', () => {
     expect(relaid.cells.filter((cell) => cell.type === 'image')).toHaveLength(6)
     for (const generator of relaid.cells.filter((cell) => cell.type === 'generate_video')) {
       const output = findGenerateVideoOutput(relaid, generator.id)
-      expect(generator.slot.column).toBe(0)
-      expect(output?.outputCell.slot).toEqual({ row: generator.slot.row, column: 1 })
+      expect(output?.outputCell.slot).toEqual({ row: generator.slot.row, column: generator.slot.column + 1 })
     }
     expect(planNotebookArrangement(relaid)).toMatchObject({ ok: true })
     const clean = planNotebookArrangement(relaid)
@@ -603,7 +604,7 @@ describe('rounds canvas placement', () => {
     expect(second.outputCell.id).toBe(first.outputCell.id)
   })
 
-  it('stacks generate_image takes of one prompt under their generator', async () => {
+  it('lays generate_image takes beside their generator in run order', async () => {
     const defs = videobookDomainDefs(scopedBookEngine, books)
     const byName = new Map(defs.map((def) => [def.name, def]))
     const created = resultJson(await byName.get('create_book')!.handler({
@@ -652,7 +653,7 @@ describe('rounds canvas placement', () => {
     )
     expect(allocated.outputCell).toMatchObject({
       type: 'image',
-      slot: { row: 1, column: 0 },
+      slot: { row: 0, column: 1 },
       inputs: {
         mediaRole: 'generate-image-output',
         producerCellId: generated.id,
@@ -670,7 +671,7 @@ describe('rounds canvas placement', () => {
       allocated.document,
       generated.id,
       { runId: 'run-image-2', acceptedAt: '2026-08-22T00:00:01.000Z' },
-    ).outputCell.slot).toEqual({ row: 2, column: 0 })
+    ).outputCell.slot).toEqual({ row: 0, column: 2 })
   })
 
   it('resolves generated image from output cell and legacy inline artifact', async () => {
@@ -1012,8 +1013,8 @@ describe('rounds canvas placement', () => {
     expect(videoOutput.outputCell.outputArtifactId).toBe(videoArtifact.artifactId)
     expect(after.cells.find((cell) => cell.id === genImage.id)?.slot).toEqual({ row: 0, column: 0 })
     expect(liveImageOutput.outputCell.slot).toEqual({ row: 0, column: 1 })
-    expect(videoTile.slot).toEqual({ row: 1, column: 0 })
-    expect(videoOutput.outputCell.slot).toEqual({ row: 1, column: 1 })
+    expect(videoTile.slot).toEqual({ row: 1, column: 1 })
+    expect(videoOutput.outputCell.slot).toEqual({ row: 1, column: 2 })
 
     const again = relayoutNotebookDocument(engine, after)
     expect(notebookDocumentsEqual(after, again)).toBe(true)
@@ -1026,7 +1027,7 @@ describe('rounds canvas placement', () => {
     expect(second.changed).toBe(false)
   })
 
-  it('creates generate_audio with its output cell in the Audio lane', async () => {
+  it('creates generate_audio with its output cell beside it', async () => {
     const defs = videobookDomainDefs(scopedBookEngine, books)
     const byName = new Map(defs.map((def) => [def.name, def]))
     const created = resultJson(await byName.get('create_book')!.handler({
@@ -1075,7 +1076,7 @@ describe('rounds canvas placement', () => {
 
     expect(generated.output_cell).toMatchObject({
       type: 'audio',
-      slot: { row: 1, column: 0 },
+      slot: { row: 0, column: 1 },
       inputs: {
         mediaRole: 'generate-audio-output',
         producerCellId: generated.id,
@@ -1091,7 +1092,7 @@ describe('rounds canvas placement', () => {
     const tile = notebook.cells.find((cell) => cell.id === generated.id)!
     const output = findGenerateAudioOutput(notebook, generated.id)!
     expect(tile.outputArtifactId).toBeUndefined()
-    expect(output.outputCell.slot).toEqual({ row: 1, column: 0 })
+    expect(output.outputCell.slot).toEqual({ row: 0, column: 1 })
   })
 
   it('ensureGenerateAudioOutput is idempotent for existing output cells', async () => {

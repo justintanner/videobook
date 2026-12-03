@@ -187,7 +187,7 @@ describe("duplicate_asset tool", () => {
     ]);
   });
 
-  it("defaults a notebook duplicate to the neighboring cell below", async () => {
+  it("defaults a notebook duplicate to the slot beside its source", async () => {
     const source = await fs.artifacts.create("video", "source video");
     if (!source.ok) throw new Error(source.error.message);
     await fs.files.write(source.value.artifactId, "original.mp4", "video-data");
@@ -216,7 +216,7 @@ describe("duplicate_asset tool", () => {
     const parsed = JSON.parse(
       (result.content as Array<{ type: string; text: string }>)[0].text,
     ) as { address: string; cell_id: string };
-    expect(parsed.address).toBe("@f3");
+    expect(parsed.address).toBe("@e4");
     const notebook = fs.notebooks.read(createdNotebook.value.id);
     if (!notebook.ok) throw new Error(notebook.error.message);
     expect(notebook.value.cells.find((cell) => cell.id === parsed.cell_id)?.inputs).toMatchObject({
@@ -274,7 +274,7 @@ describe("duplicate_asset tool", () => {
     const parsed = JSON.parse(
       (result.content as Array<{ type: string; text: string }>)[0].text,
     ) as { address: string; cell_id: string };
-    expect(parsed.address).toBe("@b1");
+    expect(parsed.address).toBe("@a3");
     const notebook = fs.notebooks.read(createdNotebook.value.id);
     if (!notebook.ok) throw new Error(notebook.error.message);
     expect(notebook.value.cells.find((cell) => cell.id === parsed.cell_id)?.inputs?.sourceCellId).toBe(sourceCell.id);
@@ -287,7 +287,7 @@ describe("duplicate_asset tool", () => {
     ]);
   });
 
-  it("rejects an occupied default destination before copying the asset", async () => {
+  it("rejects an occupied destination before copying the asset", async () => {
     const source = await fs.artifacts.create("audio", "source audio");
     if (!source.ok) throw new Error(source.error.message);
     const createdNotebook = await fs.notebooks.create("Main");
@@ -314,6 +314,7 @@ describe("duplicate_asset tool", () => {
         asset_id: source.value.artifactId,
         book_id: fs.book.get().bookId,
         notebook_id: createdNotebook.value.id,
+        destination: "@b1",
       },
     });
     expect(result.isError).toBe(true);

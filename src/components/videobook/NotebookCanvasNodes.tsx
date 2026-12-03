@@ -1,4 +1,5 @@
 import './Posts.css'
+import './NotebookWired.css'
 import type { NotebookCellType } from 'videobook-engine'
 import { frameAspectRatio } from '../../../server/src/media/frame-options'
 import {
@@ -18,11 +19,11 @@ import {
   Rewind,
   Gauge,
   Images,
-  Layers2,
   Sparkle,
   Sparkles,
-  Ellipsis,
   Flag,
+  Play,
+  Send,
 } from 'lucide-react'
 import {
   cellTypeLabel,
@@ -36,16 +37,11 @@ import {
 import { postPlatformName } from '@/videobook/post-delivery-review'
 import { PostTile } from '@/components/videobook/PostTile'
 import type { CanvasCellData, CanvasNode, RunningTakes } from '@/videobook/notebook-canvas'
-import type { NotebookPromptVersion } from '@/videobook/notebook-draft'
 import {
   isNotebookGenerationCellType,
   notebookCellFamily,
-  type NotebookCellFamily,
 } from '@/videobook/notebook-cell-types'
 import { notebookGridTag, notebookGridAddress } from '@/videobook/notebook-grid'
-import type { CellRefDragPoint } from '@/videobook/cell-ref-drag'
-import { startsCellRefPointerDrag, trackCellRefPointerDrag, type CellRefLift } from '@/videobook/cell-ref-pointer-drag'
-import { CellRefDragOverlay } from '@/components/videobook/CellRefDragOverlay'
 import { notebookGenerationInputKind } from '../../../server/src/notebook-generation-contract'
 import type { AssetRecord } from '@/videobook/workspace-responses'
 import {
@@ -72,7 +68,6 @@ import {
   useState,
   useContext,
   useEffect,
-  type ReactNode,
 } from 'react'
 import {
   type NotebookSourceSide,
@@ -90,7 +85,6 @@ import {
   recordValue,
   asNumber,
 } from '@/videobook/value-decoders'
-import { abbreviateGenerationPhrases } from '@/videobook/notebook-generation-actions'
 import {
   audioPreviewBadges,
   audioPreviewMeter,
@@ -99,28 +93,24 @@ import {
   previewMeter,
   previewMetadataLabel,
   type CellPreviewBadge,
-  type CellPreviewMeter,
 } from '@/videobook/cell-preview'
 import { notebookTypeLane } from '../../../server/src/notebook-lanes'
-import {
-  notebookDerivedStepLabel,
-  notebookIncomingRouteBadge,
-  notebookOutgoingRouteBadge,
-} from '@/videobook/notebook-route-tags'
-import { CellRouteBadge } from '@/components/videobook/CellRouteBadge'
+import { notebookDerivedStepLabel, type NotebookRouteTag } from '@/videobook/notebook-route-tags'
+import { notebookCellRole, type NotebookCellRole } from '@/videobook/notebook-cell-role'
+import type { NotebookTakeChange, NotebookTakeModel } from '@/videobook/notebook-take-summary'
+import { CellFlag, CellHeader } from '@/components/videobook/CellHeader'
+import { CellMediaInfo } from '@/components/videobook/CellMediaInfo'
 import { AnalysisCellSummary } from '@/components/videobook/AnalysisCellSummary'
 import { CellMediaFrame } from '@/components/videobook/CellMediaFrame'
 import { PublishedPostTileChrome } from '@/components/videobook/PublishedPostChrome'
 import { CellStateOverlay } from '@/components/videobook/cell-overlays/CellStateOverlay'
 import { CellClockDock } from '@/components/videobook/cell-overlays/CellClockOverlay'
-import { CellGeneratorIdentity } from '@/components/videobook/cell-overlays/CellGeneratorIdentity'
 import {
   compactGenerationModel,
   compactGenerationModelLabel,
   generationIdentity,
   generationProviderLabel,
   generationPromptSegments,
-  type GenerationIdentity,
   type PromptSegment,
 } from '@/videobook/output-generation'
 import { cellStateFlag, type CellStateFlag } from '@/videobook/cell-state-flag'
@@ -356,125 +346,6 @@ const cellSourceRoutePorts = cellSourcePortSides.flatMap((side) =>
       : { top: `${offset * 100}%` },
   })))
 
-type CellFact = {
-  key: string
-  label: string
-  title: string
-}
-
-type CellSourceDetail = {
-  node: ReactNode
-  label: string
-}
-
-function CellFlag({ flag }: { flag: CellStateFlag | null }) {
-  if (!flag) return null
-  return (
-    <span className="cell-state-flag" data-tone={flag.tone} title={flag.label}>
-      <span>{flag.label}</span>
-    </span>
-  )
-}
-
-function CellRefAddress({
-  cellId,
-  address,
-  family,
-  draggable,
-}: {
-  cellId: string
-  address: string
-  family: NotebookCellFamily
-  draggable: boolean
-}) {
-  const [lift, setLift] = useState<CellRefLift | null>(null)
-  const [pointer, setPointer] = useState<CellRefDragPoint | null>(null)
-  if (!draggable) return <strong className="cell-ref-address">{address}</strong>
-  return (
-    <strong
-      className={`cell-ref-address cell-ref-address-draggable nodrag nopan${lift ? ' cell-ref-address-lifted' : ''}`}
-      data-hint="Drag into an input"
-      onPointerDown={(event) => {
-        if (!startsCellRefPointerDrag(event)) return
-        trackCellRefPointerDrag(
-          event.nativeEvent,
-          event.currentTarget,
-          { sourceCellId: cellId, from: null },
-          { label: address, family },
-          {
-            onLift: (next, at) => {
-              setLift(next)
-              setPointer(at)
-            },
-            onMove: setPointer,
-            onEnd: () => {
-              setLift(null)
-              setPointer(null)
-            },
-          },
-        )
-      }}
-    >
-      {address}
-      {lift && pointer && <CellRefDragOverlay lift={lift} pointer={pointer} label={address} family={family} />}
-    </strong>
-  )
-}
-
-function CellFooterFacts({
-  label,
-  meter,
-  facts,
-}: {
-  label: string
-  meter: CellPreviewMeter | null
-  facts: readonly CellFact[]
-}) {
-  if (!meter && facts.length === 0) return null
-  return (
-    <span className="cell-node-footer-meta" role="group" aria-label={label}>
-      {meter && (
-        <time
-          className="cell-node-footer-meter"
-          dateTime={`PT${meter.seconds}S`}
-          title="Duration"
-        >
-          {meter.label}
-        </time>
-      )}
-      {facts.map((fact) => (
-        <span key={fact.key} className="cell-media-badge" title={fact.title}>
-          {fact.label}
-        </span>
-      ))}
-    </span>
-  )
-}
-
-function VersionCount({ active, total }: { active: number; total: number }) {
-  return (
-    <span
-      className="cell-version-count"
-      aria-label={`Current output version ${active} of ${total}`}
-      title={`Current output · version ${active} of ${total}`}
-    >
-      <Layers2 size={12} aria-hidden="true" />
-      v{active}/{total}
-    </span>
-  )
-}
-
-function GoalMark({ mark }: { mark: string }) {
-  return (
-    <span className="cell-generation-chips">
-      <span className="cell-aspect-ratio cell-goal-mark" title={`Goal ${mark}`}>
-        <Flag size={9} strokeWidth={2.4} aria-hidden="true" />
-        {mark.split(' · ')[0]}
-      </span>
-    </span>
-  )
-}
-
 function promptTokenFamily(token: string): 'image' | 'video' | 'audio' {
   if (token.startsWith('video')) return 'video'
   if (token.startsWith('audio')) return 'audio'
@@ -513,6 +384,7 @@ function GenerationRecipe({
   provider,
   modelLine,
   modelTitle,
+  settings,
   prompt,
   promptRequired,
 }: {
@@ -520,6 +392,7 @@ function GenerationRecipe({
   provider: string | null
   modelLine: string | null
   modelTitle: string | null
+  settings: readonly string[]
   prompt: string | null
   promptRequired: boolean
 }) {
@@ -532,121 +405,82 @@ function GenerationRecipe({
       </div>
     )
   }
+  const settingsLine = [provider, ...settings].filter((part): part is string => Boolean(part)).join(' · ')
   return (
-    <div className="cell-copy cell-copy-text">
+    <div className="cell-gen-recipe">
       <span className="cell-generation-model">
-        {provider && <span className="cell-generator-provider">{provider}</span>}
         <span className="cell-model-line" title={modelTitle ?? modelLine}>{modelLine}</span>
+        {settingsLine && <span className="cell-gen-settings" title={settingsLine}>{settingsLine}</span>}
       </span>
-      {prompt
-        ? <p title={prompt}><GenerationPromptText prompt={prompt} /></p>
-        : (
-          <span className="cell-generation-prompt-empty">
-            {promptRequired
-              ? (
-                <>
-                  {promptInvitation(kind)} Name inputs like{' '}
-                  <span className="cell-prompt-token" data-family="image">@image1</span>.
-                </>
-              )
-              : 'Prompt optional'}
-          </span>
-        )}
+      <div className={`cell-gen-prompt-box${prompt ? '' : ' cell-gen-prompt-box-empty'}`}>
+        {prompt
+          ? <p className="cell-gen-prompt" title={prompt}><GenerationPromptText prompt={prompt} /></p>
+          : (
+            <span className="cell-gen-prompt cell-generation-prompt-empty">
+              {promptRequired
+                ? (
+                  <>
+                    {promptInvitation(kind)} Name inputs like{' '}
+                    <span className="cell-prompt-token" data-family="image">@image1</span>.
+                  </>
+                )
+                : 'Prompt optional'}
+            </span>
+          )}
+      </div>
     </div>
   )
 }
 
-function generatorDetail(
-  identity: GenerationIdentity,
-  shownProvider: string | null,
-  shownModel: string | null,
-  promptVersion: NotebookPromptVersion | null = null,
-): CellSourceDetail {
-  const made = `Made with ${identity.label}`
-  return {
-    node: (
-      <>
-        {promptVersion && <span className="cell-route-version">v{promptVersion.version}</span>}
-        <CellGeneratorIdentity
-          identity={{ ...identity, provider: shownProvider ?? identity.provider, model: shownModel }}
-          className="cell-route-generator"
-        />
-      </>
-    ),
-    label: promptVersion ? `${made}, prompt version ${promptVersion.version} of ${promptVersion.count}` : made,
-  }
+function takesLabel(count: number): string {
+  if (count === 0) return 'No takes yet'
+  return `${count} ${count === 1 ? 'take' : 'takes'} →`
 }
 
-function frameDetail(
-  provenance: CanvasCellData['frameProvenance'],
-  hasIncoming: boolean,
-): CellSourceDetail | null {
-  if (!provenance || provenance.atSeconds === null) return null
-  const time = formatMediaTime(provenance.atSeconds)
-  const from = hasIncoming ? null : provenance.sourceAddress?.replace(/^@/u, '') ?? null
-  return {
-    node: <span className="cell-route-time">{from ? `${from} · ${time}` : time}</span>,
-    label: `Frame at ${time}`,
-  }
-}
-
-function cellSourceDetail({
-  generator,
-  generatorProvider,
-  generatorModel,
-  promptVersion,
-  toolName,
-  frameProvenance,
-  derivedStep,
-  hasIncoming,
+function GenerationFoot({
+  takeCount,
+  flag,
+  runLabel,
+  disabled,
+  onRun,
 }: {
-  generator: GenerationIdentity | null
-  generatorProvider: string | null
-  generatorModel: string | null
-  promptVersion: NotebookPromptVersion | null
-  toolName: string | null
-  frameProvenance: CanvasCellData['frameProvenance']
-  derivedStep: string | null
-  hasIncoming: boolean
-}): CellSourceDetail | null {
-  if (generator) return generatorDetail(generator, generatorProvider, generatorModel, promptVersion)
-  if (promptVersion) {
-    return {
-      node: <span className="cell-route-version">v{promptVersion.version}</span>,
-      label: `Prompt version ${promptVersion.version} of ${promptVersion.count}`,
-    }
-  }
-  const frame = frameDetail(frameProvenance, hasIncoming)
-  if (frame) return frame
-  if (derivedStep) {
-    return {
-      node: <span className="cell-route-step">{derivedStep}</span>,
-      label: derivedStep,
-    }
-  }
-  return toolName
-    ? generatorDetail({ provider: null, model: toolName, label: toolName }, null, abbreviateGenerationPhrases(toolName))
-    : null
+  takeCount: number
+  flag: CellStateFlag | null
+  runLabel: string | null
+  disabled: boolean
+  onRun: () => void
+}) {
+  return (
+    <div className="cell-gen-foot">
+      {flag ? <CellFlag flag={flag} /> : <span className="cell-gen-takes">{takesLabel(takeCount)}</span>}
+      {runLabel && (
+        <button
+          type="button"
+          className="cell-run-button cell-gen-run nodrag"
+          disabled={disabled}
+          onClick={(event) => {
+            event.stopPropagation()
+            onRun()
+          }}
+        >
+          <Play size={10} fill="currentColor" strokeWidth={0} aria-hidden="true" />
+          {runLabel}
+        </button>
+      )}
+    </div>
+  )
 }
 
-function mediaFacts(badges: readonly CellPreviewBadge[]): CellFact[] {
-  return [...badges]
-    .sort((left, right) => Number(right.key === 'aspect') - Number(left.key === 'aspect'))
-    .map((badge) => ({ key: badge.key, label: badge.label, title: badge.title }))
-}
-
-function generationFacts(
+function generationSettingsLine(
+  mode: string | null,
   duration: string | null,
   aspectRatio: string | null,
-  resolution: string | null,
-): CellFact[] {
+): string[] {
   return [
-    duration
-      ? { key: 'duration', label: /^\d+(\.\d+)?$/.test(duration) ? `${duration}s` : duration, title: 'Duration' }
-      : null,
-    aspectRatio ? { key: 'aspect', label: aspectRatio, title: 'Aspect ratio' } : null,
-    resolution ? { key: 'resolution', label: resolution, title: 'Resolution' } : null,
-  ].filter((fact): fact is CellFact => fact !== null).slice(0, 2)
+    mode,
+    duration ? (/^\d+(\.\d+)?$/.test(duration) ? `${duration}s` : duration) : null,
+    aspectRatio,
+  ].filter((setting): setting is string => Boolean(setting)).slice(0, 2)
 }
 
 function runningTakesDetail(runningTakes: RunningTakes): string {
@@ -679,6 +513,42 @@ const audioOperationModes: Readonly<Record<string, string>> = {
 function tileProviderLabel(provider: string | null | undefined): string | null {
   if (!provider) return null
   return provider === 'fal' ? 'fal' : generationProviderLabel(provider)
+}
+
+const relationSteps: ReadonlySet<string> = new Set(['Subtitles', 'Graphics', 'Edit', 'Clean OSG'])
+
+function mediaRelation(role: NotebookCellRole, parentAddress: string | null, label: string | null): string | null {
+  if (!parentAddress) return label
+  if (relationSteps.has(role.label)) return `On ${parentAddress}`
+  return `${role.label} of ${parentAddress}`
+}
+
+function mediaMeta(kind: string, badges: readonly CellPreviewBadge[]): string {
+  const aspect = badges.find((badge) => badge.key === 'aspect')?.label
+  return aspect ? `${kind} · ${aspect}` : kind
+}
+
+function catalogTitle(entry: NotebookTakeModel, titleOf: (model: string) => string | undefined): string | undefined {
+  if (!entry.model) return undefined
+  const prefixed = entry.provider && !entry.model.includes(':') ? `${entry.provider}:${entry.model}` : null
+  return titleOf(entry.model) ?? (prefixed ? titleOf(prefixed) : undefined)
+}
+
+function titledModelChange(change: NotebookTakeChange, titleOf: (model: string) => string | undefined): NotebookTakeChange {
+  if (!change.models) return change
+  const from = catalogTitle(change.models.from, titleOf)
+  const to = catalogTitle(change.models.to, titleOf)
+  return from && to ? { ...change, value: `${from} → ${to}` } : change
+}
+
+function firstAddress(routes: readonly NotebookRouteTag[] | undefined): string | null {
+  return routes?.[0]?.address ?? null
+}
+
+function CellRoleIcon({ data, generationCell }: { data: CanvasCellData; generationCell: boolean }) {
+  if (generationCell) return <Sparkles aria-hidden="true" />
+  if (data.kind === 'post') return <Send aria-hidden="true" />
+  return <CellStateIcon kind={data.kind} status={data.status} />
 }
 
 export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
@@ -746,7 +616,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const compactModel = generationCell && data.model
     ? compactGenerationModel(data.model, data.provider ?? null)
     : null
-  const modelLine = generationCell ? compactModel?.name ?? data.tool ?? null : null
+  const modelLine = generationCell ? catalogEntry?.title ?? compactModel?.name ?? data.tool ?? null : null
   const headerMode = generationCell
     ? generationModeLabel(asString(data.inputs?.generationMode))
       ?? compactModel?.mode
@@ -760,7 +630,6 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
     : null)
   const generationDuration = generationDurationSetting(generationSettings)
   const typeLabel = cellTypeLabel(data.kind)
-  const headerLabel = headerMode ? `${typeLabel} · ${headerMode}` : typeLabel
   const resolvedPrompt = asString(data.prompt) || asString(data.inputs?.resolvedPrompt)
   const imagePrompt = imageMediaCell
     ? resolvedPrompt ?? data.asset?.prompt ?? null
@@ -776,7 +645,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
   }
   const audioPreviewCell = audioCell && playableAudio
   const visualPreviewCell = visualMediaCell && Boolean(mediaUrl || thumbnailUrl)
-  const mediaTile = visualPreviewCell && !emptyMediaSlot && data.kind !== 'post'
+  const mediaTile = visualPreviewCell && !emptyMediaSlot
   const running = notebookCellIsActiveStatus(data.status)
   const failed = data.status === 'error' || data.post?.runtime.status === 'failed'
   const audioBadges = audioPreviewCell ? audioPreviewBadges(audioPreviewInput) : []
@@ -803,28 +672,16 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
     ? previewMeter(data.videoDurationSeconds ?? data.asset?.duration ?? null)
     : null
   const visualMetadataLabel = previewMetadataLabel(typeLabel, visualBadges, visualMeter, imagePrompt)
-  const incomingBadge = notebookIncomingRouteBadge(data.incomingRoutes ?? [])
-  const outgoingBadge = notebookOutgoingRouteBadge(data.outgoingRoutes ?? [])
   const derivedStep = data.derivedStep ?? notebookDerivedStepLabel(data.inputs, data.targetInputs)
-  const fallbackDerivedStep = incomingBadge?.step ? null : derivedStep
-  const sourceDetail = visualMediaCell && !emptyMediaSlot
-    ? cellSourceDetail({
-      generator: generationResult ? generator : null,
-      generatorProvider: tileProviderLabel(data.provider ?? data.producerProvider),
-      generatorModel: generationResult && (data.model ?? data.producerModel)
-        ? compactGenerationModelLabel(data.model ?? data.producerModel ?? '', data.provider ?? data.producerProvider ?? null)
-        : null,
-      promptVersion: generationResult ? data.promptVersion ?? null : null,
-      toolName: mediaTile && data.model
-        ? catalogEntry?.title ?? data.model
-        : mediaTile ? data.tool ?? null : null,
-      frameProvenance: data.frameProvenance,
-      derivedStep: fallbackDerivedStep,
-      hasIncoming: Boolean(incomingBadge),
-    })
-    : !emptyMediaSlot && fallbackDerivedStep
-      ? { node: <span className="cell-route-step">{fallbackDerivedStep}</span>, label: fallbackDerivedStep }
-      : null
+  const parentAddress = firstAddress(data.incomingRoutes) ?? data.frameProvenance?.sourceAddress ?? null
+  const role = notebookCellRole({
+    kind: data.kind,
+    ...(data.inputs === undefined ? {} : { inputs: data.inputs }),
+    takeNumber: data.take?.number ?? null,
+    derivedStep,
+    platform: data.post ? postPlatformName(data.post) : null,
+    hasParent: parentAddress !== null || Boolean(data.inputs?.producerCellId),
+  })
   const outputVersions = notebookOutputVersionArtifactIds(
     data.inputs,
     data.outputArtifactId,
@@ -845,37 +702,36 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
     1,
     outputVersions.indexOf(data.outputArtifactId ?? '') + 1,
   )
+  const promptMissing = generationCell && Boolean(modelLine) && !generationPrompt
+    && catalogEntry?.promptRequired === true
   const flag = cellStateFlag({
     kind: data.kind,
     status: failedDownload ? 'error' : data.status,
     post: data.post,
     slotOperation: emptyMediaSlot ? slotContext.states[id]?.operation ?? null : null,
     runningTakes: data.runningTakes?.count ?? 0,
-    promptMissing: generationCell && Boolean(modelLine) && !generationPrompt
-      && catalogEntry?.promptRequired === true,
+    promptMissing,
   })
-  const facts: CellFact[] = mediaTile
-    ? mediaFacts(visualBadges)
-    : generationCell
-      ? generationFacts(
-        generationDuration,
-        aspectRatio,
-        generationSettings ? asString(generationSettings.resolution) : null,
-      )
-      : data.post
-        ? [{ key: 'platform', label: postPlatformName(data.post), title: 'Platform' }]
-        : []
-  const factsLabel = mediaTile
-    ? visualMetadataLabel
-    : [typeLabel, ...facts.map((fact) => fact.label)].join(' · ')
-  const showFacts = !flag || data.kind === 'post'
-  const bareHeader = visualMediaCell || data.kind === 'post'
+  const flagInHeader = data.kind !== 'post' && !visualPreviewCell && !(generationCell && modelLine)
+  const frameTime = data.frameProvenance?.atSeconds ?? null
+  const mediaValue = frameTime !== null
+    ? formatMediaTime(frameTime)
+    : visualMeter?.label ?? visualBadges.find((badge) => badge.key === 'dimensions')?.label ?? null
+  const usedBy = data.take ? firstAddress(data.outgoingRoutes) : null
+  const outputModelId = visualMediaCell ? data.model ?? data.producerModel : undefined
+  const outputModel = outputModelId
+    ? generationCatalog.get(outputModelId)?.title
+      ?? compactGenerationModelLabel(outputModelId, data.provider ?? data.producerProvider ?? null)
+    : null
   const takesRunning = generationCell && !running && !failed && data.runningTakes
     ? data.runningTakes
     : null
   const postInFlight = data.post?.runtime.status === 'posting' || data.post?.runtime.status === 'uploading'
   const slotBusy = emptyMediaSlot && Boolean(slotContext.states[id]?.operation)
-  const contextMenuId = cellContextMenuId(id)
+  const takeCount = data.takeCount ?? 0
+  const runLabel = generationCell && action
+    ? (takeCount > 0 ? `Run take #${takeCount + 1}` : 'Run')
+    : null
   const openContextMenu = (
     x: number,
     y: number,
@@ -884,6 +740,21 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
     if (data.pending) return
     contextMenu.open(id, { x, y }, returnFocus)
   }
+  const headerAction = action && !generationCell
+    ? (
+      <button
+        type="button"
+        className="cell-run-button nodrag"
+        disabled={action.disabled}
+        onClick={(event) => {
+          event.stopPropagation()
+          void runCell(id)
+        }}
+      >
+        {action.label}
+      </button>
+    )
+    : null
 
   return (
     <article
@@ -891,6 +762,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
         'cell-node',
         `cell-kind-${data.kind}`,
         `cell-family-${notebookCellFamily(data.kind)}`,
+        `cell-tone-${role.tone}`,
         selected ? 'cell-node-selected' : '',
         primarySelected ? 'cell-node-primary' : '',
         running || takesRunning || postInFlight || slotBusy ? 'cell-node-running' : '',
@@ -903,8 +775,8 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
         data.highlighted ? 'cell-node-highlight' : '',
         mediaTile ? 'cell-node-media-tile' : '',
         generationCell ? 'cell-node-generation' : '',
-        bareHeader ? 'cell-node-bare' : '',
-        incomingBadge || sourceDetail ? 'cell-node-has-inputs' : '',
+        data.take ? 'cell-node-take' : '',
+        data.onRoute ? 'cell-node-on-route' : '',
         flag?.tone === 'attention' && generationCell ? 'cell-node-attention' : '',
       ].filter(Boolean).join(' ')}
       aria-busy={running}
@@ -976,45 +848,29 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
           style={port.style}
         />
       ))}
-      <CellRouteBadge
-        direction="incoming"
-        badge={incomingBadge}
-        detail={sourceDetail?.node ?? null}
-        detailLabel={sourceDetail?.label ?? null}
-      />
       <section className="cell-node-shell">
-        {bareHeader ? (goalMark ? (
-          <header className="cell-node-header cell-node-header-overlay">
-            <GoalMark mark={goalMark} />
-          </header>
-        ) : null) : (
-          <header className="cell-node-header">
-            <span className="cell-node-type" aria-label={headerLabel}>
-              {generationCell ? <Sparkle fill="currentColor" strokeWidth={0} /> : <CellIcon kind={data.kind} />}
-              <span className="cell-node-type-label" aria-hidden="true">
-                {typeLabel}
-                {headerMode && <span className="cell-node-type-mode">{headerMode}</span>}
-              </span>
-            </span>
-            {goalMark && <GoalMark mark={goalMark} />}
-            {action && !generationCell && (
-              <button
-                type="button"
-                className="cell-run-button nodrag"
-                disabled={action.disabled}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  void runCell(id)
-                }}
-              >
-                {action.label}
-              </button>
-            )}
-            {!action && versionedOutput && (
-              <VersionCount active={activeOutputVersion} total={outputVersions.length} />
-            )}
-          </header>
-        )}
+        <CellHeader
+          cellId={id}
+          address={address}
+          family={notebookCellFamily(data.kind)}
+          role={role}
+          icon={<CellRoleIcon data={data} generationCell={generationCell} />}
+          onRoute={Boolean(data.onRoute)}
+          draggableAddress={Boolean(inputKind)}
+          goalMark={goalMark}
+          flag={flagInHeader ? flag : null}
+          version={versionedOutput ? { active: activeOutputVersion, total: outputVersions.length } : null}
+          action={headerAction}
+          menu={{
+            hidden: Boolean(data.pending),
+            expanded: contextMenu.openCellId === id,
+            controls: cellContextMenuId(id),
+            onOpen: (trigger) => {
+              const bounds = trigger.getBoundingClientRect()
+              openContextMenu(bounds.right - 4, bounds.bottom + 4, trigger)
+            },
+          }}
+        />
         <div className="cell-node-body">
         {failedDownload ? null : data.kind === 'post' ? (
           <PostTile
@@ -1058,28 +914,58 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
             pendingIcon={<AudioWaveform size={26} aria-hidden="true" />}
           />
         ) : visualPreviewCell ? (
-          <CellMediaFrame
-            posterUrl={thumbnailUrl ?? (playableVideo ? null : mediaUrl ?? null)}
-            waveform={null}
-            alt={data.label ?? address}
-            title={imagePrompt ?? undefined}
-            badges={[]}
-            meter={null}
-            metadataLabel={visualMetadataLabel}
-            pendingLabel="Poster pending"
-            pendingIcon={<Film size={26} aria-hidden="true" />}
-          >
-            <PublishedPostTileChrome inputs={data.inputs} />
-          </CellMediaFrame>
+          <div className="cell-media-row">
+            <CellMediaFrame
+              posterUrl={thumbnailUrl ?? (playableVideo ? null : mediaUrl ?? null)}
+              waveform={null}
+              alt={data.label ?? address}
+              title={imagePrompt ?? undefined}
+              badges={[]}
+              meter={null}
+              metadataLabel={visualMetadataLabel}
+              pendingLabel="Poster pending"
+              pendingIcon={<Film size={26} aria-hidden="true" />}
+            >
+              <PublishedPostTileChrome inputs={data.inputs} />
+            </CellMediaFrame>
+            <CellMediaInfo
+              relation={mediaRelation(role, parentAddress, data.label ?? null)}
+              value={mediaValue}
+              meta={mediaMeta(data.kind, visualBadges)}
+              model={data.take ? null : outputModel}
+              take={data.take
+                ? {
+                  ...data.take,
+                  model: outputModel ?? data.take.model,
+                  changes: data.take.changes.map((change) =>
+                    titledModelChange(change, (model) => generationCatalog.get(model)?.title)),
+                }
+                : null}
+              usedBy={usedBy}
+              flag={flag}
+            />
+          </div>
         ) : generationCell ? (
-          <GenerationRecipe
-            kind={data.kind}
-            provider={tileProviderLabel(data.provider) ?? generator?.provider ?? null}
-            modelLine={modelLine}
-            modelTitle={catalogEntry?.title ?? data.model ?? null}
-            prompt={generationPrompt}
-            promptRequired={catalogEntry?.promptRequired !== false}
-          />
+          <div className="cell-gen-body">
+            <GenerationRecipe
+              kind={data.kind}
+              provider={tileProviderLabel(data.provider) ?? generator?.provider ?? null}
+              modelLine={modelLine}
+              modelTitle={data.model ?? catalogEntry?.title ?? null}
+              settings={generationSettingsLine(headerMode ?? null, generationDuration, aspectRatio)}
+              prompt={generationPrompt}
+              promptRequired={catalogEntry?.promptRequired !== false}
+            />
+            {modelLine && (
+              <GenerationFoot
+                takeCount={takeCount}
+                flag={flag}
+                runLabel={runLabel}
+                disabled={Boolean(action?.disabled) || promptMissing || !cellActions.ready}
+                onRun={() => void runCell(id)}
+              />
+            )}
+          </div>
         ) : (
           <div className={`cell-copy ${promptCell ? 'cell-copy-text' : ''}`}>
             {promptCell ? <p title={data.prompt || undefined}>{data.prompt || emptyCellLabel(data)}</p> : <Sparkles size={28} />}
@@ -1117,50 +1003,6 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
           />
         )}
         </div>
-        <footer className="cell-node-footer">
-          <CellRefAddress
-            cellId={id}
-            address={address}
-            family={notebookCellFamily(data.kind)}
-            draggable={Boolean(inputKind)}
-          />
-          {showFacts && (
-            <CellFooterFacts
-              label={factsLabel}
-              meter={mediaTile ? visualMeter : null}
-              facts={facts}
-            />
-          )}
-          <span className="cell-node-footer-actions">
-            {mediaTile && versionedOutput && (
-              <VersionCount active={activeOutputVersion} total={outputVersions.length} />
-            )}
-            <CellFlag flag={flag} />
-            <button
-              type="button"
-              hidden={data.pending}
-              className="cell-context-menu-trigger nodrag"
-              aria-label={`Open ${address} cell menu`}
-              aria-haspopup="menu"
-              aria-expanded={contextMenu.openCellId === id}
-              aria-controls={contextMenuId}
-              title="Cell actions"
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                const bounds = event.currentTarget.getBoundingClientRect()
-                openContextMenu(
-                  bounds.right - 4,
-                  bounds.bottom + 4,
-                  event.currentTarget,
-                )
-              }}
-            >
-              <Ellipsis size={16} aria-hidden="true" />
-            </button>
-          </span>
-          <CellRouteBadge direction="outgoing" badge={outgoingBadge} />
-        </footer>
       </section>
       <Handle
         type="source"

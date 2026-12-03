@@ -6,7 +6,7 @@ import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
 import { nextHorizontalSlotFrom, notebookGridTag, notebookOccupiedSlots } from "videobook-engine/notebook-grid";
 import { mutateNotebook, withNotebookMutation } from "../notebook-mutations.js";
 import { slotRight } from "../notebook-placement.js";
-import { placeDerivedCell, placeLooseCell } from "../notebook-rounds-placement.js";
+import { placeLooseCell, placePostCell } from "../notebook-rounds-placement.js";
 import type { PostDefinition, PostDelivery, PostPlatform, PostRuntime, PostView } from "./post-contract.js";
 
 const key = (id: string) => `application.post.v1.${id}`;
@@ -133,7 +133,7 @@ export async function createPost(engine: Engine, args: {
       ...(platform === "tiktok" ? { delivery: args.delivery ?? "icloud" } : {}),
       createdAt: new Date().toISOString(), source: frozen, lineage: source ? captureLineage(notebook, source) : [],
     };
-    const placed = source ? placeDerivedCell(notebook, source.id) : { cells: notebook.cells, slot: placeLooseCell(notebook) };
+    const placed = source ? placePostCell(notebook, source.id) : { cells: notebook.cells, slot: placeLooseCell(notebook) };
     const cell = engine.notebooks.createCell({
       type: "post", label: `Post · ${definition.platform}`,
       slot: placed.slot,

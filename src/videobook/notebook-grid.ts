@@ -14,7 +14,7 @@ import {
 import type { NotebookCellType, NotebookGridSlot } from 'videobook-engine'
 import { notebookRowOpening } from '../../server/src/notebook-lanes'
 import { isRoundsGenerator, type RoundsDocument } from '../../server/src/notebook-rounds'
-import { placeLooseCell, placeNewGenerator } from '../../server/src/notebook-rounds-placement'
+import { notebookLooseCellPlacement, notebookNewGeneratorPlacement, notebookNotePlacement } from '../../server/src/notebook-rounds-placement'
 
 export interface NotebookGridData extends Record<string, unknown> {
   slot: NotebookGridSlot
@@ -239,8 +239,8 @@ export function notebookCreationPlacement(
   if (type === 'timeline') {
     return { slot: firstEmptyNotebookGridRow(notebookOccupiedSlots(document.cells)), makeRoom: false }
   }
-  const slot = isRoundsGenerator({ type }) ? placeNewGenerator(document) : placeLooseCell(document)
-  return { slot, makeRoom: false }
+  if (isRoundsGenerator({ type })) return notebookNewGeneratorPlacement(document)
+  return type === 'prompt' ? notebookNotePlacement(document) : notebookLooseCellPlacement(document)
 }
 
 export interface NotebookGridMetrics {

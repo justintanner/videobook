@@ -14,13 +14,6 @@ import type { AssetRecord } from '../../src/videobook/workspace-responses'
 
 const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
 
-function rule(selector: string): string {
-  const openAt = css.indexOf(`\n${selector} {`)
-  if (openAt < 0) throw new Error(`missing rule ${selector}`)
-  const bodyStart = css.indexOf('{', openAt)
-  return css.slice(bodyStart + 1, css.indexOf('}', bodyStart))
-}
-
 function declaration(block: string, property: string): string | null {
   return block.match(new RegExp(`(?:^|\\n)\\s*${property}:\\s*([^;]+);`))?.[1] ?? null
 }
@@ -145,27 +138,31 @@ describe('compactGenerationModel', () => {
 })
 
 describe('a generated output tile', () => {
-  it('names the provider and model in the source chip on the top edge, not on the picture', () => {
+  const wired = readFileSync(new URL('../../src/components/videobook/NotebookWired.css', import.meta.url), 'utf8')
+
+  function wiredRule(selector: string): string {
+    const openAt = wired.indexOf(`\n${selector} {`)
+    if (openAt < 0) throw new Error(`missing rule ${selector}`)
+    const bodyStart = wired.indexOf('{', openAt)
+    return wired.slice(bodyStart + 1, wired.indexOf('}', bodyStart))
+  }
+
+  it('names the model beside the picture, not on it', () => {
     const html = renderTile(generatedVideo())
 
-    expect(html).toContain('class="cell-route-badge cell-route-badge-incoming"')
-    expect(html).toContain('class="cell-route-generator" title="Kie · bytedance/seedance-2-5"')
-    expect(html).toContain('<span class="cell-generator-provider">Kie</span>')
-    expect(html).toContain('<span class="cell-generator-model">bytedance/seedance-2-5</span>')
-    expect(html).toContain('<span class="sr-only">Made with Kie · bytedance/seedance-2-5</span>')
+    expect(html).toContain('<span class="cell-info-meta cell-info-model">bytedance/seedance-2-5</span>')
     expect(html).not.toContain('kie:bytedance')
-    expect(html).not.toContain('cell-generator-chip')
+    expect(html).not.toContain('cell-route-badge')
     expect(html).not.toContain('cell-media-badge-wide')
-    expect(html).toContain('>9:16</span>')
+    expect(html).toContain('<span class="cell-info-meta">video · 9:16</span>')
   })
 
-  it('follows the gen cell link with the generator in one chip', () => {
+  it('names the gen cell it came from and the model in one column', () => {
     const html = renderTile(generatedVideo({
       incomingRoutes: [{ address: '@b4', tokens: [], type: 'generate_video' }],
     }))
 
-    expect(html).toContain('<span class="sr-only">Fed by @b4 · Made with Kie · bytedance/seedance-2-5</span>')
-    expect(html).toMatch(/<span class="cell-route-address">b4<\/span><\/span><span class="cell-route-detail"><span class="cell-route-generator"/u)
+    expect(html).toMatch(/<span class="cell-info-label">Video of @b4<\/span>.*bytedance\/seedance-2-5/u)
   })
 
   it('falls back to the producer when the output cell names no generator', () => {
@@ -176,34 +173,32 @@ describe('a generated output tile', () => {
       producerModel: 'machgen:gemini-omni-1-2-flash',
     }))
 
-    expect(html).toContain('class="cell-route-generator" title="MachGen · gemini-omni-1-2-flash"')
+    expect(html).toContain('<span class="cell-info-meta cell-info-model">gemini-omni-1-2-flash</span>')
   })
 
-  it('keeps the generator in the chip while the output generates or after it fails', () => {
+  it('keeps the model beside the picture while the output generates or after it fails', () => {
     for (const status of ['generating', 'error']) {
       const html = renderTile(generatedVideo({ status, statusError: 'Provider output failed' }))
-      expect(html).toContain('<span class="cell-generator-model">bytedance/seedance-2-5</span>')
+      expect(html).toContain('<span class="cell-info-meta cell-info-model">bytedance/seedance-2-5</span>')
       expect(html).not.toContain('cell-state-meta')
     }
   })
 
-  it('shortens the mode phrase in the chip and keeps the full name in its title', () => {
+  it('shortens the mode phrase after the model', () => {
     const html = renderTile(generatedVideo({ model: 'kie:minimax-h3/reference-to-video' }))
 
-    expect(html).toContain('class="cell-route-generator" title="Kie · minimax-h3/reference-to-video"')
-    expect(html).toContain('<span class="cell-generator-model">minimax-h3 · R2V</span>')
+    expect(html).toContain('<span class="cell-info-meta cell-info-model">minimax-h3 · R2V</span>')
   })
 
-  it('moves an imported video\'s model into the chip and keeps the footer to shape and length', () => {
+  it('names an imported video\'s model and keeps its length as the one number', () => {
     const html = renderTile(generatedVideo({
       inputs: {},
       model: 'veo-3-fast',
       provider: undefined,
     }))
 
-    expect(html).toContain('class="cell-route-generator" title="veo-3-fast"')
-    expect(html).not.toContain('cell-media-badge-wide')
-    expect(html).toContain('<time class="cell-node-footer-meter" dateTime="PT13S" title="Duration">0:13</time>')
+    expect(html).toContain('<span class="cell-info-meta cell-info-model">veo-3-fast</span>')
+    expect(html).toContain('<span class="cell-info-value">0:13</span>')
   })
 
   it('names the source clip and the moment for a frame pulled from a video', () => {
@@ -216,17 +211,15 @@ describe('a generated output tile', () => {
       frameProvenance: { sourceAddress: '@d3', atSeconds: 7 },
     }))
 
-    expect(html).toContain('<span class="cell-route-time">d3 · 0:07</span>')
-    expect(html).toContain('<span class="sr-only">Frame at 0:07</span>')
+    expect(html).toContain('<span class="cell-node-role-label">Frame</span>')
+    expect(html).toContain('<span class="cell-info-label">Frame of @d3</span>')
+    expect(html).toContain('<span class="cell-info-value">0:07</span>')
   })
 
-  it('lets the generator shrink inside the chip while the provider stays whole', () => {
-    const detail = rule('.cell-route-detail')
-    expect(declaration(detail, 'min-width')).toBe('0')
-    expect(declaration(detail, 'pointer-events')).toBe('auto')
-    expect(declaration(rule('.cell-route-generator'), 'overflow')).toBe('hidden')
-    expect(declaration(rule('.cell-generator-provider'), 'flex')).toBe('none')
-    expect(declaration(rule('.cell-generator-model'), 'text-overflow')).toBe('ellipsis')
+  it('lets a long model name shrink inside the info column', () => {
+    expect(declaration(wiredRule('.notebook-flow .cell-info-meta'), 'text-overflow')).toBe('ellipsis')
+    expect(declaration(wiredRule('.notebook-flow .cell-info'), 'min-width')).toBe('0')
+    expect(declaration(wiredRule('.notebook-flow .cell-gen-recipe .cell-model-line'), 'text-overflow')).toBe('ellipsis')
     expect(css).not.toContain('.cell-generator-chip')
     expect(css).not.toContain('.cell-state-meta')
   })

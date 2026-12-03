@@ -87,7 +87,7 @@ describe('notebook coordinate chat actions', () => {
     expect(explicit.expectations).toEqual([{ address: '@bl8', cellId: null }])
   })
 
-  it('starts a new generator on a fresh row below the content', () => {
+  it('starts a new generator on a fresh row after the stages, above loose media and notes', () => {
     const current = document([
       { id: 'source', type: 'video', slot: { row: 0, column: 0 } },
       cell('gen', 1, 4),
@@ -100,9 +100,10 @@ describe('notebook coordinate chat actions', () => {
     expect(image.action).toEqual({
       kind: 'create',
       cellType: 'generate_image',
-      destination: { row: 3, column: 0 },
+      destination: { row: 1, column: 0 },
+      makeRoom: true,
     })
-    expect(image.expectations).toEqual([{ address: '@d1', cellId: null }])
+    expect(image.expectations).toEqual([{ address: '@b1', cellId: null }])
     const video = planNotebookCoordinateAction(
       document([
         { id: 'source', type: 'video', slot: { row: 0, column: 0 } },

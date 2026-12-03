@@ -552,7 +552,7 @@ describe("postToX helper", () => {
     })).rejects.toThrow(/Post title exceeds 25000 characters$/);
   });
 
-  it("creates a published notebook cell to the right of the source video on success", async () => {
+  it("creates a published notebook cell below the source video on success", async () => {
     const assetId = await uploadFakeAsset(fs, bookId, "vid", ".mp4");
     const seeded = await seedSourceCell(fs, assetId);
     const { fetch: stubFetch } = makeStubFetch(videoPostPlan("VID_CELL", "TWEET_CELL"));
@@ -568,12 +568,12 @@ describe("postToX helper", () => {
 
     expect(result.status).toBe("posted");
     expect(result.cell_id).toEqual(expect.any(String));
-    expect(result.cell_address).toBe("@a2");
+    expect(result.cell_address).toBe("@b1");
     const notebook = fs.notebooks.read(seeded.notebookId);
     if (!notebook.ok) throw new Error(notebook.error.message);
     const published = notebook.value.cells.find((cell) => cell.id === result.cell_id);
     expect(published).toMatchObject({
-      type: "post", slot: { row: 0, column: 1 },
+      type: "post", slot: { row: 1, column: 0 },
       inputs: { post: { platform: "x", source: { artifactId: assetId, cellId: seeded.sourceCell.id } } },
     });
     expect(published?.outputArtifactId).not.toBe(assetId);
@@ -613,7 +613,7 @@ describe("postToX helper", () => {
     const published = notebook.value.cells.filter(isPublishedPostCell);
     expect(published).toHaveLength(2);
     expect(published.map((cell) => cell.slot)).toEqual([
-      { row: 0, column: 1 },
+      { row: 1, column: 0 },
       { row: 1, column: 1 },
     ]);
     expect(notebook.value.edges.filter((edge) => edge.targetInput === "post")).toHaveLength(2);
@@ -637,7 +637,7 @@ describe("postToX helper", () => {
       scheduledFor,
     });
     expect(result.cell_id).toEqual(expect.any(String));
-    expect(result.cell_address).toBe("@a2");
+    expect(result.cell_address).toBe("@b1");
   });
 
   it("stores follow-up urls and error on a partially posted cell", async () => {

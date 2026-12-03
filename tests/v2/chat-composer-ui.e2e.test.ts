@@ -1530,7 +1530,7 @@ describe('chat composer browser flow', () => {
       expect(await page.locator('.notebook-horizontal-scroll').evaluate((scroll) => {
         scroll.scrollTo(0, 0)
         const top = scroll.getBoundingClientRect().top
-        return [...scroll.querySelectorAll('.cell-route-badge')].filter((badge) => {
+        return [...scroll.querySelectorAll('.cell-route-badge, .wire-tag')].filter((badge) => {
           const bounds = badge.getBoundingClientRect()
           return bounds.height > 0 && bounds.top < top
         }).length
@@ -1735,15 +1735,13 @@ describe('chat composer browser flow', () => {
       const zoom = new DOMMatrix(getComputedStyle(viewport).transform).a
       const squares = [...element.querySelectorAll('.notebook-grid-square')].slice(0, 8)
       const squareBounds = squares.map(square => square.getBoundingClientRect())
-      const addresses = [...element.querySelectorAll('.cell-node-footer strong')]
-      const details = [...element.querySelectorAll('.cell-node-type-label, .cell-media-badge, .cell-media-meter, .cell-aspect-ratio, .cell-model-line, .cell-state-flag, .cell-media-slot-library strong, .cell-media-slot-library span, .cell-media-slot-upload')]
+      const addresses = [...element.querySelectorAll('.cell-node-header .cell-ref-address')]
+      const details = [...element.querySelectorAll('.cell-node-role-label, .cell-info-label, .cell-info-meta, .cell-gen-settings, .cell-gen-takes, .cell-model-line, .cell-state-flag, .cell-media-slot-library strong, .cell-media-slot-library span, .cell-media-slot-upload')]
         .filter((detail) => {
           const rect = detail.getBoundingClientRect()
-          const rail = detail.closest('.cell-node-footer-meta, .cell-media-badges')?.getBoundingClientRect()
-          if (rail && (rect.top < rail.top || rect.bottom > rail.bottom + 1)) return false
           return rect.width > 0 && rect.height > 0
         })
-      const prompts = [...element.querySelectorAll('.cell-copy-text p')]
+      const prompts = [...element.querySelectorAll('.cell-copy-text p, p.cell-gen-prompt')]
       return {
         zoom,
         fitZoom: (() => {
@@ -1793,9 +1791,9 @@ describe('chat composer browser flow', () => {
             ? [] : [{ text: prompt.textContent, height: style.height, lineHeight: style.lineHeight }]
         }),
         headersDoNotOverlap: [...element.querySelectorAll('.cell-node-header')].every(cellHeader => {
-          const type = cellHeader.querySelector('.cell-node-type')?.getBoundingClientRect()
-          const chips = cellHeader.querySelector('.cell-generation-chips')?.getBoundingClientRect()
-          return !type || !chips || type.right <= chips.left + 1 || type.bottom <= chips.top + 1
+          const role = cellHeader.querySelector('.cell-node-role')?.getBoundingClientRect()
+          const end = cellHeader.querySelector('.cell-node-header-end')?.getBoundingClientRect()
+          return !role || !end || role.right <= end.left + 1
         }),
         addressesInsideCards: addresses.every(address => {
           const card = address.closest('.cell-node')?.getBoundingClientRect()
@@ -1806,8 +1804,8 @@ describe('chat composer browser flow', () => {
       }
     })
     const expectReadableDetails = (layout: Awaited<ReturnType<typeof readLayout>>, textScale = 1) => {
-      expect(layout.detailTextSize).toBeCloseTo(11 * textScale, 2)
-      for (const size of layout.flagTextSizes) expect(size).toBeCloseTo(10 * textScale, 1)
+      expect(layout.detailTextSize).toBeCloseTo(10 * textScale, 2)
+      for (const size of layout.flagTextSizes) expect(size).toBeCloseTo(9.5 * textScale, 1)
       for (const size of layout.uploadTextSizes) expect(size).toBeCloseTo(10.5 * textScale, 1)
       for (const size of layout.goalTextSizes) expect(size).toBeCloseTo(10 * textScale, 1)
       expect(layout.promptTextSize).toBeCloseTo(12 * textScale, 2)
@@ -1842,7 +1840,7 @@ describe('chat composer browser flow', () => {
       expect(layout.bottomClearance).toBeGreaterThanOrEqual(4)
       const textScale = Math.min(1, layout.zoom / 0.5)
       expect(layout.emptyTextSize).toBeCloseTo(11 * textScale, 2)
-      expect(layout.addressTextSize).toBeCloseTo(14 * textScale, 2)
+      expect(layout.addressTextSize).toBeCloseTo(13 * textScale, 2)
       expectReadableDetails(layout, textScale)
       await expectGridWithoutSidebar(page)
     }
@@ -1852,7 +1850,7 @@ describe('chat composer browser flow', () => {
     const phone = await readLayout()
     expect(phone.overflow).toBeGreaterThan(0)
     expect(phone.addressesInsideCards).toBe(true)
-    expect(phone.addressTextSize).toBeCloseTo(14, 2)
+    expect(phone.addressTextSize).toBeCloseTo(13, 2)
     expectReadableDetails(phone)
     expect(phone.bottomClearance).toBeGreaterThanOrEqual(4)
     await scroll.evaluate(element => { element.scrollLeft = element.scrollWidth })
@@ -1932,11 +1930,11 @@ describe('chat composer browser flow', () => {
       })
       const node = notebookCellNode(page, cellId)
       const scroll = page.locator('.notebook-horizontal-scroll')
-      await node.locator('.cell-route-badge-incoming').waitFor({ timeout: testBudget(15_000) })
+      await page.locator(`.react-flow__edge[data-id="${cellId}"], .react-flow__edge.wire-kind-rail, .react-flow__edge.wire-kind-cable, .react-flow__edge.wire-kind-joint`).first().waitFor({ timeout: testBudget(15_000) })
       await scroll.evaluate(element => { element.scrollTop = 0 })
-      const badge = await node.locator('.cell-route-badge-incoming').boundingBox()
+      const header = await node.locator('.cell-node-header').boundingBox()
       const viewport = await scroll.boundingBox()
-      expect(badge!.y).toBeGreaterThanOrEqual(viewport!.y)
+      expect(header!.y).toBeGreaterThanOrEqual(viewport!.y)
       const source = await node.locator('.cell-node-body').boundingBox()
       const target = await page.locator('.notebook-grid-square').filter({ hasText: /^@d8$/u }).boundingBox()
       if (!source || !target) throw new Error('Missing fitted drag surfaces')
@@ -1947,7 +1945,7 @@ describe('chat composer browser flow', () => {
       await expect.poll(async () => (await call<NotebookDocument>('get_notebook')).cells.find(item => item.id === cellId)?.slot,
         { timeout: testBudget(15_000) }).toEqual({ row: 3, column: 7 })
       await page.reload()
-      await expect.poll(() => node.locator('.cell-node-footer strong').textContent(),
+      await expect.poll(() => node.locator('.cell-node-header .cell-ref-address').textContent(),
         { timeout: testBudget(15_000) }).toBe('@d8')
       const moved = await node.boundingBox()
       const square = await page.locator('.notebook-grid-square').filter({ hasText: /^@d8$/u }).boundingBox()
@@ -2125,7 +2123,7 @@ describe('chat composer browser flow', () => {
         timeout: MCP_ROUNDTRIP_MS,
       }).toBe('Updated outside the browser')
       await tool('move_notebook_cells', { slots: [{ id: cellId, row: 8, column: 7 }] })
-      await expect.poll(async () => await added.locator('.cell-node-footer strong').textContent(), {
+      await expect.poll(async () => await added.locator('.cell-node-header .cell-ref-address').textContent(), {
         timeout: MCP_ROUNDTRIP_MS,
       }).toBe('@i8')
       await tool('delete_notebook_cell', { cell_id: cellId })
@@ -2330,30 +2328,26 @@ describe('chat composer browser flow', () => {
     await generationNode.waitFor({ state: 'visible' })
     expect(await generationNode.locator('.cell-media').count()).toBe(0)
     expect((await generationNode.locator('.cell-model-line').textContent())?.trim())
-      .toBe('nano-banana-pro')
-    expect((await generationNode.locator('.cell-copy-text p').textContent())?.trim())
+      .toBe('Nano Banana Pro')
+    expect((await generationNode.locator('.cell-gen-prompt').textContent())?.trim())
       .toBe('A fullscreen image fixture')
     const fullscreenNode = page.locator(
       `.notebook-flow .react-flow__node[data-id="${fullscreenImageCellId}"]`,
     )
     const cardMedia = fullscreenNode.locator('.cell-media')
-    const cardFooter = fullscreenNode.locator('.cell-node-footer')
-    const cardMetadata = cardFooter.locator('.cell-node-footer-meta')
-    await cardMetadata.waitFor({ state: 'visible' })
+    const cardInfo = fullscreenNode.locator('.cell-info')
+    await cardInfo.waitFor({ state: 'visible' })
     expect(await fullscreenNode.locator('.cell-media-rail').count()).toBe(0)
     expect(await fullscreenNode.locator('.cell-media-caption').count()).toBe(0)
     expect(await cardMedia.getAttribute('title')).toBe('A fullscreen image fixture')
     const cardMediaBox = await cardMedia.boundingBox()
-    const cardFooterBox = await cardFooter.boundingBox()
-    const cardMetadataBox = await cardMetadata.boundingBox()
-    if (!cardMediaBox || !cardFooterBox || !cardMetadataBox) {
+    const cardInfoBox = await cardInfo.boundingBox()
+    if (!cardMediaBox || !cardInfoBox) {
       throw new Error('Could not measure image card metadata')
     }
-    expect(cardMetadataBox.y).toBeGreaterThanOrEqual(cardMediaBox.y + cardMediaBox.height - 1)
-    expect(cardMetadataBox.y).toBeGreaterThanOrEqual(cardFooterBox.y - 1)
-    expect(cardMetadataBox.y + cardMetadataBox.height).toBeLessThanOrEqual(cardFooterBox.y + cardFooterBox.height + 1)
-    expect(cardMetadataBox.x).toBeGreaterThanOrEqual(cardFooterBox.x - 1)
-    expect(cardMetadataBox.x + cardMetadataBox.width).toBeLessThanOrEqual(cardFooterBox.x + cardFooterBox.width + 1)
+    expect(cardInfoBox.x).toBeGreaterThanOrEqual(cardMediaBox.x + cardMediaBox.width - 1)
+    expect(cardInfoBox.y).toBeGreaterThanOrEqual(cardMediaBox.y - 1)
+    expect(cardInfoBox.y + cardInfoBox.height).toBeLessThanOrEqual(cardMediaBox.y + cardMediaBox.height + 1)
     await fullscreenNode.click()
     const trigger = page.getByLabel('Open @c3 fullscreen')
     const editTrigger = page.getByLabel('Edit @c3 image')
@@ -2593,7 +2587,7 @@ describe('chat composer browser flow', () => {
     }).toBe(true)
     const videoNode = notebookCellNode(page, videoCellId)
     await videoNode.waitFor({ state: 'visible' })
-    const videoAddress = (await videoNode.locator('.cell-node-footer strong')
+    const videoAddress = (await videoNode.locator('.cell-node-header .cell-ref-address')
       .textContent())?.trim()
     if (!videoAddress) throw new Error('Sidebar video address is missing')
     await videoNode.click()
@@ -2727,7 +2721,7 @@ describe('chat composer browser flow', () => {
         clientY: dropPoint.y,
       })
       const droppedCell = page.locator('.cell-node').filter({
-        has: page.locator('.cell-node-footer strong').filter({
+        has: page.locator('.cell-node-header .cell-ref-address').filter({
           hasText: new RegExp(`^${targetAddress}$`, 'u'),
         }),
       })
@@ -3662,9 +3656,11 @@ describe('chat composer browser flow', () => {
     expect(routeStyles).toHaveLength(await workflowEdges.count())
     expect(routeStyles.every((style) => style.d?.startsWith('M '))).toBe(true)
     const familyStrokes = [
-      'rgb(114, 231, 170)',
-      'rgb(95, 196, 214)',
-      'rgb(201, 137, 162)',
+      'rgb(90, 169, 255)',
+      'rgb(244, 183, 64)',
+      'rgb(183, 148, 255)',
+      'rgb(154, 164, 178)',
+      'rgb(62, 220, 142)',
     ]
     expect(routeStyles.every((style) => {
       const stroke = style.stroke.replace(/\s+/g, ' ')
@@ -3672,7 +3668,7 @@ describe('chat composer browser flow', () => {
         stroke === color
         || stroke.startsWith(color.replace('rgb', 'rgba').replace(')', ',')))
     })).toBe(true)
-    expect(routeStyles.every((style) => style.strokeWidth === '1.4px')).toBe(true)
+    expect(routeStyles.every((style) => style.strokeWidth === '2px')).toBe(true)
     const runningCell = notebookCellNode(page, generationCellId)
     await runningCell.waitFor({ state: 'visible' })
     expect(await runningCell.getAttribute('class')).toContain('cell-node-running')
@@ -4523,42 +4519,39 @@ describe('chat composer browser flow', () => {
     await header.waitFor({ state: 'visible' })
     const layout = await header.evaluate((element) => {
       const headerRect = element.getBoundingClientRect()
-      const type = element.querySelector('.cell-node-type')
-      const label = type?.querySelector('.cell-node-type-label')
-      if (!(type instanceof HTMLElement) || !(label instanceof HTMLElement)) {
+      const role = element.querySelector('.cell-node-role')
+      const label = role?.querySelector('.cell-node-role-label')
+      if (!(role instanceof HTMLElement) || !(label instanceof HTMLElement)) {
         throw new Error('Generation header content is missing')
       }
-      const typeRect = type.getBoundingClientRect()
+      const roleRect = role.getBoundingClientRect()
       return {
-        accessibleLabel: type.getAttribute('aria-label'),
-        renderedLabel: type.textContent?.trim(),
+        renderedLabel: label.textContent?.trim(),
         labelClipped: label.scrollWidth > label.clientWidth,
-        settingsInHeader: element.querySelectorAll('.cell-aspect-ratio:not(.cell-goal-mark)').length,
-        contained: typeRect.left >= headerRect.left && typeRect.right <= headerRect.right
-          && typeRect.top >= headerRect.top && typeRect.bottom <= headerRect.bottom,
+        flagsInHeader: element.querySelectorAll('.cell-state-flag').length,
+        contained: roleRect.left >= headerRect.left && roleRect.right <= headerRect.right
+          && roleRect.top >= headerRect.top && roleRect.bottom <= headerRect.bottom,
         headerHeight: headerRect.height,
         whiteSpace: getComputedStyle(label).whiteSpace,
       }
     })
 
     expect(layout).toMatchObject({
-      accessibleLabel: 'GEN VIDEO',
-      renderedLabel: 'GEN VIDEO',
+      renderedLabel: 'Gen video',
       labelClipped: false,
-      settingsInHeader: 0,
+      flagsInHeader: 0,
       contained: true,
       whiteSpace: 'nowrap',
     })
     expect(layout.headerHeight).toBeLessThanOrEqual(42)
-    const footer = node.locator('.cell-node-footer')
-    expect((await footer.locator('.cell-state-flag').textContent())?.trim()).toBe('Generating')
-    expect(await footer.locator('.cell-node-footer-meta').count()).toBe(0)
+    expect((await node.locator('.cell-state-dock-label, .cell-gen-foot .cell-state-flag').first().textContent())?.trim())
+      .toMatch(/Generating|GENERATING/u)
 
     await notebookCellNode(page, outputVideoCellId).waitFor({ state: 'visible' })
 
-    const relaxedType = notebookCellNode(page, reviewGenerationCellId)
-      .locator('.cell-node-type')
-    expect((await relaxedType.textContent())?.trim()).toBe('GEN IMAGE')
+    const relaxedRole = notebookCellNode(page, reviewGenerationCellId)
+      .locator('.cell-node-role-label')
+    expect((await relaxedRole.textContent())?.trim()).toBe('Gen image')
   }, 60_000)
 
   it('reviews and applies a multi-cut split without a draggable timeline', async () => {
@@ -4690,7 +4683,7 @@ describe('chat composer browser flow', () => {
     const target = notebookCellNode(page, videoCellId)
     await target.waitFor({ state: 'visible' })
     await collapseComposerDock(page)
-    const address = (await target.locator('.cell-node-footer strong').textContent())?.trim()
+    const address = (await target.locator('.cell-node-header .cell-ref-address').textContent())?.trim()
     if (!address) throw new Error('Tag target address is missing')
     await target.click({ button: 'right' })
     const menu = page.getByRole('menu', { name: `Cell actions for ${address}` })
@@ -4777,7 +4770,7 @@ describe('chat composer browser flow', () => {
     const target = notebookCellNode(page, videoCellId)
     await target.waitFor({ state: 'visible' })
     await collapseComposerDock(page)
-    const address = (await target.locator('.cell-node-footer strong').textContent())?.trim()
+    const address = (await target.locator('.cell-node-header .cell-ref-address').textContent())?.trim()
     if (!address) throw new Error('History target address is missing')
     await target.click({ button: 'right' })
     const menu = page.getByRole('menu', { name: `Cell actions for ${address}` })
@@ -4870,7 +4863,7 @@ describe('chat composer browser flow', () => {
 
     const target = notebookCellNode(page, directVideoGenerationCellId)
     await target.waitFor({ state: 'visible' })
-    const address = (await target.locator('.cell-node-footer strong').textContent())?.trim()
+    const address = (await target.locator('.cell-node-header .cell-ref-address').textContent())?.trim()
     if (!address) throw new Error('Context menu target address is missing')
 
     await collapseComposerDock(page)
@@ -4944,7 +4937,7 @@ describe('chat composer browser flow', () => {
     expect(await target.count()).toBe(1)
 
     const videoTarget = notebookCellNode(page, videoCellId)
-    const videoAddress = (await videoTarget.locator('.cell-node-footer strong')
+    const videoAddress = (await videoTarget.locator('.cell-node-header .cell-ref-address')
       .textContent())?.trim()
     if (!videoAddress) throw new Error('Video context menu address is missing')
     await collapseComposerDock(page)
@@ -4973,7 +4966,7 @@ describe('chat composer browser flow', () => {
       'Delete cell',
     ])
     expect(await videoMenu.getByRole('menuitem', { name: 'Duplicate' }).isDisabled())
-      .toBe(true)
+      .toBe(false)
     if (process.env.VIDEOBOOK_E2E_SCREENSHOT) {
       await page.screenshot({ path: process.env.VIDEOBOOK_E2E_SCREENSHOT, fullPage: true })
     }
@@ -5007,7 +5000,7 @@ describe('chat composer browser flow', () => {
 
     const duplicateSource = notebookCellNode(page, fullscreenImageCellId)
     const duplicateSourceAddress = (await duplicateSource
-      .locator('.cell-node-footer strong').textContent())?.trim()
+      .locator('.cell-node-header .cell-ref-address').textContent())?.trim()
     if (!duplicateSourceAddress) throw new Error('Duplicate source address is missing')
     await collapseComposerDock(page)
     await duplicateSource.click({ button: 'right' })
@@ -5109,16 +5102,20 @@ describe('chat composer browser flow', () => {
       && call.arguments.book_id === bookId
       && call.arguments.notebook_id === notebookId
       && typeof call.arguments.asset_id === 'string'), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
-    const duplicatedCell = page.locator('.cell-node').filter({
-      has: page.locator('.cell-node-footer strong', { hasText: /^@d3$/u }),
+    const duplicatedNode = page.locator('.notebook-flow .react-flow__node').filter({
+      has: page.locator('.cell-node[data-selection="primary"]'),
     })
-    await duplicatedCell.waitFor({ state: 'visible', timeout: 30_000 })
-    expect(await duplicatedCell.getAttribute('data-selection')).toBe('primary')
+    await expect.poll(async () => await duplicatedNode.count() === 1
+      ? await duplicatedNode.getAttribute('data-id') ?? ''
+      : '', { timeout: 30_000 }).not.toMatch(new RegExp(`^(${fullscreenImageCellId})?$`, 'u'))
+    const duplicatedCell = notebookCellNode(page, (await duplicatedNode.getAttribute('data-id')) ?? '')
+    const duplicatedAddress = (await duplicatedCell.locator('.cell-node-header .cell-ref-address').textContent())?.trim()
+    expect(duplicatedAddress).not.toBe(duplicateSourceAddress)
     expect(await page.locator('.command-composer').getAttribute('data-dock-open')).toBe('false')
 
     await duplicatedCell.click({ button: 'right' })
     const duplicatedCellMenu = page.getByRole('menu', {
-      name: 'Cell actions for @d3',
+      name: `Cell actions for ${duplicatedAddress}`,
     })
     await duplicatedCellMenu.waitFor({ state: 'visible' })
     const confirmedCleanup = new Promise<string>((resolve) => {
@@ -5128,12 +5125,12 @@ describe('chat composer browser flow', () => {
       })
     })
     await duplicatedCellMenu.getByRole('menuitem', { name: /Delete cell/ }).click()
-    expect(await confirmedCleanup).toContain('Delete @d3?')
+    expect(await confirmedCleanup).toContain(`Delete ${duplicatedAddress}?`)
     await duplicatedCell.waitFor({ state: 'hidden', timeout: 30_000 })
 
     const emptyMediaTarget = notebookCellNode(page, imageCellId)
     const emptyMediaAddress = (await emptyMediaTarget
-      .locator('.cell-node-footer strong').textContent())?.trim()
+      .locator('.cell-node-header .cell-ref-address').textContent())?.trim()
     if (!emptyMediaAddress) throw new Error('Empty media context menu address is missing')
     await emptyMediaTarget.click({ button: 'right' })
     const emptyMediaMenu = page.getByRole('menu', {
@@ -5154,7 +5151,7 @@ describe('chat composer browser flow', () => {
     await mediaLibrary.waitFor({ state: 'hidden' })
 
     const runningTarget = notebookCellNode(page, generationCellId)
-    const runningAddress = (await runningTarget.locator('.cell-node-footer strong')
+    const runningAddress = (await runningTarget.locator('.cell-node-header .cell-ref-address')
       .textContent())?.trim()
     if (!runningAddress) throw new Error('Running cell context menu address is missing')
     await runningTarget.getByLabel(`Open ${runningAddress} cell menu`).click()
@@ -5600,7 +5597,7 @@ describe('chat composer browser flow', () => {
     }
   }, 90_000)
 
-  it('auto-arranges source videos on the top row, generators next and images on the third row', async () => {
+  it('cleans the board into wired stages: sources on top, each take beside its generator', async () => {
     if (!page) throw new Error('Browser page was not initialized')
     await openApp()
     const input = page.getByLabel('Videobook command input')
@@ -5619,7 +5616,7 @@ describe('chat composer browser flow', () => {
     const autoArrange = page.getByLabel('Clean up notebook')
     await autoArrange.waitFor({ state: 'visible' })
     expect(await autoArrange.getAttribute('title')).toBe(
-      'Clean up cells by workflow and media type',
+      'Arrange into stages: sources on top, each generator with its takes in a row, finishes under their take, the post below',
     )
     observedCalls.length = 0
     await autoArrange.click()
@@ -5651,6 +5648,7 @@ describe('chat composer browser flow', () => {
     )
     await arrangeClient.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
     let sourceVideoSlot: Record<string, unknown> | null = null
+    let videoGenerationSlot: Record<string, unknown> | null = null
     let generationSlot: Record<string, unknown> | null = null
     let imageSlot: Record<string, unknown> | null = null
     let sourceImageSlot: Record<string, unknown> | null = null
@@ -5665,6 +5663,7 @@ describe('chat composer browser flow', () => {
         .filter((cell): cell is Record<string, unknown> => cell !== null)
       const notebookSlot = (id: string) => record(cells.find((cell) => cell.id === id)?.slot)
       sourceVideoSlot = notebookSlot(videoCellId)
+      videoGenerationSlot = notebookSlot(generationCellId)
       generationSlot = notebookSlot(fullscreenImageGenerationCellId)
       imageSlot = notebookSlot(fullscreenImageCellId)
       sourceImageSlot = notebookSlot(imageCellId)
@@ -5673,10 +5672,13 @@ describe('chat composer browser flow', () => {
       await arrangeClient.close()
     }
 
-    expect(Number(sourceVideoSlot?.row)).toBeLessThan(Number(generationSlot?.row))
-    expect(Number(generationSlot?.row)).toBeLessThan(Number(imageSlot?.row))
-    expect(Number(imageSlot?.row)).toBe(Number(sourceImageSlot?.row))
-    expect(Number(imageSlot?.row)).toBeLessThan(Number(outputVideoSlot?.row))
+    expect(Number(sourceVideoSlot?.row)).toBe(0)
+    expect(Number(generationSlot?.row)).toBeGreaterThan(Number(sourceVideoSlot?.row))
+    expect(Number(imageSlot?.row)).toBe(Number(generationSlot?.row))
+    expect(Number(imageSlot?.column)).toBe(Number(generationSlot?.column) + 1)
+    expect(Number(outputVideoSlot?.row)).toBe(Number(videoGenerationSlot?.row))
+    expect(Number(outputVideoSlot?.column)).toBe(Number(videoGenerationSlot?.column) + 1)
+    expect(sourceImageSlot).not.toBeNull()
     await page.getByText(/^Auto-arranged \d+ tiles?$/u).waitFor({
       state: 'visible',
       timeout: 30_000,
@@ -5693,29 +5695,11 @@ describe('chat composer browser flow', () => {
     expect(await selected.getAttribute('data-selection')).toBeNull()
     expect(await page.locator('.react-flow__node.selected').count()).toBe(0)
 
-    const lanes = await page.locator('.notebook-lane').evaluateAll((elements) =>
-      elements.map((element) => ({
-        caption: element.getAttribute('data-lane-caption'),
-        family: element.getAttribute('data-lane-family'),
-        rowCount: Number(element.getAttribute('data-lane-row-count')),
-        startRow: Number(element.getAttribute('data-lane-start-row')),
-      })))
-    const laneForRow = (row: number) => lanes.find((lane) =>
-      row >= lane.startRow && row < lane.startRow + lane.rowCount)
-    const sourceLane = laneForRow(Number(sourceVideoSlot?.row))
-    const generationLane = laneForRow(Number(generationSlot?.row))
-    const imageLane = laneForRow(Number(imageSlot?.row))
-    const outputLane = laneForRow(Number(outputVideoSlot?.row))
-    expect(sourceLane?.caption).toBe('Source videos')
-    expect(sourceLane?.startRow).toBe(0)
-    expect(generationLane?.caption).toBe('Gen')
-    expect(generationLane?.startRow).toBe((sourceLane?.startRow ?? 0) + (sourceLane?.rowCount ?? 0))
-    expect(imageLane?.caption).toBe('Images')
-    expect(laneForRow(Number(sourceImageSlot?.row))?.caption).toBe('Images')
-    expect(imageLane?.startRow).toBe((generationLane?.startRow ?? 0) + (generationLane?.rowCount ?? 0))
-    expect(outputLane?.caption).toBe('Videos')
-    expect(outputLane?.startRow).toBe((imageLane?.startRow ?? 0) + (imageLane?.rowCount ?? 0))
-    expect(await selected.getAttribute('data-lane-family')).toBe('image')
+    const bandRows = await page.locator('.notebook-row-band').evaluateAll((elements) =>
+      elements.map((element) => Number(element.getAttribute('data-row-band'))))
+    for (const slot of [sourceVideoSlot, videoGenerationSlot, generationSlot]) {
+      expect(bandRows).toContain(Number(slot?.row))
+    }
     await expectGridWithoutSidebar(page)
     if (process.env.LANES_SCREENSHOT) {
       await page.screenshot({ path: process.env.LANES_SCREENSHOT })
@@ -5776,7 +5760,7 @@ describe('chat composer browser flow', () => {
       const input = page.getByLabel('Videobook command input')
       await expect.poll(() => input.isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
       const audioCell = notebookCellNode(page, musicAudioCellId)
-      const address = (await audioCell.locator('.cell-node-footer strong').textContent())?.trim()
+      const address = (await audioCell.locator('.cell-node-header .cell-ref-address').textContent())?.trim()
       if (!address) throw new Error('Music audio cell address is missing')
       await input.fill(`/music-video ${address}`)
       await page.getByLabel('Send command').click()

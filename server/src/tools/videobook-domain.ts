@@ -678,7 +678,8 @@ function withRoomForCell(
 ): NotebookDocument {
   const footprint = new Set(notebookCellOccupiedSlots(cell).map((slot) => `${slot.row}:${slot.column}`));
   const taken = notebookOccupiedSlots(notebook.cells).some((slot) => footprint.has(`${slot.row}:${slot.column}`));
-  if (!taken) return notebook;
+  const rowInUse = notebook.cells.some((existing) => existing.slot.row === cell.slot.row);
+  if (!taken && !rowInUse) return notebook;
   if (notebook.cells.some((existing) => existing.type === "timeline" && existing.slot.row === cell.slot.row)) {
     throw new Error(`${notebookGridTag(cell.slot)} is in a Timeline row; choose another row`);
   }
@@ -1554,7 +1555,7 @@ export function videobookDomainDefs(
     },
     {
       name: "create_notebook_cell",
-      description: "Create a UUIDv7 notebook cell; make_room first moves a taken slot's row and the rows below it down one",
+      description: "Create a UUIDv7 notebook cell; make_room first moves the slot's row and the rows below it down one when that row is in use",
       scope: "book",
       schema: {
         ...bookSchema,

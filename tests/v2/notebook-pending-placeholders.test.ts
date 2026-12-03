@@ -50,13 +50,13 @@ function placeholder(extra: Partial<PendingPlaceholder> = {}): PendingPlaceholde
 
 describe('pending placeholders', () => {
   it('puts a generator placeholder where its next take lands', () => {
-    expect(generationTakePlaceholderSlot(notebook([generator]), generator)).toEqual({ row: 1, column: 0 })
-    expect(generationTakePlaceholderSlot(notebook([generator, firstTake]), generator)).toEqual({ row: 2, column: 0 })
+    expect(generationTakePlaceholderSlot(notebook([generator]), generator)).toEqual({ row: 0, column: 1 })
+    expect(generationTakePlaceholderSlot(notebook([generator, firstTake]), generator)).toEqual({ row: 1, column: 1 })
   })
 
   it('places the take of a generator the notebook has not saved yet', () => {
     const unsaved: NotebookCell = { ...generator, id: 'draft', slot: { row: 0, column: 3 } }
-    expect(generationTakePlaceholderSlot(notebook([generator, firstTake]), unsaved)).toEqual({ row: 1, column: 3 })
+    expect(generationTakePlaceholderSlot(notebook([generator, firstTake]), unsaved)).toEqual({ row: 0, column: 4 })
   })
 
   it('shows placeholders only for image and video generators', () => {

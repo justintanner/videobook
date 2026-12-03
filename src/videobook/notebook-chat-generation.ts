@@ -9,7 +9,7 @@ import { replaceNotebookMentions } from 'videobook-engine/notebook-mentions'
 import { generationInputMentions } from '../../server/src/generation-input-mentions'
 import { generationInputTarget, sequentialGenerationInputPorts } from '../../server/src/generation-input-targets'
 import { frameAspectRatio } from '../../server/src/media/frame-options'
-import { placeNewGenerator } from '../../server/src/notebook-rounds-placement'
+import { notebookNewGeneratorPlacement } from '../../server/src/notebook-rounds-placement'
 import {
   compatibleGenerationModes,
   generationActionForSelection,
@@ -352,11 +352,11 @@ export function planNotebookChatGeneration(input: {
     ...(mode ? { generationMode: mode.id } : {}),
     ...(Object.keys(settings).length > 0 ? { generationSettings: settings } : {}),
   }
-  const slot = placeNewGenerator(input.document, sources.map((source) => source.cell.id))
+  const placement = notebookNewGeneratorPlacement(input.document, sources.map((source) => source.cell.id))
   const cell: NotebookCell = {
     id: input.cellId,
     type: input.command.cellType,
-    slot,
+    slot: placement.slot,
     prompt: input.command.prompt,
     ...selection,
     ...(Object.keys(cellInputs).length > 0 ? { inputs: cellInputs } : {}),
@@ -365,6 +365,7 @@ export function planNotebookChatGeneration(input: {
   return {
     action,
     cell,
+    ...(placement.makeRoom ? { makeRoom: true } : {}),
     connections: sources.map((source, index) => ({
       sourceCellId: source.cell.id,
       targetInput: targetInputs[index] ?? source.kind,

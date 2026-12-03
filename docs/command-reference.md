@@ -49,7 +49,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `create_character` — Create a new character artifact, optionally seeded from existing image artifacts
 - `create_entity` — Create a reusable prompt, scene or character
 - `create_notebook` — Create an empty notebook
-- `create_notebook_cell` — Create a UUIDv7 notebook cell; make_room first moves a taken slot's row and the rows below it down one
+- `create_notebook_cell` — Create a UUIDv7 notebook cell; make_room first moves the slot's row and the rows below it down one when that row is in use
 - `create_qart` — Create scan-safe color and monochrome QR mosaics from a source image artifact. The image is sampled per QR module with protected QR structures and white quiet zones.
 - `create_qr_outro` — Build a standalone animated outro from 1-4 QR image assets with configurable duration and optional impact audio.
 - `create_qrbtf` — Generate parametric QR codes in artistic styles (normal, line, dsj, bubble, func) from the qrbtf library. Renders SVG and rasterizes to image assets. Black background with bright modules by default.
@@ -277,7 +277,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/create-book` — Create a book with a Main notebook. Project names are normalized to lowercase slugs with hyphens.; MCP: `create_book`
 - `/create-character` — Create a new character artifact, optionally seeded from existing image artifacts; MCP: `create_character`
 - `/create-notebook` — Create an empty notebook; MCP: `create_notebook`
-- `/create-notebook-cell` — Create a UUIDv7 notebook cell; make_room first moves a taken slot's row and the rows below it down one; MCP: `create_notebook_cell`
+- `/create-notebook-cell` — Create a UUIDv7 notebook cell; make_room first moves the slot's row and the rows below it down one when that row is in use; MCP: `create_notebook_cell`
 - `/create-watermark-card` — Make a transparent QR plus X or TikTok handle badge as an image asset, with optional platform icon, border, padding and rounding. Burn it in with apply_watermark.; MCP: `create_watermark_card`
 - `/crop` (aliases: `/reframe`) — Crop video or image to a 16:9, 9:16, or 1:1 region (visually place the box, then re-render); UI: `open_crop`
 - `/crop-asset` — Crop an image or video in place to a 16:9, 9:16 or 1:1 region given as 0-1 fractions (x, y, w, h), resized to 1920x1080, 1080x1920 or 1080x1080.; MCP: `crop_asset`

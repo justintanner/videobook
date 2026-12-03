@@ -8,6 +8,7 @@ const musicCss = readFileSync(new URL('../../src/components/videobook/MusicVideo
 const fullscreen = readFileSync(new URL('../../src/components/videobook/NotebookMediaFullscreen.tsx', import.meta.url), 'utf8')
 const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
 const postsCss = readFileSync(new URL('../../src/components/videobook/Posts.css', import.meta.url), 'utf8')
+const wired = readFileSync(new URL('../../src/components/videobook/NotebookWired.css', import.meta.url), 'utf8')
 
 function braceBlock(source: string, openAt: number): string {
   const bodyStart = source.indexOf('{', openAt)
@@ -151,10 +152,7 @@ describe('notebook chrome tokens', () => {
     expect(css).toContain('padding: 0 calc(5px * var(--notebook-detail-scale, 1)) 0 calc(16px * var(--notebook-detail-scale, 1));')
     expect(declaration(rule(css, '.cell-route-badge-fill'), 'font-family')).toContain('JetBrains Mono')
     expect(css).not.toContain('.cell-node-has-inputs:not(.cell-node-media-tile):not(.cell-node-generation) .cell-node-header')
-    expect(declaration(rule(css, '.cell-node:not(.cell-node-generation) .cell-node-header:not(.cell-node-header-overlay)'), 'padding'))
-      .toBe('calc(13px * var(--notebook-detail-scale, 1)) calc(16px * var(--notebook-detail-scale, 1)) 0')
-    expect(declaration(rule(css, '}\n\n.cell-node-generation .cell-node-header'), 'padding-top'))
-      .toBe('calc(13px * var(--notebook-detail-scale, 1))')
+    expect(css).not.toContain('.cell-node:not(.cell-node-generation) .cell-node-header')
   })
 
   it('starts the incoming tab on the cell gutter, clear of the corner mark at every zoom', () => {
@@ -493,12 +491,15 @@ describe('cell menu trigger on touch', () => {
     expect(Number(declaration(trigger, 'opacity'))).toBeGreaterThanOrEqual(0.88)
   })
 
-  it('makes footer room for the larger trigger so it never runs into the address or an outgoing badge', () => {
-    const { block } = coarseTriggerBlock()
-    expect(detailPixels(declaration(rule(block, '.cell-node-footer'), 'padding-left'))).toBe(10)
-    expect(declaration(rule(block, '.cell-node-footer-actions'), 'min-width'))
-      .toBe(declaration(rule(block, '.cell-context-menu-trigger'), 'width'))
-    expect(declaration(rule(css, '\n.cell-node-footer-actions'), 'flex')).toBe('0 1 auto')
+  it('grows the header for the larger trigger so it never shrinks below the touch target', () => {
+    const wiredQuery = '@media (pointer: coarse) {'
+    const block = braceBlock(wired, wired.indexOf(wiredQuery))
+    const header = rule(block, '.notebook-flow .cell-node-header')
+    const trigger = rule(block, '.notebook-flow .cell-node-header .cell-context-menu-trigger')
+    expect(declaration(header, 'height')).toBe('calc(36px * var(--s))')
+    expect(declaration(trigger, 'width')).toBe('calc(32px * var(--s))')
+    expect(declaration(trigger, 'height')).toBe('calc(32px * var(--s))')
+    expect(declaration(rule(wired, '\n.notebook-flow .cell-node'), '--s')).toBe('var(--notebook-detail-scale, 1)')
   })
 })
 

@@ -133,7 +133,7 @@ describe("generation model memory", () => {
     expect(readGenerationModelMemory(engine)).toEqual({ video: VIDEO_MODEL });
     const snapshot = await invoke("get_notebook", { notebook_id: notebookId }) as { generation_model_memory: unknown };
     expect(snapshot.generation_model_memory).toEqual({ video: VIDEO_MODEL });
-    expect(await newCell(notebookId, "generate_video", 1)).toMatchObject({ provider: "fal", model: VIDEO_MODEL });
+    expect(await newCell(notebookId, "generate_video", 2)).toMatchObject({ provider: "fal", model: VIDEO_MODEL });
   });
 
   it("falls back to the same family on the same provider, then to Lightning, when the remembered model cannot be used", async () => {

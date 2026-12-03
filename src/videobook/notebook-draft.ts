@@ -6,7 +6,6 @@ import type {
 } from 'videobook-engine'
 import { notebookGridTag } from 'videobook-engine/notebook-grid'
 import { mediaGenerationProducer } from './media-cell-generation-state'
-import { notebookCellFamily } from './notebook-cell-types'
 import {
   isPublishedPostCell,
   publishedPostSubtitle,
@@ -18,6 +17,8 @@ import {
   notebookSourcePortId,
   type NotebookBusRiverRoute,
 } from './notebook-routing'
+import { notebookRouteCellIds, notebookWires, type NotebookWire } from './notebook-wiring'
+import { notebookTakeSummaries, type NotebookTakeSummary } from './notebook-take-summary'
 import {
   notebookCellRouteTags,
   notebookDerivedParentLinks,
@@ -29,7 +30,10 @@ import { generationInputTarget, nextGenerationInputPort } from '../../server/src
 import { notebookCellLane, type NotebookLane } from '../../server/src/notebook-lanes'
 import { notebookRoundsModel } from '../../server/src/notebook-rounds'
 
-export type NotebookFlowEdge = Edge<NotebookBusRiverRoute, 'busRiver'>
+export type NotebookWiredEdgeData = NotebookBusRiverRoute
+  & Pick<NotebookWire, 'kind' | 'family' | 'tag' | 'onRoute' | 'derived'>
+
+export type NotebookFlowEdge = Edge<NotebookWiredEdgeData, 'wired'>
 
 export interface NotebookCellData extends Record<string, unknown> {
   kind: NotebookCellType
@@ -60,6 +64,9 @@ export interface NotebookCellData extends Record<string, unknown> {
   producerProvider?: string
   producerModel?: string
   promptVersion?: NotebookPromptVersion
+  onRoute?: boolean
+  take?: NotebookTakeSummary
+  takeCount?: number
 }
 
 export interface NotebookPromptVersion {
@@ -179,19 +186,32 @@ function notebookPromptVersions(document: NotebookDocument): Map<string, Noteboo
   return versions
 }
 
+function notebookTargetInputs(document: NotebookDocument): Map<string, string[]> {
+  const targetInputs = new Map<string, string[]>()
+  for (const edge of document.edges) {
+    const inputs = targetInputs.get(edge.target) ?? []
+    if (!inputs.includes(edge.targetInput)) inputs.push(edge.targetInput)
+    targetInputs.set(edge.target, inputs)
+  }
+  return targetInputs
+}
+
 export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCellData>> {
   const cellsById = new Map(document.cells.map((cell) => [cell.id, cell]))
   const promptVersions = notebookPromptVersions(document)
+  const takes = notebookTakeSummaries(document)
+  const takeCounts = new Map<string, number>()
+  for (const summary of takes.values()) {
+    takeCounts.set(summary.generatorId, (takeCounts.get(summary.generatorId) ?? 0) + 1)
+  }
+  const route = notebookRouteCellIds(document)
   const routes = notebookBusRiverRoutes(document)
-  const targetInputs = new Map<string, string[]>()
+  const targetInputs = notebookTargetInputs(document)
   const targetConnectionCounts = new Map<string, number>()
   const targetInputConnectionCounts = new Map<string, Record<string, number>>()
   const sourcePorts = new Map<string, string[]>()
   const routeTags = notebookCellRouteTags(document)
   for (const edge of document.edges) {
-    const inputs = targetInputs.get(edge.target) ?? []
-    if (!inputs.includes(edge.targetInput)) inputs.push(edge.targetInput)
-    targetInputs.set(edge.target, inputs)
     targetConnectionCounts.set(
       edge.target,
       (targetConnectionCounts.get(edge.target) ?? 0) + 1,
@@ -210,6 +230,8 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
     const derivedStep = notebookDerivedStepLabel(cell.inputs, targetInputs.get(cell.id))
     const producer = mediaGenerationProducer(cell, document.cells, document.edges)
     const promptVersion = promptVersions.get(cell.id)
+    const take = takes.get(cell.id)
+    const takeCount = takeCounts.get(cell.id)
     return {
       id: cell.id,
       type: cell.type === 'timeline' || cell.type === 'goal' ? cell.type : 'cell',
@@ -251,6 +273,9 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
           : { producerProvider: producer.provider }),
         ...(producer?.model === undefined ? {} : { producerModel: producer.model }),
         ...(promptVersion === undefined ? {} : { promptVersion }),
+        ...(route?.has(cell.id) ? { onRoute: true } : {}),
+        ...(take === undefined ? {} : { take }),
+        ...(takeCount === undefined ? {} : { takeCount }),
       },
     }
   })
@@ -276,29 +301,57 @@ export function notebookNodesWithCellStatus<Data extends NotebookCellData>(
   return changed ? next : nodes
 }
 
+function wireClassName(wire: NotebookWire): string {
+  return [
+    'workflow-edge',
+    `edge-family-${wire.family}`,
+    `wire-kind-${wire.kind}`,
+    wire.onRoute ? '' : 'wire-off-route',
+    wire.derived ? 'wire-derived' : '',
+  ].filter(Boolean).join(' ')
+}
+
+function wireTargetHandle(
+  wire: NotebookWire,
+  targetInputs: ReadonlyMap<string, string[]>,
+  typesById: ReadonlyMap<string, NotebookCellType>,
+): string {
+  if (!wire.derived) return wire.targetInput
+  const type = typesById.get(wire.target)
+  return targetInputs.get(wire.target)?.[0]
+    ?? (type ? defaultTargetInputs(type)[0] : undefined)
+    ?? 'input'
+}
+
 export function notebookEdges(
   document: NotebookDocument,
 ): NotebookFlowEdge[] {
-  const routes = notebookBusRiverRoutes(document)
-  const familiesById = new Map(document.cells.map((cell) => [
-    cell.id,
-    notebookCellFamily(cell.type),
-  ]))
-  return document.edges.map((edge) => {
-    const route = routes.get(edge.id) ?? defaultNotebookBusRiverRoute
-    const family = familiesById.get(edge.source) ?? 'data'
+  const wires = notebookWires(document)
+  const routes = notebookBusRiverRoutes({ ...document, edges: wires })
+  const targetInputs = notebookTargetInputs(document)
+  const typesById = new Map(document.cells.map((cell) => [cell.id, cell.type]))
+  return wires.map((wire) => {
+    const route = routes.get(wire.id) ?? defaultNotebookBusRiverRoute
     return {
-      id: edge.id,
-      source: edge.source,
+      id: wire.id,
+      source: wire.source,
       sourceHandle: notebookSourcePortId(
         route.sourceSide,
         route.sourcePortIndex,
       ),
-      target: edge.target,
-      targetHandle: edge.targetInput,
-      type: 'busRiver',
-      className: `workflow-edge edge-family-${family}`,
-      data: route,
+      target: wire.target,
+      targetHandle: wireTargetHandle(wire, targetInputs, typesById),
+      type: 'wired',
+      className: wireClassName(wire),
+      data: {
+        ...route,
+        kind: wire.kind,
+        family: wire.family,
+        tag: wire.tag,
+        onRoute: wire.onRoute,
+        derived: wire.derived,
+      },
+      ...(wire.derived ? { selectable: false, deletable: false, focusable: false } : {}),
     }
   })
 }

@@ -198,7 +198,7 @@ describe('workspace action launcher with real endpoints', () => {
       await page.reload()
       available = true
       await page.getByRole('button', { name: 'Retry @a1', exact: true }).click()
-      await page.locator(`[data-id="${fileCell.id}"] .cell-node-footer strong`).click()
+      await page.locator(`[data-id="${fileCell.id}"] .cell-node-header .cell-ref-address`).click()
       const recovery = page.getByRole('region', { name: 'Download recovery' })
       await recovery.waitFor({ state: 'visible' })
       await expect.poll(() => recovery.getByRole('button', { name: 'Retry download' }).isEnabled(), { timeout: testBudget(MCP_ROUNDTRIP_MS) }).toBe(true)
@@ -273,7 +273,7 @@ describe('workspace action launcher with real endpoints', () => {
       await expect.poll(async () => (await cellIds()).length, { timeout: testBudget(MCP_ROUNDTRIP_MS) }).toBe(1)
       const [firstId] = await cellIds()
       await expectInView(firstId!)
-      expect(await page.locator(`[data-id="${firstId}"] .cell-node-footer strong`).textContent()).toBe('@a1')
+      expect(await page.locator(`[data-id="${firstId}"] .cell-node-header .cell-ref-address`).textContent()).toBe('@a1')
 
       await page.locator(`[data-id="${firstId}"] .cell-node-body`).click()
       await page.locator('.command-composer .inspector-media-row-content').waitFor({ state: 'visible', timeout: testBudget(MCP_ROUNDTRIP_MS) })
@@ -285,7 +285,7 @@ describe('workspace action launcher with real endpoints', () => {
       const watchDownload = async (route: Route) => {
         if ((route.request().postData() ?? '').includes('"download_video"')) {
           await pendingTile.waitFor({ state: 'visible', timeout: testBudget(MCP_ROUNDTRIP_MS) })
-          pendingAddress = await pendingTile.locator('.cell-node-footer strong').textContent()
+          pendingAddress = await pendingTile.locator('.cell-node-header .cell-ref-address').textContent()
         }
         await route.fallback()
       }
@@ -299,7 +299,7 @@ describe('workspace action launcher with real endpoints', () => {
       const secondId = (await cellIds()).find(id => id !== firstId)!
       await expectInView(secondId)
       expect(pendingAddress).toBe('@a2')
-      expect(await page.locator(`[data-id="${secondId}"] .cell-node-footer strong`).textContent()).toBe(pendingAddress)
+      expect(await page.locator(`[data-id="${secondId}"] .cell-node-header .cell-ref-address`).textContent()).toBe(pendingAddress)
       expect(await page.locator('.cell-node[data-pending="true"]').count()).toBe(0)
     } finally {
       await new Promise<void>(resolve => source.close(() => resolve()))
@@ -578,8 +578,8 @@ describe('workspace action launcher with real endpoints', () => {
     const document = record(await call('get_notebook', { notebook_id: notebookId }))!
     const cells = document.cells as Record<string, unknown>[]
     const selectedIds = cells.filter(cell => record(cell.slot)?.row === 0 && Number(record(cell.slot)?.column) < 2).map(cell => String(cell.id))
-    await page.locator(`[data-id="${selectedIds[0]}"] .cell-node-footer strong`).click()
-    await page.locator(`[data-id="${selectedIds[1]}"] .cell-node-footer strong`).click({ modifiers: ['Shift'] })
+    await page.locator(`[data-id="${selectedIds[0]}"] .cell-node-header .cell-ref-address`).click()
+    await page.locator(`[data-id="${selectedIds[1]}"] .cell-node-header .cell-ref-address`).click({ modifiers: ['Shift'] })
     await page.keyboard.press('Control+Shift+K')
     const run = catalog.actions.find(action => action.id === 'tool.run_notebook')!
     await page.getByLabel('Videobook command input', { exact: true }).fill(run.command)
@@ -590,7 +590,7 @@ describe('workspace action launcher with real endpoints', () => {
     const selected = await targets.evaluateAll(elements => elements.map(element => (element as HTMLSelectElement).value))
     expect(selected.sort()).toEqual(selectedIds.sort())
     await page.keyboard.press('Escape')
-    await page.locator(`[data-id="${selectedIds[0]}"] .cell-node-footer strong`).click()
+    await page.locator(`[data-id="${selectedIds[0]}"] .cell-node-header .cell-ref-address`).click()
     await page.getByLabel('Open @a1 cell menu', { exact: true }).click()
     await page.getByRole('menuitem', { name: 'Open media', exact: true }).click()
     const fullscreen = page.getByRole('dialog', { name: 'Fullscreen preview for @a1', exact: true })

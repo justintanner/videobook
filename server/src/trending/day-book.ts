@@ -1,4 +1,4 @@
-import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
+import type { Engine, NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { dayBookSlug } from "./ledger.js";
@@ -210,13 +210,24 @@ function researchOf(video: RankedVideo, replaced?: RankedVideo): Record<string, 
   };
 }
 
+const RESEARCH_COLUMNS = 8;
+
+function researchLayout(count: number) {
+  const clipRows = Math.ceil(count / RESEARCH_COLUMNS);
+  return {
+    clip: (rank: number) => ({ row: Math.floor((rank - 1) / RESEARCH_COLUMNS), column: (rank - 1) % RESEARCH_COLUMNS }),
+    summary: { row: clipRows, column: 0 },
+    notes: (rank: number) => ({ row: clipRows + Math.floor(rank / RESEARCH_COLUMNS), column: rank % RESEARCH_COLUMNS }),
+  };
+}
+
 function videoCellInput(
   schedule: TrendingSchedule, video: RankedVideo, artifactId: string,
-  research: Record<string, unknown>, previous: NotebookCell | undefined,
+  research: Record<string, unknown>, previous: NotebookCell | undefined, slot: NotebookGridSlot,
 ): CellInput {
   return {
     type: "video", label: `#${video.rank} ${video.author.handle}`,
-    slot: { row: video.rank, column: 0 }, outputArtifactId: artifactId,
+    slot, outputArtifactId: artifactId,
     inputs: {
       ...previous?.inputs,
       trendingScheduleId: schedule.scheduleId, workflowRole: `trending-video-${video.rank}`,
@@ -227,10 +238,11 @@ function videoCellInput(
 }
 
 function notesCellInput(
-  schedule: TrendingSchedule, video: RankedVideo, research: Record<string, unknown>, replaced?: RankedVideo,
+  schedule: TrendingSchedule, video: RankedVideo, research: Record<string, unknown>,
+  slot: NotebookGridSlot, replaced?: RankedVideo,
 ): CellInput {
   return {
-    type: "prompt", label: `#${video.rank} notes`, slot: { row: video.rank, column: 1 },
+    type: "prompt", label: `#${video.rank} notes`, slot,
     prompt: notes(video, replaced), inputs: {
       trendingScheduleId: schedule.scheduleId, workflowRole: `trending-notes-${video.rank}`, research,
     },
@@ -268,6 +280,7 @@ async function build(
     artifacts.set(video.rank, artifactId);
   }
   const ranks: DayBookResult["ranks"] = [];
+  const layout = researchLayout(videos.length);
   const written = await mutateNotebook(engine, notebook.id, "trending-day-book", (current) => {
     const cells = current.cells.filter((cell) => !owned(cell, schedule.scheduleId));
     const upsert = (role: string, input: CellInput): NotebookCell => {
@@ -286,13 +299,14 @@ async function build(
         && cell.inputs?.workflowRole === `trending-video-${video.rank}`);
       const videoCell = upsert(`trending-video-${video.rank}`, videoCellInput(
         schedule, video, artifactId, research, previous?.outputArtifactId === artifactId ? previous : undefined,
+        layout.clip(video.rank),
       ));
-      const notesCell = upsert(`trending-notes-${video.rank}`, notesCellInput(schedule, video, research));
+      const notesCell = upsert(`trending-notes-${video.rank}`, notesCellInput(schedule, video, research, layout.notes(video.rank)));
       ranks.push({ rank: video.rank, videoId: video.videoId, videoCellId: videoCell.id, notesCellId: notesCell.id, artifactId });
     }
     const method = options.ranking ?? schedule.ranking;
     upsert("trending-summary", {
-      type: "prompt", label: "Trending summary", slot: { row: 0, column: 0 },
+      type: "prompt", label: "Trending summary", slot: layout.summary,
       prompt: summary(videos, schedule, { cutAt: options.cutAt, ranking: options.ranking, funnel: options.funnel }, cells),
       inputs: { trendingScheduleId: schedule.scheduleId, workflowRole: "trending-summary" },
     });
@@ -388,8 +402,9 @@ export async function addDayBookSubstitute(
     };
     const previous = cells.find((cell) => owned(cell, schedule.scheduleId)
       && cell.inputs?.workflowRole === `trending-video-${video.rank}` && cell.outputArtifactId === artifactId);
-    put(`trending-video-${video.rank}`, videoCellInput(schedule, video, artifactId, research, previous));
-    put(`trending-notes-${video.rank}`, notesCellInput(schedule, video, research, replaced));
+    const layout = researchLayout(run.videos.length);
+    put(`trending-video-${video.rank}`, videoCellInput(schedule, video, artifactId, research, previous, layout.clip(video.rank)));
+    put(`trending-notes-${video.rank}`, notesCellInput(schedule, video, research, layout.notes(video.rank), replaced));
     return { ...current, cells };
   });
   if (!written.ok) throw new Error(written.error.message);

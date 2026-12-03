@@ -1048,9 +1048,10 @@ async function runRemake(
         candidate.inputs?.trendingRemakeScheduleId === schedule.scheduleId
         && candidate.inputs?.workflowRole === "trending-remake-generator"),
       (notebook) => {
+        const working = notebook.cells.find((candidate) => candidate.id === remake.workingCellId);
         const cell = dayEngine.notebooks.createCell({
           type: "generate_video",
-          slot: freeSlotOnRow(notebook, remakeRow + 1, 0),
+          slot: freeSlotOnRow(notebook, remakeRow + 1, Math.min(working?.slot.column ?? 0, 6)),
           prompt: plan.prompt,
           provider: "fal",
           model: HEYGEN_R2V_MODEL,
@@ -1104,10 +1105,13 @@ async function runRemake(
       candidate.inputs?.trendingRemakeScheduleId === schedule.scheduleId
       && candidate.inputs?.workflowRole === "trending-remake-video"),
     (notebook) => {
+      const generator = notebook.cells.find((candidate) => candidate.id === remake.generatorCellId);
       const cell = dayEngine.notebooks.createCell({
         type: "video",
         label: `HeyGen remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
-        slot: freeSlotOnRow(notebook, remakeRow + 2, 0),
+        slot: generator
+          ? freeSlotOnRow(notebook, generator.slot.row, generator.slot.column + 1)
+          : freeSlotOnRow(notebook, remakeRow + 2, 0),
         prompt: plan.prompt,
         provider: "fal",
         model: HEYGEN_R2V_MODEL,
