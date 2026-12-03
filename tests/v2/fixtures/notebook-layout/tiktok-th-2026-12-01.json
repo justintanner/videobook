@@ -1,0 +1,402 @@
+{
+  "description": "Sanitized snapshot of tiktok-th-2026-12-01 (multi-stage GEN IMAGE -> GEN VIDEO -> Copy/Subtitles/Graphics/Post + pending gen + research notes)",
+  "cells": [
+    {
+      "id": "01a22d82-b1d5-71d6-9171-7ee2341295c5",
+      "type": "video",
+      "slot": {
+        "row": 0,
+        "column": 0
+      },
+      "label": "#1 natrilqzyi5",
+      "outputArtifactId": "01a22d82-b0ba-7501-9d45-42692f4cbc7f",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-1",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22f4f-b479-7745-b723-329acdfe3f66",
+      "type": "video",
+      "slot": {
+        "row": 0,
+        "column": 1
+      },
+      "label": "Trim 10.625s-25.625s",
+      "outputArtifactId": "01a22f4f-df11-7395-a08b-2f6a5f002a30",
+      "inputs": {
+        "sourceCellId": "01a22d82-b1d5-71d6-9171-7ee2341295c5",
+        "mediaRole": "cut-clip-output",
+        "outputVersionArtifactIds": [
+          "01a22f4f-df11-7395-a08b-2f6a5f002a30"
+        ],
+        "state": "completed",
+        "durationSeconds": 15,
+        "startSeconds": 10.625,
+        "endSeconds": 25.625
+      }
+    },
+    {
+      "id": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "type": "generate_video",
+      "slot": {
+        "row": 0,
+        "column": 5
+      },
+      "prompt": "exactly like @video1 except instead of a fish she pull out @image1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger, no fish on the hook, only the man, he comes out rapping to the music",
+      "provider": "kie",
+      "model": "kie:minimax-h3/reference-to-video",
+      "operation": "reference_to_video",
+      "tool": "generate_video",
+      "inputs": {
+        "generationMode": "default",
+        "resolvedPrompt": "exactly like the source video except instead of a fish she pull out reference image 1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger, no fish on the hook, only the man, he comes out rapping to the music"
+      }
+    },
+    {
+      "id": "01a22f3d-d459-77fb-9b00-8b099e33abd7",
+      "type": "image",
+      "slot": {
+        "row": 1,
+        "column": 1
+      },
+      "outputArtifactId": "01a22f3f-8261-70e1-906a-adb112ca0d7b",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22f55-8c28-7241-820e-3004400ec263",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 2
+      },
+      "label": "@b3 video",
+      "prompt": "exactly like @Video1 except instead of a fish she pull out @Image1 caught on the line like a fish, realistic, no talking, subtle",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a22f55-8dc3-776a-8f0c-57b0c83e5366",
+      "inputs": {
+        "producerCellId": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-12-01T02:01:05.313Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 except instead of a fish she pull out @Image1 caught on the line like a fish, realistic, no talking, subtle"
+      }
+    },
+    {
+      "id": "01a22f83-8a3a-73d3-bccf-519f4e307cca",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 3
+      },
+      "label": "@a3 video",
+      "prompt": "exactly like @Video1 except instead of a fish she pull out @Image1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a22f83-8b92-7008-8126-3aa816020db8",
+      "inputs": {
+        "producerCellId": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-12-01T02:51:19.477Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 except instead of a fish she pull out @Image1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger"
+      }
+    },
+    {
+      "id": "01a22ffb-8cb0-751c-aa48-8aa630c5caa8",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 5
+      },
+      "label": "@a4 video",
+      "prompt": "exactly like the source video except instead of a fish she pull out reference image 1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger, no fish on the hook, only the man, he comes out rapping to the music",
+      "provider": "kie",
+      "model": "kie:minimax-h3/reference-to-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a22ffb-9040-7614-aba4-c9bf43094e97",
+      "inputs": {
+        "producerCellId": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-12-01T05:02:24.412Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like the source video except instead of a fish she pull out reference image 1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger, no fish on the hook, only the man, he comes out rapping to the music"
+      }
+    },
+    {
+      "id": "01a2314c-41eb-714a-b5a3-e0dda5b9965f",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 6
+      },
+      "label": "MiniMax H3 — exactly like @01a22f4f-df11-7395-a08b-2f6a5f002a30 except… — Subtitles",
+      "outputArtifactId": "01a23147-b035-7625-a864-038f51fbe711",
+      "inputs": {
+        "sourceArtifactId": "01a22ffb-9040-7614-aba4-c9bf43094e97",
+        "sourceOperation": "caption_video",
+        "state": "completed",
+        "language": "original"
+      }
+    },
+    {
+      "id": "01a2314e-bef5-76e8-8f0c-5712d9efffc1",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 7
+      },
+      "label": "MiniMax H3 — exactly like @01a22f4f-df11-7395-a08b-2f6a5f002a30 except… — Subtitles — Graphics",
+      "outputArtifactId": "01a2314e-84c9-70eb-b1df-cd8ee1933b39",
+      "inputs": {
+        "sourceArtifactId": "01a23147-b035-7625-a864-038f51fbe711",
+        "sourceOperation": "video_graphics",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22f9b-9f97-72eb-9cfd-c4b45784707b",
+      "type": "video",
+      "slot": {
+        "row": 2,
+        "column": 4
+      },
+      "label": "@a4 video",
+      "prompt": "exactly like the source video except instead of a fish she pull out reference image 1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger",
+      "provider": "kie",
+      "model": "kie:minimax-h3/reference-to-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a22f9b-a2e2-72eb-8f8a-2626b98c8a72",
+      "inputs": {
+        "producerCellId": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-12-01T03:17:37.802Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like the source video except instead of a fish she pull out reference image 1 caught on the line like a fish, realistic, no talking, subtle, cliff hanger"
+      }
+    },
+    {
+      "id": "01a2314f-744d-753f-8bfb-1cfecc6b6c00",
+      "type": "post",
+      "slot": {
+        "row": 2,
+        "column": 7
+      },
+      "label": "Post · tiktok",
+      "outputArtifactId": "01a2314f-d399-7040-ba6d-a63fa411d80c",
+      "inputs": {
+        "post": {
+          "source": {
+            "cellId": "01a2314e-bef5-76e8-8f0c-5712d9efffc1",
+            "artifactId": "01a2314e-84c9-70eb-b1df-cd8ee1933b39"
+          }
+        }
+      }
+    },
+    {
+      "id": "01a22f7f-778c-73df-8da4-c3196f303afa",
+      "type": "image",
+      "slot": {
+        "row": 3,
+        "column": 1
+      },
+      "label": "Frame at 11.294s",
+      "outputArtifactId": "01a22f7f-7b72-74ce-b44a-25673ccd5664",
+      "inputs": {
+        "sourceCellId": "01a22f4f-b479-7745-b723-329acdfe3f66",
+        "mediaRole": "extract-frame-output",
+        "state": "completed",
+        "atSeconds": 11.294,
+        "frameMode": "time"
+      }
+    },
+    {
+      "id": "01a22f7f-c7ef-768e-a979-54d64c155176",
+      "type": "generate_image",
+      "slot": {
+        "row": 3,
+        "column": 3
+      },
+      "prompt": "exactly same as @image1 except the man in the green shirt is caught on the line like a fish @image2\n",
+      "provider": "kie",
+      "model": "kie:nano-banana-2-1",
+      "operation": "text_to_image",
+      "tool": "generate_image",
+      "inputs": {
+        "generationMode": "default",
+        "resolvedPrompt": "exactly same as reference image 1 except the man in the green shirt is caught on the line like a fish reference image 2"
+      }
+    },
+    {
+      "id": "01a23092-9de7-7117-b839-9b1e21028989",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 4
+      },
+      "label": "MiniMax H3 — exactly like @01a22f4f-df11-7395-a08b-2f6a5f002a30 except… copy",
+      "outputArtifactId": "01a23092-989e-7354-9c66-e54be8f249e8",
+      "inputs": {
+        "sourceArtifactId": "01a22f9b-a2e2-72eb-8f8a-2626b98c8a72",
+        "sourceOperation": "duplicate_asset",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22f80-dcd4-7588-9c9c-10b797b7d99a",
+      "type": "image",
+      "slot": {
+        "row": 4,
+        "column": 2
+      },
+      "label": "@e2 image",
+      "prompt": "exactly same as reference image 1 except the man in the green shirt is caught on the line like a fish reference image 2",
+      "provider": "kie",
+      "model": "kie:nano-banana-2-1",
+      "tool": "generate_image",
+      "outputArtifactId": "01a22f80-de73-7364-8d8d-21669ece0c6b",
+      "inputs": {
+        "producerCellId": "01a22f7f-c7ef-768e-a979-54d64c155176",
+        "mediaRole": "generate-image-output",
+        "acceptedAt": "2026-12-01T02:48:24.018Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly same as reference image 1 except the man in the green shirt is caught on the line like a fish reference image 2"
+      }
+    },
+    {
+      "id": "01a22f40-6d60-72ac-8710-f99875629d4c",
+      "type": "generate_video",
+      "slot": {
+        "row": 5,
+        "column": 2
+      },
+      "prompt": "Subject image @image1. Motion video @video1. Animate subject. Match motion, timing. Preserve identity, composition. Render coherent video.",
+      "provider": "kie",
+      "model": "kie:bytedance/seedance-2-5",
+      "operation": "text_to_video",
+      "tool": "generate_video",
+      "inputs": {
+        "state": "pending",
+        "generationMode": "r2v"
+      }
+    },
+    {
+      "id": "01a22d82-b1d6-711f-8bbe-2fafc191d5a0",
+      "type": "prompt",
+      "slot": {
+        "row": 6,
+        "column": 0
+      },
+      "label": "Trending summary",
+      "prompt": "# Trending summary",
+      "inputs": {
+        "workflowRole": "trending-summary"
+      }
+    },
+    {
+      "id": "01a22d82-b1d6-711f-8bbe-226b7008e8b2",
+      "type": "prompt",
+      "slot": {
+        "row": 6,
+        "column": 1
+      },
+      "label": "#1 notes",
+      "prompt": "# #1 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-1"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "01a22f40-7a12-7612-85ae-107145d4604a",
+      "source": "01a22d82-b1d5-71d6-9171-7ee2341295c5",
+      "target": "01a22f40-6d60-72ac-8710-f99875629d4c",
+      "targetInput": "video"
+    },
+    {
+      "id": "01a22f40-7a12-7612-85ae-1486190d6405",
+      "source": "01a22f3d-d459-77fb-9b00-8b099e33abd7",
+      "target": "01a22f40-6d60-72ac-8710-f99875629d4c",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a22f4f-b479-7745-b723-35629cb714d6",
+      "source": "01a22d82-b1d5-71d6-9171-7ee2341295c5",
+      "target": "01a22f4f-b479-7745-b723-329acdfe3f66",
+      "targetInput": "segment"
+    },
+    {
+      "id": "01a22f54-212c-7498-b558-9cfba6d7c591",
+      "source": "01a22f4f-b479-7745-b723-329acdfe3f66",
+      "target": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "targetInput": "video"
+    },
+    {
+      "id": "01a22f55-8c28-7241-820e-378c786d600a",
+      "source": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "target": "01a22f55-8c28-7241-820e-3004400ec263",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22f7f-778c-73df-8da4-c52d37f991cf",
+      "source": "01a22f4f-b479-7745-b723-329acdfe3f66",
+      "target": "01a22f7f-778c-73df-8da4-c3196f303afa",
+      "targetInput": "segment"
+    },
+    {
+      "id": "01a22f7f-c9e2-713a-a263-d7d16c51f2b5",
+      "source": "01a22f7f-778c-73df-8da4-c3196f303afa",
+      "target": "01a22f7f-c7ef-768e-a979-54d64c155176",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a22f80-76f1-765c-ad8e-438a7d164b3d",
+      "source": "01a22f3d-d459-77fb-9b00-8b099e33abd7",
+      "target": "01a22f7f-c7ef-768e-a979-54d64c155176",
+      "targetInput": "image_2"
+    },
+    {
+      "id": "01a22f80-dcd5-72ba-9187-b42dfa305b14",
+      "source": "01a22f7f-c7ef-768e-a979-54d64c155176",
+      "target": "01a22f80-dcd4-7588-9c9c-10b797b7d99a",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22f83-52e3-7570-9c82-2242b42a8b33",
+      "source": "01a22f80-dcd4-7588-9c9c-10b797b7d99a",
+      "target": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a22f83-8a3a-73d3-bccf-55e69175f9d7",
+      "source": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "target": "01a22f83-8a3a-73d3-bccf-519f4e307cca",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22f9b-9f9c-754c-99ff-26e01c7f502b",
+      "source": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "target": "01a22f9b-9f97-72eb-9cfd-c4b45784707b",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22ffb-8cb1-748c-8984-447c5c732de9",
+      "source": "01a22f54-1f71-77dd-8bf4-ecbf4a317fe1",
+      "target": "01a22ffb-8cb0-751c-aa48-8aa630c5caa8",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a2314f-744d-753f-8bfb-204ebc528fc1",
+      "source": "01a2314e-bef5-76e8-8f0c-5712d9efffc1",
+      "target": "01a2314f-744d-753f-8bfb-1cfecc6b6c00",
+      "targetInput": "post"
+    }
+  ]
+}

@@ -2,18 +2,16 @@ import type { NotebookGridSlot } from "videobook-engine";
 import { NOTEBOOK_GRID_COLUMN_COUNT, NOTEBOOK_GRID_ROW_COUNT } from "videobook-engine/notebook-grid";
 import {
   compareIds,
-  compareRoundsInputs,
   isLinkedCell,
   notebookRoundsModel,
-  roundsTakeIds,
   type GeneratorRounds,
   type NotebookRoundsModel,
   type RoundsCell,
   type RoundsDocument,
 } from "./notebook-rounds.js";
 
-const MAX_INPUT_COLUMNS = 3;
-const MAX_FINISH_COLUMNS = 3;
+const TRENDING_VIDEO_ROLE = /^trending-video-(\d+)$/u;
+const TRENDING_NOTES_ROLE = /^trending-notes-(\d+)$/u;
 
 export interface NotebookRoundsSlot {
   id: string;
@@ -27,42 +25,27 @@ export type NotebookRoundsArrangement =
 
 interface Board {
   slots: Map<string, NotebookGridSlot>;
-  taken: Set<string>;
 }
 
 interface TreeRow {
-  depth: number;
   ids: string[];
-}
-
-interface RoundColumn {
-  takeIds: readonly string[];
-  generator: boolean;
-}
-
-interface TakeFinishes {
-  takeId: string;
-  rows: TreeRow[];
-}
-
-function slotKey(row: number, column: number): string {
-  return `${row}:${column}`;
 }
 
 function place(board: Board, id: string, row: number, column: number): void {
   board.slots.set(id, { row, column });
-  board.taken.add(slotKey(row, column));
 }
 
-function runIsFree(board: Board, row: number, column: number, length: number): boolean {
-  return Array.from({ length }, (_, offset) => column + offset)
-    .every((candidate) => candidate < NOTEBOOK_GRID_COLUMN_COUNT && !board.taken.has(slotKey(row, candidate)));
-}
-
-function firstRowWithRun(board: Board, from: number, column: number, length: number): number {
-  let row = from;
-  while (!runIsFree(board, row, column, length)) row += 1;
-  return row;
+function placePackedRowGroup(board: Board, ids: readonly string[], top: number): number {
+  if (ids.length === 0) return top;
+  ids.forEach((id, index) => {
+    place(
+      board,
+      id,
+      top + Math.floor(index / NOTEBOOK_GRID_COLUMN_COUNT),
+      index % NOTEBOOK_GRID_COLUMN_COUNT,
+    );
+  });
+  return top + Math.ceil(ids.length / NOTEBOOK_GRID_COLUMN_COUNT);
 }
 
 function treeRows(
@@ -71,175 +54,117 @@ function treeRows(
   visited: Set<string> = new Set(),
 ): TreeRow[] {
   const rows: TreeRow[] = [];
-  const walk = (id: string, depth: number, row: TreeRow | null): void => {
+  const walk = (id: string, row: TreeRow | null): void => {
     if (visited.has(id)) return;
     visited.add(id);
-    const current = row ?? { depth, ids: [] };
+    const current = row ?? { ids: [] };
     if (!row) rows.push(current);
     current.ids.push(id);
     childrenOf(id)
       .filter((child) => !visited.has(child))
-      .forEach((child, index) => walk(child, depth + 1, index === 0 ? current : null));
+      .forEach((child, index) => walk(child, index === 0 ? current : null));
   };
-  roots.forEach((root) => walk(root, 0, null));
+  roots.forEach((root) => walk(root, null));
   return rows;
 }
 
-function rowRuns(ids: readonly string[], start: number, base: number): Array<{ column: number; ids: string[] }> {
-  const runs: Array<{ column: number; ids: string[] }> = [];
-  let column = Math.min(start, NOTEBOOK_GRID_COLUMN_COUNT - 1);
-  let rest = [...ids];
-  while (rest.length > 0) {
-    const capacity = Math.max(1, NOTEBOOK_GRID_COLUMN_COUNT - column);
-    runs.push({ column, ids: rest.slice(0, capacity) });
-    rest = rest.slice(capacity);
-    column = base;
-  }
-  return runs;
+function workflowRole(cell: RoundsCell): string | undefined {
+  const value = cell.inputs?.workflowRole;
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function extendChain(
-  start: string,
-  parentsIn: (id: string) => string[],
-  visited: Set<string>,
-  queue: string[],
-): string[] {
-  const chain = [start];
-  let current = start;
-  let [primary, ...branches] = parentsIn(current).filter((id) => !visited.has(id));
-  while (primary !== undefined) {
-    queue.push(...branches);
-    visited.add(primary);
-    chain.unshift(primary);
-    current = primary;
-    [primary, ...branches] = parentsIn(current).filter((id) => !visited.has(id));
-  }
-  return chain;
+function trendingVideoRank(cell: RoundsCell): number | null {
+  const role = workflowRole(cell);
+  if (!role) return null;
+  const match = TRENDING_VIDEO_ROLE.exec(role);
+  return match ? Number(match[1]) : null;
 }
 
-function inputChains(model: NotebookRoundsModel, generatorId: string): string[][] {
-  const inputs = new Set(model.inputsOf.get(generatorId) ?? []);
-  const compare = compareRoundsInputs(model.cellsById);
-  const parentsIn = (id: string) => (model.parents.get(id) ?? []).filter((parent) => inputs.has(parent)).sort(compare);
+function noteRank(cell: RoundsCell): number | null {
+  const role = workflowRole(cell);
+  if (!role) return null;
+  if (role === "trending-summary") return 0;
+  const match = TRENDING_NOTES_ROLE.exec(role);
+  return match ? Number(match[1]) : null;
+}
+
+function byReadingOrder(left: RoundsCell, right: RoundsCell): number {
+  return left.slot.row - right.slot.row
+    || left.slot.column - right.slot.column
+    || compareIds(left.id, right.id);
+}
+
+function compareLooseCells(left: RoundsCell, right: RoundsCell): number {
+  const leftRank = trendingVideoRank(left);
+  const rightRank = trendingVideoRank(right);
+  if (leftRank !== null && rightRank !== null && leftRank !== rightRank) {
+    return leftRank - rightRank;
+  }
+  if (leftRank !== null || rightRank !== null) {
+    return leftRank !== null ? -1 : 1;
+  }
+  return byReadingOrder(left, right);
+}
+
+function compareNoteCells(left: RoundsCell, right: RoundsCell): number {
+  const leftRank = noteRank(left);
+  const rightRank = noteRank(right);
+  if (leftRank !== null && rightRank !== null && leftRank !== rightRank) {
+    return leftRank - rightRank;
+  }
+  if (leftRank !== null || rightRank !== null) {
+    return leftRank !== null ? -1 : 1;
+  }
+  return byReadingOrder(left, right);
+}
+
+function placeGeneratorStage(board: Board, stage: GeneratorRounds, top: number): number {
+  const orderedIds = [stage.generatorId, ...stage.takes.map((take) => take.takeId)];
+  return placePackedRowGroup(board, orderedIds, top);
+}
+
+function stageFinishRows(model: NotebookRoundsModel, stage: GeneratorRounds): string[][] {
+  const finishes = new Set(model.finishesOf.get(stage.generatorId) ?? []);
+  if (finishes.size === 0) return [];
+  const childrenIn = (id: string) =>
+    (model.children.get(id) ?? []).filter((child) => finishes.has(child)).sort(compareIds);
   const visited = new Set<string>();
-  const queue = parentsIn(generatorId);
-  const chains: string[][] = [];
-  while (queue.length > 0) {
-    const start = queue.shift()!;
-    if (visited.has(start)) continue;
-    visited.add(start);
-    chains.push(extendChain(start, parentsIn, visited, queue));
-  }
-  return chains;
-}
-
-function chainRows(chain: readonly string[], width: number): string[][] {
   const rows: string[][] = [];
-  for (let end = chain.length; end > 0; end -= width) rows.push(chain.slice(Math.max(0, end - width), end));
-  return rows;
-}
-
-function sharedInputWidth(model: NotebookRoundsModel): number {
-  const longest = Math.max(0, ...model.generators.flatMap((rounds) =>
-    inputChains(model, rounds.generatorId).map((chain) => chain.length)));
-  return Math.min(MAX_INPUT_COLUMNS, longest);
-}
-
-function roundColumns(rounds: GeneratorRounds): RoundColumn[] {
-  const columns = rounds.rounds.map((round, index) => ({
-    takeIds: round.takeIds,
-    generator: index === rounds.currentRound,
-  }));
-  return rounds.currentRound === -1 ? [...columns, { takeIds: [], generator: true }] : columns;
-}
-
-function finishRows(model: NotebookRoundsModel, rounds: GeneratorRounds): TakeFinishes[] {
-  const finishes = new Set(model.finishesOf.get(rounds.generatorId) ?? []);
-  const childrenIn = (id: string) => (model.children.get(id) ?? []).filter((child) => finishes.has(child)).sort();
-  const visited = new Set<string>();
-  return roundsTakeIds(rounds)
-    .map((takeId) => ({ takeId, rows: treeRows(childrenIn(takeId), childrenIn, visited) }))
-    .filter((entry) => entry.rows.length > 0);
-}
-
-function finishWidth(finishes: readonly TakeFinishes[], inputWidth: number): number {
-  const widest = Math.max(0, ...finishes.flatMap((entry) => entry.rows.map((row) => row.depth + row.ids.length)));
-  return Math.min(MAX_FINISH_COLUMNS, NOTEBOOK_GRID_COLUMN_COUNT - inputWidth - 1, widest);
-}
-
-function placeRoundColumn(board: Board, generatorId: string, column: RoundColumn, row: number, x: number): void {
-  if (column.generator) place(board, generatorId, row, x);
-  else board.taken.add(slotKey(row, x));
-  column.takeIds.forEach((takeId, index) => place(board, takeId, row + 1 + index, x));
-}
-
-function placeRoundGroups(
-  board: Board,
-  generatorId: string,
-  columns: readonly RoundColumn[],
-  top: number,
-  start: number,
-  available: number,
-): number {
-  let row = top;
-  for (let first = 0; first < columns.length; first += available) {
-    const group = columns.slice(first, first + available);
-    group.forEach((column, index) => placeRoundColumn(board, generatorId, column, row, start + index));
-    row += 1 + Math.max(0, ...group.map((column) => column.takeIds.length));
-  }
-  return row;
-}
-
-function placeInputs(board: Board, model: NotebookRoundsModel, generatorId: string, top: number, width: number): number {
-  if (width === 0) return top;
-  const rows = inputChains(model, generatorId).flatMap((chain) => chainRows(chain, width));
-  rows.forEach((ids, index) => ids.forEach((id, offset) => place(board, id, top + index, width - ids.length + offset)));
-  return top + rows.length;
-}
-
-function readingOrder(board: Board): (left: TakeFinishes, right: TakeFinishes) => number {
-  return (left, right) => {
-    const leftSlot = board.slots.get(left.takeId)!;
-    const rightSlot = board.slots.get(right.takeId)!;
-    return leftSlot.row - rightSlot.row || leftSlot.column - rightSlot.column;
-  };
-}
-
-function placeFinishes(board: Board, finishes: readonly TakeFinishes[], start: number): number {
-  let bottom = 0;
-  for (const { takeId, rows } of [...finishes].sort(readingOrder(board))) {
-    const takeRow = board.slots.get(takeId)!.row;
-    for (const treeRow of rows) {
-      for (const run of rowRuns(treeRow.ids, start + treeRow.depth, start)) {
-        const row = firstRowWithRun(board, takeRow, run.column, run.ids.length);
-        run.ids.forEach((id, offset) => place(board, id, row, run.column + offset));
-        bottom = Math.max(bottom, row + 1);
-      }
+  const anchors = [
+    ...stage.takes.map((take) => take.takeId),
+    stage.generatorId,
+  ];
+  for (const anchorId of anchors) {
+    for (const treeRow of treeRows(childrenIn(anchorId), childrenIn, visited)) {
+      rows.push(treeRow.ids);
     }
   }
-  return bottom;
+  const remaining = [...finishes].filter((id) => !visited.has(id)).sort(compareIds);
+  if (remaining.length > 0) {
+    for (const treeRow of treeRows(remaining, childrenIn, visited)) {
+      rows.push(treeRow.ids);
+    }
+  }
+  return rows;
 }
 
-function layoutBand(
+function placeStageFinishes(
   board: Board,
   model: NotebookRoundsModel,
-  rounds: GeneratorRounds,
+  stage: GeneratorRounds,
   top: number,
-  inputWidth: number,
 ): number {
-  const columns = roundColumns(rounds);
-  const finishes = finishRows(model, rounds);
-  const available = NOTEBOOK_GRID_COLUMN_COUNT - inputWidth - finishWidth(finishes, inputWidth);
-  const groupsBottom = placeRoundGroups(board, rounds.generatorId, columns, top, inputWidth, available);
-  const inputsBottom = placeInputs(board, model, rounds.generatorId, top, inputWidth);
-  const finishBottom = placeFinishes(board, finishes, inputWidth + Math.min(columns.length, available));
-  return Math.max(groupsBottom, inputsBottom, finishBottom);
+  let row = top;
+  for (const chain of stageFinishRows(model, stage)) {
+    row = placePackedRowGroup(board, chain, row);
+  }
+  return row;
 }
 
 function leftoverComponents(model: NotebookRoundsModel, ids: readonly string[]): string[][] {
   const remaining = new Set(ids);
   const components: string[][] = [];
-  for (const id of [...ids].sort()) {
+  for (const id of [...ids].sort(compareIds)) {
     if (!remaining.has(id)) continue;
     remaining.delete(id);
     const component = [id];
@@ -256,35 +181,59 @@ function leftoverComponents(model: NotebookRoundsModel, ids: readonly string[]):
   return components;
 }
 
-function placeComponent(board: Board, model: NotebookRoundsModel, component: readonly string[], top: number): number {
+function placeComponent(
+  board: Board,
+  model: NotebookRoundsModel,
+  component: readonly string[],
+  top: number,
+): number {
   const members = new Set(component);
-  const childrenIn = (id: string) => (model.children.get(id) ?? []).filter((child) => members.has(child)).sort();
-  const roots = component.filter((id) => !(model.parents.get(id) ?? []).some((parent) => members.has(parent))).sort();
+  const childrenIn = (id: string) =>
+    (model.children.get(id) ?? []).filter((child) => members.has(child)).sort(compareIds);
+  const roots = component
+    .filter((id) => !(model.parents.get(id) ?? []).some((parent) => members.has(parent)))
+    .sort(compareIds);
   let row = top;
-  for (const treeRow of treeRows([...roots, ...[...component].sort()], childrenIn)) {
-    for (const run of rowRuns(treeRow.ids, treeRow.depth, 0)) {
-      run.ids.forEach((id, offset) => place(board, id, row, run.column + offset));
-      row += 1;
-    }
+  for (const treeRow of treeRows([...roots, ...[...component].sort(compareIds)], childrenIn)) {
+    row = placePackedRowGroup(board, treeRow.ids, row);
   }
   return row;
 }
 
-function byReadingOrder(left: RoundsCell, right: RoundsCell): number {
-  return left.slot.row - right.slot.row || left.slot.column - right.slot.column || compareIds(left.id, right.id);
-}
-
-function placeRest(board: Board, model: NotebookRoundsModel, cells: readonly RoundsCell[], top: number): number {
-  const rest = cells.filter((cell) => cell.type !== "timeline" && !board.slots.has(cell.id));
-  const components = leftoverComponents(model, rest.filter((cell) => isLinkedCell(model, cell.id)).map((cell) => cell.id));
+function placeOtherCells(
+  board: Board,
+  model: NotebookRoundsModel,
+  cells: readonly RoundsCell[],
+  noteIds: ReadonlySet<string>,
+  top: number,
+): number {
+  const rest = cells.filter((cell) =>
+    cell.type !== "timeline" && !board.slots.has(cell.id) && !noteIds.has(cell.id));
+  const linkedIds = rest.filter((cell) => isLinkedCell(model, cell.id)).map((cell) => cell.id);
+  const components = leftoverComponents(model, linkedIds);
   let row = top;
   const singles = new Set(components.filter((component) => component.length === 1).flat());
   for (const component of components.filter((candidate) => candidate.length > 1)) {
     row = placeComponent(board, model, component, row);
   }
-  const loose = rest.filter((cell) => singles.has(cell.id) || !isLinkedCell(model, cell.id)).sort(byReadingOrder);
-  loose.forEach((cell, index) => place(board, cell.id, row + Math.floor(index / NOTEBOOK_GRID_COLUMN_COUNT), index % NOTEBOOK_GRID_COLUMN_COUNT));
-  return row + Math.ceil(loose.length / NOTEBOOK_GRID_COLUMN_COUNT);
+  const loose = rest
+    .filter((cell) => singles.has(cell.id) || !isLinkedCell(model, cell.id))
+    .sort(compareLooseCells)
+    .map((cell) => cell.id);
+  return placePackedRowGroup(board, loose, row);
+}
+
+function placeNotes(
+  board: Board,
+  cells: readonly RoundsCell[],
+  noteIds: ReadonlySet<string>,
+  top: number,
+): number {
+  const notes = cells
+    .filter((cell) => noteIds.has(cell.id) && !board.slots.has(cell.id))
+    .sort(compareNoteCells)
+    .map((cell) => cell.id);
+  return placePackedRowGroup(board, notes, top);
 }
 
 function placeTimelines(board: Board, cells: readonly RoundsCell[], top: number): number {
@@ -295,12 +244,19 @@ function placeTimelines(board: Board, cells: readonly RoundsCell[], top: number)
 
 export function arrangeNotebookRounds(document: RoundsDocument): NotebookRoundsArrangement {
   const model = notebookRoundsModel(document);
-  const board: Board = { slots: new Map(), taken: new Set() };
-  const inputWidth = sharedInputWidth(model);
+  const board: Board = { slots: new Map() };
+  const noteIds = new Set(model.noteIds);
   let row = 0;
-  for (const rounds of model.generators) row = layoutBand(board, model, rounds, row, inputWidth);
-  row = placeRest(board, model, document.cells, row);
+
+  row = placePackedRowGroup(board, model.sourceIds, row);
+  for (const stage of model.generators) {
+    row = placeGeneratorStage(board, stage, row);
+    row = placeStageFinishes(board, model, stage, row);
+  }
+  row = placeOtherCells(board, model, document.cells, noteIds, row);
+  row = placeNotes(board, document.cells, noteIds, row);
   row = placeTimelines(board, document.cells, row);
+
   if (row > NOTEBOOK_GRID_ROW_COUNT) return { ok: false, requiredRows: row };
   return {
     ok: true,

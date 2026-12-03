@@ -126,7 +126,7 @@ describe('last-work placement', () => {
     const cleaned = relayoutNotebookDocument(engine, notebook)
     value(await engine.notebooks.write(cleaned))
     const looseMedia = await place('image', 'late-image')
-    expect(looseMedia.placement).toEqual({ slot: { row: 4, column: 3 }, makeRoom: false })
+    expect(looseMedia.placement).toEqual({ slot: { row: 3, column: 3 }, makeRoom: false })
     const grown = value(engine.notebooks.read(notebookId))
     expect(notebookDocumentsEqual(grown, relayoutNotebookDocument(engine, grown))).toBe(true)
   })

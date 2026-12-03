@@ -1768,7 +1768,7 @@ export function videobookDomainDefs(
     {
       name: "relayout_notebook",
       description:
-        "Arrange cells into rounds: each generator gets a band with its inputs on the left, one column per prompt version in run order (the generator heads its current prompt's column, earlier versions head theirs) with takes stacked under the prompt that made them, and each take's follow-ups such as graphics and posts to its right. Unlinked cells follow, then Timeline rows; goal notebooks keep the goal layout. Migrates legacy inline generate_video / generate_image artifacts into output cells.",
+        "Arrange cells into top-to-bottom causal stages on the 8-column grid: active sources and prep media at the top, each generator anchored in column 1 with its takes left-to-right in chronological order (upstream producers strictly above downstream consumers) and its finish chains (subtitles, graphics, edits, copies, posts) directly underneath, then unlinked media, a dedicated bottom Notes row, and Timeline rows last; goal notebooks keep the goal layout. Migrates legacy inline generate_video / generate_image artifacts into output cells.",
       scope: "book",
       recordsOwnActivity: true,
       schema: {

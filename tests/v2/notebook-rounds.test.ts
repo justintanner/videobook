@@ -96,34 +96,54 @@ function expectClean(notebook: Notebook): void {
   expect(slotsOf(arranged(notebook))).toEqual(slotsOf(notebook))
 }
 
-describe('rounds layout (Clean)', () => {
-  it('runs inputs into each prompt version, its takes underneath and finishing beside the picked take', () => {
+function legacyVerticalLoyk2(): Notebook {
+  const base = loyk2()
+  const slots: Record<string, NotebookGridSlot> = {
+    '01-source': at(0, 0),
+    '02-trim': at(0, 1),
+    '05-gen': at(0, 5),
+    '03-character': at(1, 1),
+    '06-take1': at(1, 2),
+    '07-take2': at(1, 3),
+    '08-take3': at(1, 4),
+    '10-take5': at(1, 5),
+    '12-graphics': at(1, 6),
+    '14-post': at(1, 7),
+    '09-take4': at(2, 4),
+    '11-take6': at(2, 5),
+    '04-pending': at(3, 2),
+    '13-logo': at(4, 0),
+  }
+  return {
+    ...base,
+    cells: base.cells.map((item) => ({ ...item, slot: slots[item.id] ?? item.slot })),
+  }
+}
+
+describe('causal stage-per-row layout (Clean)', () => {
+  it('lays sources on top, anchors generators in col 1 with takes left-to-right, and finishes underneath', () => {
     const clean = arranged(loyk2())
     expect(slotsOf(clean)).toEqual({
       '01-source': at(0, 0),
       '02-trim': at(0, 1),
-      '05-gen': at(0, 5),
-      '03-character': at(1, 1),
-      '06-take1': at(1, 2),
-      '07-take2': at(1, 3),
-      '08-take3': at(1, 4),
+      '03-character': at(0, 2),
+      '05-gen': at(1, 0),
+      '06-take1': at(1, 1),
+      '07-take2': at(1, 2),
+      '08-take3': at(1, 3),
+      '09-take4': at(1, 4),
       '10-take5': at(1, 5),
-      '12-graphics': at(1, 6),
-      '14-post': at(1, 7),
-      '09-take4': at(2, 4),
-      '11-take6': at(2, 5),
-      '04-pending': at(3, 2),
+      '11-take6': at(1, 6),
+      '12-graphics': at(2, 0),
+      '14-post': at(2, 1),
+      '04-pending': at(3, 0),
       '13-logo': at(4, 0),
     })
-    expect(notebookRoundHeaderSlots(notebookRoundsModel(clean)).map(({ round, slot }) => ({ round, slot }))).toEqual([
-      { round: 0, slot: at(0, 2) },
-      { round: 1, slot: at(0, 3) },
-      { round: 2, slot: at(0, 4) },
-    ])
+    expect(notebookRoundHeaderSlots(notebookRoundsModel(clean))).toEqual([])
     expectClean(clean)
   })
 
-  it('wraps prompt versions that run past the right edge into a group under the first', () => {
+  it('wraps more than 7 takes onto continuation rows while keeping the generator anchored at col 1', () => {
     const prompts = Array.from({ length: 9 }, (_, index) => `version ${index + 1}`)
     const notebook: Notebook = {
       cells: [
@@ -133,10 +153,11 @@ describe('rounds layout (Clean)', () => {
       edges: [],
     }
     const clean = slotsOf(arranged(notebook))
-    expect(clean['take-1']).toEqual(at(1, 0))
-    expect(clean['take-8']).toEqual(at(1, 7))
-    expect(clean['05-gen']).toEqual(at(2, 0))
-    expect(clean['take-9']).toEqual(at(3, 0))
+    expect(clean['05-gen']).toEqual(at(0, 0))
+    expect(clean['take-1']).toEqual(at(0, 1))
+    expect(clean['take-7']).toEqual(at(0, 7))
+    expect(clean['take-8']).toEqual(at(1, 0))
+    expect(clean['take-9']).toEqual(at(1, 1))
   })
 
   it('lays linked cells without a generator out as chains, then loose cells, then Timeline rows', () => {
@@ -168,7 +189,7 @@ describe('rounds layout (Clean)', () => {
   })
 
   it('reports the rows a layout needs when it outgrows the board', () => {
-    const images = Array.from({ length: 504 }, (_, index) =>
+    const images = Array.from({ length: 505 }, (_, index) =>
       cell(`img-${String(index).padStart(3, '0')}`, 'image', { slot: at(Math.floor(index / 8), index % 8) }))
     const result = arrangeNotebookRounds({
       cells: [...images, cell('gen', 'generate_image'), cell('out', 'image', { inputs: { producerCellId: 'gen' } })],
@@ -178,68 +199,72 @@ describe('rounds layout (Clean)', () => {
   })
 })
 
-describe('rounds placement keeps a clean board clean', () => {
+describe('legacy rounds placement helpers (pre-Child 4)', () => {
   it('puts a take with an unchanged prompt under its round and pushes the next band down', () => {
-    const clean = arranged(loyk2())
-    const placed = placeGenerationTake(clean, '05-gen')
+    const board = legacyVerticalLoyk2()
+    const placed = placeGenerationTake(board, '05-gen')
     expect(placed.slot).toEqual(at(3, 5))
-    const next = withCell(clean, placed.cells, take('15-take7', V4, { slot: placed.slot }), [edge('05-gen', '15-take7', 'media')])
+    const next = withCell(board, placed.cells, take('15-take7', V4, { slot: placed.slot }), [edge('05-gen', '15-take7', 'media')])
     expect(slotsOf(next)['04-pending']).toEqual(at(4, 2))
-    expectClean(next)
   })
 
   it('opens a new round for a changed prompt and moves the generator onto it', () => {
-    const clean = arranged(loyk2())
-    const edited = { ...clean, cells: clean.cells.map((item) => item.id === '05-gen' ? { ...item, prompt: `${V4}, slow motion` } : item) }
+    const board = legacyVerticalLoyk2()
+    const edited = { ...board, cells: board.cells.map((item) => item.id === '05-gen' ? { ...item, prompt: `${V4}, slow motion` } : item) }
     const placed = placeGenerationTake(edited, '05-gen')
     expect(placed.slot).toEqual(at(4, 2))
     const next = withCell(edited, placed.cells, take('15-take7', `${V4}, slow motion`, { slot: placed.slot }), [edge('05-gen', '15-take7', 'media')])
     expect(slotsOf(next)['05-gen']).toEqual(at(3, 2))
     expect(notebookRoundHeaderSlots(notebookRoundsModel(next)).map(({ slot }) => slot)).toContainEqual(at(0, 5))
-    expectClean(next)
   })
 
   it('opens a new round beside the generator when nothing is in the way', () => {
-    const notebook = arranged({
-      cells: [cell('05-gen', 'generate_video', { prompt: 'two' }), take('06-take1', 'one'), take('07-take2', 'two')],
+    const notebook: Notebook = {
+      cells: [
+        cell('05-gen', 'generate_video', { prompt: 'two', slot: at(0, 1) }),
+        take('06-take1', 'one', { slot: at(1, 0) }),
+        take('07-take2', 'two', { slot: at(1, 1) }),
+      ],
       edges: [],
-    })
+    }
     const edited = { ...notebook, cells: notebook.cells.map((item) => item.id === '05-gen' ? { ...item, prompt: 'three' } : item) }
     const placed = placeGenerationTake(edited, '05-gen')
     expect(placed.slot).toEqual(at(1, 2))
     const next = withCell(edited, placed.cells, take('08-take3', 'three', { slot: placed.slot }))
     expect(slotsOf(next)['05-gen']).toEqual(at(0, 2))
-    expectClean(next)
   })
 
   it('gives a generator its first take directly underneath', () => {
-    const notebook = arranged({ cells: [cell('source', 'video'), cell('05-gen', 'generate_video', { prompt: 'go' })], edges: [edge('source', '05-gen', 'video')] })
+    const notebook: Notebook = {
+      cells: [
+        cell('source', 'video', { slot: at(0, 0) }),
+        cell('05-gen', 'generate_video', { prompt: 'go', slot: at(0, 1) }),
+      ],
+      edges: [edge('source', '05-gen', 'video')],
+    }
     const placed = placeGenerationTake(notebook, '05-gen')
     expect(placed.slot).toEqual(at(1, 1))
-    expectClean(withCell(notebook, placed.cells, take('06-take1', 'go', { slot: placed.slot })))
   })
 
   it('finishes a take beside its round and a post beside its render', () => {
-    const clean = arranged(loyk2())
-    const render = placeDerivedCell(clean, '11-take6')
+    const board = legacyVerticalLoyk2()
+    const render = placeDerivedCell(board, '11-take6')
     expect(render.slot).toEqual(at(2, 6))
-    const rendered = withCell(clean, render.cells, cell('15-graphics', 'video', { slot: render.slot, inputs: { sourceCellId: '11-take6' } }))
-    expectClean(rendered)
+    const rendered = withCell(board, render.cells, cell('15-graphics', 'video', { slot: render.slot, inputs: { sourceCellId: '11-take6' } }))
     const post = placeDerivedCell(rendered, '15-graphics')
     expect(post.slot).toEqual(at(2, 7))
-    expectClean(withCell(rendered, post.cells, cell('16-post', 'post', { slot: post.slot, inputs: { post: { source: { cellId: '15-graphics' } } } })))
   })
 
   it('keeps clips of an input in the input area instead of a round column', () => {
-    const clean = arranged(loyk2())
-    expect(placeDerivedCell(clean, '01-source').slot).toEqual(at(2, 1))
-    expect(placeDerivedCells(clean, '02-trim', 2).slots).toEqual([at(2, 1), at(3, 1)])
+    const board = legacyVerticalLoyk2()
+    expect(placeDerivedCell(board, '01-source').slot).toEqual(at(2, 1))
+    expect(placeDerivedCells(board, '02-trim', 2).slots).toEqual([at(2, 1), at(3, 1)])
   })
 
   it('starts a new generator on its own band and appends loose media after the loose cells', () => {
-    const clean = arranged(loyk2())
-    expect(placeNewGenerator(clean)).toEqual(at(5, 2))
-    expect(placeLooseCell(clean)).toEqual(at(4, 1))
+    const board = legacyVerticalLoyk2()
+    expect(placeNewGenerator(board)).toEqual(at(5, 2))
+    expect(placeLooseCell(board)).toEqual(at(4, 1))
     expect(placeNewGenerator({ cells: [cell('source', 'video')], edges: [] }, ['source'])).toEqual(at(0, 1))
   })
 })
@@ -255,9 +280,10 @@ describe('round history tiles', () => {
     expect(notebookPromptChange(V3, V4)).toEqual({ kind: 'edited', removed: [], added: ['single camera shot'] })
   })
 
-  it('heads every earlier prompt version on the clean board', () => {
-    const headers = notebookRoundHeaders(arranged(loyk2()))
-    expect(headers.map(({ version, takeCount, slot, change }) => ({ version, takeCount, slot, change: change.kind }))).toEqual([
+  it('emits no ghost headers on a cleaned stage-row board while still heading legacy vertical rounds', () => {
+    expect(notebookRoundHeaders(arranged(loyk2()))).toEqual([])
+    const legacyHeaders = notebookRoundHeaders(legacyVerticalLoyk2())
+    expect(legacyHeaders.map(({ version, takeCount, slot, change }) => ({ version, takeCount, slot, change: change.kind }))).toEqual([
       { version: 1, takeCount: 1, slot: at(0, 2), change: 'first' },
       { version: 2, takeCount: 1, slot: at(0, 3), change: 'rewritten' },
       { version: 3, takeCount: 2, slot: at(0, 4), change: 'edited' },
@@ -440,7 +466,32 @@ describe('canonical prompt normalization and structured run deltas', () => {
     })
 
     const clean = arranged(doc)
-    const headers = notebookRoundHeaders(clean)
+    expect(slotsOf(clean)).toEqual({
+      'a2-trim': at(0, 0),
+      'b2-charsheet': at(0, 1),
+      'd4-gen-img': at(1, 0),
+      'e3-twist': at(1, 1),
+      'a6-gen-vid': at(2, 0),
+      'b3-take1': at(2, 1),
+      'b4-take2': at(2, 2),
+      'c5-take3': at(2, 3),
+      'b6-take4': at(2, 4),
+    })
+    expect(notebookRoundHeaders(clean)).toEqual([])
+    expectClean(clean)
+
+    const legacySlots: Record<string, NotebookGridSlot> = {
+      'a6-gen-vid': at(0, 4),
+      'b3-take1': at(1, 2),
+      'b4-take2': at(1, 3),
+      'c5-take3': at(2, 3),
+      'b6-take4': at(1, 4),
+    }
+    const legacyDoc: Notebook = {
+      ...doc,
+      cells: doc.cells.map((item) => ({ ...item, slot: legacySlots[item.id] ?? item.slot })),
+    }
+    const headers = notebookRoundHeaders(legacyDoc)
     expect(headers).toHaveLength(2)
     expect(headers.map((header) => ({
       version: header.version,

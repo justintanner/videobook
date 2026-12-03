@@ -1,0 +1,602 @@
+{
+  "description": "Sanitized snapshot of tiktok-th-2026-11-28 (4 image takes + video take + graphics/post + 8 unused clips + 11 research notes)",
+  "cells": [
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+      "type": "video",
+      "slot": {
+        "row": 0,
+        "column": 0
+      },
+      "label": "#3 malaidiesel95_",
+      "outputArtifactId": "01a21e0e-99d3-77e5-99e1-bc8a79bd927f",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-3",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22a62-721c-7606-b9e5-daa2c0fc1e1b",
+      "type": "image",
+      "slot": {
+        "row": 0,
+        "column": 1
+      },
+      "label": "Frame at 5.033s",
+      "outputArtifactId": "01a22a62-73dd-7158-b793-b573cb78384d",
+      "inputs": {
+        "sourceCellId": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+        "mediaRole": "extract-frame-output",
+        "state": "completed",
+        "atSeconds": 5.033,
+        "frameMode": "time"
+      }
+    },
+    {
+      "id": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "type": "generate_image",
+      "slot": {
+        "row": 0,
+        "column": 3
+      },
+      "prompt": "exactly the same as @image1 but with the man at the pump being the man in the green shirt @image2 210lbs\n",
+      "provider": "kie",
+      "model": "kie:gpt-image-2-6/sunburst-image-to-image",
+      "operation": "edit_image",
+      "tool": "generate_image",
+      "inputs": {
+        "generationMode": "default",
+        "resolvedPrompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs"
+      }
+    },
+    {
+      "id": "01a22a62-da3a-7022-9216-cd90dc58ddfb",
+      "type": "image",
+      "slot": {
+        "row": 1,
+        "column": 1
+      },
+      "outputArtifactId": "01a22a63-7d06-7121-b59d-54cec62adaf5",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22a68-e969-70c5-8c63-79194d4105cb",
+      "type": "image",
+      "slot": {
+        "row": 1,
+        "column": 2
+      },
+      "label": "@n1 image",
+      "prompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs",
+      "provider": "kie",
+      "model": "kie:nano-banana-2-1",
+      "tool": "generate_image",
+      "outputArtifactId": "01a22a68-ecd5-7135-9563-ca661c59ae42",
+      "inputs": {
+        "producerCellId": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+        "mediaRole": "generate-image-output",
+        "acceptedAt": "2026-11-30T03:04:08.283Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs"
+      }
+    },
+    {
+      "id": "01a22a69-2267-76a1-828d-606eca4cec71",
+      "type": "image",
+      "slot": {
+        "row": 2,
+        "column": 1
+      },
+      "label": "@n1 image",
+      "prompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs",
+      "provider": "kie",
+      "model": "kie:nano-banana-2-1",
+      "tool": "generate_image",
+      "outputArtifactId": "01a22a69-2501-7317-b863-1eb420099799",
+      "inputs": {
+        "producerCellId": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+        "mediaRole": "generate-image-output",
+        "acceptedAt": "2026-11-30T03:04:22.877Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs"
+      }
+    },
+    {
+      "id": "01a22a76-f5ed-71d8-a2b5-cb972223143c",
+      "type": "video",
+      "slot": {
+        "row": 2,
+        "column": 3
+      },
+      "label": "Trim 0s-15s",
+      "outputArtifactId": "01a22a77-02d0-7726-bbe7-6426563291af",
+      "inputs": {
+        "sourceCellId": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+        "mediaRole": "cut-clip-output",
+        "outputVersionArtifactIds": [
+          "01a22a77-02d0-7726-bbe7-6426563291af"
+        ],
+        "state": "completed",
+        "durationSeconds": 15,
+        "startSeconds": 0,
+        "endSeconds": 15
+      }
+    },
+    {
+      "id": "01a22a78-f436-744e-9abb-fd3cc1c3ba50",
+      "type": "generate_video",
+      "slot": {
+        "row": 2,
+        "column": 4
+      },
+      "prompt": "exactly like @video1 but with the man in the green shirt subtly dancing while pumping gas @image1",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "operation": "text_to_video",
+      "tool": "generate_video",
+      "inputs": {
+        "generationMode": "r2v",
+        "resolvedPrompt": "exactly like @Video1 but with the man in the green shirt subtly dancing while pumping gas @Image1"
+      }
+    },
+    {
+      "id": "01a22a79-cfc5-75d5-a9e4-c6d60a400c3b",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 4
+      },
+      "label": "@c5 video",
+      "prompt": "exactly like @Video1 but with the man in the green shirt subtly dancing while pumping gas @Image1",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a22a79-d126-77e1-90a7-485f39aaf7ed",
+      "inputs": {
+        "producerCellId": "01a22a78-f436-744e-9abb-fd3cc1c3ba50",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-30T03:22:35.842Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 but with the man in the green shirt subtly dancing while pumping gas @Image1"
+      }
+    },
+    {
+      "id": "01a22a91-38d0-7153-a28b-ec7bf6088f47",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 5
+      },
+      "label": "Wan 3.0 — exactly like @01a22a77-02d0-7726-bbe7-6426563291af but with… — Graphics",
+      "outputArtifactId": "01a22a90-5a91-7205-8f71-240c5aa43ba8",
+      "inputs": {
+        "sourceArtifactId": "01a22a79-d126-77e1-90a7-485f39aaf7ed",
+        "sourceOperation": "video_graphics",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a22a96-74a5-7592-836c-873343adc846",
+      "type": "post",
+      "slot": {
+        "row": 3,
+        "column": 6
+      },
+      "label": "Post · tiktok",
+      "outputArtifactId": "01a22a96-c9de-779b-89fb-804849f3bf89",
+      "inputs": {
+        "post": {
+          "source": {
+            "cellId": "01a22a91-38d0-7153-a28b-ec7bf6088f47",
+            "artifactId": "01a22a90-5a91-7205-8f71-240c5aa43ba8"
+          }
+        }
+      }
+    },
+    {
+      "id": "01a22a69-dca7-72d1-88ac-d17bbb32db1c",
+      "type": "image",
+      "slot": {
+        "row": 4,
+        "column": 2
+      },
+      "label": "@n3 image",
+      "prompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs",
+      "provider": "wavespeed",
+      "model": "wavespeed:microsoft/mai-image-2.7/edit",
+      "tool": "generate_image",
+      "outputArtifactId": "01a22a69-e022-76ce-83cf-36de91d76a68",
+      "inputs": {
+        "producerCellId": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+        "mediaRole": "generate-image-output",
+        "acceptedAt": "2026-11-30T03:05:10.552Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs"
+      }
+    },
+    {
+      "id": "01a22a6a-4a0a-715d-abd2-2f036f41b7f1",
+      "type": "image",
+      "slot": {
+        "row": 5,
+        "column": 2
+      },
+      "label": "@n3 image",
+      "prompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs",
+      "provider": "kie",
+      "model": "kie:gpt-image-2-6/sunburst-image-to-image",
+      "tool": "generate_image",
+      "outputArtifactId": "01a22a6a-4cc2-72bf-ac7a-7f19e16bdfb3",
+      "inputs": {
+        "producerCellId": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+        "mediaRole": "generate-image-output",
+        "acceptedAt": "2026-11-30T03:05:38.568Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly the same as reference image 1 but with the man at the pump being the man in the green shirt reference image 2 210lbs"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1d-72a0-9e05-00d6ebba6b5a",
+      "type": "prompt",
+      "slot": {
+        "row": 6,
+        "column": 0
+      },
+      "label": "Trending summary",
+      "prompt": "# Trending summary",
+      "inputs": {
+        "workflowRole": "trending-summary"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-85e4f81febeb",
+      "type": "video",
+      "slot": {
+        "row": 6,
+        "column": 1
+      },
+      "label": "#1 win.william_official",
+      "outputArtifactId": "01a21e0e-98e1-70ff-adc8-e3fc2593cc1b",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-1",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-89e4e8aff351",
+      "type": "prompt",
+      "slot": {
+        "row": 6,
+        "column": 2
+      },
+      "label": "#1 notes",
+      "prompt": "# #1 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-1"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-931ac52fc730",
+      "type": "prompt",
+      "slot": {
+        "row": 6,
+        "column": 4
+      },
+      "label": "#2 notes",
+      "prompt": "# #2 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-2"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-9a1d86d77883",
+      "type": "prompt",
+      "slot": {
+        "row": 6,
+        "column": 5
+      },
+      "label": "#3 notes",
+      "prompt": "# #3 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-3"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-9cfd74413801",
+      "type": "video",
+      "slot": {
+        "row": 6,
+        "column": 7
+      },
+      "label": "#4 medploy_mp",
+      "outputArtifactId": "01a21e0e-9a46-71f9-8b68-529bfef58fb9",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-4",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-a3359ae62f16",
+      "type": "prompt",
+      "slot": {
+        "row": 7,
+        "column": 0
+      },
+      "label": "#4 notes",
+      "prompt": "# #4 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-4"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-a6b500d60c1b",
+      "type": "video",
+      "slot": {
+        "row": 7,
+        "column": 1
+      },
+      "label": "#5 khonkrungthep",
+      "outputArtifactId": "01a21e0e-9ab0-7552-8142-bcaacfe4d0af",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-5",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-a96c2601279c",
+      "type": "prompt",
+      "slot": {
+        "row": 7,
+        "column": 2
+      },
+      "label": "#5 notes",
+      "prompt": "# #5 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-5"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-afc0ae9c6c04",
+      "type": "video",
+      "slot": {
+        "row": 7,
+        "column": 3
+      },
+      "label": "#6 foremostthailand",
+      "outputArtifactId": "01a21e0e-9b20-75c3-a62b-2b6719e925a0",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-6",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-b01dbac62b7d",
+      "type": "prompt",
+      "slot": {
+        "row": 7,
+        "column": 4
+      },
+      "label": "#6 notes",
+      "prompt": "# #6 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-6"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-b4c49f8a0fb3",
+      "type": "video",
+      "slot": {
+        "row": 7,
+        "column": 5
+      },
+      "label": "#7 shareontable",
+      "outputArtifactId": "01a21e0e-9b8d-72c7-8327-7d23561c8738",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-7",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-b8cc2356d66c",
+      "type": "prompt",
+      "slot": {
+        "row": 7,
+        "column": 6
+      },
+      "label": "#7 notes",
+      "prompt": "# #7 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-7"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-bfa6c3d982e6",
+      "type": "video",
+      "slot": {
+        "row": 7,
+        "column": 7
+      },
+      "label": "#8 julaherbthailand",
+      "outputArtifactId": "01a21e0e-9bef-72a1-9412-b15a007d4c58",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-8",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-c1827989a486",
+      "type": "prompt",
+      "slot": {
+        "row": 8,
+        "column": 0
+      },
+      "label": "#8 notes",
+      "prompt": "# #8 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-8"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-c54032e0ffac",
+      "type": "video",
+      "slot": {
+        "row": 8,
+        "column": 1
+      },
+      "label": "#9 julaherbthailand",
+      "outputArtifactId": "01a21e0e-9c53-74e1-9913-82efa29a8865",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-9",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-caa4a2ea9c34",
+      "type": "prompt",
+      "slot": {
+        "row": 8,
+        "column": 2
+      },
+      "label": "#9 notes",
+      "prompt": "# #9 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-9"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-ccb0fd0736f7",
+      "type": "video",
+      "slot": {
+        "row": 8,
+        "column": 3
+      },
+      "label": "#10 supergtv",
+      "outputArtifactId": "01a21e0e-9cb4-77e5-8055-d2b8ebd709a6",
+      "inputs": {
+        "sourceOperation": "download_video",
+        "workflowRole": "trending-video-10",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21e0e-9d1c-72eb-a61a-d235e5480ef3",
+      "type": "prompt",
+      "slot": {
+        "row": 8,
+        "column": 4
+      },
+      "label": "#10 notes",
+      "prompt": "# #10 notes",
+      "inputs": {
+        "workflowRole": "trending-notes-10"
+      }
+    },
+    {
+      "id": "01a22a62-638a-7753-92d2-ced704d03780",
+      "type": "image",
+      "slot": {
+        "row": 8,
+        "column": 5
+      },
+      "label": "Frame at 1.293s",
+      "outputArtifactId": "01a22a62-64cb-70db-ae04-ac51001c5cff",
+      "inputs": {
+        "sourceCellId": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+        "mediaRole": "extract-frame-output",
+        "state": "completed",
+        "atSeconds": 1.293,
+        "frameMode": "time"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "01a22a62-638a-7753-92d2-d1731c9066f4",
+      "source": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+      "target": "01a22a62-638a-7753-92d2-ced704d03780",
+      "targetInput": "segment"
+    },
+    {
+      "id": "01a22a62-721c-7606-b9e5-df93fe05b22a",
+      "source": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+      "target": "01a22a62-721c-7606-b9e5-daa2c0fc1e1b",
+      "targetInput": "segment"
+    },
+    {
+      "id": "01a22a68-0aee-77fb-b44b-b8ac8d2fbf0d",
+      "source": "01a22a62-721c-7606-b9e5-daa2c0fc1e1b",
+      "target": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a22a68-0aee-77fb-b44b-bc758abb88be",
+      "source": "01a22a62-da3a-7022-9216-cd90dc58ddfb",
+      "target": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "targetInput": "image_2"
+    },
+    {
+      "id": "01a22a68-e969-70c5-8c63-7eec66fe07f0",
+      "source": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "target": "01a22a68-e969-70c5-8c63-79194d4105cb",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22a69-2267-76a1-828d-665588ae5011",
+      "source": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "target": "01a22a69-2267-76a1-828d-606eca4cec71",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22a69-dca7-72d1-88ac-d6995d3072c7",
+      "source": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "target": "01a22a69-dca7-72d1-88ac-d17bbb32db1c",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22a6a-4a0a-715d-abd2-300a7eb081ee",
+      "source": "01a22a68-07dd-721a-91ec-28730d9dbe20",
+      "target": "01a22a6a-4a0a-715d-abd2-2f036f41b7f1",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22a76-f5ee-744b-b68d-fcd091314ac4",
+      "source": "01a21e0e-9d1c-72eb-a61a-9539cd264401",
+      "target": "01a22a76-f5ed-71d8-a2b5-cb972223143c",
+      "targetInput": "segment"
+    },
+    {
+      "id": "01a22a78-f605-71ef-b9f4-078ce5273b42",
+      "source": "01a22a69-2267-76a1-828d-606eca4cec71",
+      "target": "01a22a78-f436-744e-9abb-fd3cc1c3ba50",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a22a78-f605-71ef-b9f4-0b5ee8d8aa27",
+      "source": "01a22a76-f5ed-71d8-a2b5-cb972223143c",
+      "target": "01a22a78-f436-744e-9abb-fd3cc1c3ba50",
+      "targetInput": "video"
+    },
+    {
+      "id": "01a22a79-cfc5-75d5-a9e4-cbc42cf5a1be",
+      "source": "01a22a78-f436-744e-9abb-fd3cc1c3ba50",
+      "target": "01a22a79-cfc5-75d5-a9e4-c6d60a400c3b",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a22a96-74a5-7592-836c-887a5c81b614",
+      "source": "01a22a91-38d0-7153-a28b-ec7bf6088f47",
+      "target": "01a22a96-74a5-7592-836c-873343adc846",
+      "targetInput": "post"
+    }
+  ]
+}

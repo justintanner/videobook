@@ -70,6 +70,9 @@ export interface NotebookRound {
 
 export interface GeneratorRounds {
   generatorId: string;
+  stageIndex: number;
+  stageDepth: number;
+  upstreamGeneratorIds: string[];
   rounds: NotebookRound[];
   currentRound: number;
   takes: NotebookTakeSnapshot[];
@@ -82,6 +85,8 @@ export interface NotebookRoundsModel {
   children: ReadonlyMap<string, readonly string[]>;
   takeOwner: ReadonlyMap<string, string>;
   generators: readonly GeneratorRounds[];
+  sourceIds: readonly string[];
+  noteIds: readonly string[];
   bandOf: ReadonlyMap<string, string>;
   inputsOf: ReadonlyMap<string, readonly string[]>;
   finishesOf: ReadonlyMap<string, readonly string[]>;
@@ -96,6 +101,19 @@ const GENERATOR_TYPES: ReadonlySet<NotebookCellType> = new Set([
 const VIDEO_FAMILY: ReadonlySet<NotebookCellType> = new Set(["video", "concat", "splice", "split_video"]);
 const IMAGE_FAMILY: ReadonlySet<NotebookCellType> = new Set(["image"]);
 const AUDIO_FAMILY: ReadonlySet<NotebookCellType> = new Set(["audio", "extract_audio"]);
+const PUBLISHED_POST_OPERATION = "post_to_x";
+const PREP_MEDIA_ROLES: ReadonlySet<string> = new Set([
+  "cut-clip-output",
+  "extract-frame-output",
+  "extract-audio-output",
+]);
+const PREP_SOURCE_OPERATIONS: ReadonlySet<string> = new Set([
+  "extract_video_clip",
+  "trim_video",
+  "extract_frame",
+  "extract_audio",
+]);
+const TRENDING_NOTES_ROLE = /^trending-notes-\d+$/u;
 
 const PROMPT_TOKEN = /[^\s,.;:!?]+|[,.;:!?]/gu;
 const NOT_RUN = "~";
@@ -286,13 +304,33 @@ function stringInput(cell: RoundsCell, key: string): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function postSourceCellId(cell: RoundsCell): string | undefined {
+function isPostLikeCell(cell: RoundsCell): boolean {
+  return cell.type === "post" || stringInput(cell, "sourceOperation") === PUBLISHED_POST_OPERATION;
+}
+
+function isTrendingNoteCell(cell: RoundsCell): boolean {
+  const role = stringInput(cell, "workflowRole");
+  return role === "trending-summary" || (role !== undefined && TRENDING_NOTES_ROLE.test(role));
+}
+
+function isSourcePrepCell(cell: RoundsCell): boolean {
+  if (cell.type === "extract_audio") return true;
+  const mediaRole = stringInput(cell, "mediaRole");
+  if (mediaRole && PREP_MEDIA_ROLES.has(mediaRole)) return true;
+  const sourceOperation = stringInput(cell, "sourceOperation");
+  return sourceOperation !== undefined && PREP_SOURCE_OPERATIONS.has(sourceOperation);
+}
+
+function postSourceCellId(cell: RoundsCell, owners: ReadonlyMap<string, string>): string | undefined {
   const post = cell.inputs?.post;
   if (!post || typeof post !== "object") return undefined;
   const source = (post as Record<string, unknown>).source;
   if (!source || typeof source !== "object") return undefined;
-  const cellId = (source as Record<string, unknown>).cellId;
-  return typeof cellId === "string" && cellId.length > 0 ? cellId : undefined;
+  const sourceRecord = source as Record<string, unknown>;
+  const cellId = sourceRecord.cellId;
+  if (typeof cellId === "string" && cellId.length > 0) return cellId;
+  const artifactId = sourceRecord.artifactId;
+  return typeof artifactId === "string" && artifactId.length > 0 ? owners.get(artifactId) : undefined;
 }
 
 function versionArtifactIds(cell: RoundsCell): string[] {
@@ -305,7 +343,14 @@ function versionArtifactIds(cell: RoundsCell): string[] {
 function artifactOwners(cells: readonly RoundsCell[]): Map<string, string> {
   const owners = new Map<string, string>();
   for (const cell of cells) {
-    for (const artifactId of [cell.outputArtifactId, ...versionArtifactIds(cell)]) {
+    if (cell.type === "timeline" || isPostLikeCell(cell)) continue;
+    if (cell.outputArtifactId && !owners.has(cell.outputArtifactId)) {
+      owners.set(cell.outputArtifactId, cell.id);
+    }
+  }
+  for (const cell of cells) {
+    if (cell.type === "timeline" || isPostLikeCell(cell)) continue;
+    for (const artifactId of versionArtifactIds(cell)) {
       if (artifactId && !owners.has(artifactId)) owners.set(artifactId, cell.id);
     }
   }
@@ -313,12 +358,14 @@ function artifactOwners(cells: readonly RoundsCell[]): Map<string, string> {
 }
 
 function declaredParents(cell: RoundsCell, owners: ReadonlyMap<string, string>): string[] {
+  if (cell.type === "timeline") return [];
   const artifactId = stringInput(cell, "sourceArtifactId") ?? stringInput(cell, "source_asset_id");
   return [
     stringInput(cell, "producerCellId"),
     stringInput(cell, "sourceCellId"),
-    artifactId === undefined ? undefined : owners.get(artifactId),
-    cell.type === "post" ? postSourceCellId(cell) : undefined,
+    cell.type === "post"
+      ? postSourceCellId(cell, owners)
+      : (artifactId === undefined ? undefined : owners.get(artifactId)),
   ].filter((id): id is string => id !== undefined);
 }
 
@@ -354,6 +401,7 @@ function addLink(links: Map<string, string[]>, from: string, to: string): void {
 function roundsLinks(
   document: RoundsDocument,
   cellsById: ReadonlyMap<string, RoundsCell>,
+  owners: ReadonlyMap<string, string>,
 ): { parents: Map<string, string[]>; children: Map<string, string[]> } {
   const parents = new Map<string, string[]>();
   const children = new Map<string, string[]>();
@@ -363,7 +411,6 @@ function roundsLinks(
     addLink(children, parent, child);
   };
   for (const edge of document.edges) link(edge.source, edge.target);
-  const owners = artifactOwners(document.cells);
   for (const cell of document.cells) {
     for (const parent of declaredParents(cell, owners)) link(parent, cell.id);
   }
@@ -578,6 +625,9 @@ function generatorRounds(
     notebookTakeDelta(index > 0 ? takes[index - 1]! : null, take));
   return {
     generatorId: generator.id,
+    stageIndex: 0,
+    stageDepth: 0,
+    upstreamGeneratorIds: [],
     rounds,
     currentRound: rounds.findIndex((round) => round.key === current),
     takes,
@@ -586,84 +636,300 @@ function generatorRounds(
 }
 
 function bandOrder(rounds: GeneratorRounds): string {
-  return rounds.rounds[0]?.takeIds[0] ?? `${NOT_RUN}${rounds.generatorId}`;
+  return rounds.takes[0]?.takeId ?? `${NOT_RUN}${rounds.generatorId}`;
+}
+
+function compareGeneratorChronology(left: GeneratorRounds, right: GeneratorRounds): number {
+  return compareIds(bandOrder(left), bandOrder(right)) || compareIds(left.generatorId, right.generatorId);
+}
+
+function resolvedRunInputCellIds(
+  takes: readonly NotebookTakeSnapshot[],
+  cellsById: ReadonlyMap<string, RoundsCell>,
+  owners: ReadonlyMap<string, string>,
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const take of takes) {
+    if (!take.runInputs) continue;
+    for (const ref of Object.values(take.runInputs)) {
+      const resolved = cellsById.has(ref.cellId)
+        ? ref.cellId
+        : (ref.artifactId ? owners.get(ref.artifactId) : undefined);
+      if (!resolved || seen.has(resolved) || !linkable(cellsById, resolved)) continue;
+      seen.add(resolved);
+      ids.push(resolved);
+    }
+  }
+  return ids;
+}
+
+function generatorDependencyGraph(
+  generators: readonly GeneratorRounds[],
+  cellsById: ReadonlyMap<string, RoundsCell>,
+  links: { parents: ReadonlyMap<string, readonly string[]>; children: ReadonlyMap<string, readonly string[]> },
+  takeOwner: ReadonlyMap<string, string>,
+  owners: ReadonlyMap<string, string>,
+): { upstream: Map<string, Set<string>>; downstream: Map<string, Set<string>> } {
+  const upstream = new Map<string, Set<string>>();
+  const downstream = new Map<string, Set<string>>();
+  for (const gen of generators) {
+    upstream.set(gen.generatorId, new Set());
+    downstream.set(gen.generatorId, new Set());
+  }
+  for (const gen of generators) {
+    const visited = new Set<string>([gen.generatorId]);
+    const queue: string[] = [
+      ...(links.parents.get(gen.generatorId) ?? []),
+      ...resolvedRunInputCellIds(gen.takes, cellsById, owners),
+    ];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      const cell = cellsById.get(current);
+      if (!cell || cell.type === "timeline") continue;
+      if (isRoundsGenerator(cell)) {
+        if (current !== gen.generatorId && upstream.has(current)) {
+          upstream.get(gen.generatorId)!.add(current);
+          downstream.get(current)!.add(gen.generatorId);
+        }
+        continue;
+      }
+      const owner = takeOwner.get(current);
+      if (owner !== undefined) {
+        if (owner !== gen.generatorId && upstream.has(owner)) {
+          upstream.get(gen.generatorId)!.add(owner);
+          downstream.get(owner)!.add(gen.generatorId);
+        }
+        continue;
+      }
+      for (const parent of links.parents.get(current) ?? []) {
+        if (!visited.has(parent)) queue.push(parent);
+      }
+    }
+  }
+  return { upstream, downstream };
 }
 
 function orderedGenerators(
   document: RoundsDocument,
   cellsById: ReadonlyMap<string, RoundsCell>,
+  links: { parents: ReadonlyMap<string, readonly string[]>; children: ReadonlyMap<string, readonly string[]> },
   takeOwner: ReadonlyMap<string, string>,
+  owners: ReadonlyMap<string, string>,
 ): GeneratorRounds[] {
   const takesBy = new Map<string, string[]>();
   for (const [takeId, generatorId] of takeOwner) {
     takesBy.set(generatorId, [...(takesBy.get(generatorId) ?? []), takeId]);
   }
-  return document.cells
+  const unsorted = document.cells
     .filter(isRoundsGenerator)
-    .map((generator) => generatorRounds(document, generator, takesBy.get(generator.id) ?? [], cellsById))
-    .sort((left, right) => compareIds(bandOrder(left), bandOrder(right)));
+    .map((generator) => generatorRounds(document, generator, takesBy.get(generator.id) ?? [], cellsById));
+  if (unsorted.length === 0) return [];
+  const { upstream, downstream } = generatorDependencyGraph(unsorted, cellsById, links, takeOwner, owners);
+  const indegree = new Map<string, number>();
+  for (const gen of unsorted) {
+    indegree.set(gen.generatorId, upstream.get(gen.generatorId)?.size ?? 0);
+  }
+  const remaining = new Map(unsorted.map((gen) => [gen.generatorId, gen]));
+  const ordered: GeneratorRounds[] = [];
+  while (remaining.size > 0) {
+    const ready = [...remaining.values()]
+      .filter((gen) => (indegree.get(gen.generatorId) ?? 0) === 0)
+      .sort(compareGeneratorChronology);
+    const next = ready[0] ?? [...remaining.values()].sort(compareGeneratorChronology)[0]!;
+    remaining.delete(next.generatorId);
+    ordered.push(next);
+    for (const dependentId of downstream.get(next.generatorId) ?? []) {
+      const current = indegree.get(dependentId);
+      if (current !== undefined && current > 0) indegree.set(dependentId, current - 1);
+    }
+  }
+  const stageIndexById = new Map(ordered.map((gen, index) => [gen.generatorId, index]));
+  const depthById = new Map<string, number>();
+  return ordered.map((gen, stageIndex) => {
+    const upstreamIds = [...(upstream.get(gen.generatorId) ?? [])]
+      .sort((left, right) => (stageIndexById.get(left) ?? 0) - (stageIndexById.get(right) ?? 0));
+    const placedUpstreamDepths = upstreamIds
+      .map((id) => depthById.get(id))
+      .filter((depth): depth is number => depth !== undefined);
+    const stageDepth = placedUpstreamDepths.length === 0 ? 0 : 1 + Math.max(...placedUpstreamDepths);
+    depthById.set(gen.generatorId, stageDepth);
+    return {
+      ...gen,
+      stageIndex,
+      stageDepth,
+      upstreamGeneratorIds: upstreamIds,
+    };
+  });
 }
 
 export function roundsTakeIds(rounds: GeneratorRounds): string[] {
-  return rounds.rounds.flatMap((round) => round.takeIds);
+  return rounds.takes.map((take) => take.takeId);
 }
 
-function claimWalk(
-  start: readonly string[],
-  next: ReadonlyMap<string, readonly string[]>,
-  claimable: (id: string) => boolean,
-  claim: (id: string) => void,
-): void {
-  const queue = start.filter(claimable);
-  queue.forEach(claim);
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    for (const neighbour of next.get(id) ?? []) {
-      if (!claimable(neighbour)) continue;
-      claim(neighbour);
-      queue.push(neighbour);
-    }
-  }
-}
-
-function claimBands(
+function collectStageFinishes(
   generators: readonly GeneratorRounds[],
   cellsById: ReadonlyMap<string, RoundsCell>,
   links: { parents: ReadonlyMap<string, readonly string[]>; children: ReadonlyMap<string, readonly string[]> },
   takeOwner: ReadonlyMap<string, string>,
-): { bandOf: Map<string, string>; inputsOf: Map<string, string[]>; finishesOf: Map<string, string[]> } {
+): { finishOwner: Map<string, string>; finishesOf: Map<string, string[]> } {
+  const latestStageByCell = new Map<string, number>();
+  const canBeFinish = (id: string) => {
+    const cell = cellsById.get(id);
+    return cell !== undefined && !isRoundsGenerator(cell) && !takeOwner.has(id) && cell.type !== "timeline";
+  };
+  generators.forEach((generator, stageIndex) => {
+    const visited = new Set<string>();
+    const queue = [
+      ...roundsTakeIds(generator).flatMap((takeId) => links.children.get(takeId) ?? []),
+      ...(links.children.get(generator.generatorId) ?? []),
+    ].filter(canBeFinish);
+    for (const id of queue) visited.add(id);
+    while (queue.length > 0) {
+      const id = queue.shift()!;
+      const previous = latestStageByCell.get(id);
+      if (previous === undefined || stageIndex > previous) {
+        latestStageByCell.set(id, stageIndex);
+      }
+      for (const child of links.children.get(id) ?? []) {
+        if (!canBeFinish(child) || visited.has(child)) continue;
+        visited.add(child);
+        queue.push(child);
+      }
+    }
+  });
+  const finishOwner = new Map<string, string>();
+  const finishesOf = new Map<string, string[]>(generators.map((generator) => [generator.generatorId, []]));
+  for (const [cellId, stageIndex] of latestStageByCell) {
+    const generatorId = generators[stageIndex]!.generatorId;
+    finishOwner.set(cellId, generatorId);
+    finishesOf.get(generatorId)!.push(cellId);
+  }
+  return { finishOwner, finishesOf };
+}
+
+function orderSources(
+  sourceSet: ReadonlySet<string>,
+  cellsById: ReadonlyMap<string, RoundsCell>,
+  links: { parents: ReadonlyMap<string, readonly string[]>; children: ReadonlyMap<string, readonly string[]> },
+): string[] {
+  if (sourceSet.size === 0) return [];
+  const compare = compareRoundsInputs(cellsById);
+  const parentsIn = (id: string) => (links.parents.get(id) ?? []).filter((parent) => sourceSet.has(parent));
+  const childrenIn = (id: string) => (links.children.get(id) ?? []).filter((child) => sourceSet.has(child)).sort(compare);
+  const roots = [...sourceSet].filter((id) => parentsIn(id).length === 0).sort(compare);
+  const ordered: string[] = [];
+  const visited = new Set<string>();
+  const visit = (id: string): void => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    ordered.push(id);
+    for (const child of childrenIn(id)) {
+      if (visited.has(child)) continue;
+      if (parentsIn(child).every((parent) => visited.has(parent))) {
+        visit(child);
+      }
+    }
+  };
+  roots.forEach(visit);
+  [...sourceSet].filter((id) => !visited.has(id)).sort(compare).forEach(visit);
+  return ordered;
+}
+
+function claimBands(
+  document: RoundsDocument,
+  generators: readonly GeneratorRounds[],
+  cellsById: ReadonlyMap<string, RoundsCell>,
+  links: { parents: ReadonlyMap<string, readonly string[]>; children: ReadonlyMap<string, readonly string[]> },
+  takeOwner: ReadonlyMap<string, string>,
+  owners: ReadonlyMap<string, string>,
+): {
+  sourceIds: string[];
+  noteIds: string[];
+  bandOf: Map<string, string>;
+  inputsOf: Map<string, string[]>;
+  finishesOf: Map<string, string[]>;
+} {
   const bandOf = new Map<string, string>(takeOwner);
-  const inputsOf = new Map<string, string[]>();
-  const finishesOf = new Map<string, string[]>();
-  const claimable = (id: string) => {
+  for (const generator of generators) bandOf.set(generator.generatorId, generator.generatorId);
+
+  const { finishOwner, finishesOf } = collectStageFinishes(generators, cellsById, links, takeOwner);
+  for (const [cellId, generatorId] of finishOwner) bandOf.set(cellId, generatorId);
+
+  const sourceSet = new Set<string>();
+  const inputsOf = new Map<string, string[]>(generators.map((generator) => [generator.generatorId, []]));
+  const claimableSource = (id: string) => {
     const cell = cellsById.get(id);
     return cell !== undefined && !bandOf.has(id) && !isRoundsGenerator(cell) && cell.type !== "timeline";
   };
-  for (const generator of generators) bandOf.set(generator.generatorId, generator.generatorId);
+
   for (const generator of generators) {
     const band = generator.generatorId;
-    const inputs: string[] = [];
-    const finishes: string[] = [];
-    claimWalk(links.parents.get(band) ?? [], links.parents, claimable, (id) => {
+    const inputs = inputsOf.get(band)!;
+    const queue = [
+      ...(links.parents.get(band) ?? []),
+      ...resolvedRunInputCellIds(generator.takes, cellsById, owners),
+    ].filter(claimableSource);
+    const queued = new Set<string>();
+    const claimSource = (id: string) => {
+      if (!claimableSource(id)) return;
       bandOf.set(id, band);
+      sourceSet.add(id);
       inputs.push(id);
-    });
-    claimWalk(roundsTakeIds(generator).flatMap((take) => links.children.get(take) ?? []), links.children, claimable, (id) => {
-      bandOf.set(id, band);
-      finishes.push(id);
-    });
-    inputsOf.set(band, inputs);
-    finishesOf.set(band, finishes);
+    };
+    for (const id of queue) {
+      if (queued.has(id)) continue;
+      queued.add(id);
+      claimSource(id);
+    }
+    for (let index = 0; index < queue.length; index += 1) {
+      const id = queue[index]!;
+      for (const parent of links.parents.get(id) ?? []) {
+        if (!claimableSource(parent) || queued.has(parent)) continue;
+        queued.add(parent);
+        claimSource(parent);
+        queue.push(parent);
+      }
+    }
   }
-  return { bandOf, inputsOf, finishesOf };
+
+  const prepQueue = [...sourceSet];
+  for (let index = 0; index < prepQueue.length; index += 1) {
+    const id = prepQueue[index]!;
+    const band = bandOf.get(id);
+    if (!band) continue;
+    for (const child of links.children.get(id) ?? []) {
+      const childCell = cellsById.get(child);
+      if (!childCell || !claimableSource(child) || !isSourcePrepCell(childCell)) continue;
+      bandOf.set(child, band);
+      sourceSet.add(child);
+      inputsOf.get(band)!.push(child);
+      prepQueue.push(child);
+    }
+  }
+
+  const sourceIds = orderSources(sourceSet, cellsById, links);
+  const hasLinks = (id: string) =>
+    (links.parents.get(id)?.length ?? 0) > 0 || (links.children.get(id)?.length ?? 0) > 0;
+  const noteIds = document.cells
+    .filter((cell) =>
+      cell.type !== "timeline"
+      && !bandOf.has(cell.id)
+      && (isTrendingNoteCell(cell) || (cell.type === "prompt" && !hasLinks(cell.id))))
+    .map((cell) => cell.id);
+
+  return { sourceIds, noteIds, bandOf, inputsOf, finishesOf };
 }
 
 export function notebookRoundsModel(document: RoundsDocument): NotebookRoundsModel {
   const cellsById = new Map(document.cells.map((cell) => [cell.id, cell]));
-  const links = roundsLinks(document, cellsById);
+  const owners = artifactOwners(document.cells);
+  const links = roundsLinks(document, cellsById, owners);
   const takeOwner = takeOwners(document, cellsById);
-  const generators = orderedGenerators(document, cellsById, takeOwner);
-  const claims = claimBands(generators, cellsById, links, takeOwner);
+  const generators = orderedGenerators(document, cellsById, links, takeOwner, owners);
+  const claims = claimBands(document, generators, cellsById, links, takeOwner, owners);
   return {
     cellsById,
     parents: links.parents,
@@ -718,6 +984,11 @@ export function notebookRoundHeaderSlots(model: NotebookRoundsModel): RoundHeade
   const taken = new Set(notebookOccupiedSlots([...model.cellsById.values()]).map(notebookSlotKey));
   const headers: RoundHeaderSlot[] = [];
   for (const rounds of model.generators.filter((candidate) => candidate.rounds.length > 1)) {
+    const generator = model.cellsById.get(rounds.generatorId);
+    if (!generator) continue;
+    if (rounds.takes.some((take) => model.cellsById.get(take.takeId)?.slot.row === generator.slot.row)) {
+      continue;
+    }
     rounds.rounds.forEach((round, index) => {
       const slot = roundHeaderSlot(model, round, taken);
       if (!slot) return;

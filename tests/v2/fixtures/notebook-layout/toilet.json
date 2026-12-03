@@ -1,0 +1,256 @@
+{
+  "description": "Sanitized snapshot of toilet (3 source images + 4 video takes + Subtitles -> Edit -> Graphics -> Post)",
+  "cells": [
+    {
+      "id": "01a21589-694e-766e-9a9b-148de8e35fbe",
+      "type": "image",
+      "slot": {
+        "row": 0,
+        "column": 0
+      },
+      "outputArtifactId": "01a21589-6898-70ce-a8c2-7ad34435cd3a",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "type": "generate_video",
+      "slot": {
+        "row": 0,
+        "column": 3
+      },
+      "prompt": "local Thai is filming a tiktok about this abandoned home, when he films  a man in the green shirt @image3 walks down the stairs @image1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk",
+      "provider": "kie",
+      "model": "kie:bytedance/seedance-2-5",
+      "operation": "text_to_video",
+      "tool": "generate_video",
+      "inputs": {
+        "generationMode": "r2v",
+        "resolvedPrompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt @Image3 walks down the stairs @Image1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk"
+      }
+    },
+    {
+      "id": "01a21589-7de4-753a-b57e-38dd8c347d81",
+      "type": "image",
+      "slot": {
+        "row": 1,
+        "column": 0
+      },
+      "outputArtifactId": "01a21589-7cd7-7458-ae95-aeedd959ab87",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a215a3-53c1-700e-96fc-ab313a6c8180",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 1
+      },
+      "label": "@b1 video",
+      "prompt": "man in the green shirt reference image 3 walks down the stairs reference image 1 and checks his toilet mail box and finds a golden ticket, no talking, realistic",
+      "provider": "machgen",
+      "model": "machgen:Alibaba-Wan-3.0",
+      "tool": "generate_video",
+      "outputArtifactId": "01a215a3-54c5-76d9-9dda-36ca280e2017",
+      "inputs": {
+        "producerCellId": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-26T02:15:55.070Z",
+        "state": "completed",
+        "resolvedPrompt": "man in the green shirt reference image 3 walks down the stairs reference image 1 and checks his toilet mail box and finds a golden ticket, no talking, realistic"
+      }
+    },
+    {
+      "id": "01a215df-99be-71e6-8cb2-179e086d28ab",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 2
+      },
+      "label": "@b1 video",
+      "prompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt reference image 3 walks down the stairs reference image 1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk",
+      "provider": "machgen",
+      "model": "machgen:Alibaba-Wan-3.0",
+      "tool": "generate_video",
+      "outputArtifactId": "01a215df-9b54-740a-8981-24b77e3fb3c8",
+      "inputs": {
+        "producerCellId": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-26T03:21:45.144Z",
+        "state": "completed",
+        "resolvedPrompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt reference image 3 walks down the stairs reference image 1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk"
+      }
+    },
+    {
+      "id": "01a215df-f9ba-7093-b486-69581183392c",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 3
+      },
+      "label": "@b2 video",
+      "prompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt @Image3 walks down the stairs @Image1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk",
+      "provider": "kie",
+      "model": "kie:bytedance/seedance-2-5",
+      "tool": "generate_video",
+      "outputArtifactId": "01a215df-fc33-747c-9d60-697fd71513d4",
+      "inputs": {
+        "producerCellId": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-26T03:22:09.716Z",
+        "state": "completed",
+        "resolvedPrompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt @Image3 walks down the stairs @Image1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk"
+      }
+    },
+    {
+      "id": "01a215ef-24d5-7524-ace6-1bddde304f87",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 4
+      },
+      "label": "@b3 video",
+      "prompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt @Image3 walks down the stairs @Image1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk",
+      "provider": "kie",
+      "model": "kie:bytedance/seedance-2-5",
+      "tool": "generate_video",
+      "outputArtifactId": "01a215ef-2663-7589-b74d-55bdcc2a4b92",
+      "inputs": {
+        "producerCellId": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-26T03:38:43.796Z",
+        "state": "completed",
+        "resolvedPrompt": "local Thai is filming a tiktok about this abandoned home, when he films a man in the green shirt @Image3 walks down the stairs @Image1 and pulling back the lit of the toilet letting out his pet monitor lizard funny but hyper realistic, man in green shirt does not talk"
+      }
+    },
+    {
+      "id": "01a21a9b-fd5d-706a-8f22-7e9b1332b480",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 5
+      },
+      "label": "Seedance 2.5 — local Thai is filming a tiktok about this abandoned home,… — Subtitles (th)",
+      "outputArtifactId": "01a21a9b-4b9f-732e-8641-7baf2b3fe2c1",
+      "inputs": {
+        "sourceArtifactId": "01a215df-fc33-747c-9d60-697fd71513d4",
+        "sourceOperation": "caption_video",
+        "state": "completed",
+        "language": "th"
+      }
+    },
+    {
+      "id": "01a21aa4-f76a-7078-9d59-b2d0fd72e14d",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 6
+      },
+      "label": "Seedance 2.5 — local Thai is filming a tiktok about this abandoned home,… — Subtitles (th) — Auto-edit",
+      "outputArtifactId": "01a21aa4-cd3a-71bb-830d-7b2ba65eae9e",
+      "inputs": {
+        "sourceArtifactId": "01a21a9b-4b9f-732e-8641-7baf2b3fe2c1",
+        "sourceOperation": "auto_edit",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21aa6-7e81-73a1-a48f-fa05c602ec75",
+      "type": "video",
+      "slot": {
+        "row": 1,
+        "column": 7
+      },
+      "label": "Seedance 2.5 — local Thai is filming a tiktok about this abandoned home,… — Subtitles (th) — Auto-edit — Graphics",
+      "outputArtifactId": "01a21aa6-60ab-7600-a74f-2132ff4a13ad",
+      "inputs": {
+        "sourceArtifactId": "01a21aa4-cd3a-71bb-830d-7b2ba65eae9e",
+        "sourceOperation": "video_graphics",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21590-9e4f-75e0-ad82-232bdea449ad",
+      "type": "image",
+      "slot": {
+        "row": 2,
+        "column": 0
+      },
+      "outputArtifactId": "01a21590-9db8-75fa-891e-5e240e78a8ef",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a21aa6-ff74-72f9-8739-5ed9c885f720",
+      "type": "post",
+      "slot": {
+        "row": 2,
+        "column": 7
+      },
+      "label": "Post · tiktok",
+      "outputArtifactId": "01a21aa7-e1c4-77a1-8aa7-c438fbfe3c69",
+      "inputs": {
+        "post": {
+          "source": {
+            "cellId": "01a21aa6-7e81-73a1-a48f-fa05c602ec75",
+            "artifactId": "01a21aa6-60ab-7600-a74f-2132ff4a13ad"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "01a215a1-6142-74df-a4d3-c5dbf2ca41ce",
+      "source": "01a21589-694e-766e-9a9b-148de8e35fbe",
+      "target": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a215a1-6142-74df-a4d3-c828a860b17a",
+      "source": "01a21589-7de4-753a-b57e-38dd8c347d81",
+      "target": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "targetInput": "image_2"
+    },
+    {
+      "id": "01a215a1-6142-74df-a4d3-cca011689ed6",
+      "source": "01a21590-9e4f-75e0-ad82-232bdea449ad",
+      "target": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "targetInput": "image_3"
+    },
+    {
+      "id": "01a215a3-53c1-700e-96fc-ae996fe1cbef",
+      "source": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "target": "01a215a3-53c1-700e-96fc-ab313a6c8180",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a215df-99c0-729a-b4d6-453a5b5b0440",
+      "source": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "target": "01a215df-99be-71e6-8cb2-179e086d28ab",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a215df-f9ba-7093-b486-6dc94fe99c30",
+      "source": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "target": "01a215df-f9ba-7093-b486-69581183392c",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a215ef-24d8-729e-8630-d755ade8ca65",
+      "source": "01a215a1-60a3-768f-97b2-d0186d1cef1d",
+      "target": "01a215ef-24d5-7524-ace6-1bddde304f87",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a21aa6-ff74-72f9-8739-6066434dd5f7",
+      "source": "01a21aa6-7e81-73a1-a48f-fa05c602ec75",
+      "target": "01a21aa6-ff74-72f9-8739-5ed9c885f720",
+      "targetInput": "post"
+    }
+  ]
+}

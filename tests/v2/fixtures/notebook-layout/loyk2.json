@@ -1,0 +1,329 @@
+{
+  "description": "Sanitized snapshot of loyk2 (source + trim + character + 6 video takes + graphics/post + pending gen + unlinked image)",
+  "cells": [
+    {
+      "id": "01a20cac-dbb9-70f9-a856-412ef9be26f1",
+      "type": "video",
+      "slot": {
+        "row": 0,
+        "column": 0
+      },
+      "outputArtifactId": "01a20cac-db76-72ed-b856-3cf03238efa1",
+      "inputs": {
+        "sourceOperation": "download_video"
+      }
+    },
+    {
+      "id": "01a20cae-f297-700e-b96a-a658f06803ad",
+      "type": "video",
+      "slot": {
+        "row": 0,
+        "column": 1
+      },
+      "label": "Trim 0s-15s",
+      "outputArtifactId": "01a20caf-3b25-73fb-8310-5e2cdafe1c71",
+      "inputs": {
+        "sourceCellId": "01a20cac-dbb9-70f9-a856-412ef9be26f1",
+        "mediaRole": "cut-clip-output",
+        "outputVersionArtifactIds": [
+          "01a20caf-3b25-73fb-8310-5e2cdafe1c71"
+        ],
+        "state": "completed",
+        "durationSeconds": 15,
+        "startSeconds": 0,
+        "endSeconds": 15
+      }
+    },
+    {
+      "id": "01a20cad-c56e-7518-abc5-ca8c695383a4",
+      "type": "generate_video",
+      "slot": {
+        "row": 1,
+        "column": 0
+      },
+      "prompt": "Subject image @image1. Motion video @video1. Animate subject. Match motion, timing. Preserve identity, composition. Render coherent video.",
+      "provider": "wavespeed",
+      "model": "wavespeed:minimax/h3/reference-to-video",
+      "operation": "reference_to_video",
+      "tool": "generate_video",
+      "inputs": {
+        "state": "pending",
+        "generationMode": "default"
+      }
+    },
+    {
+      "id": "01a20caf-4ad9-722e-909b-279810338d10",
+      "type": "generate_video",
+      "slot": {
+        "row": 1,
+        "column": 1
+      },
+      "prompt": "exactly like @video1 the man in the green shirt @image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking, single camera shot",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video-prime",
+      "operation": "text_to_video",
+      "tool": "generate_video",
+      "inputs": {
+        "generationMode": "r2v",
+        "resolvedPrompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking, single camera shot"
+      }
+    },
+    {
+      "id": "01a20c93-88c2-71c8-a0ed-bd410faa6edf",
+      "type": "image",
+      "slot": {
+        "row": 2,
+        "column": 0
+      },
+      "outputArtifactId": "01a20c93-95ab-71ee-a2e1-c43fdb957f5f",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a20cf0-c23d-749f-934f-66c9a292c3bb",
+      "type": "image",
+      "slot": {
+        "row": 2,
+        "column": 1
+      },
+      "outputArtifactId": "01a20cf0-db5f-737a-9f14-81b46e944168",
+      "inputs": {
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a20caf-a88f-748c-8679-43587815eb71",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 0
+      },
+      "label": "@b2 video",
+      "prompt": "Subject image @Image1. Motion video @Video1. Animate subject. Match motion, timing. Preserve identity, composition. Render coherent video.",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a20caf-aa0e-72d3-816f-0a23c70ff732",
+      "inputs": {
+        "producerCellId": "01a20caf-4ad9-722e-909b-279810338d10",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-24T08:32:48.270Z",
+        "state": "completed",
+        "resolvedPrompt": "Subject image @Image1. Motion video @Video1. Animate subject. Match motion, timing. Preserve identity, composition. Render coherent video."
+      }
+    },
+    {
+      "id": "01a20cbf-88d4-70f0-b5f7-5bc45f9245ef",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 1
+      },
+      "label": "@b2 video",
+      "prompt": "exactly like @Video1 but replace the pig with the man in the green shirt @Image1 at 10s his boat sinks quickly into the water, realistic, no talking",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a20cbf-89e7-77f4-9bbf-8841ac989819",
+      "inputs": {
+        "producerCellId": "01a20caf-4ad9-722e-909b-279810338d10",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-24T08:50:08.722Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 but replace the pig with the man in the green shirt @Image1 at 10s his boat sinks quickly into the water, realistic, no talking"
+      }
+    },
+    {
+      "id": "01a20ccf-81e9-74f4-8032-fa2cc71a9f56",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 2
+      },
+      "label": "@b2 video",
+      "prompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video-prime",
+      "tool": "generate_video",
+      "outputArtifactId": "01a20ccf-833f-74cd-a3bd-05ff58a9bc29",
+      "inputs": {
+        "producerCellId": "01a20caf-4ad9-722e-909b-279810338d10",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-24T09:07:35.527Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking"
+      }
+    },
+    {
+      "id": "01a20cd1-3082-7169-a418-51c818f39146",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 3
+      },
+      "label": "@b2 video",
+      "prompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a20cd1-340a-75df-bfc8-e7382fcd73a9",
+      "inputs": {
+        "producerCellId": "01a20caf-4ad9-722e-909b-279810338d10",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-24T09:09:25.756Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking"
+      }
+    },
+    {
+      "id": "01a20ce0-8eab-774f-a9ca-a36a5a6e5204",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 4
+      },
+      "label": "@b2 video",
+      "prompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking, single camera shot",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video",
+      "tool": "generate_video",
+      "outputArtifactId": "01a20ce0-90ab-7212-8c2a-7d2a6f72afed",
+      "inputs": {
+        "producerCellId": "01a20caf-4ad9-722e-909b-279810338d10",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-24T09:26:12.906Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking, single camera shot"
+      }
+    },
+    {
+      "id": "01a20ce0-b08b-760f-85f6-af5550e89422",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 5
+      },
+      "label": "@b2 video",
+      "prompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking, single camera shot",
+      "provider": "kie",
+      "model": "kie:wan/3-0-video-prime",
+      "tool": "generate_video",
+      "outputArtifactId": "01a20ce0-b319-73aa-827e-67fdd8f73168",
+      "inputs": {
+        "producerCellId": "01a20caf-4ad9-722e-909b-279810338d10",
+        "mediaRole": "generate-video-output",
+        "acceptedAt": "2026-11-24T09:26:21.578Z",
+        "state": "completed",
+        "resolvedPrompt": "exactly like @Video1 the man in the green shirt @Image1 gets in the boat with the pig at 10s his boat sinks quickly into the water, realistic, no talking, single camera shot"
+      }
+    },
+    {
+      "id": "01a20cf3-807d-74d0-951c-a066fdd8607c",
+      "type": "video",
+      "slot": {
+        "row": 3,
+        "column": 6
+      },
+      "label": "Wan 3.0 — exactly like @01a20caf-3b25-73fb-8310-5e2cdafe1c71 the man… — Graphics",
+      "outputArtifactId": "01a20cf3-41e8-736f-acd6-ef7e4c654b48",
+      "inputs": {
+        "sourceArtifactId": "01a20ce0-90ab-7212-8c2a-7d2a6f72afed",
+        "sourceOperation": "video_graphics",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "01a20cf4-6f55-7065-97a2-864bb110ee3f",
+      "type": "post",
+      "slot": {
+        "row": 4,
+        "column": 0
+      },
+      "label": "Post · tiktok",
+      "outputArtifactId": "01a20cf4-df91-7038-ada5-66676a124e51",
+      "inputs": {
+        "post": {
+          "source": {
+            "cellId": "01a20cf3-807d-74d0-951c-a066fdd8607c",
+            "artifactId": "01a20cf3-41e8-736f-acd6-ef7e4c654b48"
+          }
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "01a20cad-c5a7-713d-b56a-d13e6f59d128",
+      "source": "01a20c93-88c2-71c8-a0ed-bd410faa6edf",
+      "target": "01a20cad-c56e-7518-abc5-ca8c695383a4",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a20cad-c5a7-713d-b56a-d484dff495b5",
+      "source": "01a20cac-dbb9-70f9-a856-412ef9be26f1",
+      "target": "01a20cad-c56e-7518-abc5-ca8c695383a4",
+      "targetInput": "video"
+    },
+    {
+      "id": "01a20cae-f297-700e-b96a-a80c6eb864fa",
+      "source": "01a20cac-dbb9-70f9-a856-412ef9be26f1",
+      "target": "01a20cae-f297-700e-b96a-a658f06803ad",
+      "targetInput": "segment"
+    },
+    {
+      "id": "01a20caf-4b19-7461-a88b-62333e100bed",
+      "source": "01a20cae-f297-700e-b96a-a658f06803ad",
+      "target": "01a20caf-4ad9-722e-909b-279810338d10",
+      "targetInput": "video"
+    },
+    {
+      "id": "01a20caf-4b1a-756e-9fea-d82044a1b0e3",
+      "source": "01a20c93-88c2-71c8-a0ed-bd410faa6edf",
+      "target": "01a20caf-4ad9-722e-909b-279810338d10",
+      "targetInput": "image"
+    },
+    {
+      "id": "01a20caf-a88f-748c-8679-46ee76ba4c9a",
+      "source": "01a20caf-4ad9-722e-909b-279810338d10",
+      "target": "01a20caf-a88f-748c-8679-43587815eb71",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a20cbf-88d4-70f0-b5f7-5f828d01fe5c",
+      "source": "01a20caf-4ad9-722e-909b-279810338d10",
+      "target": "01a20cbf-88d4-70f0-b5f7-5bc45f9245ef",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a20ccf-81e9-74f4-8032-ff0c23ecde0c",
+      "source": "01a20caf-4ad9-722e-909b-279810338d10",
+      "target": "01a20ccf-81e9-74f4-8032-fa2cc71a9f56",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a20cd1-3083-758d-9161-c9effdf4bd46",
+      "source": "01a20caf-4ad9-722e-909b-279810338d10",
+      "target": "01a20cd1-3082-7169-a418-51c818f39146",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a20ce0-8eab-774f-a9ca-a7d2c9f25304",
+      "source": "01a20caf-4ad9-722e-909b-279810338d10",
+      "target": "01a20ce0-8eab-774f-a9ca-a36a5a6e5204",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a20ce0-b08b-760f-85f6-b1d864a7b98c",
+      "source": "01a20caf-4ad9-722e-909b-279810338d10",
+      "target": "01a20ce0-b08b-760f-85f6-af5550e89422",
+      "targetInput": "media"
+    },
+    {
+      "id": "01a20cf4-6f56-76ca-a43d-b1f671e3bd0c",
+      "source": "01a20cf3-807d-74d0-951c-a066fdd8607c",
+      "target": "01a20cf4-6f55-7065-97a2-864bb110ee3f",
+      "targetInput": "post"
+    }
+  ]
+}

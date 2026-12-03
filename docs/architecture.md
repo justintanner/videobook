@@ -14,13 +14,19 @@ Book roots live under `VIDEOBOOK_LIBRARY_DIR`. Per-book schedules use engine run
 
 The client compiles with `tsconfig.app.json`, the Vite config with `tsconfig.node.json`, and the server with `server/tsconfig.json`. Library versions are in `package.json` and `server/package.json`.
 
-## Notebook layout: rounds
+## Notebook layout: causal stages
 
-The model is `server/src/notebook-rounds.ts`, with `notebook-rounds-arrange.ts` for Clean/`relayout_notebook` and `notebook-rounds-placement.ts` for every new cell.
+The layout model lives in `server/src/notebook-rounds.ts`, with `server/src/notebook-rounds-arrange.ts` for Clean/`relayout_notebook` and `server/src/notebook-rounds-placement.ts` for incremental placement of new cells.
 
-Each generator gets a band: its input chains end at the left, its takes stack in one column per prompt version (grouped by prompt text, in run order; the generator heads its current prompt's column, earlier versions get a history tile drawn by `NotebookGridBoard` from `src/videobook/notebook-round-headers.ts`), and a take's follow-ups (renders, posts) run right of the rounds.
+`notebookRoundsModel()` builds the causal lineage graph from explicit `NotebookEdge`s, take ownership (`producerCellId` / `media` edges), derived lineage (`sourceCellId`, `sourceArtifactId`, `post.source`), and historical per-take `inputs.runInputs`. It derives the generator dependency DAG across stages, takes, and intermediate derived cells, then topologically orders upstream generator stages strictly before downstream consumers (breaking ties chronologically by earliest take ID, with unrun generators placed after run stages).
 
-Derived media goes beside its source, then down the child column; unlinked cells pack after the bands; Timeline rows come last; goal notebooks keep `notebook-goal-layout.ts`. New placement code should call these helpers, not scan the grid itself.
+Clean / `relayout_notebook` (`arrangeNotebookRounds()`) arranges every non-goal notebook onto the 8-column grid (`@a1`–`@bl8`, up to 64 rows) in top-to-bottom causal bands with zero alignment holes and zero overlaps:
+- **Sources & prep media** pack left-to-right at the top (`Row a`+) in source-chain order, including derived prep trims/frames of active source clips.
+- **Generator stages** follow in topological order: each generator stays anchored in column 1 (`col 0`) and its takes run left-to-right in unbroken chronological order (`cols 1–7`, wrapping to column 1 on continuation rows when a stage exceeds 7 takes). Stage-row generators emit no virtual ghost round-header tiles (`notebookRoundHeaderSlots()` only produces legacy headers for un-cleaned vertical-rounds layouts).
+- **Stage finishes** (`Subtitles`, `Graphics`, `Edit`, `Clean OSG`, `Copy`, `Post`, and intermediate frames extracted from takes) sit directly beneath the latest generator stage that feeds them, one left-to-right chain per row starting at column 1 so finishes stay attached to their producing stage without colliding into neighboring stages or inverting downstream consumers.
+- **Other cells** (non-generator linked chains and unlinked media, with research clips sorted by rank) follow the stages; **Notes** (`Trending summary`, `#N notes`, and standalone `prompt` notes) occupy a dedicated bottom Notes section; **Timeline** rows remain full-width at the very bottom.
+
+Goal notebooks stay on `server/src/notebook-goal-layout.ts`. New placement code should call the layout/placement helpers rather than scanning the grid itself.
 
 When `video_graphics`, `caption_video`, `edit_video` or `remove_video_graphics` renders a copy, an explicit `notebook_id` selects its destination. Otherwise the request uses the active notebook if it contains the source, then the sole notebook containing it. The render returns the output cell ID and grid address. If no notebook qualifies or several qualify without an active match, the rendered asset remains in the book and the completed result carries a placement warning. `placeRenderedCell` (`server/src/jobs/_render-output.ts`) and `duplicate_asset` (`server/src/tools/duplicate-asset.ts`) record `inputs.sourceCellId` on the derived cell and append a typed `NotebookEdge` (`subtitles`, `graphics`, `edit`, `cleanup`, `copy`) from its source cell idempotently; `src/videobook/notebook-route-tags.ts` and `src/videobook/notebook-draft.ts` also backfill read-time parent routes, outgoing route chips, and step badges (`Subtitles`, `Graphics`, `Edit`, `Clean OSG`, `Copy`) for legacy `sourceArtifactId`-only cells.
 

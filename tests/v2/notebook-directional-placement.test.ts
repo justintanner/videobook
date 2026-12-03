@@ -393,18 +393,20 @@ describe('rounds canvas placement', () => {
 
     const after = value(engine.notebooks.read(notebook.id))
     const slotOf = (id: string) => after.cells.find((cell) => cell.id === id)?.slot
-    expect(images.slice(0, 3).map((image) => slotOf(image.id))).toEqual([0, 1, 2].map((row) => ({ row, column: 0 })))
+    expect(images.slice(0, 3).map((image) => slotOf(image.id))).toEqual([0, 1, 2].map((column) => ({ row: 0, column })))
     expect(generateVideos.map((tile) => slotOf(tile.id)))
-      .toEqual([0, 3, 5, 7, 9].map((row) => ({ row, column: 1 })))
+      .toEqual([1, 2, 3, 5, 7].map((row) => ({ row, column: 0 })))
+    expect(slotOf(extractA.id)).toEqual({ row: 4, column: 0 })
+    expect(slotOf(extractB.id)).toEqual({ row: 6, column: 0 })
     for (const tile of generateVideos) {
       const output = findGenerateVideoOutput(after, tile.id)
       expect(output).not.toBeNull()
       const tileSlot = slotOf(tile.id)!
-      expect(output!.outputCell.slot).toEqual({ row: tileSlot.row + 1, column: tileSlot.column })
+      expect(output!.outputCell.slot).toEqual({ row: tileSlot.row, column: tileSlot.column + 1 })
       expect(output!.outputCell.outputArtifactId).toBeTruthy()
       expect(after.cells.find((cell) => cell.id === tile.id)?.outputArtifactId).toBeUndefined()
     }
-    expect([images[3]!, extractA, extractB, source].every((cell) => slotOf(cell.id)!.row >= 11)).toBe(true)
+    expect([images[3]!, source].every((cell) => slotOf(cell.id)!.row === 8)).toBe(true)
     expect(after.edges.length).toBe(originalEdgeCount + 5)
     const clean = planNotebookArrangement(after)
     expect(clean.ok && new Map(clean.slots.map(({ id, row, column }) => [id, { row, column }])))
@@ -464,7 +466,8 @@ describe('rounds canvas placement', () => {
     expect(relaid.cells.filter((cell) => cell.type === 'image')).toHaveLength(6)
     for (const generator of relaid.cells.filter((cell) => cell.type === 'generate_video')) {
       const output = findGenerateVideoOutput(relaid, generator.id)
-      expect(output?.outputCell.slot.row).toBeGreaterThan(generator.slot.row)
+      expect(generator.slot.column).toBe(0)
+      expect(output?.outputCell.slot).toEqual({ row: generator.slot.row, column: 1 })
     }
     expect(planNotebookArrangement(relaid)).toMatchObject({ ok: true })
     const clean = planNotebookArrangement(relaid)
@@ -972,7 +975,7 @@ describe('rounds canvas placement', () => {
     expect(imageOutput!.outputCell.inputs?.producerCellId).toBe(genImage.id)
     expect(imageOutput!.outputEdge.targetInput).toBe('media')
     expect(tile.slot).toEqual({ row: 0, column: 0 })
-    expect(imageOutput!.outputCell.slot).toEqual({ row: 1, column: 0 })
+    expect(imageOutput!.outputCell.slot).toEqual({ row: 0, column: 1 })
 
     const genVideo = engine.notebooks.createCell({
       type: 'generate_video',
@@ -1008,9 +1011,9 @@ describe('rounds canvas placement', () => {
     expect(videoTile.outputArtifactId).toBeUndefined()
     expect(videoOutput.outputCell.outputArtifactId).toBe(videoArtifact.artifactId)
     expect(after.cells.find((cell) => cell.id === genImage.id)?.slot).toEqual({ row: 0, column: 0 })
-    expect(liveImageOutput.outputCell.slot).toEqual({ row: 1, column: 0 })
-    expect(videoTile.slot).toEqual({ row: 2, column: 0 })
-    expect(videoOutput.outputCell.slot).toEqual({ row: 3, column: 0 })
+    expect(liveImageOutput.outputCell.slot).toEqual({ row: 0, column: 1 })
+    expect(videoTile.slot).toEqual({ row: 1, column: 0 })
+    expect(videoOutput.outputCell.slot).toEqual({ row: 1, column: 1 })
 
     const again = relayoutNotebookDocument(engine, after)
     expect(notebookDocumentsEqual(after, again)).toBe(true)
@@ -1166,7 +1169,7 @@ describe('rounds canvas placement', () => {
     expect(audioOutput!.outputCell.inputs?.producerCellId).toBe(genAudio.id)
     expect(audioOutput!.outputEdge.targetInput).toBe('media')
     expect(tile.slot).toEqual({ row: 0, column: 0 })
-    expect(audioOutput!.outputCell.slot).toEqual({ row: 1, column: 0 })
+    expect(audioOutput!.outputCell.slot).toEqual({ row: 0, column: 1 })
   })
 
   it('records ensure_generate_audio_output during run-notebook preflight', async () => {

@@ -247,8 +247,8 @@ describe('notebook rounds auto-arrange', () => {
       .toBe(true)
   })
 
-  it('rejects a rounds layout that needs extra rows even with fewer than 512 cells', () => {
-    const images = Array.from({ length: 504 }, (_, index) =>
+  it('rejects a causal stage layout that needs extra rows even with fewer than 512 cells', () => {
+    const images = Array.from({ length: 505 }, (_, index) =>
       cell(
         `img-${String(index).padStart(3, '0')}`,
         index % 64,
@@ -355,8 +355,8 @@ describe('notebook rounds auto-arrange', () => {
       if (!planned.ok) return
       expect(assignmentMap(planned)).toEqual(new Map([
         [image.id, { row: 0, column: 0 }],
-        [generateImage.id, { row: 0, column: 1 }],
-        [video.id, { row: 1, column: 0 }],
+        [generateImage.id, { row: 1, column: 0 }],
+        [video.id, { row: 2, column: 0 }],
       ]))
       expect(before.cells.find((item) => item.id === generateImage.id)?.prompt)
         .toBe(seededPrompt)

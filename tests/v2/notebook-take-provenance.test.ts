@@ -417,11 +417,31 @@ describe("notebook take provenance, canonical prompts, and clean labels", () => 
     expect(arranged.ok).toBe(true);
     if (arranged.ok) {
       const slots = new Map(arranged.slots.map(({ id, row, column }) => [id, { row, column }]));
+      expect(slots.get(trimCell.id)).toEqual({ row: 0, column: 0 });
+      expect(slots.get(charsheetCell.id)).toEqual({ row: 0, column: 1 });
+      expect(slots.get(twistCell.id)).toEqual({ row: 0, column: 2 });
+      expect(slots.get(generator.id)).toEqual({ row: 1, column: 0 });
+      expect(slots.get(take1.id)).toEqual({ row: 1, column: 1 });
+      expect(slots.get(take2.id)).toEqual({ row: 1, column: 2 });
+      expect(slots.get(take3.id)).toEqual({ row: 1, column: 3 });
+      expect(slots.get(take4.id)).toEqual({ row: 1, column: 4 });
       const cleanDoc = {
         ...doc,
         cells: doc.cells.map((cell) => ({ ...cell, slot: slots.get(cell.id) ?? cell.slot })),
       };
-      const headers = notebookRoundHeaders(cleanDoc);
+      expect(notebookRoundHeaders(cleanDoc)).toEqual([]);
+      const legacyVerticalSlots = new Map([
+        [generator.id, { row: 0, column: 4 }],
+        [take1.id, { row: 1, column: 2 }],
+        [take2.id, { row: 1, column: 3 }],
+        [take3.id, { row: 2, column: 3 }],
+        [take4.id, { row: 1, column: 4 }],
+      ]);
+      const legacyDoc = {
+        ...doc,
+        cells: doc.cells.map((cell) => ({ ...cell, slot: legacyVerticalSlots.get(cell.id) ?? cell.slot })),
+      };
+      const headers = notebookRoundHeaders(legacyDoc);
       expect(headers).toHaveLength(2);
       expect(headers.map((header) => header.version)).toEqual([1, 2]);
       expect(headers[1]?.takeCount).toBe(2);
