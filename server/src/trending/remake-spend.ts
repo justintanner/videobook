@@ -13,6 +13,7 @@ interface Attempt {
   at: string;
   estimateUsd: number;
   chargedUsd?: number;
+  truncated?: boolean;
   requestId?: string;
 }
 
@@ -65,7 +66,7 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
     const accounted = book.actualUsd + book.estimateUsd - book.settledEstimateUsd + missingEstimates;
     return { recordedUsd: booked, pendingUsd: Math.max(reserved, book.pendingUsd, accounted - booked) };
   };
-  const check = (kind: Attempt["kind"], quote: CostEstimate, candidate?: string) => {
+  const check = (kind: Attempt["kind"], quote: CostEstimate, candidate?: string, generationHeadroom?: number) => {
     const schedule = readSchedule(control);
     if (!schedule?.enabled || schedule.scheduleId !== scheduleId || !schedule.remake?.enabled) throw new Error("Remake is switched off");
     if ([control, day].some((engine) => engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true)) throw new Error("Book automation is paused");
@@ -87,12 +88,14 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
     const charges = (entries: Attempt[]) => entries.reduce((sum, entry) => sum + (entry.chargedUsd ?? entry.estimateUsd), 0);
     const committed = Math.max(book.recordedUsd + book.pendingUsd + charges(otherDates), charges(nightly));
     const remaining = (cap ?? 0) - committed;
-    if (!Number.isFinite(remaining) || quote.usd > remaining + 1e-9) {
-      const label = kind === "generation" ? "HeyGen" : "Candidate";
-      throw new Error(`${label} estimate ($${quote.usd.toFixed(2)}) exceeds remaining nightly budget ($${Math.max(0, remaining).toFixed(2)})`);
+    if (nightly.some((entry) => entry.truncated)) throw new Error("Candidate understanding was truncated this night");
+    const required = quote.usd + (generationHeadroom ?? 0);
+    if (!Number.isFinite(remaining) || required > remaining + 1e-9) {
+      const label = kind === "generation" ? "HeyGen" : generationHeadroom ? "Candidate plus 15s HeyGen" : "Candidate";
+      throw new Error(`${label} estimate ($${required.toFixed(2)}) exceeds remaining nightly budget ($${Math.max(0, remaining).toFixed(2)})`);
     }
     const entries = attempts();
-    if (kind === "generation" && [...nightly, ...entries].some((entry) => entry.kind === kind)) {
+    if ((kind === "generation" || generationHeadroom !== undefined) && [...nightly, ...entries].some((entry) => entry.kind === "generation")) {
       throw new Error("One HeyGen generation has already been attempted for this night or date");
     }
     if (kind === "understanding" && (nightly.filter((entry) => entry.kind === kind).length >= MAX_REMAKE_CANDIDATES_CHECKED
@@ -100,8 +103,8 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
       || entries.some((entry) => entry.candidate === candidate))) throw new Error("Candidate check limit reached");
     return { at, night, nightKey, dates, estimateUsd: quote.usd };
   };
-  const reserve = (kind: Attempt["kind"], quote: CostEstimate, usageId: string, artifactId: string, candidate?: string) => {
-    const { at, night, nightKey, dates, estimateUsd } = check(kind, quote, candidate);
+  const reserve = (kind: Attempt["kind"], quote: CostEstimate, usageId: string, artifactId: string, candidate?: string, generationHeadroom?: number) => {
+    const { at, night, nightKey, dates, estimateUsd } = check(kind, quote, candidate, generationHeadroom);
     if (!dates.includes(run.date)) write(control, nightKey, [...dates, run.date]);
     const attempt: Attempt = { night, usageId, artifactId, kind, estimateUsd, at: at.toISOString(), ...(candidate ? { candidate } : {}) };
     if (kind === "generation") write(control, generationKey, attempt);
@@ -114,5 +117,7 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
       write(control, generationKey, generation);
     }
   };
-  return { check, reserve, totals, accepted, generation: () => generationReceipt(control, scheduleId, run.date) };
+  const truncated = (candidate: string) => write(control, key(run.date), candidates(run.date).map((entry) =>
+    entry.candidate === candidate ? { ...entry, truncated: true } : entry));
+  return { check, reserve, totals, accepted, truncated, generation: () => generationReceipt(control, scheduleId, run.date) };
 }

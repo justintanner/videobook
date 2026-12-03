@@ -4,7 +4,7 @@ import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
 import { initializeRemakeEnabledAt, localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
 import { generationReceipt } from "./remake-spend.js";
-import { isPaidAutomaticCut, isRemakeResumable } from "./remake-config.js";
+import { isPaidAutomaticCut, isRemakeResumable, isRemakeTakeCollected } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
 
@@ -84,17 +84,26 @@ export function createTrendingScheduler(options: {
       : await listBookEngines({ purpose: "trending-scheduler" });
     for (const engine of engines) {
       if (stopped) return;
-      if (engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) continue;
+      const paused = engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true;
       const savedSchedule = readSchedule(engine);
       const schedule = savedSchedule?.remake?.enabled && !savedSchedule.remake.enabledAt
         ? await initializeRemakeEnabledAt(engine, now) : savedSchedule;
-      if (!schedule?.enabled) continue;
+      if (!schedule) continue;
       const bookId = engine.book.get().bookId;
       const cursorKey = `trending.scheduler.${schedule.scheduleId}`;
       const cursor = engine.settings.get<string>(cursorKey);
       const from = cursor ? Date.parse(cursor) + 60_000 : Date.parse(schedule.createdAt);
-      if (cursor && from > now.getTime()) continue;
       try {
+        const paidDates = new Set<string>();
+        for (const run of readRuns(engine)) {
+          const remake = run.remake;
+          if (!remake || !isRemakeResumable(remake) || !(remake.generationAttempted || generationReceipt(engine, schedule.scheduleId, run.date))) continue;
+          paidDates.add(run.date);
+          if (remake.nextPollAt && Date.parse(remake.nextPollAt) > now.getTime()) continue;
+          if (isRemakeTakeCollected(remake) && (paused || !schedule.enabled || !schedule.remake?.enabled)) continue;
+          await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, { type: "trending_remake", bookId, date: run.date });
+        }
+        if (paused || !schedule.enabled || (cursor && from > now.getTime())) continue;
         let retentionDate: string | undefined;
         for (const event of dueEvents(schedule, from, now.getTime())) {
           if (stopped) return;
@@ -115,16 +124,15 @@ export function createTrendingScheduler(options: {
         const keepFrom = retentionStart(localDate(now, schedule.timezone), schedule.retentionDays);
         const runs = readRuns(engine);
         for (const run of runs) {
-          const collecting = Boolean((run.remake?.generationAttempted || generationReceipt(engine, schedule.scheduleId, run.date)) && isRemakeResumable(run.remake));
-          if (keepFrom && run.date < keepFrom && !collecting) continue;
+          if (keepFrom && run.date < keepFrom) continue;
           if (!run.completed) continue;
           if (hasUnsettledDownloads(schedule, run, now)) {
             await enqueue(`trending-retry:${schedule.scheduleId}:${run.date}:${Math.floor(now.getTime() / 60_000)}`, {
               type: "trending_retry", bookId: run.dayBookId, controlBookId: bookId, date: run.date,
             });
-            if (!collecting) continue;
+            continue;
           }
-          if (schedule.remake?.enabled && (collecting || ((!run.remake || isRemakeResumable(run.remake)) && isPaidAutomaticCut(schedule, run, runs, now)))) {
+          if (!paidDates.has(run.date) && schedule.remake?.enabled && (!run.remake || isRemakeResumable(run.remake)) && isPaidAutomaticCut(schedule, run, runs, now)) {
             await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, {
               type: "trending_remake", bookId, date: run.date,
             });

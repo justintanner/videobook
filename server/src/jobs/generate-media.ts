@@ -131,13 +131,6 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   const refs = { ...uploaded, sourceVideoIds: [...source.sourceVideoIds, ...uploaded.sourceVideoIds] };
   const built = buildWireRequest(model, { prompt, refUrls: refs.urls, fieldUrls, ...(job.refParams ? { refParams: job.refParams } : {}), options: { ...job.options, ...source.options }, mode: job.mode });
   if (!built.ok) throw new Error(built.error);
-  if (job.trendingRemake) {
-    const urls = built.request.reference_video_urls;
-    if (!Array.isArray(urls) || typeof urls[0] !== "string") throw new Error("Missing remake video reference");
-    const reference = new URL(urls[0]);
-    reference.hash = job.assetId;
-    built.request.reference_video_urls = [reference.href];
-  }
   assertProviderPayload(built.request, { toolName: model.id, wire: true });
   const stored = await engine.metadata.artifacts.write(job.assetId, "generation-payload", storedPayload(model, built.request));
   if (!stored.ok && job.trendingRemake) throw new Error(stored.error.message);

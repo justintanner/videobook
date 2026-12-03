@@ -122,6 +122,8 @@ export interface TrendingRemakeRecord {
   providerRequestId?: string;
   providerEndpointId?: string;
   generationStartedAt?: string;
+  pollAttempts?: number;
+  nextPollAt?: string;
   generationAttempted?: boolean;
   freeStepFailures?: number;
   trimArtifactId?: string;
@@ -239,6 +241,7 @@ export interface TrendingRunRecord {
   runnersUp?: RankedVideo[];
   substitutions?: TrendingSubstitution[];
   completed?: boolean;
+  cutCompletedAt?: string;
   notebookId?: string;
   downloads: {
     videoId: string;

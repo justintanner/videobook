@@ -8,6 +8,9 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Nightly remakes check that research charges leave room for both clip analysis and a 15-second take. A truncated analysis stops paid work for the night. Pending takes keep collecting through pauses, provider errors and expired work leases. Request lookup ends after two hours and collection ends after 48 hours.
+- Editing a Post preserves its other cell inputs, including the creation request ID that lets a resumed remake reuse an edited draft.
+
 - Nightly remakes reserve paid attempts across research dates, honor pause and switch-off before dispatch, and recover paid takes after slow responses and restarts. Ordinary research downloads again use their configured automatic tagging behavior.
 
 ### Added

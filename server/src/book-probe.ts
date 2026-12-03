@@ -14,7 +14,6 @@ export interface BookActivityFlags {
   hasPendingScheduledPosts: boolean;
   hasPostMetrics: boolean;
   hasTrendingSchedule: boolean;
-  hasEnabledTrendingSchedule: boolean;
   automationPaused: boolean;
 }
 
@@ -132,12 +131,6 @@ function hasPendingScheduledPostsValue(value: unknown): boolean {
       && (entry as { status?: unknown }).status === "pending");
 }
 
-function hasEnabledTrendingScheduleValue(value: unknown): boolean {
-  return value !== null
-    && typeof value === "object"
-    && (value as { enabled?: unknown }).enabled === true;
-}
-
 export function hasOpenChainsValue(value: unknown): boolean {
   if (!value || typeof value !== "object" || !("runs" in value)) return false;
   const runs = (value as { runs?: unknown }).runs;
@@ -245,7 +238,6 @@ export async function probeBookRoot(
         hasPendingScheduledPosts: hasPendingScheduledPostsValue(scheduledPosts),
         hasPostMetrics: Boolean(row.has_post_metrics),
         hasTrendingSchedule: Boolean(trendingSchedule && typeof trendingSchedule === "object"),
-        hasEnabledTrendingSchedule: hasEnabledTrendingScheduleValue(trendingSchedule),
         automationPaused,
       },
     };
@@ -314,7 +306,6 @@ export function inspectOpenEngineActivity(engine: Engine): BookActivityFlags {
     hasPendingScheduledPosts: hasPendingScheduledPostsValue(scheduledPosts),
     hasPostMetrics,
     hasTrendingSchedule: Boolean(trendingSchedule && typeof trendingSchedule === "object"),
-    hasEnabledTrendingSchedule: hasEnabledTrendingScheduleValue(trendingSchedule),
     automationPaused: engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true,
   };
 }

@@ -77,6 +77,14 @@ describe("Post publication records", () => {
     expect((await linkPost(engine, second.id, "https://tiktok.com/@creator/video/124", date)).runtime.url).toContain("124");
   });
 
+  it("reuses the edited remake draft when the creation request is replayed", async () => {
+    const request = { requestId: "trending-remake:th-daily:2026-12-03", notebookId: notebook.id, sourceCellId: source.id };
+    const post = await createPost(engine, request);
+    await updatePost(engine, post.id, { caption: "Edited caption" });
+    expect(await createPost(engine, request)).toMatchObject({ id: post.id, definition: { caption: "Edited caption" } });
+    expect(listPosts(engine)).toHaveLength(1);
+  });
+
   it("keeps receipts through undo/reopen and converts legacy cells in place", async () => {
     const legacy = engine.notebooks.createCell({ type: "video", slot: { row: 3, column: 2 }, outputArtifactId: source.outputArtifactId, inputs: { sourceOperation: "post_to_x", sourceCellId: source.id, tweetId: "123", tweetUrl: "https://x.com/i/web/status/123", postedAt: "2026-01-01T12:00:00Z", status: "partially_posted", replies: [{ tweetId: "124", tweetUrl: "https://x.com/i/web/status/124" }], followupError: { replyNumber: 2, message: "Reply failed" } } });
     const edge = engine.notebooks.createEdge({ source: source.id, target: legacy.id, targetInput: "post" });

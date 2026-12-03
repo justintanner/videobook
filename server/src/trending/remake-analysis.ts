@@ -24,7 +24,9 @@ const ANALYSIS_RETRIES = 0;
 const MAX_SAMPLE_FRAMES = 6;
 const FRAME_TOKENS_LOW_DETAIL = 85;
 const REQUEST_OVERHEAD_TOKENS = 256;
-const OUTPUT_TOKENS_ESTIMATE = 850;
+const MAX_OUTPUT_TOKENS = 4096;
+
+export class TruncatedRemakeAnalysis extends Error {}
 const NO_PERSON_VERDICT_PATTERN = /\b(?:no person|no people|no human|without (?:a |any )?(?:person|people|human)|animal[- ]only)\b/iu;
 
 const REMAKE_CANDIDATE_SCHEMA = {
@@ -88,7 +90,7 @@ export function estimateUnderstandingPass(frameCount: number, promptBytes: numbe
   return computeEstimate({
     provider: "openai", payload: { model: INTELLIGENCE_MODEL },
     costHints: { inputTokens: frameCount * FRAME_TOKENS_LOW_DETAIL + promptBytes + REQUEST_OVERHEAD_TOKENS,
-      outputTokens: OUTPUT_TOKENS_ESTIMATE, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 },
+      outputTokens: MAX_OUTPUT_TOKENS, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 },
   });
 }
 
@@ -329,7 +331,7 @@ export async function analyzeRemakeCandidate(input: {
     () => responses(
       intelligenceRequest(
         {
-          max_output_tokens: OUTPUT_TOKENS_ESTIMATE,
+          max_output_tokens: MAX_OUTPUT_TOKENS,
           instructions: buildInstructions(characterDescription),
           input: [{ role: "user", content }],
           text: {
@@ -346,6 +348,9 @@ export async function analyzeRemakeCandidate(input: {
       input.signal,
     ),
   );
+  if (response.status === "incomplete" && response.incomplete_details?.reason === "max_output_tokens") {
+    throw new TruncatedRemakeAnalysis(`Candidate understanding truncated at ${MAX_OUTPUT_TOKENS} output tokens`);
+  }
   const raw = firstResponseText(response);
   return normalizeRemakeDecision(parseDecision(raw), input.durationSeconds, characterDescription);
 }

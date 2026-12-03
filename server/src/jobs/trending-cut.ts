@@ -185,6 +185,7 @@ async function cut(
   }
   await syncDayBookDownloads(selected.value.engine, schedule, record);
   record.completed = true;
+  record.cutCompletedAt = new Date().toISOString();
   record.errors = [];
   await writeRun(engine, record);
   return record;

@@ -44,13 +44,17 @@ export function resolveRemakeConfig(schedule: Pick<TrendingSchedule, "remake">):
 
 export function isPaidAutomaticCut(schedule: TrendingSchedule, run: TrendingRunRecord, runs: TrendingRunRecord[], now: Date): boolean {
   const enabledAt = schedule.remake?.enabledAt;
-  return enabledAt !== undefined && Date.parse(run.cutAt) > Date.parse(enabledAt)
+  return enabledAt !== undefined && run.cutCompletedAt !== undefined && Date.parse(run.cutCompletedAt) > Date.parse(enabledAt)
     && run.date === localDate(now, schedule.timezone)
     && !runs.some((other) => other.completed && other.date > run.date);
 }
 
 export function isRemakeTerminal(stage: TrendingRemakeStage): boolean {
   return stage === "completed" || stage === "skipped" || stage === "failed" || stage === "stopped";
+}
+
+export function isRemakeTakeCollected(record: TrendingRemakeRecord): boolean {
+  return record.stage === "rendering" || record.stage === "drafting" || record.stage === "completed";
 }
 
 export function isRemakeResumable(remake: TrendingRemakeRecord | undefined): boolean {

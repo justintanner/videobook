@@ -113,9 +113,13 @@ describe("trending scheduler", () => {
     await first.stop();
     now = new Date(end);
     const restarted = createTrendingScheduler(options);
+    const beforeCut = Date.now();
     await Promise.all([restarted.tick(), restarted.tick()]);
     expect(readRuns(engine)).toHaveLength(1);
     expect(readRuns(engine)[0]).toMatchObject({ date, cutAt: cut, completed: true });
+    const completedAt = Date.parse(readRuns(engine)[0]!.cutCompletedAt!);
+    expect(completedAt).toBeGreaterThanOrEqual(beforeCut);
+    expect(completedAt).toBeLessThanOrEqual(Date.now());
     expect(readLedger(engine, date).completedSlots).toHaveLength(4);
     expect(engine.jobs.queue.list({ type: "trending_sample" })).toHaveLength(4);
     expect(engine.jobs.queue.list({ type: "trending_cut" })).toHaveLength(1);

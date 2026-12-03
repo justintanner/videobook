@@ -492,7 +492,7 @@ export async function listBookEngines(
       .map((book) => book.engine);
   }
   if (purpose === "trending-scheduler") {
-    return (await bookManager.ensureMatching((flags) => flags.hasEnabledTrendingSchedule))
+    return (await bookManager.ensureMatching((flags) => flags.hasTrendingSchedule))
       .map((book) => book.engine);
   }
   await bookManager.ready();
