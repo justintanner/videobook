@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { NotebookCell, NotebookCellType, NotebookEdge, NotebookGridSlot } from 'videobook-engine'
 import { arrangeNotebookRounds } from '../../server/src/notebook-rounds-arrange.js'
 import {
+  canonicalizeNotebookPrompt,
+  generatorRoundsOf,
+  notebookPromptKey,
   notebookRoundHeaderSlots,
   notebookRoundsModel,
 } from '../../server/src/notebook-rounds.js'
@@ -15,6 +18,7 @@ import {
 import {
   notebookPromptChange,
   notebookRoundHeaders,
+  notebookRunDeltas,
 } from '../../src/videobook/notebook-round-headers.js'
 
 interface Notebook {
@@ -263,5 +267,211 @@ describe('round history tiles', () => {
   it('draws no history tile for a generator with a single prompt version', () => {
     const notebook = arranged({ cells: [cell('05-gen', 'generate_video', { prompt: 'go' }), take('06-take1', 'go'), take('07-take2', 'go')], edges: [] })
     expect(notebookRoundHeaders(notebook)).toEqual([])
+  })
+})
+
+describe('canonical prompt normalization and structured run deltas', () => {
+  it('canonicalizes provider dialect phrases and markers back to authored slot tokens', () => {
+    const authored = 'exactly like @video1 with @image1, add a cliff hanger ending'
+    const wanDialect = 'exactly like @Video1 with @Image1, add a cliff hanger ending'
+    const minimaxDialect = 'exactly like the source video with reference image 1, add a cliff hanger ending'
+    const klingOmniDialect = 'exactly like <<<video_1>>> with <<<image_1>>>, add a cliff hanger ending'
+    const geminiOmniDialect = 'exactly like <VIDEO_REF_0> with <IMAGE_REF_0>, add a cliff hanger ending'
+    const kling4Dialect = 'exactly like @video_1 with @image_1, add a cliff hanger ending'
+    const spacedDialect = 'exactly like @Video 1 with @Image 1, add a cliff hanger ending'
+
+    for (const variant of [wanDialect, minimaxDialect, klingOmniDialect, geminiOmniDialect, kling4Dialect, spacedDialect]) {
+      expect(canonicalizeNotebookPrompt(variant)).toBe(authored)
+      expect(notebookPromptKey(variant)).toBe(notebookPromptKey(authored))
+      expect(notebookPromptChange(authored, variant)).toEqual({ kind: 'unchanged' })
+      expect(notebookPromptChange(wanDialect, variant)).toEqual({ kind: 'unchanged' })
+    }
+
+    expect(canonicalizeNotebookPrompt('start on the first frame, pass keyframe 2, end on the last frame with reference audio 1 and the loop frame'))
+      .toBe('start on @firstframe, pass @keyframe2, end on @lastframe with @audio1 and @loop')
+    expect(canonicalizeNotebookPrompt('use [Image 2] and [@reference_image_3] and [reference_audio_1] and <Picture 4> and <IMAGE_0>'))
+      .toBe('use @image2 and @image3 and @audio1 and @image4 and @image1')
+  })
+
+  it('replays legacy tiktok-th-2026-12-01 @a6 takes with zero phantom prompt versions and accurate deltas', () => {
+    const P1_WAN = 'exactly like @Video1 but replace the cat with @Image1'
+    const P2_WAN = 'exactly like @Video1 with @Image1, add a cliff hanger ending'
+    const P2_MINIMAX = 'exactly like the source video with reference image 1, add a cliff hanger ending'
+    const P3_MINIMAX = 'exactly like the source video with reference image 1, add a cliff hanger ending, rapping'
+    const P3_AUTHORED = 'exactly like @video1 with @image1, add a cliff hanger ending, rapping'
+
+    const trimRef = { cellId: 'a2-trim', artifactId: 'art-trim' }
+    const charRef = { cellId: 'b2-charsheet', artifactId: 'art-charsheet' }
+    const twistRef = { cellId: 'e3-twist', artifactId: 'art-twist' }
+
+    const doc: Notebook = {
+      cells: [
+        cell('a2-trim', 'video', { outputArtifactId: 'art-trim' }),
+        cell('b2-charsheet', 'image', { outputArtifactId: 'art-charsheet' }),
+        cell('d4-gen-img', 'generate_image', { prompt: 'twist still from @image1' }),
+        cell('e3-twist', 'image', {
+          outputArtifactId: 'art-twist',
+          inputs: { producerCellId: 'd4-gen-img', mediaRole: 'generate-image-output' },
+        }),
+        cell('a6-gen-vid', 'generate_video', {
+          prompt: P3_AUTHORED,
+          provider: 'kie',
+          model: 'kie:minimax-h3/reference-to-video',
+        }),
+        cell('b3-take1', 'video', {
+          prompt: P1_WAN,
+          provider: 'kie',
+          model: 'kie:wan/3-0-video',
+          inputs: {
+            producerCellId: 'a6-gen-vid',
+            mediaRole: 'generate-video-output',
+            resolvedPrompt: P1_WAN,
+            runOrdinal: 1,
+            runInputs: { video1: trimRef, image1: charRef },
+          },
+        }),
+        cell('b4-take2', 'video', {
+          prompt: P2_WAN,
+          provider: 'kie',
+          model: 'kie:wan/3-0-video',
+          inputs: {
+            producerCellId: 'a6-gen-vid',
+            mediaRole: 'generate-video-output',
+            resolvedPrompt: P2_WAN,
+            runOrdinal: 2,
+            runInputs: { video1: trimRef, image1: twistRef },
+          },
+        }),
+        cell('c5-take3', 'video', {
+          prompt: P2_MINIMAX,
+          provider: 'kie',
+          model: 'kie:minimax-h3/reference-to-video',
+          inputs: {
+            producerCellId: 'a6-gen-vid',
+            mediaRole: 'generate-video-output',
+            resolvedPrompt: P2_MINIMAX,
+            runOrdinal: 3,
+            runInputs: { video1: trimRef, image1: twistRef },
+          },
+        }),
+        cell('b6-take4', 'video', {
+          prompt: P3_MINIMAX,
+          provider: 'kie',
+          model: 'kie:minimax-h3/reference-to-video',
+          inputs: {
+            producerCellId: 'a6-gen-vid',
+            mediaRole: 'generate-video-output',
+            resolvedPrompt: P3_MINIMAX,
+            runOrdinal: 4,
+            runInputs: { video1: trimRef, image1: twistRef },
+          },
+        }),
+      ],
+      edges: [
+        edge('a2-trim', 'a6-gen-vid', 'video'),
+        edge('e3-twist', 'a6-gen-vid', 'image'),
+        edge('d4-gen-img', 'e3-twist', 'media'),
+        edge('a6-gen-vid', 'b3-take1', 'media'),
+        edge('a6-gen-vid', 'b4-take2', 'media'),
+        edge('a6-gen-vid', 'c5-take3', 'media'),
+        edge('a6-gen-vid', 'b6-take4', 'media'),
+      ],
+    }
+
+    const model = notebookRoundsModel(doc)
+    const gen = generatorRoundsOf(model, 'a6-gen-vid')!
+    expect(gen.rounds.map((round) => round.takeIds)).toEqual([
+      ['b3-take1'],
+      ['b4-take2', 'c5-take3'],
+      ['b6-take4'],
+    ])
+    expect(gen.currentRound).toBe(2)
+
+    const deltas = notebookRunDeltas(doc)
+    expect(deltas.get('b3-take1')).toEqual({
+      takeId: 'b3-take1',
+      previousTakeId: null,
+      runOrdinal: 1,
+      promptChange: { kind: 'first' },
+      modelChange: null,
+      inputChanges: [],
+    })
+    expect(deltas.get('b4-take2')).toEqual({
+      takeId: 'b4-take2',
+      previousTakeId: 'b3-take1',
+      runOrdinal: 2,
+      promptChange: {
+        kind: 'edited',
+        removed: ['but replace the cat'],
+        added: ['add a cliff hanger ending'],
+      },
+      modelChange: null,
+      inputChanges: [{
+        slot: 'image1',
+        kind: 'swapped',
+        from: charRef,
+        to: twistRef,
+      }],
+    })
+    expect(deltas.get('c5-take3')).toEqual({
+      takeId: 'c5-take3',
+      previousTakeId: 'b4-take2',
+      runOrdinal: 3,
+      promptChange: { kind: 'unchanged' },
+      modelChange: {
+        fromModel: 'kie:wan/3-0-video',
+        toModel: 'kie:minimax-h3/reference-to-video',
+        fromProvider: 'kie',
+        toProvider: 'kie',
+      },
+      inputChanges: [],
+    })
+    expect(deltas.get('b6-take4')).toEqual({
+      takeId: 'b6-take4',
+      previousTakeId: 'c5-take3',
+      runOrdinal: 4,
+      promptChange: {
+        kind: 'edited',
+        removed: [],
+        added: ['rapping'],
+      },
+      modelChange: null,
+      inputChanges: [],
+    })
+
+    const clean = arranged(doc)
+    const headers = notebookRoundHeaders(clean)
+    expect(headers).toHaveLength(2)
+    expect(headers.map((header) => ({
+      version: header.version,
+      takeCount: header.takeCount,
+      promptChange: header.promptChange,
+      modelChange: header.modelChange,
+      inputChanges: header.inputChanges,
+    }))).toEqual([
+      {
+        version: 1,
+        takeCount: 1,
+        promptChange: { kind: 'first' },
+        modelChange: null,
+        inputChanges: [],
+      },
+      {
+        version: 2,
+        takeCount: 2,
+        promptChange: {
+          kind: 'edited',
+          removed: ['but replace the cat'],
+          added: ['add a cliff hanger ending'],
+        },
+        modelChange: null,
+        inputChanges: [{
+          slot: 'image1',
+          kind: 'swapped',
+          from: charRef,
+          to: twistRef,
+        }],
+      },
+    ])
   })
 })

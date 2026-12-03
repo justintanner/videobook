@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { derivedLabel, dubLabel, generationLabel, promptSummary } from "./artifact-label.js";
+import {
+  derivedLabel,
+  dubLabel,
+  generationLabel,
+  promptSummary,
+  renderLabel,
+  sanitizeArtifactLabel,
+} from "./artifact-label.js";
 
 describe("promptSummary", () => {
   it("collapses whitespace and trims", () => {
@@ -63,5 +70,26 @@ describe("dubLabel", () => {
   it("falls back to the language dub when the source is unlabeled", () => {
     expect(dubLabel(undefined, "Japanese")).toBe("Japanese dub");
     expect(dubLabel("   ", "Spanish")).toBe("Spanish dub");
+  });
+});
+
+describe("raw artifact UUID sanitization", () => {
+  const uuid = "01a22f4f-a945-7515-a52e-a5a86f9f80c0";
+
+  it("strips raw artifact UUIDs from prompt summaries and generation labels", () => {
+    expect(promptSummary(`exactly like @${uuid} with cats`)).toBe("exactly like with cats");
+    expect(generationLabel("MiniMax H3", `exactly like @${uuid}`)).toBe("MiniMax H3 — exactly like");
+    expect(generationLabel("MiniMax H3", `@${uuid}`)).toBe("MiniMax H3");
+  });
+
+  it("drops UUID-polluted prompt fragments when building derived render labels", () => {
+    expect(sanitizeArtifactLabel(`MiniMax H3 — exactly like @${uuid}`)).toBe("MiniMax H3");
+    expect(sanitizeArtifactLabel("MiniMax H3 — exactly like @01a22f4f-…")).toBe("MiniMax H3");
+    expect(sanitizeArtifactLabel(`MiniMax H3 — exactly like @${uuid} — Subtitles`)).toBe("MiniMax H3 — Subtitles");
+    expect(renderLabel(`MiniMax H3 — exactly like @${uuid}`, "Subtitles")).toBe("MiniMax H3 — Subtitles");
+    expect(renderLabel("MiniMax H3 — exactly like @01a22f4f-… — Subtitles", "Graphics")).toBe("MiniMax H3 — Subtitles — Graphics");
+    expect(renderLabel(uuid, "Graphics")).toBe("Video — Graphics");
+    expect(renderLabel("Street", "Graphics")).toBe("Street — Graphics");
+    expect(renderLabel(null, "Subtitles")).toBe("Video — Subtitles");
   });
 });

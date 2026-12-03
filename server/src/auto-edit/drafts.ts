@@ -1,3 +1,4 @@
+import { renderLabel } from "../artifact-label.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { ArtifactManifestFile, Engine, NotebookCell, NotebookDocument } from "videobook-engine";
@@ -607,7 +608,7 @@ export async function requestAutoEditRender(
     if (!outputArtifactId) {
       const created = await engine.artifacts.create({
         kind: "video",
-        label: `${source.label ?? "Video"} — Edit`,
+        label: renderLabel(source.label, "Edit"),
       });
       if (!created.ok) throw new Error(created.error.message);
       outputArtifactId = created.value.artifactId;

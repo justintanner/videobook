@@ -2729,6 +2729,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         inputs: node.data.inputs,
         outputArtifactId: node.data.outputArtifactId,
         prompt: node.data.prompt,
+        model: node.data.model,
+        provider: node.data.provider,
       })),
       edges: notebook?.edges ?? [],
     }),

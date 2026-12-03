@@ -1,3 +1,4 @@
+import { renderLabel } from "../artifact-label.js";
 import { graphicsAspectChanged, graphicsFrameSchema, ORIGINAL_GRAPHICS_FRAME, type GraphicsFraming } from "./frame.js";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -215,7 +216,7 @@ function checkDestination(engine: Engine, notebookId: string | null, sourceArtif
 }
 
 async function outputArtifact(engine: Engine, label: string | null): Promise<string> {
-  const created = await engine.artifacts.create({ kind: "video", label: `${label ?? "Video"} — Graphics` });
+  const created = await engine.artifacts.create({ kind: "video", label: renderLabel(label, "Graphics") });
   if (!created.ok) throw new Error(created.error.message);
   return created.value.artifactId;
 }

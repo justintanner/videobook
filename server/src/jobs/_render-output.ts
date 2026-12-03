@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Engine, NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
 import { notebookGridTag } from "videobook-engine/notebook-grid";
+import { sanitizeArtifactLabel } from "../artifact-label.js";
 import { probeVideo } from "../ffmpeg.js";
 import type { ProbeResult } from "../ffmpeg.js";
 import { logger } from "../logger.js";
@@ -57,7 +58,9 @@ export async function placeRenderedCell(engine: Engine, input: RenderedCellInput
   const target = input.placementWarning ? input : renderNotebookTarget(engine, input.sourceArtifactId, input.notebookId);
   if (!target.notebookId) return { ...UNPLACED, warning: target.placementWarning };
   const artifact = engine.artifacts.get(input.outputArtifactId);
-  const label = artifact.ok ? artifact.value.label ?? input.fallbackLabel : input.fallbackLabel;
+  const label = artifact.ok
+    ? (sanitizeArtifactLabel(artifact.value.label) || input.fallbackLabel)
+    : input.fallbackLabel;
   const placement: RenderedCellPlacement = { ...UNPLACED };
   const written = await mutateNotebook(engine, target.notebookId, input.operation, (notebook) => {
     const result = placeOutput(engine, notebook, input, label);

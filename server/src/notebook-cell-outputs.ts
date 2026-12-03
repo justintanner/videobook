@@ -8,8 +8,12 @@ import {
   findGenerateAudioOutputCell,
   findGenerateImageOutputCell,
   findGenerateVideoOutputCell,
+  resolveNotebookCellArtifactId,
 } from "videobook-engine";
-import { notebookGridTag } from "videobook-engine/notebook-grid";
+import { sanitizeArtifactLabel } from "./artifact-label.js";
+import { generationInputMentions } from "./generation-input-mentions.js";
+import { tryResolveModel } from "./media/descriptor.js";
+import type { GenerationRunInputs } from "./notebook-rounds.js";
 import { placeGenerationTake } from "./notebook-rounds-placement.js";
 import { isPublishedPostCell } from "./notebook-published-post.js";
 
@@ -461,6 +465,59 @@ function latestCompletedResult(
   return completed ?? matches[matches.length - 1] ?? null;
 }
 
+const GRID_ADDRESS_LABEL = /^@(?:[a-z]|a[a-z]|b[a-l])[1-8](?:\s+(?:image|video|audio))?$/iu;
+
+export function snapshotGenerationRunInputs(
+  document: NotebookDocument,
+  producer: NotebookCell,
+): GenerationRunInputs {
+  const cellsById = new Map(document.cells.map((cell) => [cell.id, cell]));
+  const snapshot: GenerationRunInputs = {};
+  for (const mention of generationInputMentions(producer.id, document.cells, document.edges)) {
+    const source = cellsById.get(mention.sourceCellId);
+    const artifactId = source ? resolveNotebookCellArtifactId(document, source) ?? null : null;
+    snapshot[mention.token] = { cellId: mention.sourceCellId, artifactId };
+  }
+  for (const edge of document.edges) {
+    if (edge.target !== producer.id) continue;
+    if (edge.targetInput !== "replace_audio" && !edge.targetInput.startsWith("slot:")) continue;
+    if (edge.targetInput in snapshot) continue;
+    const source = cellsById.get(edge.source);
+    const artifactId = source ? resolveNotebookCellArtifactId(document, source) ?? null : null;
+    snapshot[edge.targetInput] = { cellId: edge.source, artifactId };
+  }
+  return snapshot;
+}
+
+function nextRunOrdinal(
+  document: NotebookDocument,
+  producerCellId: string,
+  spec: GenerationOutputSpec,
+): number {
+  const existing = listGenerationOutputs(document, producerCellId, spec);
+  let maxOrdinal = 0;
+  for (const item of existing) {
+    const value = item.outputCell.inputs?.runOrdinal;
+    if (typeof value === "number" && Number.isInteger(value) && value > maxOrdinal) {
+      maxOrdinal = value;
+    }
+  }
+  return Math.max(existing.length, maxOrdinal) + 1;
+}
+
+function producerProviderOf(producer: NotebookCell): string | undefined {
+  if (producer.provider?.trim()) return producer.provider.trim();
+  const model = producer.model?.trim();
+  if (!model) return undefined;
+  return tryResolveModel(model)?.provider;
+}
+
+function producerModelTitle(producer: NotebookCell): string | null {
+  const model = producer.model?.trim();
+  if (!model) return null;
+  return tryResolveModel(model)?.title ?? null;
+}
+
 function generationOutputInputs(
   cell: NotebookCell,
   producerCellId: string,
@@ -469,6 +526,8 @@ function generationOutputInputs(
     runId?: string;
     planId?: string;
     acceptedAt?: string;
+    runOrdinal?: number;
+    runInputs?: GenerationRunInputs;
   },
 ): Record<string, unknown> {
   return {
@@ -478,15 +537,29 @@ function generationOutputInputs(
     ...(identity?.runId ? { generationRunId: identity.runId } : {}),
     ...(identity?.planId ? { generationPlanId: identity.planId } : {}),
     ...(identity?.acceptedAt ? { acceptedAt: identity.acceptedAt } : {}),
+    ...(identity?.runOrdinal !== undefined ? { runOrdinal: identity.runOrdinal } : {}),
+    ...(identity?.runInputs !== undefined ? { runInputs: identity.runInputs } : {}),
   };
 }
 
 function generationOutputLabel(
   producer: NotebookCell,
-  labelSuffix: string,
+  spec: GenerationOutputSpec,
+  runOrdinal?: number,
 ): string {
-  const base = producer.label ?? notebookGridTag(producer.slot);
-  return `${base} ${labelSuffix}`;
+  const rawLabel = producer.label?.trim() ?? "";
+  const sanitized = rawLabel && !GRID_ADDRESS_LABEL.test(rawLabel)
+    ? sanitizeArtifactLabel(rawLabel)
+    : "";
+  const base = sanitized || producerModelTitle(producer);
+  if (base) {
+    return spec.concurrent && runOrdinal !== undefined
+      ? `${base} #${runOrdinal}`
+      : `${base} ${spec.labelSuffix}`;
+  }
+  return spec.concurrent && runOrdinal !== undefined
+    ? `Generated ${spec.labelSuffix} #${runOrdinal}`
+    : `Generated ${spec.labelSuffix}`;
 }
 
 function stampGenerationOutputCell(
@@ -497,15 +570,18 @@ function stampGenerationOutputCell(
     runId?: string;
     planId?: string;
     acceptedAt?: string;
+    runOrdinal?: number;
+    runInputs?: GenerationRunInputs;
   },
 ): NotebookCell {
+  const producerProvider = producerProviderOf(producer);
   const inheritedOutput = {
     ...outputCell,
     ...(outputCell.prompt === undefined && producer.prompt !== undefined
       ? { prompt: producer.prompt }
       : {}),
-    ...(outputCell.provider === undefined && producer.provider !== undefined
-      ? { provider: producer.provider }
+    ...(outputCell.provider === undefined && producerProvider !== undefined
+      ? { provider: producerProvider }
       : {}),
     ...(outputCell.model === undefined && producer.model !== undefined
       ? { model: producer.model }
@@ -565,17 +641,23 @@ function allocateGenerationResult(
   },
 ): AllocatedGenerationResult {
   const producer = requireProducer(document, producerCellId, spec);
+  const runOrdinal = nextRunOrdinal(document, producer.id, spec);
+  const runInputs = snapshotGenerationRunInputs(document, producer);
   const placed = placeGenerationTake(document, producer.id);
   const created = engine.notebooks.createCell({
     type: spec.outputType,
-    label: generationOutputLabel(producer, spec.labelSuffix),
+    label: generationOutputLabel(producer, spec, runOrdinal),
     slot: placed.slot,
     inputs: {
       state: identity.state ?? "pending",
     },
     ...(identity.artifactId ? { outputArtifactId: identity.artifactId } : {}),
   });
-  const outputCell = stampGenerationOutputCell(producer, created, spec, identity);
+  const outputCell = stampGenerationOutputCell(producer, created, spec, {
+    ...identity,
+    runOrdinal,
+    runInputs,
+  });
   const outputEdge = engine.notebooks.createEdge({
     source: producer.id,
     target: outputCell.id,

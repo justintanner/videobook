@@ -1105,7 +1105,7 @@ async function runRemake(
         type: "video",
         label: `HeyGen remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
         slot: freeSlotOnRow(notebook, remakeRow + 2, 0),
-        prompt: resolvedPrompt,
+        prompt: plan.prompt,
         provider: "fal",
         model: HEYGEN_R2V_MODEL,
         tool: "generate_video",
@@ -1113,6 +1113,17 @@ async function runRemake(
         inputs: {
           producerCellId: remake.generatorCellId!,
           mediaRole: "generate-video-output",
+          runOrdinal: 1,
+          runInputs: {
+            video1: {
+              cellId: remake.workingCellId!,
+              artifactId: remake.workingArtifactId!,
+            },
+            image1: {
+              cellId: remake.characterCellId!,
+              artifactId: remake.characterArtifactId!,
+            },
+          },
           resolvedPrompt,
           state: "generating",
           trendingRemakeScheduleId: schedule.scheduleId,

@@ -1,3 +1,4 @@
+import { renderLabel } from "../artifact-label.js";
 import { graphicsAspectChanged, ORIGINAL_GRAPHICS_FRAME } from "../graphics/frame.js";
 import { readGraphicsDraft } from "../graphics/drafts.js";
 import type { GraphicsDocument } from "../graphics/model.js";
@@ -126,7 +127,7 @@ function regionsSnapshot(engine: Engine, source: Awaited<ReturnType<typeof capti
 
 async function outputArtifact(engine: Engine, label: string | null, language: string): Promise<string> {
   const suffix = language === ORIGINAL_CAPTION_LANGUAGE ? "Subtitles" : `Subtitles (${language})`;
-  const created = await engine.artifacts.create({ kind: "video", label: `${label ?? "Video"} — ${suffix}` });
+  const created = await engine.artifacts.create({ kind: "video", label: renderLabel(label, suffix) });
   if (!created.ok) throw new Error(created.error.message);
   return created.value.artifactId;
 }

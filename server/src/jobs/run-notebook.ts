@@ -34,6 +34,7 @@ import { currentAwaitNotebookOutputPollMs } from "../poll-intervals.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import type { NotebookRunPlanRecord, RecordedNotebookRun } from "../notebook-run-plan.js";
 import { removeCreditFailedOutput } from "../notebook-credit-retry.js";
+import { generationLabel } from "../artifact-label.js";
 import {
   allocateGenerateAudioResult,
   allocateGenerateImageResult,
@@ -46,6 +47,7 @@ import {
   isImageVideoGenerationResult,
   migrateStackedGenerationResults,
   normalizeLegacyExtractCells,
+  snapshotGenerationRunInputs,
   CUT_CLIP_OUTPUT_ROLE,
 } from "../notebook-cell-outputs.js";
 import { queue, registerJobHandler, waitForJob } from "../queue.js";
@@ -1148,15 +1150,16 @@ export function mediaGenerationArgs(
   cell: NotebookCell,
   bookId: string,
   engine?: Engine,
-): { input: Record<string, unknown>; mentions: NotebookPromptResolution } {
+): { input: Record<string, unknown>; mentions: NotebookPromptResolution; authoredPrompt: string } {
   const upstream = upstreamValues(document, cell);
   const mode = generationModeFor(model, document, cell, upstream);
   const generationCell = { ...cell, inputs: { ...cell.inputs, generationMode: mode } };
+  const authoredPrompt = model.promptField === null ? "" : promptFor(document, generationCell);
   const mentions = resolveGenerationInputReferences({
     engine,
     document,
     cell: generationCell,
-    prompt: model.promptField === null ? "" : promptFor(document, generationCell),
+    prompt: authoredPrompt,
   });
   const replacementAudio = upstream.find((entry) =>
     entry.targetInput === "replace_audio" && typeof entry.output === "string");
@@ -1174,7 +1177,7 @@ export function mediaGenerationArgs(
     ...(mode && mode !== "default" ? { mode } : {}),
     ...(replacementAudio?.output && model.media === "video" ? { replace_audio_with: replacementAudio.output } : {}),
   };
-  return { input, mentions };
+  return { input, mentions, authoredPrompt };
 }
 
 export function notebookCellModel(cell: NotebookCell): ResolvedModel | null {
@@ -1213,6 +1216,7 @@ type PreparedNotebookGeneration = {
   model: string;
   input: Record<string, unknown>;
   mentions: NotebookPromptResolution;
+  authoredPrompt?: string;
   imageEdit?: Awaited<ReturnType<typeof prepareNotebookImageEdit>>;
 };
 
@@ -1266,6 +1270,7 @@ async function prepareMediaGeneration(
     model: model.id,
     input: prepared.input,
     mentions: prepared.mentions,
+    authoredPrompt: prepared.authoredPrompt,
   };
 }
 
@@ -1275,6 +1280,7 @@ async function prepareImageEditGeneration(
   cell: NotebookCell,
   options: { allowReferenceIssues?: boolean },
 ): Promise<PreparedNotebookGeneration> {
+  const authoredPrompt = (cell.prompt ?? "").trim();
   const mentions = resolveGenerationInputReferences({ engine, document, cell, prompt: cell.prompt ?? "" });
   const issues = [...mentions.unresolved, ...mentions.unconnected];
   if (!options.allowReferenceIssues && issues.length > 0) {
@@ -1282,7 +1288,7 @@ async function prepareImageEditGeneration(
   }
   const imageEdit = await prepareNotebookImageEdit(engine, document, cell, mentions.prompt);
   return { tool: "edit_image_subjects", provider: imageEdit.provider, model: imageEdit.model,
-    input: imageEdit.input, mentions, imageEdit };
+    input: imageEdit.input, mentions, authoredPrompt, imageEdit };
 }
 
 async function prepareToolGeneration(
@@ -1296,6 +1302,7 @@ async function prepareToolGeneration(
   const { getAllToolDefs } = await import("../tools/index.js");
   const definition = getAllToolDefs(engine).find((candidate) => candidate.name === tool);
   if (!definition) throw new Error(`Unknown notebook generation tool: ${tool}`);
+  const authoredPrompt = promptFor(document, cell);
   const prepared = toolArgsWithMentions(definition, document, cell, bookId, engine);
   const referenceError = referenceIssueError(cell, prepared.mentions);
   if (!options.allowReferenceIssues && referenceError) throw new Error(referenceError);
@@ -1307,6 +1314,7 @@ async function prepareToolGeneration(
     model: cell.model ?? tool,
     input: parsed.data as Record<string, unknown>,
     mentions: prepared.mentions,
+    authoredPrompt,
   };
 }
 
@@ -1438,6 +1446,7 @@ async function generationTool(
   tool: string;
   provider: string;
   model: string;
+  authoredPrompt: string;
   resolvedPrompt: string;
 }> {
   const prepared = await prepareNotebookGeneration(engine, document, cell, bookId);
@@ -1448,6 +1457,7 @@ async function generationTool(
   if (!definition) {
     throw new Error(`Unknown notebook generation model: ${prepared.tool}`);
   }
+  const authoredPrompt = prepared.authoredPrompt ?? "";
   const resolvedPrompt = typeof prepared.input.prompt === "string"
     ? prepared.input.prompt
     : "";
@@ -1507,9 +1517,14 @@ async function generationTool(
       });
       response = { content: [{ type: "text", text: JSON.stringify({ image_asset_id: imageAssetId, job_id: jobId }) }] };
     } else {
-      const overrides: MediaGenerationOverrides | undefined = options.artifactLabel || options.artifactMetadata || options.quotedEstimate
+      const resolvedMediaModel = tryResolveModel(prepared.model);
+      const artifactLabel = options.artifactLabel
+        ?? (resolvedMediaModel && authoredPrompt
+          ? generationLabel(resolvedMediaModel.title, authoredPrompt)
+          : undefined);
+      const overrides: MediaGenerationOverrides | undefined = artifactLabel || options.artifactMetadata || options.quotedEstimate
         ? {
-            ...(options.artifactLabel ? { label: options.artifactLabel } : {}),
+            ...(artifactLabel ? { label: artifactLabel } : {}),
             ...(options.artifactMetadata ? { metadata: options.artifactMetadata } : {}),
             ...(options.quotedEstimate ? { quotedEstimate: options.quotedEstimate } : {}),
           }
@@ -1559,6 +1574,7 @@ async function generationTool(
     tool: prepared.tool,
     provider: prepared.provider,
     model: prepared.model,
+    authoredPrompt,
     resolvedPrompt,
   };
 }
@@ -1912,6 +1928,7 @@ async function executeLocalOrGeneration(
   tool: string;
   provider?: string;
   model?: string;
+  authoredPrompt?: string;
   document?: NotebookDocument;
   cellInputs?: Record<string, unknown>;
   awaitingOutput?: boolean;
@@ -2419,10 +2436,11 @@ async function executeLocalOrGeneration(
         : cell.type === "generate_audio"
           ? "audio_generate"
           : null;
-    if (surface && output.resolvedPrompt) {
+    const recordedPrompt = output.authoredPrompt || output.resolvedPrompt;
+    if (surface && recordedPrompt) {
       void engine.prompts.record({
         surface,
-        prompt: output.resolvedPrompt,
+        prompt: recordedPrompt,
         context: {
           notebookId: document.id,
           cellId: cell.id,
@@ -2438,6 +2456,7 @@ async function executeLocalOrGeneration(
       tool: output.tool,
       provider: output.provider,
       model: output.model,
+      authoredPrompt: output.authoredPrompt,
       awaitingOutput: true,
       cellInputs: {
         providerArtifactId: output.artifactId,
@@ -2658,11 +2677,21 @@ export async function runNotebookCell(
           state,
           actionArtifactId,
         );
+        const authoredPrompt = output.authoredPrompt?.trim() ?? "";
         const resolvedPrompt =
           typeof output.cellInputs?.resolvedPrompt === "string"
             ? output.cellInputs.resolvedPrompt
             : "";
         if (mediaOutput) {
+          const existingRunInputs = mediaOutput.outputCell.inputs?.runInputs;
+          const missingRunInputArtifact = !existingRunInputs
+            || typeof existingRunInputs !== "object"
+            || Array.isArray(existingRunInputs)
+            || Object.values(existingRunInputs as Record<string, unknown>).some((entry) =>
+              !entry
+              || typeof entry !== "object"
+              || Array.isArray(entry)
+              || (entry as Record<string, unknown>).artifactId == null);
           withOutput = withMediaOutput(
             withOutput,
             new Set([mediaOutput.outputCell.id]),
@@ -2670,12 +2699,16 @@ export async function runNotebookCell(
             {
               state: status,
               ...(resolvedPrompt ? { resolvedPrompt } : {}),
+              ...(missingRunInputArtifact
+                ? { runInputs: snapshotGenerationRunInputs(base, activeCell) }
+                : {}),
             },
           );
         }
         const actionBefore = withOutput.cells.find((candidate) =>
           candidate.id === activeCell.id);
-        const fillActionPrompt = Boolean(resolvedPrompt)
+        const actionFillPrompt = authoredPrompt || resolvedPrompt;
+        const fillActionPrompt = Boolean(actionFillPrompt)
           && !actionBefore?.prompt;
         const fillActionModel = output.model !== undefined
           && actionBefore?.tool !== "edit_image_subjects"
@@ -2702,20 +2735,26 @@ export async function runNotebookCell(
               }
               return {
                 ...candidate,
-                ...(fillActionPrompt ? { prompt: resolvedPrompt } : {}),
+                ...(fillActionPrompt ? { prompt: actionFillPrompt } : {}),
                 ...(fillActionModel ? { model: output.model } : {}),
                 ...(fillActionTool ? { tool: output.tool } : {}),
                 inputs: nextInputs,
               };
             }
             if (candidate.id === mediaOutput?.outputCell.id) {
-              if (!resolvedPrompt && output.model === undefined) {
+              const fillOutputPrompt = Boolean(authoredPrompt) && !candidate.prompt?.trim();
+              if (
+                !fillOutputPrompt
+                && output.model === undefined
+                && output.provider === undefined
+              ) {
                 return candidate;
               }
               return {
                 ...candidate,
-                ...(resolvedPrompt ? { prompt: resolvedPrompt } : {}),
+                ...(fillOutputPrompt ? { prompt: authoredPrompt } : {}),
                 ...(output.model !== undefined ? { model: output.model } : {}),
+                ...(output.provider !== undefined ? { provider: output.provider } : {}),
               };
             }
             return candidate;
@@ -3551,7 +3590,9 @@ async function finishAwaitingNotebookCell(
       const outputCellId = resolvedOutput?.outputCell.id;
       const actionBefore = withOutput.cells.find((candidate) =>
         candidate.id === cell.id);
-      const fillActionPrompt = Boolean(resolvedPrompt)
+      const outputPrompt = resolvedOutput?.outputCell.prompt?.trim() || "";
+      const actionFillPrompt = outputPrompt || resolvedPrompt;
+      const fillActionPrompt = Boolean(actionFillPrompt)
         && !actionBefore?.prompt;
       const withCells = {
         ...withOutput,
@@ -3568,11 +3609,11 @@ async function finishAwaitingNotebookCell(
             }
             return {
               ...candidate,
-              ...(fillActionPrompt ? { prompt: resolvedPrompt } : {}),
+              ...(fillActionPrompt ? { prompt: actionFillPrompt } : {}),
               inputs: nextInputs,
             };
           }
-          if (candidate.id === outputCellId && resolvedPrompt) {
+          if (candidate.id === outputCellId && !candidate.prompt?.trim() && resolvedPrompt) {
             return { ...candidate, prompt: resolvedPrompt };
           }
           return candidate;

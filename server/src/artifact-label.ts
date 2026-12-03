@@ -8,13 +8,51 @@
  */
 
 const MAX_SUMMARY_CHARS = 60;
+const FULL_ARTIFACT_UUID = /@?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/giu;
+const CLIPPED_ARTIFACT_UUID = /@[0-9a-f]{8}-(?:[0-9a-f-]+)?(?:…|\.{3})?/giu;
+const ANY_ARTIFACT_UUID = /(?:@?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|@[0-9a-f]{8}-(?:[0-9a-f-]+)?(?:…|\.{3})?)/iu;
+
+function stripArtifactUuids(value: string): string {
+  return value
+    .replace(FULL_ARTIFACT_UUID, "")
+    .replace(CLIPPED_ARTIFACT_UUID, "")
+    .replace(/\s+/gu, " ")
+    .replace(/\s+([,.;:!?])/gu, "$1")
+    .trim();
+}
+
+export function sanitizeArtifactLabel(label: string | null | undefined): string {
+  const raw = (label ?? "").trim();
+  if (!raw) return "";
+  const parts = raw.split(" — ");
+  if (parts.length > 1 && parts.some((part) => ANY_ARTIFACT_UUID.test(part))) {
+    const cleanParts = parts
+      .filter((part) => !ANY_ARTIFACT_UUID.test(part))
+      .map((part) => part.replace(/\s+/gu, " ").trim())
+      .filter(Boolean);
+    if (cleanParts.length > 0) return cleanParts.join(" — ");
+  }
+  return parts
+    .map((part) => stripArtifactUuids(part))
+    .filter(Boolean)
+    .join(" — ");
+}
+
+export function renderLabel(
+  source: string | null | undefined,
+  suffix: string,
+  fallback = "Video",
+): string {
+  const stem = sanitizeArtifactLabel(source) || fallback;
+  return `${stem} — ${suffix}`;
+}
 
 /** Collapse a prompt to a short, readable fragment. */
 export function promptSummary(
   prompt: string | undefined,
   maxChars: number = MAX_SUMMARY_CHARS,
 ): string {
-  const text = (prompt ?? "").replace(/\s+/gu, " ").trim();
+  const text = stripArtifactUuids(prompt ?? "");
   if (text.length <= maxChars) return text;
   const clipped = text.slice(0, maxChars);
   const lastSpace = clipped.lastIndexOf(" ");
@@ -37,7 +75,7 @@ export function generationLabel(model: string, prompt?: string): string {
  * falling back to its id when it has none.
  */
 export function derivedLabel(operation: string, source: string | undefined): string {
-  const stem = (source ?? "").trim();
+  const stem = sanitizeArtifactLabel(source);
   return stem ? `${operation} — ${stem}` : operation;
 }
 

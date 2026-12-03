@@ -1,5 +1,6 @@
 import type { Engine, NotebookDocument } from "videobook-engine";
 import { z } from "zod";
+import { renderLabel } from "../artifact-label.js";
 import { analysisComponentKey, analysisComponentState, enqueueAnalysisComponent } from "../analysis-components.js";
 import { cleanupSource } from "./source.js";
 import { withNotebookMutation } from "../notebook-mutations.js";
@@ -153,7 +154,7 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
       }
     }
     if (input.method === "lama" && !(await cleanupModelStatus()).lama) throw new Error("Download the local models before using AI removal.");
-    const created = existing ? null : await engine.artifacts.create({ kind: "video", label: `${source.label ?? "Video"} — Cleaned` });
+    const created = existing ? null : await engine.artifacts.create({ kind: "video", label: renderLabel(source.label, "Cleaned") });
     if (created && !created.ok) throw new Error(created.error.message);
     const outputArtifactId = existing?.outputArtifactId ?? (created?.ok ? created.value.artifactId : "");
     const request: CleanupRequest = { ...input, ...target, regions, fingerprint, contentKey, sourceArtifactId: assetId, outputArtifactId, jobId: null };
