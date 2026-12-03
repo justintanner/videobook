@@ -8,6 +8,28 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Nightly single-clip HeyGen person-swap remake on `trending_research` (off by
+  default): `op: "schedule"` now accepts an opt-in `remake` block (`enabled`,
+  `nightlyBudgetUsd`, validated image `character: { bookId, artifactId,
+  description }`, optional `ownHandle`), and `op: "remake"` (`/trending remake`)
+  runs or resumes a remake for an existing research cut under the same guards.
+  After a day book's downloads settle, `trending_remake` checks up to three
+  candidates in rank order (delivered clips first, then runners-up downloaded on
+  demand, skipping personless cover verdicts for free), trims clips over 15 s,
+  copies the character sheet once without `describe_image`, submits at most one
+  `fal:heygen/heygen-video/reference-to-video` take (`ultraquality`, `2k`,
+  safety checker off, no paid retries, restart-resumable by provider request),
+  renders top-shade + white-plate Thai headline + `<own handle> + <source
+  handle>` graphics without automatic `analyze_video` or transcription, and
+  stages a TikTok draft Post cell in the day book (never publishing or exporting
+  to iCloud). Every paid call checks recorded plus pending spend against
+  `nightlyBudgetUsd`, 402/403 stops immediately, and `op: "status"` plus the day
+  book's Trending summary report the remake stage, chosen clip, candidates and
+  spend.
+- `sourceCredit` / `sourceChain` in `server/src/graphics/credit.ts` now walks
+  through generated video takes (`producerCellId` / incoming generator video
+  edges and `original.source_videos`) back to the downloaded source clip so
+  remixed clips automatically inherit the original creator's handle.
 - `edit_video` learns a preset from a reference edit and its raw source with
   `op: "learn"` (`asset_id` is the edit, `source_id` the raw clip). It runs
   locally with no provider call. It matches every frame of the edit to the

@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Engine, NotebookCell } from "videobook-engine";
+import type { Engine, NotebookCell, NotebookEdge } from "videobook-engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeEngineForTest, createEngineForTest } from "../engine.js";
-import { sourceCredit } from "./credit.js";
+import { sourceChain, sourceCredit } from "./credit.js";
 
 const TIKTOK = {
   origin: "download",
@@ -43,17 +43,21 @@ describe("sourceCredit", () => {
     return created.value.artifactId;
   }
 
-  async function notebook(cells: NotebookCell[]): Promise<void> {
+  async function notebook(cells: NotebookCell[], edges: NotebookEdge[] = []): Promise<void> {
     const created = await engine.notebooks.create(`Credit ${placed}`);
     if (!created.ok) throw new Error(created.error.message);
-    const written = await engine.notebooks.write({ ...created.value, cells });
+    const written = await engine.notebooks.write({ ...created.value, cells, edges });
     if (!written.ok) throw new Error(written.error.message);
   }
 
-  function cell(outputArtifactId: string, inputs: Record<string, unknown> = {}): NotebookCell {
+  function nextSlot() {
     const slot = { row: Math.floor(placed / 8), column: placed % 8 };
     placed += 1;
-    return engine.notebooks.createCell({ type: "video", slot, outputArtifactId, inputs });
+    return slot;
+  }
+
+  function cell(outputArtifactId: string, inputs: Record<string, unknown> = {}): NotebookCell {
+    return engine.notebooks.createCell({ type: "video", slot: nextSlot(), outputArtifactId, inputs });
   }
 
   it("names the TikTok uploader of a downloaded video", async () => {
@@ -75,6 +79,65 @@ describe("sourceCredit", () => {
     await notebook([sourceCell, clipCell, cell(copy, { sourceOperation: "caption_video", sourceArtifactId: clip })]);
     expect((await sourceCredit(engine, clip))?.text).toBe("TikTok/@pomkondeena");
     expect((await sourceCredit(engine, copy))?.text).toBe("TikTok/@pomkondeena");
+  });
+
+  it("follows a generated video take and graphics render back through the generator video input edge", async () => {
+    const source = await video(TIKTOK);
+    const trimmed = await video({ origin: "trim", width: 1080, height: 1920, duration: 15, fps: 30, hasAudio: true });
+    const characterCreated = await engine.artifacts.create("image", "character");
+    if (!characterCreated.ok) throw new Error(characterCreated.error.message);
+    const character = characterCreated.value.artifactId;
+    const generated = await video({ origin: "generate_video", model: "fal:heygen/heygen-video/reference-to-video", width: 1536, height: 2688 });
+    const graphics = await video({ origin: "graphics", width: 1536, height: 2688 });
+    const sourceCell = cell(source, { sourceOperation: "download_video" });
+    const trimCell = cell(trimmed, { sourceCellId: sourceCell.id, sourceOperation: "trim_video" });
+    const characterCell = engine.notebooks.createCell({ type: "image", slot: nextSlot(), outputArtifactId: character, inputs: {} });
+    const generatorCell = engine.notebooks.createCell({ type: "generate_video", slot: nextSlot(), prompt: "swap @video1 with @image1", inputs: {} });
+    const takeCell = cell(generated, { producerCellId: generatorCell.id, mediaRole: "generate-video-output" });
+    const graphicsCell = cell(graphics, { sourceOperation: "video_graphics", sourceArtifactId: generated });
+    await notebook(
+      [sourceCell, trimCell, characterCell, generatorCell, takeCell, graphicsCell],
+      [
+        engine.notebooks.createEdge({ source: trimCell.id, target: generatorCell.id, targetInput: "video" }),
+        engine.notebooks.createEdge({ source: characterCell.id, target: generatorCell.id, targetInput: "image" }),
+        engine.notebooks.createEdge({ source: generatorCell.id, target: takeCell.id, targetInput: "media" }),
+        engine.notebooks.createEdge({ source: takeCell.id, target: graphicsCell.id, targetInput: "segment" }),
+      ],
+    );
+    expect([...sourceChain(engine, graphics)]).toEqual([graphics, generated, trimmed, source]);
+    expect(await sourceCredit(engine, generated)).toEqual({
+      text: "TikTok/@pomkondeena",
+      platform: "TikTok",
+      handle: "pomkondeena",
+      url: TIKTOK.webpage_url,
+    });
+    expect((await sourceCredit(engine, graphics))?.text).toBe("TikTok/@pomkondeena");
+  });
+
+  it("follows original.source_videos metadata when a generated take has no notebook edges", async () => {
+    const source = await video(TIKTOK);
+    const generated = await video({
+      model: "fal:heygen/heygen-video/reference-to-video",
+      source_videos: [source],
+    });
+    expect((await sourceCredit(engine, generated))?.handle).toBe("pomkondeena");
+  });
+
+  it("returns null for an image-only generated video", async () => {
+    const imageCreated = await engine.artifacts.create("image", "still");
+    if (!imageCreated.ok) throw new Error(imageCreated.error.message);
+    const generated = await video({ model: "fal:heygen/heygen-video/image-to-video" });
+    const imageCell = engine.notebooks.createCell({ type: "image", slot: nextSlot(), outputArtifactId: imageCreated.value.artifactId, inputs: {} });
+    const generatorCell = engine.notebooks.createCell({ type: "generate_video", slot: nextSlot(), prompt: "animate @image1", inputs: {} });
+    const takeCell = cell(generated, { producerCellId: generatorCell.id });
+    await notebook(
+      [imageCell, generatorCell, takeCell],
+      [
+        engine.notebooks.createEdge({ source: imageCell.id, target: generatorCell.id, targetInput: "image" }),
+        engine.notebooks.createEdge({ source: generatorCell.id, target: takeCell.id, targetInput: "media" }),
+      ],
+    );
+    expect(await sourceCredit(engine, generated)).toBeNull();
   });
 
   it("returns null for a generated or uploaded video and for a chain that loops", async () => {

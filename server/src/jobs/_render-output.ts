@@ -90,7 +90,13 @@ export async function writeRenderedVideo(engine: Engine, artifactId: string, pat
   return probe;
 }
 
-export async function processRenderedVideo(engine: Engine, bookId: string, artifactId: string, provenance: Record<string, unknown>): Promise<void> {
+export async function processRenderedVideo(
+  engine: Engine,
+  bookId: string,
+  artifactId: string,
+  provenance: Record<string, unknown>,
+  options: { skipAssetTagging?: boolean } = {},
+): Promise<void> {
   try {
     const manifest = await engine.files.manifest(artifactId);
     if (!manifest.ok) throw new Error(manifest.error.message);
@@ -102,6 +108,7 @@ export async function processRenderedVideo(engine: Engine, bookId: string, artif
       bookId,
       provenance,
       skipDownstreamJobs: true,
+      ...(options.skipAssetTagging ? { skipAssetTagging: true } : {}),
       preserveAudioArtifacts: true,
     });
   } catch (error) {

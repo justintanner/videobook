@@ -41,6 +41,93 @@ export interface TrendingFunnel {
   fit: number;
 }
 
+export interface TrendingRemakeCharacterRef {
+  bookId: string;
+  artifactId: string;
+  description?: string;
+}
+
+export interface TrendingRemakeConfig {
+  enabled: boolean;
+  nightlyBudgetUsd?: number;
+  character?: TrendingRemakeCharacterRef;
+  ownHandle?: string;
+}
+
+export type TrendingRemakeStage =
+  | "pending"
+  | "selecting"
+  | "trimming"
+  | "generating"
+  | "rendering"
+  | "drafting"
+  | "completed"
+  | "skipped"
+  | "failed"
+  | "stopped";
+
+export interface TrendingRemakeCandidateRecord {
+  videoId: string;
+  rank: number;
+  handle: string;
+  source: "delivered" | "runner-up";
+  outcome:
+    | "selected"
+    | "skipped-verdict"
+    | "download-failed"
+    | "rejected"
+    | "budget-exceeded"
+    | "error";
+  reason: string;
+  checkedAt: string;
+  trimWindow?: { startSeconds: number; endSeconds: number };
+}
+
+export interface TrendingRemakePlan {
+  swapTarget: string;
+  prompt: string;
+  headlineTh: string;
+  captionTh: string;
+  trimStartSeconds?: number;
+  trimEndSeconds?: number;
+  durationSeconds: number;
+}
+
+export interface TrendingRemakeRecord {
+  stage: TrendingRemakeStage;
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+  nightlyBudgetUsd: number;
+  spendUsd: number;
+  pendingEstimateUsd: number;
+  reason?: string;
+  candidates: TrendingRemakeCandidateRecord[];
+  selectedVideoId?: string;
+  selectedRank?: number;
+  selectedHandle?: string;
+  selectedReason?: string;
+  sourceArtifactId?: string;
+  sourceCellId?: string;
+  workingArtifactId?: string;
+  workingCellId?: string;
+  characterArtifactId?: string;
+  characterCellId?: string;
+  plan?: TrendingRemakePlan;
+  generatorCellId?: string;
+  generationArtifactId?: string;
+  generationCellId?: string;
+  providerRequestId?: string;
+  providerEndpointId?: string;
+  generationStartedAt?: string;
+  generationAttempted?: boolean;
+  graphicsRequestId?: string;
+  finishedArtifactId?: string;
+  finishedCellId?: string;
+  postCellId?: string;
+  postAddress?: string;
+}
+
 export interface TrendingSchedule {
   scheduleId: string;
   platform: "tiktok";
@@ -59,6 +146,7 @@ export interface TrendingSchedule {
   substituteFailures: boolean;
   retentionDays: number;
   archiveTopClips?: boolean;
+  remake?: TrendingRemakeConfig;
   enabled: boolean;
   createdAt: string;
 }
@@ -142,6 +230,7 @@ export interface TrendingRunRecord {
   }[];
   spend: number;
   errors: string[];
+  remake?: TrendingRemakeRecord;
 }
 
 export interface TrendingHistoryEntry extends TrendingRunRecord {

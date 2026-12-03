@@ -123,8 +123,20 @@ async function renderGraphicsCopy(engine: Engine, payload: RenderGraphicsPayload
 
 async function renderGraphicsNew(engine: Engine, payload: RenderGraphicsPayload, ctx: JobHandlerContext) {
   const renderedAt = new Date().toISOString();
+  const request = requireRequest(engine, payload);
   const rendered = await withLocalLease(engine, payload.assetId, ctx, "render", () => renderGraphicsCopy(engine, payload, renderedAt, ctx));
-  await processRenderedVideo(engine, payload.bookId, rendered.output_asset_id, { origin: "graphics", request_id: payload.requestId, rendered_at: renderedAt });
+  await processRenderedVideo(
+    engine,
+    payload.bookId,
+    rendered.output_asset_id,
+    {
+      origin: "graphics",
+      request_id: payload.requestId,
+      rendered_at: renderedAt,
+      ...(request.skipAssetTagging ? { transcribe: false } : {}),
+    },
+    { skipAssetTagging: request.skipAssetTagging },
+  );
   return rendered;
 }
 

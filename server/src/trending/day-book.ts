@@ -2,7 +2,14 @@ import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { dayBookSlug } from "./ledger.js";
-import type { RankedVideo, TrendingFunnel, TrendingRunRecord, TrendingSchedule, TrendingSubstitution } from "./types.js";
+import type {
+  RankedVideo,
+  TrendingFunnel,
+  TrendingRemakeRecord,
+  TrendingRunRecord,
+  TrendingSchedule,
+  TrendingSubstitution,
+} from "./types.js";
 
 export interface DayBookResult {
   bookId: string;
@@ -22,6 +29,7 @@ interface SummaryContext {
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
   substitutions?: readonly TrendingSubstitution[];
+  remake?: TrendingRemakeRecord;
 }
 
 type CellInput = Parameters<Engine["notebooks"]["createCell"]>[0];
@@ -96,6 +104,37 @@ function substitutionLines(videos: readonly RankedVideo[], substitutions: readon
   });
 }
 
+function formatUsd(value: number): string {
+  return `$${(Number.isFinite(value) ? value : 0).toFixed(2)}`;
+}
+
+function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
+  if (!remake) return [];
+  const spend = `${formatUsd(remake.spendUsd)} / ${formatUsd(remake.nightlyBudgetUsd)}`;
+  const pending = remake.pendingEstimateUsd > 0 ? ` (+${formatUsd(remake.pendingEstimateUsd)} pending)` : "";
+  const headerParts = [`Remake: ${remake.stage}`, `spend ${spend}${pending}`];
+  if (remake.selectedRank !== undefined && remake.selectedHandle) {
+    headerParts.push(`picked #${remake.selectedRank} ${text(remake.selectedHandle)}`);
+  }
+  if (remake.selectedReason) {
+    headerParts.push(text(remake.selectedReason));
+  }
+  if (remake.postAddress) {
+    headerParts.push(`draft ${remake.postAddress}`);
+  }
+  if (remake.reason) {
+    headerParts.push(`reason: ${text(remake.reason)}`);
+  }
+  const lines = [`${headerParts.join("; ")}.`];
+  if (remake.candidates.length > 0) {
+    const details = remake.candidates
+      .map((candidate) => `#${candidate.rank} ${text(candidate.handle)} (${candidate.outcome}: ${text(candidate.reason)})`)
+      .join("; ");
+    lines.push(`Remake candidates: ${details}.`);
+  }
+  return lines;
+}
+
 function summary(
   videos: readonly RankedVideo[],
   schedule: TrendingSchedule,
@@ -118,6 +157,7 @@ function summary(
     `Contributing sources: ${sources.join(", ") || "none"}.`,
     ...(funnelLine ? [funnelLine] : []),
     ...substitutionLines(videos, substitutions),
+    ...remakeLines(context.remake),
     "",
     `| ${columns.join(" | ")} |`,
     `| ${columns.map(() => "---").join(" | ")} |`,
@@ -295,7 +335,7 @@ export async function syncDayBookDownloads(engine: Engine, schedule: TrendingSch
       ...notebook,
       cells: cells.map((cell) => owned(cell, schedule.scheduleId) && cell.inputs?.workflowRole === "trending-summary"
         ? { ...cell, prompt: summary(run.videos, schedule, {
-          cutAt: run.cutAt, ranking: run.ranking, funnel: run.funnel, substitutions: run.substitutions,
+          cutAt: run.cutAt, ranking: run.ranking, funnel: run.funnel, substitutions: run.substitutions, remake: run.remake,
         }, cells) }
         : cell),
     };

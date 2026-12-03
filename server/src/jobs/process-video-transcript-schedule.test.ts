@@ -9,6 +9,7 @@ import { copyVideoFixture } from "../test-media-fixtures.js";
 import {
   planVideoTranscriptJobs,
   processVideoFiles,
+  shouldEnqueueAutomaticTagging,
   type PlanVideoTranscriptJobsInput,
 } from "./process-video.js";
 import { declinesTranscription, DEFAULT_TRANSCRIPT_OPTIONS, elevenLabsTranscriptKey, openAiTranscriptKey } from "../transcript-components.js";
@@ -201,5 +202,12 @@ describe("a video that declines its transcript", () => {
     expect(declinesTranscription(importedOriginal)).toBe(false);
     expect(declinesTranscription(null)).toBe(false);
     expect(declinesTranscription({ transcribe: "false" })).toBe(false);
+  });
+
+  it("suppresses automatic asset tagging when skipAssetTagging or research analyze=false is set", () => {
+    expect(shouldEnqueueAutomaticTagging({ skipAssetTagging: true, provenance: {} })).toBe(false);
+    expect(shouldEnqueueAutomaticTagging({ provenance: { research: { downstream: { analyze: false } } } })).toBe(false);
+    expect(shouldEnqueueAutomaticTagging({ provenance: { origin: "upload" } })).toBe(true);
+    expect(shouldEnqueueAutomaticTagging({ provenance: { origin: "graphics" } })).toBe(true);
   });
 });

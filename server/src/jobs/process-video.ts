@@ -50,6 +50,7 @@ type ProcessVideoPayload = {
   provenance: Record<string, unknown>;
   force?: boolean;
   skipDownstreamJobs?: boolean;
+  skipAssetTagging?: boolean;
   preserveAudioArtifacts?: boolean;
   reviveVisualAnalysis?: boolean;
 };
@@ -101,6 +102,13 @@ type ElevenLabsVideoTranscriptPayload = {
 type VideoTranscriptJobPlan =
   | { jobId: string; payload: OpenAiVideoTranscriptPayload }
   | { jobId: string; payload: ElevenLabsVideoTranscriptPayload };
+
+export function shouldEnqueueAutomaticTagging(payload: Pick<ProcessVideoPayload, "skipAssetTagging" | "provenance">): boolean {
+  if (payload.skipAssetTagging) return false;
+  const research = payload.provenance?.research as { downstream?: { analyze?: boolean } } | undefined;
+  if (research?.downstream?.analyze === false) return false;
+  return true;
+}
 
 export function planVideoTranscriptJobs(
   input: PlanVideoTranscriptJobsInput,
@@ -334,7 +342,7 @@ async function processVideoSnapshot(
 ): Promise<ProcessVideoResult> {
     const {
       videoPath, assetId, assetDir, bookId, provenance,
-      force, skipDownstreamJobs, preserveAudioArtifacts, reviveVisualAnalysis,
+      force, skipDownstreamJobs, skipAssetTagging, preserveAudioArtifacts, reviveVisualAnalysis,
     } = payload;
 
     signal?.throwIfAborted();
@@ -616,7 +624,9 @@ async function processVideoSnapshot(
       } as unknown as Record<string, unknown>);
       // Analysis revival below still respects slotting; tagging does not,
       // because a Library clip has to be findable without being placed first.
-      await enqueueAssetTagging(engine, assetId);
+      if (shouldEnqueueAutomaticTagging({ skipAssetTagging, provenance })) {
+        await enqueueAssetTagging(engine, assetId);
+      }
       if (!skipDownstreamJobs && allowTranscription && probe.hasAudio) {
         await enqueueVideoTranscriptJobs(transcriptJobs);
       } else if (!skipDownstreamJobs || reviveVisualAnalysis) {

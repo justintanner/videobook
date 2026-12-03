@@ -40,6 +40,9 @@ export type GenerateMediaJob = {
   mode?: string;
   replaceAudioWith?: string;
   transcribe?: false;
+  skipDownstreamJobs?: boolean;
+  skipAssetTagging?: boolean;
+  noProviderRetry?: boolean;
   goalOrigin?: GoalGenerationOrigin;
   quotedEstimate?: CostEstimate;
 };
@@ -92,6 +95,8 @@ function generationMeta(job: GenerateMediaJob, model: ResolvedModel, refs: Resol
     sourceVideoIds: refs.sourceVideoIds,
     sourceAudioIds: refs.sourceAudioIds,
     ...(job.transcribe === false ? { transcribe: false } : {}),
+    ...(job.skipDownstreamJobs ? { skipDownstreamJobs: true } : {}),
+    ...(job.skipAssetTagging ? { skipAssetTagging: true } : {}),
   };
 }
 
@@ -139,7 +144,7 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
     assetDir: job.assetDir,
     meta,
     costHints,
-    ...(job.goalOrigin?.creativeRetries === 0 ? { creativeRetries: 0 } : {}),
+    ...(job.noProviderRetry || job.goalOrigin?.creativeRetries === 0 ? { creativeRetries: 0 } : {}),
   });
   const result = job.quotedEstimate
     ? await withQuotedEstimate(job.quotedEstimate, submit)

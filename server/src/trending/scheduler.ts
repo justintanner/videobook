@@ -3,6 +3,7 @@ import { logger } from "../logger.js";
 import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
 import { localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
+import { isRemakeResumable } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
 
@@ -107,10 +108,18 @@ export function createTrendingScheduler(options: {
         for (const run of readRuns(engine)) {
           const today = run.date === localDate(now, schedule.timezone);
           if (keepFrom && run.date < keepFrom) continue;
-          if (!run.completed || !run.downloads.some((download) => unsettled(schedule, run, download, today))) continue;
-          await enqueue(`trending-retry:${schedule.scheduleId}:${run.date}:${Math.floor(now.getTime() / 60_000)}`, {
-            type: "trending_retry", bookId: run.dayBookId, controlBookId: bookId, date: run.date,
-          });
+          if (!run.completed) continue;
+          if (run.downloads.some((download) => unsettled(schedule, run, download, today))) {
+            await enqueue(`trending-retry:${schedule.scheduleId}:${run.date}:${Math.floor(now.getTime() / 60_000)}`, {
+              type: "trending_retry", bookId: run.dayBookId, controlBookId: bookId, date: run.date,
+            });
+            continue;
+          }
+          if (schedule.remake?.enabled && ((today && !run.remake) || isRemakeResumable(run.remake))) {
+            await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, {
+              type: "trending_remake", bookId, date: run.date,
+            });
+          }
         }
       } catch (error) {
         logger.warn("trending-cut-failed", { bookId, scheduleId: schedule.scheduleId, error });

@@ -44,6 +44,7 @@ export interface GraphicsRenderRequest extends RenderNotebookTarget {
   sourceHash: string;
   document: GraphicsDocument;
   frame?: GraphicsFraming;
+  skipAssetTagging?: boolean;
   jobId: number | null;
   createdAt: string;
 }
@@ -55,6 +56,7 @@ interface GraphicsRenderInput {
   notebookId: string | null;
   output: RenderOutput;
   look: GraphicsLook;
+  skipAssetTagging?: boolean;
 }
 
 type BurnedLayer = { id: string; kind: GraphicsLayerKind; name: string };
@@ -287,6 +289,7 @@ export async function requestGraphicsRender(engine: Engine, bookId: string, arti
       sourceHash: reviewed.source.mediaHash,
       document: reviewed.document,
       frame: reviewed.frame,
+      ...(input.skipAssetTagging ? { skipAssetTagging: true } : {}),
       jobId: null,
       createdAt: new Date().toISOString(),
     });

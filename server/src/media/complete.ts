@@ -100,7 +100,7 @@ function provenance(meta: Record<string, unknown>, file: Downloaded): Record<str
     ...(file.url ? { download_url: file.url } : {}),
     download_url_content_hash: contentHash(file.bytes),
     generated_at: new Date().toISOString(),
-    ...(meta.transcribe === false ? { transcribe: false } : {}),
+    ...(meta.transcribe === false || meta.skipDownstreamJobs === true ? { transcribe: false } : {}),
   };
 }
 
@@ -153,6 +153,8 @@ async function completeVideo(completion: MediaCompletion, file: Downloaded): Pro
     assetDir: completion.assetDir,
     bookId: completion.bookId,
     provenance: origin,
+    ...(completion.meta.skipDownstreamJobs === true ? { skipDownstreamJobs: true } : {}),
+    ...(completion.meta.skipAssetTagging === true ? { skipAssetTagging: true } : {}),
   });
 }
 

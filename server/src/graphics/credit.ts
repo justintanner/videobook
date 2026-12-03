@@ -4,7 +4,7 @@ import { resolveNotebookCellArtifactId } from "videobook-engine";
 export type GraphicsCredit = { text: string; platform: string; handle: string; url: string | null };
 
 type SourceSite = { label: string; hosts: readonly string[]; extractors: readonly string[]; handlePath: RegExp | null };
-type OriginalSource = { platform?: unknown; uploader?: unknown; webpage_url?: unknown; source_url?: unknown };
+type OriginalSource = { platform?: unknown; uploader?: unknown; webpage_url?: unknown; source_url?: unknown; source_videos?: unknown };
 
 const MAX_SOURCE_STEPS = 8;
 const HANDLE = /^@?([\p{L}\p{N}._-]{1,64})$/u;
@@ -81,12 +81,50 @@ function stringInput(cell: NotebookCell, key: string): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+function isVideoInputPort(targetInput: string): boolean {
+  return targetInput === "video" || /^video\d+$/u.test(targetInput);
+}
+
+function producerCell(notebook: NotebookDocument, cell: NotebookCell): NotebookCell | undefined {
+  const producerCellId = stringInput(cell, "producerCellId");
+  if (producerCellId) {
+    return notebook.cells.find((candidate) => candidate.id === producerCellId);
+  }
+  const mediaEdge = notebook.edges.find((edge) => edge.target === cell.id && edge.targetInput === "media");
+  return mediaEdge ? notebook.cells.find((candidate) => candidate.id === mediaEdge.source) : undefined;
+}
+
+function generatorVideoSource(notebook: NotebookDocument, generator: NotebookCell): string | null {
+  const incoming = notebook.edges.filter((edge) => edge.target === generator.id);
+  const videoEdge = incoming.find((edge) => edge.targetInput === "video" || edge.targetInput === "video1")
+    ?? incoming.find((edge) => isVideoInputPort(edge.targetInput))
+    ?? incoming.find((edge) => {
+      if (edge.targetInput === "image" || /^image\d+$/u.test(edge.targetInput)) return false;
+      const source = notebook.cells.find((candidate) => candidate.id === edge.source);
+      return source?.type === "video";
+    });
+  if (!videoEdge) return null;
+  const sourceCell = notebook.cells.find((candidate) => candidate.id === videoEdge.source);
+  return sourceCell ? resolveNotebookCellArtifactId(notebook, sourceCell) ?? null : null;
+}
+
 function cellSource(notebook: NotebookDocument, cell: NotebookCell): string | null {
   const direct = stringInput(cell, "sourceArtifactId") ?? stringInput(cell, "source_asset_id");
   if (direct) return direct;
   const sourceCellId = stringInput(cell, "sourceCellId");
   const sourceCell = sourceCellId ? notebook.cells.find((candidate) => candidate.id === sourceCellId) : undefined;
-  return sourceCell ? resolveNotebookCellArtifactId(notebook, sourceCell) ?? null : null;
+  if (sourceCell) return resolveNotebookCellArtifactId(notebook, sourceCell) ?? null;
+  const producer = producerCell(notebook, cell);
+  if (producer) {
+    const upstream = generatorVideoSource(notebook, producer);
+    if (upstream) return upstream;
+  }
+  const directEdge = notebook.edges.find((edge) => edge.target === cell.id && (edge.targetInput === "segment" || isVideoInputPort(edge.targetInput)));
+  if (directEdge) {
+    const upstreamCell = notebook.cells.find((candidate) => candidate.id === directEdge.source);
+    if (upstreamCell) return resolveNotebookCellArtifactId(notebook, upstreamCell) ?? null;
+  }
+  return null;
 }
 
 function parentArtifact(engine: Engine, artifactId: string): string | null {
@@ -100,6 +138,12 @@ function parentArtifact(engine: Engine, artifactId: string): string | null {
   return null;
 }
 
+function firstSourceVideo(original: OriginalSource | null): string | null {
+  if (!original || !Array.isArray(original.source_videos)) return null;
+  const first = original.source_videos.find((value): value is string => typeof value === "string" && value.trim().length > 0);
+  return first ? first.trim() : null;
+}
+
 export function* sourceChain(engine: Engine, artifactId: string): Generator<string> {
   const seen = new Set<string>();
   let current: string | null = artifactId;
@@ -111,9 +155,15 @@ export function* sourceChain(engine: Engine, artifactId: string): Generator<stri
 }
 
 export async function sourceCredit(engine: Engine, artifactId: string): Promise<GraphicsCredit | null> {
-  for (const id of sourceChain(engine, artifactId)) {
-    const credit = creditFrom(await originalSource(engine, id));
+  const seen = new Set<string>();
+  let current: string | null = artifactId;
+  for (let step = 0; current !== null && step <= MAX_SOURCE_STEPS && !seen.has(current); step += 1) {
+    seen.add(current);
+    const original = await originalSource(engine, current);
+    const credit = creditFrom(original);
     if (credit) return credit;
+    const next: string | null = parentArtifact(engine, current) ?? firstSourceVideo(original);
+    current = next && next !== current ? next : null;
   }
   return null;
 }

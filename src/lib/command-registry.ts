@@ -824,7 +824,7 @@ export function parseCommandArgs(rest: string, params: CommandParam[]): Record<s
   return args;
 }
 
-const TRENDING_OPS = new Set(['schedule', 'unschedule', 'list', 'run', 'status']);
+const TRENDING_OPS = new Set(['schedule', 'unschedule', 'list', 'run', 'status', 'remake']);
 const TRENDING_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TRENDING_COUNTRY = /^[A-Za-z]{2}$/;
 
