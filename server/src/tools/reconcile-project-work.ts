@@ -1217,6 +1217,13 @@ export async function pollPendingProviderTasks(
   const activeTasks: PendingTask[] = [];
   const expiredTasks: PendingTask[] = [];
   for (const originalTask of tasks) {
+    if (originalTask.meta?.trendingRemake === true) continue;
+    if (originalTask.meta?.model === "fal:heygen/heygen-video/reference-to-video" && originalTask.meta.skipAssetTagging === true) {
+      const request = await engine.metadata.artifacts.read<{ notebookId?: string }>(originalTask.artifactId, "generation-request");
+      const notebook = request.ok && request.value?.notebookId ? engine.notebooks.read(request.value.notebookId) : null;
+      if (notebook?.ok && notebook.value.cells.some((cell) => cell.outputArtifactId === originalTask.artifactId
+        && cell.inputs?.workflowRole === "trending-remake-video")) continue;
+    }
     let t = originalTask;
     if (isQueuedKiePendingTask(t)) {
       try {

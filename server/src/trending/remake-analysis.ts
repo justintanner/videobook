@@ -1,3 +1,4 @@
+import { computeEstimate, type CostEstimate } from "@apicity/cost";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,10 +23,8 @@ const ANALYSIS_TIMEOUT_MS = 60_000;
 const ANALYSIS_RETRIES = 0;
 const MAX_SAMPLE_FRAMES = 6;
 const FRAME_TOKENS_LOW_DETAIL = 85;
-const PROMPT_TEXT_TOKENS_ESTIMATE = 950;
+const REQUEST_OVERHEAD_TOKENS = 256;
 const OUTPUT_TOKENS_ESTIMATE = 850;
-const SOL_INPUT_USD_PER_TOKEN = 5 / 1_000_000;
-const SOL_OUTPUT_USD_PER_TOKEN = 30 / 1_000_000;
 const NO_PERSON_VERDICT_PATTERN = /\b(?:no person|no people|no human|without (?:a |any )?(?:person|people|human)|animal[- ]only)\b/iu;
 
 const REMAKE_CANDIDATE_SCHEMA = {
@@ -85,11 +84,12 @@ export function verdictClearlyUnsuitable(verdict: TrendingVerdict | undefined): 
   return null;
 }
 
-export function estimateUnderstandingPassUsd(frameCount: number): number {
-  const frames = Math.max(1, Math.min(MAX_SAMPLE_FRAMES, Math.round(frameCount)));
-  const inputUsd = (frames * FRAME_TOKENS_LOW_DETAIL + PROMPT_TEXT_TOKENS_ESTIMATE) * SOL_INPUT_USD_PER_TOKEN;
-  const outputUsd = OUTPUT_TOKENS_ESTIMATE * SOL_OUTPUT_USD_PER_TOKEN;
-  return Math.ceil((inputUsd + outputUsd) * 100) / 100;
+export function estimateUnderstandingPass(frameCount: number, promptBytes: number): CostEstimate {
+  return computeEstimate({
+    provider: "openai", payload: { model: INTELLIGENCE_MODEL },
+    costHints: { inputTokens: frameCount * FRAME_TOKENS_LOW_DETAIL + promptBytes + REQUEST_OVERHEAD_TOKENS,
+      outputTokens: OUTPUT_TOKENS_ESTIMATE, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 },
+  });
 }
 
 function sampleTimestamps(durationSeconds: number): number[] {
@@ -178,6 +178,11 @@ function buildClipContext(video: RankedVideo, durationSeconds: number, timestamp
     `sampled_frame_timestamps_seconds: ${timestamps.join(", ")}`,
     "</clip>",
   ].join("\n");
+}
+
+export function understandingPromptBytes(character: string, video: RankedVideo, duration: number, frames: { timestampSeconds: number }[]): number {
+  return Buffer.byteLength(buildInstructions(character)) + Buffer.byteLength(JSON.stringify(REMAKE_CANDIDATE_SCHEMA))
+    + Buffer.byteLength(buildClipContext(video, duration, frames.map((frame) => frame.timestampSeconds)));
 }
 
 function parseDecision(rawText: string): RawCandidateDecision {
@@ -324,6 +329,7 @@ export async function analyzeRemakeCandidate(input: {
     () => responses(
       intelligenceRequest(
         {
+          max_output_tokens: OUTPUT_TOKENS_ESTIMATE,
           instructions: buildInstructions(characterDescription),
           input: [{ role: "user", content }],
           text: {

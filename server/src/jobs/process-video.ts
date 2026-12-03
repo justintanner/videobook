@@ -51,6 +51,7 @@ type ProcessVideoPayload = {
   force?: boolean;
   skipDownstreamJobs?: boolean;
   skipAssetTagging?: boolean;
+  cacheOnlyTagging?: boolean;
   preserveAudioArtifacts?: boolean;
   reviveVisualAnalysis?: boolean;
 };
@@ -104,10 +105,7 @@ type VideoTranscriptJobPlan =
   | { jobId: string; payload: ElevenLabsVideoTranscriptPayload };
 
 export function shouldEnqueueAutomaticTagging(payload: Pick<ProcessVideoPayload, "skipAssetTagging" | "provenance">): boolean {
-  if (payload.skipAssetTagging) return false;
-  const research = payload.provenance?.research as { downstream?: { analyze?: boolean } } | undefined;
-  if (research?.downstream?.analyze === false) return false;
-  return true;
+  return !payload.skipAssetTagging;
 }
 
 export function planVideoTranscriptJobs(
@@ -625,7 +623,7 @@ async function processVideoSnapshot(
       // Analysis revival below still respects slotting; tagging does not,
       // because a Library clip has to be findable without being placed first.
       if (shouldEnqueueAutomaticTagging({ skipAssetTagging, provenance })) {
-        await enqueueAssetTagging(engine, assetId);
+        await enqueueAssetTagging(engine, assetId, { cacheOnly: payload.cacheOnlyTagging });
       }
       if (!skipDownstreamJobs && allowTranscription && probe.hasAudio) {
         await enqueueVideoTranscriptJobs(transcriptJobs);

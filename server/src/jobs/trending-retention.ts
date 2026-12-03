@@ -1,3 +1,5 @@
+import { generationReceipt } from "../trending/remake-spend.js";
+import { isRemakeResumable } from "../trending/remake-config.js";
 import { randomUUID } from "node:crypto";
 import type { Engine } from "videobook-engine";
 import { getApiKey } from "../api-key.js";
@@ -111,6 +113,7 @@ export async function retainTrending(
     };
     if (!keepFrom) state.errors.push(`Invalid retention window: ${schedule.retentionDays} days`);
     for (const run of keepFrom ? readRuns(control).filter((entry) => entry.date < keepFrom) : []) {
+      if ((run.remake?.generationAttempted || generationReceipt(control, schedule.scheduleId, run.date)) && isRemakeResumable(run.remake)) continue;
       try {
         const deleted = await retire(control, books, schedule, run, archive);
         if (deleted) state.deleted.push(deleted);

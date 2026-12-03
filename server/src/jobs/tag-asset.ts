@@ -199,7 +199,7 @@ export function tagAssetJobId(
 export async function enqueueAssetTagging(
   engine: Engine,
   assetId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; cacheOnly?: boolean } = {},
 ): Promise<void> {
   try {
     if (!options.force && !readTaggingSettings(engine).automaticEnabled) return;
@@ -217,6 +217,7 @@ export async function enqueueAssetTagging(
       bookId,
       assetId,
       ...(options.force ? { force: true } : {}),
+      ...(options.cacheOnly ? { cacheOnly: true } : {}),
     } as unknown as Record<string, unknown>);
   } catch (cause) {
     logger.warn("tag-asset-failed", { assetId, error: cause });

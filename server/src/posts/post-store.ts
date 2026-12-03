@@ -114,6 +114,7 @@ async function freezeSource(engine: Engine, source: NotebookCell): Promise<NonNu
 }
 
 export async function createPost(engine: Engine, args: {
+  requestId?: string;
   notebookId: string; sourceCellId?: string; platform?: PostPlatform; delivery?: PostDelivery; caption?: string; credits?: string; account?: string; notes?: string;
 }): Promise<PostView> {
   let createdId = "";
@@ -121,6 +122,8 @@ export async function createPost(engine: Engine, args: {
     const read = engine.notebooks.read(args.notebookId);
     if (!read.ok) throw new Error(read.error.message);
     const notebook = read.value;
+    const existing = args.requestId && notebook.cells.find((cell) => cell.type === "post" && cell.inputs?.createPostRequestId === args.requestId);
+    if (existing) { createdId = existing.id; return; }
     const source = args.sourceCellId ? notebook.cells.find((cell) => cell.id === args.sourceCellId && cell.type !== "post") : undefined;
     if (args.sourceCellId && !source) throw new Error("Source cell not found");
     const frozen = source ? await freezeSource(engine, source) : null;
@@ -134,7 +137,7 @@ export async function createPost(engine: Engine, args: {
     const cell = engine.notebooks.createCell({
       type: "post", label: `Post · ${definition.platform}`,
       slot: placed.slot,
-      inputs: { post: definition },
+      inputs: { post: definition, ...(args.requestId ? { createPostRequestId: args.requestId } : {}) },
       ...(frozen?.snapshotArtifactId ? { outputArtifactId: frozen.snapshotArtifactId, references: [{
         id: uuidv7(), kind: "artifact", targetId: frozen.artifactId,
         snapshot: { objectHash: frozen.objectHash, revision: frozen.revision }, ordinal: 0,
@@ -167,7 +170,7 @@ export async function updatePost(engine: Engine, id: string, patch: Partial<Pick
     ...document,
     cells: document.cells.map((cell) => cell.id !== id ? cell : {
       ...cell, label: `Post · ${fields.platform ?? post.definition.platform}`,
-      inputs: { post: { ...postDefinition(cell), ...fields, source: frozen, lineage } },
+      inputs: { ...cell.inputs, post: { ...postDefinition(cell), ...fields, source: frozen, lineage } },
       ...(frozen?.snapshotArtifactId ? { outputArtifactId: frozen.snapshotArtifactId } : {}),
     }),
     edges: patch.sourceCellId ? [...document.edges, engine.notebooks.createEdge({ source: patch.sourceCellId, target: id, targetInput: "post" })] : document.edges,

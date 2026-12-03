@@ -71,7 +71,8 @@ export async function retryTrending(
     }
     await deliverSubstitutes(control, day, schedule, run, enqueue);
     await writeRun(control, run);
-    await syncDayBookDownloads(day, schedule, run);
+    const latest = readRuns(control).find((entry) => entry.date === date);
+    if (latest) await syncDayBookDownloads(day, schedule, latest);
   });
   pending.set(control, next.catch(() => {}));
   await next;

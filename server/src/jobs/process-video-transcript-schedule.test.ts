@@ -204,9 +204,9 @@ describe("a video that declines its transcript", () => {
     expect(declinesTranscription({ transcribe: "false" })).toBe(false);
   });
 
-  it("suppresses automatic asset tagging when skipAssetTagging or research analyze=false is set", () => {
+  it("suppresses automatic asset tagging only when skipAssetTagging is set", () => {
     expect(shouldEnqueueAutomaticTagging({ skipAssetTagging: true, provenance: {} })).toBe(false);
-    expect(shouldEnqueueAutomaticTagging({ provenance: { research: { downstream: { analyze: false } } } })).toBe(false);
+    expect(shouldEnqueueAutomaticTagging({ provenance: { research: { downstream: { analyze: false } } } })).toBe(true);
     expect(shouldEnqueueAutomaticTagging({ provenance: { origin: "upload" } })).toBe(true);
     expect(shouldEnqueueAutomaticTagging({ provenance: { origin: "graphics" } })).toBe(true);
   });

@@ -26,6 +26,15 @@ type Price = Pick<UsageEntry, "costUsd" | "basis" | "rateSource" | "pricingVersi
 const incomplete = new WeakSet<Engine>();
 const cost = createCost();
 const usageCostHints = new AsyncLocalStorage<CostHints>();
+interface ProviderDispatch {
+  reserve: (usageId: string) => void;
+  accepted?: (requestId: string) => void;
+}
+const dispatch = new AsyncLocalStorage<ProviderDispatch>();
+export function withProviderDispatch<T>(guard: ProviderDispatch, operation: () => Promise<T>): Promise<T> {
+  return dispatch.run(guard, operation);
+}
+
 const quotedEstimates = new AsyncLocalStorage<UsageQuote>();
 const clonesHeldForBody = new WeakMap<ReadableStream<Uint8Array>, Request | Response>();
 
@@ -584,7 +593,10 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
         estimateRateAsOf: quote.estimateRateAsOf,
         ...attributionIds(),
       };
+      dispatch.getStore()?.reserve(entry.id);
       safeRecord(engine, entry);
+    } else if (billable && dispatch.getStore()) {
+      throw new Error("Missing payload for guarded provider call");
     }
     let response: Response;
     try { response = await transport(input, init); }
@@ -596,6 +608,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
       const json = response.headers.get("content-type")?.includes("json");
       const body = json ? object(await cloneHeldForBody(response).json()) : {};
       const externalId = remoteId(body, url, method);
+      if (entry && response.ok && externalId) dispatch.getStore()?.accepted?.(externalId);
       const exchange: ProviderExchange = {
         provider, method, url: url.href, status: response.status,
         requestBody: payload, responseBody: body,

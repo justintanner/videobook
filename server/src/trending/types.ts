@@ -48,6 +48,7 @@ export interface TrendingRemakeCharacterRef {
 }
 
 export interface TrendingRemakeConfig {
+  enabledAt?: string;
   enabled: boolean;
   nightlyBudgetUsd?: number;
   character?: TrendingRemakeCharacterRef;
@@ -58,6 +59,7 @@ export type TrendingRemakeStage =
   | "pending"
   | "selecting"
   | "trimming"
+  | "waiting"
   | "generating"
   | "rendering"
   | "drafting"
@@ -121,6 +123,9 @@ export interface TrendingRemakeRecord {
   providerEndpointId?: string;
   generationStartedAt?: string;
   generationAttempted?: boolean;
+  freeStepFailures?: number;
+  trimArtifactId?: string;
+  graphicsArtifactId?: string;
   graphicsRequestId?: string;
   finishedArtifactId?: string;
   finishedCellId?: string;

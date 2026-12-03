@@ -381,6 +381,7 @@ async function stageOpenGraphImage(
 }
 
 type DownloadVideoPayload = {
+  remakeCandidate?: boolean;
   type: "download_video";
   url: string;
   outputPath?: string;
@@ -473,7 +474,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
     const {
       url,
       assetId, assetDir, exportVideos,
-      sourcePrefix, requestedRange, research, useChromeProfile, userAddedLink, _playlistItem,
+      sourcePrefix, requestedRange, research, remakeCandidate, useChromeProfile, userAddedLink, _playlistItem,
     } = payload as DownloadVideoPayload;
     const bookId = (payload as DownloadVideoPayload).bookId ?? "";
     const outputPath = join(assetDir, "original.mp4");
@@ -502,7 +503,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
         const msg = error instanceof Error ? error.message : String(error);
 
         // (b2) yt-dlp found no video — fall back to OG image as an image asset
-        if (/no video/i.test(msg)) {
+        if (!remakeCandidate && /no video/i.test(msg)) {
           const ogImageResult = await engine.files.read(assetId, OG_IMAGE_FILENAME);
           if (!ogImageResult.ok) throw new Error(`No video found and no OG image available: ${msg}`);
 
@@ -562,7 +563,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
         playlistItem = 1;
 
         // Enqueue separate jobs for entries 2+
-        for (let i = 1; i < info.entries.length; i++) {
+        for (let i = 1; !remakeCandidate && i < info.entries.length; i++) {
           const entry = info.entries[i];
           const entryKind = isImageContent(entry) ? "image" : "video";
           const entryName = `${sourcePrefix} ${entry.title ?? `${entryKind} ${i + 1}`}`;
@@ -600,6 +601,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
         : info;
 
       if (isImageContent(itemInfo)) {
+        if (remakeCandidate) throw new Error("Remake candidate contains an image instead of video");
         let effectiveAssetId = assetId;
 
         // Retype video asset to image if needed
@@ -739,6 +741,7 @@ export function registerDownloadVideoJob(engine: Engine): void {
       await queue.enqueue(processJobId, {
         type: "process_video",
         videoPath: outputPath,
+        ...(remakeCandidate ? { skipDownstreamJobs: true, cacheOnlyTagging: true } : {}),
         assetId,
         assetDir,
         bookId,

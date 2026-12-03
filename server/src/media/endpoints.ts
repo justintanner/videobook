@@ -2,6 +2,7 @@ export interface ProviderEndpoints {
   kieBaseURL?: string;
   kieUploadBaseURL?: string;
   falQueueBaseURL?: string;
+  falBaseURL?: string;
   elevenlabsBaseURL?: string;
   machgenBaseURL?: string;
   wavespeedBaseURL?: string;

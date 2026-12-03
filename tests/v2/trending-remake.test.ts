@@ -10,32 +10,41 @@ import { BookManager } from "../../server/src/book-manager.js";
 import { probeVideo, runFfmpeg } from "../../server/src/ffmpeg.js";
 import { readGraphicsDraft } from "../../server/src/graphics/drafts.js";
 import { sourceCredit } from "../../server/src/graphics/credit.js";
-import { planVideoTranscriptJobs, shouldEnqueueAutomaticTagging } from "../../server/src/jobs/process-video.js";
+import { processVideoFiles, planVideoTranscriptJobs, shouldEnqueueAutomaticTagging } from "../../server/src/jobs/process-video.js";
 import { cutTrending } from "../../server/src/jobs/trending-cut.js";
+import { registerTrendingRemakeJob } from "../../server/src/jobs/trending-remake.js";
+import { runAssetTagging } from "../../server/src/jobs/tag-asset.js";
 import { retryTrending } from "../../server/src/jobs/trending-retry.js";
+import { computeEstimate } from "@apicity/cost";
 import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
 import { listPosts } from "../../server/src/posts/post-store.js";
-import { enqueueOptions } from "../../server/src/queue.js";
+import { configureProviderPollDriverForTests, enqueueOptions, pauseBookQueueForTests, queue, resetProviderPollDriverForTests, setEngineRoot, setProviderPollTickHookForTests } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { redirectFalStorage } from "../../server/src/test-short-stub.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { declinesTranscription } from "../../server/src/transcript-components.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { buildDayBook } from "../../server/src/trending/day-book.js";
-import { readRuns, readSchedule, writeRun } from "../../server/src/trending/ledger.js";
+import { readRuns, readSchedule, updateRun, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
 import { remakeTrending, type RunnerUpDownloader } from "../../server/src/trending/remake.js";
+import { remakeSpend } from "../../server/src/trending/remake-spend.js";
+import { estimateUnderstandingPass } from "../../server/src/trending/remake-analysis.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
 import type { RankedVideo, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { parseTrendingCommandArgs } from "../../src/lib/command-registry.js";
 import { cutAt, schedule as baseSchedule, sighting } from "./trending-fixtures.js";
 
 interface FakeOpenAiAnswer {
+  received?: () => void | Promise<void>;
   status?: number;
   body?: unknown;
   decision?: Record<string, unknown>;
 }
 
 interface FakeFalBehavior {
+  loseAcknowledgement?: boolean;
+  accepted?: () => Promise<void>;
+  collecting?: () => void;
   submitStatus?: number;
   submitBody?: unknown;
   pollStatuses?: Array<{ status: "IN_QUEUE" | "IN_PROGRESS" | "COMPLETED"; error?: string }>;
@@ -156,6 +165,7 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
       if (!next) {
         return sendJson(response, { error: { message: "No OpenAI answer queued" } }, 500);
       }
+      await next.received?.();
       if (next.status && next.status >= 400) {
         return sendJson(response, next.body ?? { error: { message: `HTTP ${next.status}` } }, next.status);
       }
@@ -169,6 +179,8 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
         return sendJson(response, stub.falBehavior.submitBody ?? { detail: "Fal rejected" }, stub.falBehavior.submitStatus);
       }
       requestCounter += 1;
+      await stub.falBehavior.accepted?.();
+      if (stub.falBehavior.loseAcknowledgement) { response.destroy(); return; }
       const requestId = `heygen-req-${requestCounter}`;
       return sendJson(response, {
         request_id: requestId,
@@ -176,6 +188,11 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
         status_url: `${stub.baseURL}/heygen/heygen-video/requests/${requestId}/status`,
         response_url: `${stub.baseURL}/heygen/heygen-video/requests/${requestId}`,
       });
+    }
+    if (method === "GET" && path === "/models/requests/by-endpoint") {
+      return sendJson(response, { has_more: false, next_cursor: null, items: stub.falSubmissions.map((item, index) => ({
+        request_id: "heygen-req-" + (index + 1), json_input: item.body, endpoint_id: "heygen/heygen-video/reference-to-video",
+      })) });
     }
     const statusMatch = /^\/heygen\/heygen-video\/requests\/([^/]+)\/status$/u.exec(path);
     if (method === "GET" && statusMatch) {
@@ -206,6 +223,7 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
     }
     const fileMatch = /^\/files\/([^/.]+)\.mp4$/u.exec(path);
     if (method === "GET" && fileMatch && videos[fileMatch[1]!]) {
+      stub.falBehavior.collecting?.();
       response.writeHead(200, { "content-type": "video/mp4" });
       response.end(videos[fileMatch[1]!]);
       return;
@@ -336,6 +354,7 @@ describe("trending nightly HeyGen remake", () => {
     restoreStorage = redirectFalStorage(stub.baseURL);
     restoreEndpoints = configureProviderEndpoints({
       falQueueBaseURL: stub.baseURL,
+      falBaseURL: stub.baseURL,
       openaiBaseURL: `${stub.baseURL}/v1`,
       pollIntervalMs: 10,
       timeoutMs: testBudget(15_000),
@@ -343,6 +362,8 @@ describe("trending nightly HeyGen remake", () => {
   });
 
   afterEach(async () => {
+    await queue.stop();
+    resetProviderPollDriverForTests();
     restoreEndpoints?.();
     restoreStorage?.();
     await books?.close();
@@ -470,6 +491,260 @@ describe("trending nightly HeyGen remake", () => {
     });
   }
 
+  it("enqueues only a settled cut after switch-on and only free recovery for older dates", async () => {
+    const { control, run } = await seedDayBookRun({ remakeEnabled: false, delivered: [] });
+    const schedule = readSchedule(control.engine)!;
+    const at = "2026-12-03T05:30:00Z";
+    async function tick() {
+      const queued: string[] = [];
+      control.engine.settings.set("trending.scheduler." + schedule.scheduleId, "2026-12-03T05:29:00Z");
+      const scheduler = createTrendingScheduler({
+        engines: async () => [control.engine], now: () => new Date(at),
+        enqueueAndWait: async <T>() => undefined as T,
+        enqueue: async (key, payload) => {
+          if (payload.type === "trending_remake") queued.push(String(payload.date));
+          return control.engine.jobs.queue.enqueue(enqueueOptions(key, payload)).job;
+        },
+      });
+      await scheduler.tick();
+      return queued;
+    }
+    await writeRun(control.engine, { ...run, cutAt: "2026-12-03T04:30:00Z" });
+    expect(await tick()).toEqual([]);
+    await writeSchedule(control.engine, { ...schedule, remake: { enabled: false } });
+    expect(await tick()).toEqual([]);
+    await writeSchedule(control.engine, { ...schedule, remake: { enabled: true, enabledAt: "2026-12-03T05:00:00Z" } });
+    expect(await tick()).toEqual([]);
+    await writeRun(control.engine, { ...run, cutAt: "2026-12-03T05:15:00Z" });
+    expect(await tick()).toEqual([run.date]);
+  });
+
+  it("reserves against one night across dates and counts interrupted or unpriced usage beyond the recent window", async () => {
+    const { control, day, run } = await seedDayBookRun({ delivered: [] });
+    const at = () => new Date(run.date + "T01:00:00Z");
+    const guard = remakeSpend(control.engine, day.engine, baseSchedule.scheduleId, run, at, false);
+    const quote = { ...estimateUnderstandingPass(4, 2500), usd: 0.6 };
+    for (const kind of ["generation", "understanding"] as const) {
+      for (const invalid of [{ usd: 0 }, { usd: NaN }, { usd: Infinity }, { usd: 0.6, warnings: ["unpriced"] }]) {
+        expect(() => guard.reserve(kind, { ...quote, ...invalid }, "unknown", "asset", "candidate")).toThrow(/estimate/);
+      }
+    }
+    guard.reserve("understanding", quote, "candidate1", "asset", "one");
+    day.engine.usage.record({ id: "candidate1", activity: "analysis", model: "test", provider: "openai", status: "completed", estimateUsd: 0.6 });
+    for (let i = 0; i < 205; i++) day.engine.usage.record({ id: "free-" + i, provider: "test", activity: "analysis", model: "free", status: "completed", basis: "free", costUsd: 0 });
+    expect(guard.totals().pendingUsd).toBeCloseTo(0.6);
+    const previous = await seedDayBookRun({ date: "2026-12-01", delivered: [] });
+    const old = remakeSpend(control.engine, previous.day.engine, baseSchedule.scheduleId, previous.run, at, false);
+    old.reserve("generation", quote, "take", "output");
+    expect(() => guard.reserve("understanding", quote, "another", "asset", "two")).toThrow(/budget/);
+    expect(() => guard.reserve("generation", { ...quote, usd: 0.1 }, "another", "asset")).toThrow(/already/);
+    for (const date of ["2026-12-01", "2026-12-02"]) {
+      const older = { ...run, date, cutAt: date + "T00:00:00Z" };
+      const auto = remakeSpend(control.engine, day.engine, baseSchedule.scheduleId, older, at, true);
+      expect(() => auto.reserve("understanding", quote, "late", "asset", "late")).toThrow(/on-demand/);
+    }
+  });
+
+  it.each(["pause", "switch off"] as const)("honors %s after understanding and before generation", async (action) => {
+    const { control, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("pause", 1, "person"), bytes: media15 }] });
+    stub.openaiQueue.push({ decision: usableDecision(), received: () => {
+      if (action === "pause") control.engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, true);
+      else {
+        const schedule = readSchedule(control.engine)!;
+        control.engine.settings.set("trending.schedule.v1", { ...schedule, remake: { ...schedule.remake, enabled: false } });
+      }
+    } });
+    const result = await remakeTrending(control.engine, books, run.date);
+    expect(result?.reason).toMatch(/paused|switched off/);
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(90_000));
+
+  it("stops a second candidate after pause during the first understanding call", async () => {
+    const { day, control, run } = await seedDayBookRun({ delivered: [1, 2].map((rank) => ({
+      video: makeRankedVideo("pause" + rank, rank, "person"), bytes: media15,
+    })) });
+    stub.openaiQueue.push({ decision: rejectedDecision("no adult"), received: () => { day.engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, true); } });
+    const result = await remakeTrending(control.engine, books, run.date);
+    expect(result?.reason).toMatch(/paused/);
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(90_000));
+
+  it.each(["understanding", "generation"] as const)("reports an unpriced %s quote in status and sends no unpriced call", async (step) => {
+    const { control, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("unpriced", 1, "person"), bytes: media15 }] });
+    const unpriced = computeEstimate({ provider: "openai", payload: { model: "unpriced-remake-fixture" } });
+    expect(unpriced.warnings?.length).toBeGreaterThan(0);
+    stub.openaiQueue.push({ decision: usableDecision() });
+    const options = step === "understanding" ? { estimateUnderstanding: () => unpriced }
+      : { estimateGeneration: async () => ({ ok: true as const, estimate: unpriced, request: {} }) };
+    await remakeTrending(control.engine, books, run.date, options);
+    const status = JSON.parse((await makeTool().handler({ op: "status", date: run.date })).content[0].text);
+    expect(status.schedules[0].remake.lastRun).toMatchObject({ stage: "stopped", reason: expect.stringMatching(/estimate/) });
+    expect(stub.openaiRequests).toHaveLength(step === "understanding" ? 0 : 1);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(90_000));
+
+  it("submits only for tonight when two older nonterminal research dates resume", async () => {
+    const now = () => new Date("2026-12-03T05:30:00Z");
+    const dates = ["2026-12-01", "2026-12-02", "2026-12-03"];
+    for (const date of dates) {
+      const { control, run } = await seedDayBookRun({ date, delivered: [{ video: makeRankedVideo(date, 1, "person"), bytes: media15 }] });
+      const schedule = readSchedule(control.engine)!;
+      await writeSchedule(control.engine, { ...schedule, remake: { enabled: false } });
+      await writeSchedule(control.engine, { ...schedule, remake: { ...schedule.remake!, enabledAt: "2026-12-01T00:00:00Z" } });
+      await writeRun(control.engine, { ...run, cutAt: date + "T05:00:00Z", ...(date === dates[2] ? {} : {
+        remake: { stage: "selecting", startedAt: run.cutAt, updatedAt: run.cutAt, nightlyBudgetUsd: 1.5, spendUsd: 0, pendingEstimateUsd: 0, candidates: [] },
+      }) });
+    }
+    const control = await books.ensureByName("tiktok-th-research");
+    if (!control.ok) throw new Error(control.error.message);
+    stub.openaiQueue.push({ decision: usableDecision() });
+    for (const date of dates) {
+      const result = await remakeTrending(control.value.engine, books, date, { automatic: true, now });
+      if (date !== dates[2]) expect(result?.stage).toBe("selecting");
+      else expect(result?.stage).toBe("completed");
+    }
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.falSubmissions).toHaveLength(1);
+  }, testBudget(120_000));
+
+  it("counts an interrupted understanding call and tries at most two more candidates after restart", async () => {
+    const delivered = Array.from({ length: 4 }, (_, i) => ({ video: makeRankedVideo("abort" + i, i + 1, "person"), bytes: media15 }));
+    const { control, run } = await seedDayBookRun({ delivered });
+    const stop = new AbortController();
+    stub.openaiQueue.push({ decision: usableDecision(), received: () => stop.abort() }, { decision: {} }, { decision: {} });
+    await expect(remakeTrending(control.engine, books, run.date, {}, stop.signal)).rejects.toThrow();
+    const result = await remakeTrending(control.engine, books, run.date);
+    expect(result?.candidates).toHaveLength(3);
+    expect(result?.candidates[0]?.reason).toContain("interrupted");
+    expect(result!.spendUsd + result!.pendingEstimateUsd).toBeGreaterThan(0);
+    expect(stub.openaiRequests).toHaveLength(3);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(90_000));
+
+  it("recovers a lost submit response from history, survives an interrupted completion and a retry snapshot", async () => {
+    const { control, day, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("recover", 1, "person"), bytes: media15 }] });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.falBehavior = {
+      loseAcknowledgement: true,
+      accepted: async () => {
+        await retryTrending(control.engine, day.engine, run.date, new Date());
+        await writeRun(control.engine, run);
+      },
+    };
+    const first = await remakeTrending(control.engine, books, run.date);
+    expect(first?.stage).toBe("waiting");
+    await books.close();
+    books = new BookManager({ libraryDir: root });
+    const reopened = await books.ensure(control.bookId);
+    if (!reopened.ok) throw new Error(reopened.error.message);
+    const signal = new AbortController();
+    stub.falBehavior = { collecting: () => signal.abort() };
+    await expect(remakeTrending(reopened.value.engine, books, run.date, {}, signal.signal)).rejects.toThrow();
+    await books.close();
+    books = new BookManager({ libraryDir: root });
+    const restarted = await books.ensure(control.bookId);
+    if (!restarted.ok) throw new Error(restarted.error.message);
+    stub.falBehavior = {};
+    const repaired = await remakeTrending(restarted.value.engine, books, run.date);
+    expect(repaired).toMatchObject({ stage: "completed", providerRequestId: "heygen-req-1" });
+    expect(stub.falSubmissions).toHaveLength(1);
+    expect(stub.openaiRequests).toHaveLength(1);
+  }, testBudget(120_000));
+
+  it("leaves a slow paid take waiting and completes it once through the real queue with the day poller active", async () => {
+    const { control, day, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("poll", 1, "person"), bytes: media15 }] });
+    configureProviderPollDriverForTests({ intervalMs: testBudget(20), timeoutMs: testBudget(1) });
+    await setEngineRoot(root, control.engine);
+    await setEngineRoot(root, day.engine);
+    let ticks = 0;
+    setProviderPollTickHookForTests((id) => { if (id === day.bookId) ticks++; });
+    registerTrendingRemakeJob(books);
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.falBehavior.pollStatuses = [{ status: "IN_PROGRESS" }];
+    const payload = { type: "trending_remake", bookId: control.bookId, date: run.date, onDemand: true };
+    const restore = configureProviderEndpoints({ falQueueBaseURL: stub.baseURL, falBaseURL: stub.baseURL,
+      openaiBaseURL: stub.baseURL + "/v1", pollIntervalMs: testBudget(10), timeoutMs: testBudget(120) });
+    try {
+      await queue.enqueueAndWait("slow-remake", payload, testBudget(90_000));
+      expect(readRuns(control.engine)[0]?.remake?.stage).toBe("waiting");
+      expect(ticks).toBeGreaterThan(0);
+      await updateRun(control.engine, run.date, (current) => ({ ...current!, remake: {
+        ...current!.remake!, generationStartedAt: new Date(Date.now() - 7 * 3_600_000).toISOString(),
+      } }));
+      stub.falBehavior.pollStatuses = [{ status: "COMPLETED" }];
+      await queue.enqueueAndWait("slow-remake-resume", payload, testBudget(90_000));
+      expect(readRuns(control.engine)[0]?.remake?.stage).toBe("completed");
+      expect(stub.falResultPolls).toEqual(["heygen-req-1"]);
+      expect(stub.falSubmissions).toHaveLength(1);
+      expect(day.engine.usage.recent(20).filter((row) => row.provider === "fal")).toMatchObject([{ status: "completed", externalId: "heygen-req-1" }]);
+    } finally { restore(); }
+  }, testBudget(180_000));
+
+  it("stops a broken free trim after three attempts and reuses the allocated artifact", async () => {
+    const { control, day, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("trim", 1, "person"), bytes: media21 }] });
+    const asset = run.downloads[0]!.artifactId!;
+    stub.openaiQueue.push({ decision: usableDecision({ windowStartSeconds: 2, windowEndSeconds: 16 }),
+      received: async () => {
+        const erased = await day.engine.files.delete(asset, "original.mp4");
+        if (!erased.ok) throw new Error(erased.error.message);
+      },
+    });
+    let count: number | undefined;
+    for (let i = 0; i < 4; i++) {
+      const result = await remakeTrending(control.engine, books, run.date);
+      expect(result?.reason).toMatch(/missing/i);
+      expect(result?.freeStepFailures).toBe(Math.min(3, i + 1));
+      if (i >= 2) expect(result?.stage).toBe("failed");
+      count ??= day.engine.artifacts.list().length;
+      expect(day.engine.artifacts.list()).toHaveLength(count);
+    }
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(90_000));
+
+  it("queues ordinary research tagging and confines remake-only processing to free jobs", async () => {
+    const { day, run } = await seedDayBookRun({ delivered: ["research", "runner", "trim", "take", "render"].map((handle, i) => ({
+      video: makeRankedVideo("tag" + i, i + 1, handle), bytes: media15,
+    })) });
+    await setEngineRoot(root, day.engine);
+    await pauseBookQueueForTests(day.bookId);
+    const previous = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = "production";
+      for (const [i, download] of run.downloads.entries()) {
+        const assetId = download.artifactId!;
+        const asset = day.engine.artifacts.get(assetId);
+        if (!asset.ok) throw new Error(asset.error.message);
+        await processVideoFiles(day.engine, {
+          type: "process_video", assetId, assetDir: asset.value.path, bookId: day.bookId,
+          videoPath: join(asset.value.path, "original.mp4"), provenance: { research: { downstream: { analyze: false, transcribe: false } } },
+          ...(i > 0 ? { skipDownstreamJobs: true } : {}),
+          ...(i === 1 || i === 2 ? { cacheOnlyTagging: true } : {}),
+          ...(i >= 3 ? { skipAssetTagging: true } : {}),
+        });
+        const tags = day.engine.jobs.queue.list({ type: "tag_asset" }).filter((job) => job.payload.assetId === assetId);
+        expect(tags).toHaveLength(i < 3 ? 1 : 0);
+        for (const job of tags) await runAssetTagging(day.engine, { type: "tag_asset", assetId, bookId: day.bookId, cacheOnly: job.payload.cacheOnly === true });
+        const jobs = day.engine.jobs.queue.list().filter((job) => job.payload.assetId === assetId);
+        expect(jobs.filter((job) => job.type === "analyze_video")).toHaveLength(i === 0 ? 1 : 0);
+        expect(jobs.filter((job) => job.type.startsWith("transcribe"))).toHaveLength(0);
+      }
+    } finally { process.env.NODE_ENV = previous; }
+  }, testBudget(120_000));
+
+  it("refuses on-demand remakes with unsettled downloads or an active retry", async () => {
+    const { control, day, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("settle", 1, "person"), bytes: media15 }] });
+    const tool = makeTool();
+    await updateRun(control.engine, run.date, () => ({ ...run, downloads: [{ ...run.downloads[0]!, status: "pending" }] }));
+    const command = { op: "remake", date: run.date };
+    expect((await tool.handler(command)).isError).toBe(true);
+    await writeRun(control.engine, run);
+    day.engine.jobs.queue.enqueue(enqueueOptions("active-retry", { type: "trending_retry", bookId: day.bookId, date: run.date }));
+    expect((await tool.handler(command)).isError).toBe(true);
+  });
+
   it("validates remake settings on save, defaults off without mutating other schedule fields, and exposes them in status", async () => {
     const tool = makeTool();
     const initial = await tool.handler({
@@ -524,6 +799,7 @@ describe("trending nightly HeyGen remake", () => {
     const { remake: savedRemake, ...restAfter } = afterSchedule;
     expect(restAfter).toEqual(beforeSchedule);
     expect(savedRemake).toEqual({
+      enabledAt: "2026-12-03T01:00:00.000Z",
       enabled: true,
       nightlyBudgetUsd: 1.5,
       character: { bookId: control.value.bookId, artifactId: imageId },
@@ -635,7 +911,7 @@ describe("trending nightly HeyGen remake", () => {
     expect(day.engine.jobs.queue.list({ type: "describe_image" })).toEqual([]);
 
     expect(shouldEnqueueAutomaticTagging({ skipAssetTagging: true, provenance: {} })).toBe(false);
-    expect(shouldEnqueueAutomaticTagging({ provenance: { research: { downstream: { analyze: false } } } })).toBe(false);
+    expect(shouldEnqueueAutomaticTagging({ provenance: { research: { downstream: { analyze: false } } } })).toBe(true);
     expect(planVideoTranscriptJobs({
       skipDownstreamJobs: true,
       hasAudio: true,
@@ -836,11 +1112,11 @@ describe("trending nightly HeyGen remake", () => {
       pollHttpStatus: 422,
       pollHttpBody: { detail: [{ msg: "Request flagged by content_policy_violation" }] },
     };
-    const refused = await remakeTrending(runRefused.control.engine, books, runRefused.date, { pollIntervalMs: 10 });
+    const refused = await remakeTrending(runRefused.control.engine, books, runRefused.date, { pollIntervalMs: 10, now: () => new Date(runRefused.date + "T01:00:00Z") });
     expect(refused?.stage).toBe("failed");
     expect(stub.falSubmissions).toHaveLength(1);
 
-    const replay = await remakeTrending(runRefused.control.engine, books, runRefused.date, { pollIntervalMs: 10 });
+    const replay = await remakeTrending(runRefused.control.engine, books, runRefused.date, { pollIntervalMs: 10, now: () => new Date(runRefused.date + "T01:00:00Z") });
     expect(replay?.stage).toBe("failed");
     expect(stub.falSubmissions).toHaveLength(1);
 
@@ -858,7 +1134,7 @@ describe("trending nightly HeyGen remake", () => {
       { status: 402, body: { error: { message: "Payment required: insufficient balance" } } },
       { decision: usableDecision() },
     );
-    const stopped402 = await remakeTrending(run402.control.engine, books, run402.date, { pollIntervalMs: 10 });
+    const stopped402 = await remakeTrending(run402.control.engine, books, run402.date, { pollIntervalMs: 10, now: () => new Date(run402.date + "T01:00:00Z") });
     expect(stopped402?.stage).toBe("stopped");
     expect(stopped402?.reason).toContain("402/403");
     expect(stub.openaiRequests).toHaveLength(1);
@@ -872,7 +1148,7 @@ describe("trending nightly HeyGen remake", () => {
     });
     stub.openaiQueue.push({ decision: usableDecision() });
     stub.falBehavior = { submitStatus: 403, submitBody: { detail: "Forbidden: account suspended" } };
-    const stopped403 = await remakeTrending(run403.control.engine, books, run403.date, { pollIntervalMs: 10 });
+    const stopped403 = await remakeTrending(run403.control.engine, books, run403.date, { pollIntervalMs: 10, now: () => new Date(run403.date + "T01:00:00Z") });
     expect(stopped403?.stage).toBe("stopped");
     expect(stopped403?.reason).toContain("402/403");
     expect(stub.falSubmissions).toHaveLength(1);
@@ -979,7 +1255,7 @@ describe("trending nightly HeyGen remake", () => {
     expect(parsed.date).toBe(date);
     expect(parsed.jobs).toHaveLength(1);
     const queuedJob = control.engine.jobs.queue.get(parsed.jobs[0]!.jobId);
-    expect(queuedJob?.payload).toEqual({ type: "trending_remake", bookId: control.bookId, date });
+    expect(queuedJob?.payload).toEqual({ type: "trending_remake", bookId: control.bookId, date, onDemand: true });
 
     await tool.handler({ op: "schedule", country: "TH", remake: { enabled: false } });
     const disabledCall = await tool.handler({ op: "remake", country: "TH", date });

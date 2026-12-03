@@ -2,8 +2,9 @@ import type { Engine } from "videobook-engine";
 import { logger } from "../logger.js";
 import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
-import { localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
-import { isRemakeResumable } from "./remake-config.js";
+import { initializeRemakeEnabledAt, localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
+import { generationReceipt } from "./remake-spend.js";
+import { isPaidAutomaticCut, isRemakeResumable } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
 
@@ -16,6 +17,11 @@ function unsettled(
     || (download.status === "completed" && download.error !== undefined)
     || (today && download.status === "failed" && !isFinalFailure(run, download, schedule))
     || (today && awaitsSubstitution(run, download, schedule));
+}
+
+export function hasUnsettledDownloads(schedule: TrendingSchedule, run: TrendingRunRecord, now: Date): boolean {
+  const today = run.date === localDate(now, schedule.timezone);
+  return run.downloads.some((download) => unsettled(schedule, run, download, today));
 }
 
 function dueEvents(schedule: TrendingSchedule, from: number, until: number) {
@@ -79,7 +85,9 @@ export function createTrendingScheduler(options: {
     for (const engine of engines) {
       if (stopped) return;
       if (engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) continue;
-      const schedule = readSchedule(engine);
+      const savedSchedule = readSchedule(engine);
+      const schedule = savedSchedule?.remake?.enabled && !savedSchedule.remake.enabledAt
+        ? await initializeRemakeEnabledAt(engine, now) : savedSchedule;
       if (!schedule?.enabled) continue;
       const bookId = engine.book.get().bookId;
       const cursorKey = `trending.scheduler.${schedule.scheduleId}`;
@@ -105,17 +113,18 @@ export function createTrendingScheduler(options: {
         const saved = engine.settings.set(cursorKey, new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString());
         if (!saved.ok) throw new Error(saved.error.message);
         const keepFrom = retentionStart(localDate(now, schedule.timezone), schedule.retentionDays);
-        for (const run of readRuns(engine)) {
-          const today = run.date === localDate(now, schedule.timezone);
-          if (keepFrom && run.date < keepFrom) continue;
+        const runs = readRuns(engine);
+        for (const run of runs) {
+          const collecting = Boolean((run.remake?.generationAttempted || generationReceipt(engine, schedule.scheduleId, run.date)) && isRemakeResumable(run.remake));
+          if (keepFrom && run.date < keepFrom && !collecting) continue;
           if (!run.completed) continue;
-          if (run.downloads.some((download) => unsettled(schedule, run, download, today))) {
+          if (hasUnsettledDownloads(schedule, run, now)) {
             await enqueue(`trending-retry:${schedule.scheduleId}:${run.date}:${Math.floor(now.getTime() / 60_000)}`, {
               type: "trending_retry", bookId: run.dayBookId, controlBookId: bookId, date: run.date,
             });
-            continue;
+            if (!collecting) continue;
           }
-          if (schedule.remake?.enabled && ((today && !run.remake) || isRemakeResumable(run.remake))) {
+          if (schedule.remake?.enabled && (collecting || ((!run.remake || isRemakeResumable(run.remake)) && isPaidAutomaticCut(schedule, run, runs, now)))) {
             await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, {
               type: "trending_remake", bookId, date: run.date,
             });

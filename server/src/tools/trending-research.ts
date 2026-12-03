@@ -13,7 +13,7 @@ import {
 import {
   checkRemakeCharacter, mergeRemakeConfig, resolveRemakeConfig, validateRemakeConfig,
 } from "../trending/remake-config.js";
-import { nextTrendingEvents, trendingCutTime } from "../trending/scheduler.js";
+import { hasUnsettledDownloads, nextTrendingEvents, trendingCutTime } from "../trending/scheduler.js";
 import type { TrendingRemakeConfig, TrendingSchedule } from "../trending/types.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
@@ -187,6 +187,7 @@ export function trendingResearchDef(books: BookManager, options: {
         const previous = selected.ok ? readSchedule(selected.value.engine) : undefined;
         if (args.op === "schedule") {
           const remake = mergeRemakeConfig(previous?.remake, args.remake);
+          if (remake?.enabled) remake.enabledAt = previous?.enabled && previous.remake?.enabled ? previous.remake.enabledAt ?? now.toISOString() : now.toISOString();
           await validateRemakeConfig(books, remake, args.remake);
           const schedule = makeSchedule({ ...args, country }, previous, remake, now);
           const book = await ensureControlBook(books, schedule);
@@ -215,9 +216,13 @@ export function trendingResearchDef(books: BookManager, options: {
           if (dayBook.ok && dayBook.value.engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) {
             throw new Error(`Book automation is paused for day book ${dayBook.value.name}`);
           }
+          if (!dayBook.ok) throw new Error(dayBook.error.message);
+          if (hasUnsettledDownloads(previous, targetRun, now) || dayBook.value.engine.jobs.queue.list({
+            type: "trending_retry", states: ["queued", "running", "completing"], limit: Number.MAX_SAFE_INTEGER,
+          }).some((job) => job.payload.date === targetRun.date)) throw new Error("Research downloads or retry are unsettled");
           const bookId = selected.value.bookId;
           const key = `trending-remake:${previous.scheduleId}:${targetRun.date}`;
-          const payload = { type: "trending_remake", bookId, date: targetRun.date };
+          const payload = { type: "trending_remake", bookId, date: targetRun.date, onDemand: true };
           const job = await (options.enqueue ?? queue.enqueue)(key, payload);
           return json({ date: targetRun.date, jobs: [{ bookId, jobId: job.id, jobKey: key }] });
         }

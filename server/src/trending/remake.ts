@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { FalError } from "@apicity/fal";
 import { BOOK_AUTOMATION_PAUSED_KEY, findPrimaryMediaFile, type Engine, type NotebookCell, type NotebookDocument } from "videobook-engine";
+import { MEDIA_TASK_TYPES } from "../media/adapters/types.js";
 import { getApiKey } from "../api-key.js";
 import type { BookManager } from "../book-manager.js";
 import { withBookContext } from "../book-context.js";
@@ -23,16 +26,19 @@ import { applyPromptDialect } from "../media/prompt-dialects.js";
 import { copyLibraryAsset } from "../media-library.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { createPost } from "../posts/post-store.js";
-import { settleFinishedUsage } from "../provider-usage.js";
+import { settleFinishedUsage, withProviderDispatch, withQuotedEstimate } from "../provider-usage.js";
 import { queue, type JobHandlerContext, type LeaseToken } from "../queue.js";
 import { createFal } from "../usage-providers.js";
 import { normalizeHandle } from "../watermark-config.js";
 import { syncDayBookDownloads } from "./day-book.js";
-import { readRuns, readSchedule, writeRun } from "./ledger.js";
+import { readRuns, readSchedule, updateRun } from "./ledger.js";
+import { hasUnsettledDownloads } from "./scheduler.js";
+import { generationReceipt, pricedEstimate, remakeSpend } from "./remake-spend.js";
 import {
   analyzeRemakeCandidate,
-  estimateUnderstandingPassUsd,
+  estimateUnderstandingPass,
   sampleClipFrames,
+  understandingPromptBytes,
   verdictClearlyUnsuitable,
 } from "./remake-analysis.js";
 import {
@@ -44,6 +50,7 @@ import {
   HEYGEN_R2V_MODEL,
   HEYGEN_R2V_NAMESPACE,
   HEYGEN_R2V_OPTIONS,
+  isPaidAutomaticCut,
   isRemakeTerminal,
   MAX_REMAKE_CANDIDATES_CHECKED,
   resolveRemakeConfig,
@@ -76,6 +83,9 @@ export type RunnerUpDownloader = (input: {
 }) => Promise<void>;
 
 export interface RemakeTrendingOptions {
+  automatic?: boolean;
+  estimateUnderstanding?: typeof estimateUnderstandingPass;
+  estimateGeneration?: typeof estimateGeneration;
   now?: () => Date;
   pollIntervalMs?: number;
   pollTimeoutMs?: number;
@@ -87,6 +97,9 @@ interface RemakeCandidate {
   source: "delivered" | "runner-up";
   artifactId?: string;
 }
+
+class RemakeCompletionError extends Error {}
+class RemakeDownloadUnavailable extends Error {}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -121,36 +134,6 @@ function isFinalFalPollError(error: unknown): boolean {
 
 function isAbortError(error: unknown, signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted) || (error instanceof Error && error.name === "AbortError");
-}
-
-function dayBookUsageTotals(dayEngine: Engine): { recordedUsd: number; pendingUsd: number } {
-  let recordedNanos = 0;
-  let pendingNanos = 0;
-  for (const entry of dayEngine.usage.recent(200)) {
-    if (entry.status === "completed") {
-      recordedNanos += Math.round((entry.costUsd ?? 0) * 1e9);
-    } else if (entry.status === "pending" || entry.status === "uncertain") {
-      pendingNanos += Math.round((entry.costUsd ?? entry.estimateUsd ?? 0) * 1e9);
-    } else if (entry.status === "failed" && typeof entry.costUsd === "number" && entry.costUsd > 0) {
-      recordedNanos += Math.round(entry.costUsd * 1e9);
-    }
-  }
-  return { recordedUsd: recordedNanos / 1e9, pendingUsd: pendingNanos / 1e9 };
-}
-
-function budgetFits(
-  dayEngine: Engine,
-  nightlyBudgetUsd: number,
-  extraPendingUsd: number,
-  nextCallEstimateUsd: number,
-): { ok: true; committedUsd: number } | { ok: false; committedUsd: number; remainingUsd: number } {
-  const { recordedUsd, pendingUsd } = dayBookUsageTotals(dayEngine);
-  const committedUsd = recordedUsd + Math.max(pendingUsd, extraPendingUsd);
-  const remainingUsd = Math.max(0, nightlyBudgetUsd - committedUsd);
-  if (committedUsd + nextCallEstimateUsd > nightlyBudgetUsd + 1e-9) {
-    return { ok: false, committedUsd, remainingUsd };
-  }
-  return { ok: true, committedUsd };
 }
 
 function buildCandidates(run: TrendingRunRecord, dayEngine: Engine): RemakeCandidate[] {
@@ -209,6 +192,7 @@ const defaultDownloadRunnerUp: RunnerUpDownloader = async ({ day, dayBookId, sch
   const key = `trending-remake-download:${schedule.scheduleId}:${run.date}:${video.videoId}`;
   await queue.enqueueAndWait(key, {
     type: "download_video",
+    remakeCandidate: true,
     bookId: dayBookId,
     assetId: artifactId,
     assetDir: artifact.value.path,
@@ -315,24 +299,19 @@ async function ensureTrimmedClip(input: {
   scheduleId: string;
   sourceArtifactId: string;
   sourceCellId: string;
-  video: RankedVideo;
   plan: TrendingRemakePlan;
   remakeRow: number;
+  trimmedArtifactId: string;
   signal: AbortSignal;
 }): Promise<{ artifactId: string; cellId: string }> {
-  const { dayEngine, dayBookId, notebookId, scheduleId, sourceArtifactId, sourceCellId, video, plan, remakeRow, signal } = input;
+  const { dayEngine, dayBookId, notebookId, scheduleId, sourceArtifactId, sourceCellId, plan, remakeRow, signal } = input;
   const start = plan.trimStartSeconds!;
   const end = plan.trimEndSeconds!;
   const durationSec = Math.max(HEYGEN_R2V_MIN_DURATION_SECONDS, Math.min(HEYGEN_R2V_MAX_DURATION_SECONDS, plan.durationSeconds));
   const sourcePath = await videoFilePath(dayEngine, sourceArtifactId);
   if (!sourcePath) throw new Error(`Source video bytes missing for ${sourceArtifactId}`);
 
-  const created = await dayEngine.artifacts.create({
-    kind: "video",
-    label: `Remake trim (${start}s-${end}s) · #${video.rank} ${video.author.handle}`,
-  });
-  if (!created.ok) throw new Error(created.error.message);
-  const trimmedArtifactId = created.value.artifactId;
+  const trimmedArtifactId = input.trimmedArtifactId;
 
   const scratch = await mkdtemp(join(tmpdir(), "videobook-remake-trim-"));
   try {
@@ -358,7 +337,7 @@ async function ensureTrimmedClip(input: {
       transcribe: false,
     },
     skipDownstreamJobs: true,
-    skipAssetTagging: true,
+    cacheOnlyTagging: true,
   }, signal);
 
   const cell = await ensureCell(
@@ -478,10 +457,18 @@ function createInlineJobContext(signal: AbortSignal): {
 
 async function downloadVideoBytes(url: string, signal: AbortSignal): Promise<Buffer> {
   const timeout = AbortSignal.timeout(120_000);
-  const response = await fetch(url, { signal: AbortSignal.any([signal, timeout]) });
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.any([signal, timeout]) });
+  } catch (error) {
+    signal.throwIfAborted();
+    throw new RemakeDownloadUnavailable(errorMessage(error), { cause: error });
+  }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`Failed to download HeyGen output: ${response.status} ${response.statusText}`);
+    const message = `Failed to download HeyGen output: ${response.status} ${response.statusText}`;
+    if (response.status >= 500 || response.status === 404 || FAL_RETRYABLE_STATUSES.has(response.status)) throw new RemakeDownloadUnavailable(message);
+    throw new Error(message);
   }
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length === 0) throw new Error("HeyGen output download was empty");
@@ -530,6 +517,8 @@ async function completeHeygenArtifact(input: {
     skipAssetTagging: true,
   }, signal);
   const ownerId = dayEngine.jobs.pending.getOwner(artifactId, taskId);
+  const receipt = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", { taskId, ownerId });
+  if (!receipt.ok) throw new Error(receipt.error.message);
   await dayEngine.jobs.pending.delete(artifactId, taskId);
   if (ownerId) {
     dayEngine.jobs.artifactWork.complete(artifactId, ownerId);
@@ -550,6 +539,24 @@ async function failPendingHeygen(dayEngine: Engine, artifactId: string, taskId: 
   await settleFinishedUsage(dayEngine);
 }
 
+async function recoverRequestId(day: Engine, artifactId: string, since: string, signal: AbortSignal): Promise<string | undefined> {
+  const stored = await day.metadata.artifacts.read<{ input: Record<string, unknown> }>(artifactId, "generation-payload");
+  if (!stored.ok || !stored.value?.input) return undefined;
+  const apiKey = getApiKey("FAL_API_KEY");
+  if (!apiKey) throw new Error("FAL_API_KEY is not set");
+  const provider = createFal({ apiKey, baseURL: providerEndpoints().falBaseURL, timeout: 30_000 });
+  let cursor: string | undefined;
+  do {
+    const result = await provider.get.v1.models.requests.byEndpoint({
+      endpoint_id: HEYGEN_R2V_ENDPOINT, expand: ["payloads"], start: since, cursor,
+    }, signal);
+    const match = result.items.find((item) => isDeepStrictEqual(item.json_input, stored.value.input));
+    if (match) return match.request_id;
+    cursor = result.next_cursor ?? undefined;
+  } while (cursor);
+  return undefined;
+}
+
 async function pollAndCompleteHeygen(input: {
   dayEngine: Engine;
   dayBookId: string;
@@ -561,7 +568,7 @@ async function pollAndCompleteHeygen(input: {
   pollIntervalMs: number;
   pollTimeoutMs: number;
   signal: AbortSignal;
-}): Promise<{ ok: true } | { ok: false; stopped: boolean; reason: string }> {
+}): Promise<{ ok: true } | { ok: false; stopped: boolean; waiting?: boolean; reason: string }> {
   const {
     dayEngine, dayBookId, artifactId, providerRequestId, workingArtifactId, characterArtifactId,
     prompt, pollIntervalMs, pollTimeoutMs, signal,
@@ -577,26 +584,34 @@ async function pollAndCompleteHeygen(input: {
   while (true) {
     signal.throwIfAborted();
 
-    const existingPath = await videoFilePath(dayEngine, artifactId);
-    const pendingRow = dayEngine.jobs.pending.read(artifactId);
-    if (existingPath && (!pendingRow.ok || !pendingRow.value)) {
+    const pending = dayEngine.jobs.pending.read(artifactId);
+    if (!pending.ok) throw new Error(pending.error.message);
+    if (pending.value?.completing && dayEngine.jobs.queue.list({
+      type: "complete_kie_task", states: ["queued", "running", "completing"], artifactId,
+    }).some((job) => job.payload.taskId === providerRequestId)) {
+      return { ok: false, waiting: true, stopped: false, reason: "Collecting the submitted take" };
+    }
+    const completed = await dayEngine.metadata.artifacts.read<{ taskId: string; ownerId?: string }>(artifactId, "trending-remake-completed");
+    if (completed.ok && completed.value?.taskId === providerRequestId) {
+      const ownerId = completed.value.ownerId ?? dayEngine.jobs.pending.getOwner(artifactId, providerRequestId);
+      await dayEngine.jobs.pending.delete(artifactId, providerRequestId);
+      if (ownerId) await dayEngine.jobs.artifactWork.complete(artifactId, ownerId);
+      await settleFinishedUsage(dayEngine);
       return { ok: true };
     }
-    if (pendingRow.ok && pendingRow.value?.completing) {
-      if (Date.now() >= deadline) {
-        const reason = "HeyGen generation completion timed out";
-        await failPendingHeygen(dayEngine, artifactId, providerRequestId, reason);
-        return { ok: false, stopped: false, reason };
-      }
-      await delay(pollIntervalMs, undefined, { signal });
-      continue;
+    if (!pending.value) {
+      const work = dayEngine.jobs.artifactWork.read(artifactId);
+      if (!work.ok) throw new Error(work.error.message);
+      const ownerId = work.value?.ownerId ?? dayEngine.jobs.artifactWork.begin(artifactId, {
+        kind: "generate", ownerKind: "job", durationMs: DEFAULT_POLL_TIMEOUT_MS,
+      })?.ownerId;
+      if (!ownerId) throw new Error("Cannot recover the generation lease");
+      const restored = await dayEngine.jobs.pending.write({
+        artifactId, taskId: providerRequestId, taskType: MEDIA_TASK_TYPES.fal,
+        meta: { trendingRemake: true, model: HEYGEN_R2V_MODEL, falEndpointId: HEYGEN_R2V_ENDPOINT },
+      }, ownerId);
+      if (!restored.ok || !restored.value) throw new Error("Cannot restore the pending HeyGen take");
     }
-    const persistedFailure = dayEngine.jobs.failures.read(artifactId);
-    if (persistedFailure.ok && persistedFailure.value && (!pendingRow.ok || !pendingRow.value)) {
-      const msg = persistedFailure.value.message || "HeyGen generation failed";
-      return { ok: false, stopped: isPaymentOrAuthError(new Error(msg)), reason: msg };
-    }
-
     try {
       const status = await withBookContext(
         { bookId: dayBookId, engine: dayEngine, operation: "generate_media", artifactId, model: HEYGEN_R2V_MODEL },
@@ -620,7 +635,6 @@ async function pollAndCompleteHeygen(input: {
           return { ok: false, stopped: false, reason };
         }
         try {
-          await dayEngine.jobs.pending.markCompleting(artifactId);
           await completeHeygenArtifact({
             dayEngine,
             dayBookId,
@@ -635,13 +649,12 @@ async function pollAndCompleteHeygen(input: {
           return { ok: true };
         } catch (completionError) {
           if (isAbortError(completionError, signal)) throw completionError;
-          const reason = errorMessage(completionError);
-          await failPendingHeygen(dayEngine, artifactId, providerRequestId, reason);
-          return { ok: false, stopped: false, reason };
+          if (completionError instanceof RemakeDownloadUnavailable) return { ok: false, waiting: true, stopped: false, reason: completionError.message };
+          throw new RemakeCompletionError("Completing paid take: " + errorMessage(completionError), { cause: completionError });
         }
       }
     } catch (pollError) {
-      if (isAbortError(pollError, signal)) throw pollError;
+      if (isAbortError(pollError, signal) || pollError instanceof RemakeCompletionError) throw pollError;
       if (isPaymentOrAuthError(pollError)) {
         const reason = describeFalError(pollError);
         await failPendingHeygen(dayEngine, artifactId, providerRequestId, reason);
@@ -656,9 +669,7 @@ async function pollAndCompleteHeygen(input: {
     }
 
     if (Date.now() >= deadline) {
-      const reason = "HeyGen generation timed out";
-      await failPendingHeygen(dayEngine, artifactId, providerRequestId, reason);
-      return { ok: false, stopped: false, reason };
+      return { ok: false, stopped: false, waiting: true, reason: "Waiting for the submitted HeyGen generation" };
     }
     await delay(pollIntervalMs, undefined, { signal });
   }
@@ -689,8 +700,18 @@ async function runRemake(
   if (!schedule || !config.enabled) return undefined;
   if (control.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) return undefined;
 
-  const run = readRuns(control).find((entry) => entry.date === date);
+  const runs = readRuns(control);
+  const run = runs.find((entry) => entry.date === date);
   if (!run?.completed) return undefined;
+  const collecting = generationReceipt(control, schedule.scheduleId, date) || run.remake?.generationAttempted;
+  if (!collecting && hasUnsettledDownloads(schedule, run, now())) return undefined;
+  if (!collecting && options.automatic && !isPaidAutomaticCut(schedule, run, runs, now())) return run.remake;
+  const save = async (record: TrendingRemakeRecord) => {
+    await updateRun(control, date, (current) => {
+      if (!current) throw new Error("Research date removed during remake");
+      return { ...current, remake: record };
+    });
+  };
   if (run.remake && isRemakeTerminal(run.remake.stage)) return run.remake;
 
   const selectedDay = await books.ensure(run.dayBookId);
@@ -709,10 +730,9 @@ async function runRemake(
       stage: "failed",
       updatedAt: nowIso,
       completedAt: nowIso,
-      pendingEstimateUsd: 0,
       reason: `Day book not found: ${run.dayBookId}`,
     };
-    await writeRun(control, run);
+    await save(run.remake);
     return run.remake;
   }
 
@@ -721,7 +741,6 @@ async function runRemake(
   if (dayEngine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true) return undefined;
 
   const notebookId = run.notebookId ?? dayEngine.notebooks.list()[0]?.id;
-  if (!notebookId) throw new Error(`Day book ${dayBookId} has no notebook`);
   run.notebookId = notebookId;
 
   const nightlyBudgetUsd = config.nightlyBudgetUsd ?? 0;
@@ -735,28 +754,45 @@ async function runRemake(
     pendingEstimateUsd: 0,
     candidates: [],
   };
-  run.remake = remake;
+  const spend = remakeSpend(control, dayEngine, schedule.scheduleId, run, now, options.automatic === true);
 
   const persist = async (patch: Partial<TrendingRemakeRecord> = {}): Promise<TrendingRemakeRecord> => {
-    const totals = dayBookUsageTotals(dayEngine);
+    const totals = spend.totals();
     remake = {
       ...remake,
+      ...(patch.stage && patch.stage !== remake.stage ? { freeStepFailures: undefined } : {}),
       ...patch,
       spendUsd: totals.recordedUsd,
-      pendingEstimateUsd: patch.pendingEstimateUsd !== undefined ? patch.pendingEstimateUsd : totals.pendingUsd,
+      pendingEstimateUsd: totals.pendingUsd,
       updatedAt: now().toISOString(),
     };
     run.remake = remake;
-    await writeRun(control, run);
-    await syncDayBookDownloads(dayEngine, schedule, run);
+    await save(remake);
+    const latest = readRuns(control).find((entry) => entry.date === date);
+    if (latest) await syncDayBookDownloads(dayEngine, schedule, latest);
     return remake;
+  };
+
+  const outputId = async (field: "trimArtifactId" | "graphicsArtifactId" | "generationArtifactId", label: string) => {
+    if (remake[field]) return remake[field];
+    const created = await dayEngine.artifacts.create({ kind: "video", label });
+    if (!created.ok) throw new Error(created.error.message);
+    await persist({ [field]: created.value.artifactId });
+    return created.value.artifactId;
+  };
+
+  if (!notebookId) return persist({ stage: "failed", reason: `Day book ${dayBookId} has no notebook`, completedAt: now().toISOString() });
+
+  const stopBeforeDispatch = (reason: string, patch: Partial<TrendingRemakeRecord> = {}) => {
+    const current = readSchedule(control);
+    const canRunOnDemand = options.automatic && current && !isPaidAutomaticCut(current, run, readRuns(control), now());
+    return persist({ ...patch, stage: canRunOnDemand ? "pending" : "stopped", reason });
   };
 
   if (!Number.isFinite(nightlyBudgetUsd) || nightlyBudgetUsd <= 0) {
     return persist({
       stage: "stopped",
       completedAt: now().toISOString(),
-      pendingEstimateUsd: 0,
       reason: "Nightly budget cap must be greater than $0",
     });
   }
@@ -766,7 +802,6 @@ async function runRemake(
       return persist({
         stage: "stopped",
         completedAt: now().toISOString(),
-        pendingEstimateUsd: 0,
         reason: "No character reference configured on schedule.remake",
       });
     }
@@ -775,7 +810,6 @@ async function runRemake(
       return persist({
         stage: "stopped",
         completedAt: now().toISOString(),
-        pendingEstimateUsd: 0,
         reason: `Character reference unavailable: ${charCheck.reason}`,
       });
     }
@@ -916,30 +950,21 @@ async function runRemake(
         continue;
       }
 
-      const analysisEstimateUsd = estimateUnderstandingPassUsd(frames.length);
-      const fit = budgetFits(dayEngine, nightlyBudgetUsd, 0, analysisEstimateUsd);
-      if (!fit.ok) {
-        const reason = `Candidate check estimate ($${analysisEstimateUsd.toFixed(2)}) exceeds remaining nightly budget ($${fit.remainingUsd.toFixed(2)} of $${nightlyBudgetUsd.toFixed(2)})`;
-        const entry: TrendingRemakeCandidateRecord = {
-          videoId: candidate.video.videoId,
-          rank: candidate.video.rank,
-          handle: candidate.video.author.handle,
-          source: candidate.source,
-          outcome: "budget-exceeded",
-          reason,
-          checkedAt: now().toISOString(),
-        };
-        return persist({
-          stage: "stopped",
-          completedAt: now().toISOString(),
-          pendingEstimateUsd: 0,
-          reason,
-          candidates: [...remake.candidates, entry],
-        });
-      }
-
+      const promptBytes = understandingPromptBytes(characterDescription, candidate.video, probeDuration, frames);
+      const quote = (options.estimateUnderstanding ?? estimateUnderstandingPass)(frames.length, promptBytes);
+      if (!pricedEstimate(quote)) return persist({ stage: "stopped", reason: "Candidate cost estimate is unavailable or has warnings" });
+      const attempt: TrendingRemakeCandidateRecord = {
+        videoId: candidate.video.videoId, rank: candidate.video.rank, handle: candidate.video.author.handle,
+        source: candidate.source, outcome: "error", reason: "Candidate check interrupted", checkedAt: now().toISOString(),
+      };
+      await persist({ candidates: [...remake.candidates, attempt] });
+      const otherCandidates = remake.candidates.filter((entry) => entry.videoId !== candidate.video.videoId);
+      let stopReason: string | undefined;
       try {
-        const outcome = await analyzeRemakeCandidate({
+        const outcome = await withProviderDispatch({ reserve: (usageId) => {
+          try { spend.reserve("understanding", quote, usageId, artifactId, candidate.video.videoId); }
+          catch (error) { stopReason = errorMessage(error); throw error; }
+        } }, () => withQuotedEstimate(quote, () => analyzeRemakeCandidate({
           engine: dayEngine,
           bookId: dayBookId,
           artifactId,
@@ -948,7 +973,7 @@ async function runRemake(
           frames,
           characterDescription,
           signal,
-        });
+        })));
         if (outcome.usable) {
           const entry: TrendingRemakeCandidateRecord = {
             videoId: candidate.video.videoId,
@@ -964,7 +989,7 @@ async function runRemake(
           };
           await persist({
             stage: "trimming",
-            candidates: [...remake.candidates, entry],
+            candidates: [...otherCandidates, entry],
             selectedVideoId: candidate.video.videoId,
             selectedRank: candidate.video.rank,
             selectedHandle: candidate.video.author.handle,
@@ -983,9 +1008,10 @@ async function runRemake(
           reason: outcome.reason,
           checkedAt: now().toISOString(),
         };
-        await persist({ candidates: [...remake.candidates, entry] });
+        await persist({ candidates: [...otherCandidates, entry] });
       } catch (analysisError) {
         if (isAbortError(analysisError, signal)) throw analysisError;
+        if (stopReason) return stopBeforeDispatch(stopReason, { candidates: otherCandidates });
         const msg = errorMessage(analysisError);
         const entry: TrendingRemakeCandidateRecord = {
           videoId: candidate.video.videoId,
@@ -1000,12 +1026,11 @@ async function runRemake(
           return persist({
             stage: "stopped",
             completedAt: now().toISOString(),
-            pendingEstimateUsd: 0,
             reason: `Provider returned 402/403 during clip selection: ${msg}`,
-            candidates: [...remake.candidates, entry],
+            candidates: [...otherCandidates, entry],
           });
         }
-        await persist({ candidates: [...remake.candidates, entry] });
+        await persist({ candidates: [...otherCandidates, entry] });
       }
     }
 
@@ -1013,7 +1038,6 @@ async function runRemake(
       return persist({
         stage: "skipped",
         completedAt: now().toISOString(),
-        pendingEstimateUsd: 0,
         reason: "No usable adult person-swap clip found among checked candidates",
       });
     }
@@ -1061,13 +1085,13 @@ async function runRemake(
   if (!remake.workingArtifactId || !remake.workingCellId) {
     if (plan.trimStartSeconds !== undefined && plan.trimEndSeconds !== undefined) {
       const trimmed = await ensureTrimmedClip({
+        trimmedArtifactId: await outputId("trimArtifactId", `Remake trim · #${selectedVideo.rank} ${selectedVideo.author.handle}`),
         dayEngine,
         dayBookId,
         notebookId,
         scheduleId: schedule.scheduleId,
         sourceArtifactId: remake.sourceArtifactId,
         sourceCellId: remake.sourceCellId!,
-        video: selectedVideo,
         plan,
         remakeRow,
         signal,
@@ -1142,13 +1166,17 @@ async function runRemake(
     await persist({ generatorCellId: generatorCell.id });
   }
 
+  const durable = spend.generation();
+  if (durable && (!remake.generationAttempted || durable.requestId !== undefined && durable.requestId !== remake.providerRequestId)) {
+    await persist({ generationAttempted: true, generationArtifactId: durable.artifactId, generationStartedAt: durable.at,
+      ...(durable.requestId ? { providerRequestId: durable.requestId } : {}) });
+  }
   const pendingGeneration = remake.generationArtifactId
     ? dayEngine.jobs.pending.read(remake.generationArtifactId)
     : null;
-  const generationFinished = remake.generationArtifactId
-    ? Boolean(await videoFilePath(dayEngine, remake.generationArtifactId))
-      && (!pendingGeneration?.ok || !pendingGeneration.value)
-    : false;
+  const generationFinished = remake.generationArtifactId && (!pendingGeneration?.ok || !pendingGeneration.value)
+    && (remake.stage === "rendering" || remake.stage === "drafting")
+    && await videoFilePath(dayEngine, remake.generationArtifactId);
 
   if (!generationFinished) {
     if (!remake.generationAttempted) {
@@ -1156,12 +1184,11 @@ async function runRemake(
         return persist({
           stage: "stopped",
           completedAt: now().toISOString(),
-          pendingEstimateUsd: 0,
           reason: "FAL_API_KEY is not set",
         });
       }
       const model = resolveModel(HEYGEN_R2V_MODEL);
-      const quoted = await estimateGeneration(
+      const quoted = await (options.estimateGeneration ?? estimateGeneration)(
         model,
         {
           prompt: resolvedPrompt,
@@ -1171,31 +1198,18 @@ async function runRemake(
         },
         { durationSeconds: heygenDuration, inputDurationSeconds: heygenDuration },
       );
-      if (!quoted.ok || quoted.estimate.usd === null) {
+      if (!quoted.ok || !pricedEstimate(quoted.estimate)) {
         return persist({
           stage: "stopped",
           completedAt: now().toISOString(),
-          pendingEstimateUsd: 0,
           reason: quoted.ok ? "HeyGen cost estimate is unavailable" : quoted.error,
         });
       }
-      const fit = budgetFits(dayEngine, nightlyBudgetUsd, 0, quoted.estimate.usd);
-      if (!fit.ok) {
-        return persist({
-          stage: "stopped",
-          completedAt: now().toISOString(),
-          pendingEstimateUsd: 0,
-          reason: `HeyGen estimate ($${quoted.estimate.usd.toFixed(2)}) exceeds remaining nightly budget ($${fit.remainingUsd.toFixed(2)} of $${nightlyBudgetUsd.toFixed(2)})`,
-        });
-      }
-
-      const outputArtifact = await dayEngine.artifacts.create({
-        kind: "video",
-        label: `HeyGen remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
-      });
+      try { spend.check("generation", quoted.estimate); }
+      catch (error) { return stopBeforeDispatch(errorMessage(error)); }
+      const generationArtifactId = await outputId("generationArtifactId", `HeyGen remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`);
+      const outputArtifact = dayEngine.artifacts.get(generationArtifactId);
       if (!outputArtifact.ok) throw new Error(outputArtifact.error.message);
-      const generationArtifactId = outputArtifact.value.artifactId;
-
       const outputCell = await ensureCell(
         dayEngine,
         notebookId,
@@ -1231,11 +1245,9 @@ async function runRemake(
 
       await persist({
         stage: "generating",
-        generationAttempted: true,
         generationArtifactId,
         generationCellId: outputCell.id,
         generationStartedAt: now().toISOString(),
-        pendingEstimateUsd: quoted.estimate.usd,
       });
 
       const job: GenerateMediaJob = {
@@ -1254,20 +1266,44 @@ async function runRemake(
         skipDownstreamJobs: true,
         skipAssetTagging: true,
         noProviderRetry: true,
+        trendingRemake: true,
         quotedEstimate: quoted.estimate,
       };
       const inline = createInlineJobContext(signal);
+      let stopReason: string | undefined;
       try {
-        const submitted = await runGenerateMedia(dayEngine, job, inline.ctx);
+        const submitted = await withProviderDispatch({
+          reserve: (usageId) => {
+            try { spend.reserve("generation", quoted.estimate, usageId, generationArtifactId); }
+            catch (error) { stopReason = errorMessage(error); throw error; }
+          },
+          accepted: spend.accepted,
+        }, () => runGenerateMedia(dayEngine, job, inline.ctx));
         const taskId = typeof submitted.taskId === "string" ? submitted.taskId : undefined;
         if (taskId) {
+          spend.accepted(taskId);
           await persist({
+            generationAttempted: true,
             providerRequestId: taskId,
             providerEndpointId: HEYGEN_R2V_ENDPOINT,
           });
         }
       } catch (submitError) {
         if (isAbortError(submitError, signal)) throw submitError;
+        if (stopReason) {
+          const lease = inline.currentLease();
+          if (lease?.kind === "owner") await dayEngine.jobs.artifactWork.fail(generationArtifactId, lease.ownerId, { message: stopReason });
+          await updateCellState(dayEngine, notebookId, outputCell.id, "failed", stopReason);
+          return stopBeforeDispatch(stopReason);
+        }
+        const saved = spend.generation();
+        const pending = dayEngine.jobs.pending.read(generationArtifactId);
+        if (saved?.requestId || pending.ok && pending.value) {
+          return persist({ stage: "waiting", generationAttempted: true, providerRequestId: saved?.requestId ?? (pending.ok ? pending.value?.taskId : undefined) });
+        }
+        if (saved && !isPaymentOrAuthError(submitError) && !isFinalFalPollError(submitError)) {
+          return persist({ stage: "waiting", generationAttempted: true, reason: "Waiting for acknowledgement of the submitted take" });
+        }
         const lease = inline.currentLease();
         const msg = errorMessage(submitError);
         if (lease?.kind === "owner") {
@@ -1279,8 +1315,8 @@ async function runRemake(
         const stopped = isPaymentOrAuthError(submitError);
         return persist({
           stage: stopped ? "stopped" : "failed",
+          generationAttempted: Boolean(saved),
           completedAt: now().toISOString(),
-          pendingEstimateUsd: 0,
           reason: stopped ? `HeyGen provider returned 402/403: ${msg}` : `HeyGen generation failed: ${msg}`,
         });
       }
@@ -1294,22 +1330,32 @@ async function runRemake(
           providerEndpointId: HEYGEN_R2V_ENDPOINT,
         });
       } else {
-        const failure = dayEngine.jobs.failures.read(remake.generationArtifactId);
-        const reason = failure.ok && failure.value
-          ? failure.value.message
-          : "HeyGen generation was already attempted for this date without a recoverable provider request";
-        if (remake.generationCellId) {
-          await updateCellState(dayEngine, notebookId, remake.generationCellId, "failed", reason);
+        const attempt = spend.generation();
+        const usage = attempt && dayEngine.usage.read(attempt.usageId);
+        let id = usage?.externalId;
+        if (!id && attempt) {
+          try { id = await recoverRequestId(dayEngine, attempt.artifactId, attempt.at, signal) ?? null; }
+          catch (error) {
+            signal.throwIfAborted();
+            return persist({ stage: "waiting", reason: "Waiting for HeyGen request history: " + errorMessage(error) });
+          }
         }
-        return persist({
-          stage: isPaymentOrAuthError(new Error(reason)) ? "stopped" : "failed",
-          completedAt: now().toISOString(),
-          pendingEstimateUsd: 0,
-          reason,
-        });
+        if (!id) return persist({ stage: "waiting", generationAttempted: true, reason: "Waiting for acknowledgement of the submitted take" });
+        spend.accepted(id);
+        await persist({ providerRequestId: id, providerEndpointId: HEYGEN_R2V_ENDPOINT });
       }
     }
 
+    const attempt = spend.generation();
+    const previousUsage = attempt && dayEngine.usage.read(attempt.usageId);
+    if (attempt && !previousUsage?.externalId) {
+      const linked = dayEngine.usage.record({
+        ...(previousUsage ?? { id: attempt.usageId, provider: "fal", model: HEYGEN_R2V_MODEL, activity: "video",
+          artifactId: attempt.artifactId, estimateUsd: attempt.estimateUsd, basis: "estimated" }),
+        externalId: remake.providerRequestId, status: "pending",
+      });
+      if (!linked.ok) throw new Error(linked.error.message);
+    }
     const polled = await pollAndCompleteHeygen({
       dayEngine,
       dayBookId,
@@ -1319,28 +1365,33 @@ async function runRemake(
       characterArtifactId: remake.characterArtifactId!,
       prompt: resolvedPrompt,
       pollIntervalMs: options.pollIntervalMs ?? providerEndpoints().pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
-      pollTimeoutMs: options.pollTimeoutMs ?? providerEndpoints().timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS,
+      pollTimeoutMs: remake.stage === "waiting" ? 0 : options.pollTimeoutMs ?? providerEndpoints().timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS,
       signal,
     });
     if (!polled.ok) {
+      if (polled.waiting) return persist({ stage: "waiting", reason: polled.reason });
       if (remake.generationCellId) {
         await updateCellState(dayEngine, notebookId, remake.generationCellId, "failed", polled.reason);
       }
       return persist({
         stage: polled.stopped ? "stopped" : "failed",
         completedAt: now().toISOString(),
-        pendingEstimateUsd: 0,
         reason: polled.reason,
       });
     }
     if (remake.generationCellId) {
       await updateCellState(dayEngine, notebookId, remake.generationCellId, "completed");
     }
-    await persist({ stage: "rendering", pendingEstimateUsd: 0 });
+    const row = attempt && dayEngine.usage.read(attempt.usageId);
+    if (attempt && row && row.status !== "completed") {
+      const settled = dayEngine.usage.record({ ...row, externalId: remake.providerRequestId, status: "completed", costUsd: row.costUsd ?? attempt.estimateUsd });
+      if (!settled.ok) throw new Error(settled.error.message);
+    }
+    await persist({ stage: "rendering", reason: undefined });
   }
 
   if (!remake.finishedArtifactId || !remake.finishedCellId) {
-    await persist({ stage: "rendering" });
+    await persist({ stage: "rendering", graphicsRequestId: remake.graphicsRequestId ?? randomUUID() });
     const credit = await sourceCredit(dayEngine, remake.generationArtifactId!);
     const ownHandle = await resolveOwnHandle(control, dayEngine, config.ownHandle);
     const sourceHandle = credit?.handle ?? null;
@@ -1360,7 +1411,8 @@ async function runRemake(
       sourceArtifactId: remake.generationArtifactId!,
       label: `HeyGen remake — ${selectedVideo.author.handle} — Graphics`,
       document,
-      requestId: remake.graphicsRequestId,
+      outputArtifactId: await outputId("graphicsArtifactId", `HeyGen remake — ${selectedVideo.author.handle} — Graphics`),
+      requestId: remake.graphicsRequestId!,
       signal,
     });
     await persist({
@@ -1374,6 +1426,7 @@ async function runRemake(
   if (!remake.postCellId) {
     await persist({ stage: "drafting" });
     const post = await createPost(dayEngine, {
+      requestId: `trending-remake:${schedule.scheduleId}:${date}`,
       notebookId,
       sourceCellId: remake.finishedCellId!,
       platform: "tiktok",
@@ -1382,7 +1435,6 @@ async function runRemake(
     return persist({
       stage: "completed",
       completedAt: now().toISOString(),
-      pendingEstimateUsd: 0,
       postCellId: post.id,
       postAddress: post.address,
     });
@@ -1391,7 +1443,7 @@ async function runRemake(
   return persist({
     stage: "completed",
     completedAt: remake.completedAt ?? now().toISOString(),
-    pendingEstimateUsd: 0,
+
   });
 }
 
@@ -1403,18 +1455,30 @@ export async function remakeTrending(
   signal?: AbortSignal,
 ): Promise<TrendingRemakeRecord | undefined> {
   const effectiveSignal = signal ?? new AbortController().signal;
-  const next = (remakes.get(control) ?? Promise.resolve()).then(() =>
-    runRemake(control, books, date, options, effectiveSignal));
-  remakes.set(control, next.catch(() => {}));
-  try {
-    return await next;
-  } catch (error) {
-    if (!isAbortError(error, effectiveSignal)) {
-      await appendDiagnostic(control, "trending-remake-failed", {
-        error,
-        scheduleId: readSchedule(control)?.scheduleId,
+  const next = (remakes.get(control) ?? Promise.resolve()).then(async () => {
+    try {
+      return await runRemake(control, books, date, options, effectiveSignal);
+    } catch (error) {
+      if (isAbortError(error, effectiveSignal)) throw error;
+      const run = readRuns(control).find((entry) => entry.date === date);
+      const schedule = readSchedule(control);
+      if (!run?.remake || !schedule) throw error;
+      const freeStepFailures = (run.remake.freeStepFailures ?? 0) + 1;
+      const at = (options.now?.() ?? new Date()).toISOString();
+      const record: TrendingRemakeRecord = {
+        ...run.remake, updatedAt: at, freeStepFailures, reason: errorMessage(error),
+        ...(freeStepFailures >= 3 ? { stage: "failed", completedAt: at } : {}),
+      };
+      await updateRun(control, date, (current) => {
+        if (!current) throw error;
+        return { ...current, remake: record };
       });
+      const day = await books.ensure(run.dayBookId);
+      if (day.ok) await syncDayBookDownloads(day.value.engine, schedule, { ...run, remake: record });
+      await appendDiagnostic(control, "trending-remake-failed", { error, scheduleId: schedule.scheduleId });
+      return record;
     }
-    throw error;
-  }
+  });
+  remakes.set(control, next.catch(() => {}));
+  return next;
 }

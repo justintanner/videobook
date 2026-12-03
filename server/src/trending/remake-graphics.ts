@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -117,7 +116,8 @@ export async function renderRemakeGraphics(input: {
   sourceArtifactId: string;
   label: string;
   document: GraphicsDocument;
-  requestId?: string;
+  requestId: string;
+  outputArtifactId: string;
   signal: AbortSignal;
 }): Promise<{
   requestId: string;
@@ -126,13 +126,10 @@ export async function renderRemakeGraphics(input: {
   address: string | null;
 }> {
   const { engine, bookId, notebookId, scheduleId, sourceArtifactId, document, signal } = input;
-  const requestId = input.requestId ?? randomUUID();
+  const { requestId, outputArtifactId } = input;
   const source = await captionMediaSource(engine, sourceArtifactId);
   writeGraphicsDraft(engine, sourceArtifactId, document, ORIGINAL_GRAPHICS_FRAME);
 
-  const created = await engine.artifacts.create({ kind: "video", label: input.label });
-  if (!created.ok) throw new Error(created.error.message);
-  const outputArtifactId = created.value.artifactId;
   const renderedAt = new Date().toISOString();
 
   const scratch = await mkdtemp(join(tmpdir(), SCRATCH_PREFIX));

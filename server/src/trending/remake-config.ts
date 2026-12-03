@@ -1,3 +1,4 @@
+import { localDate } from "./ledger.js";
 import type { BookManager } from "../book-manager.js";
 import { normalizeHandle } from "../watermark-config.js";
 import type {
@@ -6,6 +7,7 @@ import type {
   TrendingRemakeRecord,
   TrendingRemakeStage,
   TrendingSchedule,
+  TrendingRunRecord,
 } from "./types.js";
 
 export const HEYGEN_R2V_MODEL = "fal:heygen/heygen-video/reference-to-video";
@@ -33,10 +35,18 @@ export function resolveRemakeConfig(schedule: Pick<TrendingSchedule, "remake">):
   if (!stored) return { enabled: false };
   return {
     enabled: Boolean(stored.enabled),
+    ...(stored.enabledAt ? { enabledAt: stored.enabledAt } : {}),
     ...(stored.nightlyBudgetUsd !== undefined ? { nightlyBudgetUsd: stored.nightlyBudgetUsd } : {}),
     ...(stored.character ? { character: { ...stored.character } } : {}),
     ...(stored.ownHandle ? { ownHandle: stored.ownHandle } : {}),
   };
+}
+
+export function isPaidAutomaticCut(schedule: TrendingSchedule, run: TrendingRunRecord, runs: TrendingRunRecord[], now: Date): boolean {
+  const enabledAt = schedule.remake?.enabledAt;
+  return enabledAt !== undefined && Date.parse(run.cutAt) > Date.parse(enabledAt)
+    && run.date === localDate(now, schedule.timezone)
+    && !runs.some((other) => other.completed && other.date > run.date);
 }
 
 export function isRemakeTerminal(stage: TrendingRemakeStage): boolean {

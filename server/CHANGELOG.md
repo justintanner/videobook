@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Nightly remakes reserve paid attempts across research dates, honor pause and switch-off before dispatch, and recover paid takes after slow responses and restarts. Ordinary research downloads again use their configured automatic tagging behavior.
+
 ### Added
 
 - Nightly single-clip HeyGen person-swap remake on `trending_research` (off by

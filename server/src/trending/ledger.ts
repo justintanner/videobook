@@ -59,7 +59,24 @@ export function readSchedule(engine: Engine): TrendingSchedule | undefined {
 }
 
 export function writeSchedule(engine: Engine, schedule: TrendingSchedule): Promise<void> {
-  return serialize(engine, () => write(engine, "trending.schedule.v1", schedule));
+  return serialize(engine, () => {
+    const previous = readSchedule(engine);
+    if (schedule.remake?.enabled) {
+      const enabledAt = previous?.scheduleId === schedule.scheduleId && previous.remake?.enabled && previous.enabled ? previous.remake.enabledAt : undefined;
+      schedule = { ...schedule, remake: { ...schedule.remake, enabledAt: enabledAt ?? schedule.remake.enabledAt ?? new Date().toISOString() } };
+    }
+    write(engine, "trending.schedule.v1", schedule);
+  });
+}
+
+export function initializeRemakeEnabledAt(engine: Engine, now: Date): Promise<TrendingSchedule | undefined> {
+  return serialize(engine, () => {
+    const current = readSchedule(engine);
+    if (!current?.enabled || !current.remake?.enabled || current.remake.enabledAt) return current;
+    const updated = { ...current, remake: { ...current.remake, enabledAt: now.toISOString() } };
+    write(engine, "trending.schedule.v1", updated);
+    return updated;
+  });
 }
 
 export function cutLedgerDates(schedule: TrendingSchedule, cutAt: string): string[] {
@@ -114,10 +131,16 @@ export function readRuns(engine: Engine): TrendingRunRecord[] {
 }
 
 export function writeRun(engine: Engine, run: TrendingRunRecord): Promise<void> {
-  validateLocalDate(run.date);
-  return serialize(engine, () => write(engine, "trending.runs.v1", [
-    ...readRuns(engine).filter((entry) => entry.date !== run.date), run,
-  ]));
+  return updateRun(engine, run.date, (current) => ({ ...run, ...(current?.remake ? { remake: current.remake } : {}) }));
+}
+
+export function updateRun(engine: Engine, date: string, update: (current: TrendingRunRecord | undefined) => TrendingRunRecord): Promise<void> {
+  validateLocalDate(date);
+  return serialize(engine, () => {
+    const runs = readRuns(engine);
+    const current = runs.find((entry) => entry.date === date);
+    write(engine, "trending.runs.v1", [...runs.filter((entry) => entry.date !== date), update(current)]);
+  });
 }
 
 export function removeRun(engine: Engine, date: string): Promise<void> {
