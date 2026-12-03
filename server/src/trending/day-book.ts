@@ -112,7 +112,10 @@ function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
   if (!remake) return [];
   const spend = `${formatUsd(remake.spendUsd)} / ${formatUsd(remake.nightlyBudgetUsd)}`;
   const pending = remake.pendingEstimateUsd > 0 ? ` (+${formatUsd(remake.pendingEstimateUsd)} pending)` : "";
-  const headerParts = [`Remake: ${remake.stage}`, `spend ${spend}${pending}`];
+  const headerParts = [`Remake: ${remake.stage}`, `day book spend ${spend}${pending}`];
+  if (remake.remakeSpendUsd) {
+    headerParts.push(`remake understanding ${formatUsd(remake.remakeSpendUsd.understanding)}, generation ${formatUsd(remake.remakeSpendUsd.generation)}`);
+  }
   if (remake.selectedRank !== undefined && remake.selectedHandle) {
     headerParts.push(`picked #${remake.selectedRank} ${text(remake.selectedHandle)}`);
   }

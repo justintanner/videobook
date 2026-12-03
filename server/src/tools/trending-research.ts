@@ -15,13 +15,14 @@ import {
   checkRemakeCharacter, mergeRemakeConfig, resolveRemakeConfig, validateRemakeConfig,
 } from "../trending/remake-config.js";
 import { hasUnsettledDownloads, nextTrendingEvents, trendingCutTime } from "../trending/scheduler.js";
+import { generationReceipt, remakeSpendUsd } from "../trending/remake-spend.js";
 import type { TrendingRemakeConfig, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
 import { researchProxySetting } from "../ytdlp-binary.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
 const countries = new Set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" "));
 const schema = {
-  op: z.enum(["schedule", "unschedule", "list", "run", "status", "remake"]).default("run"),
+  op: z.enum(["schedule", "unschedule", "list", "run", "status", "remake", "remake_history"]).default("run"),
   platform: z.literal("tiktok").optional(),
   country: z.string().refine((value) => countries.has(value.toUpperCase()), "Country must be an ISO alpha-2 code").optional(),
   timezone: z.string().refine((value) => {
@@ -125,7 +126,12 @@ async function status(
   const lastRun = [...runs].sort((a, b) => b.cutAt.localeCompare(a.cutAt))[0] ?? null;
   const remakeConfig = resolveRemakeConfig(schedule);
   const characterCheck = remakeConfig.character ? await checkRemakeCharacter(books, remakeConfig.character) : null;
-  const remakeRun = (date ? runs.find((run) => run.date === date)?.remake : undefined) ?? lastRun?.remake ?? null;
+  const remakeRun = (date ? runs.find((run) => run.date === date && run.remake) : undefined) ?? lastRun;
+  let remake = remakeRun?.remake ?? null;
+  if (remakeRun && remake && !remake.remakeSpendUsd) {
+    const day = await books.ensure(remakeRun.dayBookId);
+    if (day.ok) remake = { ...remake, remakeSpendUsd: remakeSpendUsd(book.engine, day.value.engine, schedule.scheduleId, remakeRun.date) };
+  }
   return {
     bookId: book.bookId, exit: exitStatus(runs), schedule, criteria, ledgerDate, ledgerCounts: counts, sourceHealth,
     judge: { available: Boolean(getApiKey("OPENAI_API_KEY")), limit: criteria.judgeLimit },
@@ -134,7 +140,7 @@ async function status(
       config: remakeConfig,
       characterAvailable: characterCheck ? characterCheck.ok : null,
       ...(characterCheck && !characterCheck.ok ? { characterError: characterCheck.reason } : {}),
-      lastRun: remakeRun,
+      lastRun: remake,
     },
     lastSample: [...ledger.completedSlots, ...Object.values(sourceHealth).flatMap((health) => health.lastOk ? [health.lastOk] : [])].sort().at(-1) ?? null,
     lastRun,
@@ -164,7 +170,7 @@ async function listSchedules(books: BookManager): Promise<Array<{ book: ManagedB
 function countryFor(op: Args["op"], country: string | undefined, schedules: Array<{ schedule: TrendingSchedule }>): string {
   if (country) return country;
   const only = schedules.length === 1 ? schedules[0] : undefined;
-  if ((op === "list" || op === "run" || op === "status" || op === "remake") && only) return only.schedule.country;
+  if ((op === "list" || op === "run" || op === "status" || op === "remake" || op === "remake_history") && only) return only.schedule.country;
   return "TH";
 }
 
@@ -178,7 +184,7 @@ export function trendingResearchDef(books: BookManager, options: {
       + "The optional criteria object sets minViews (minimum views), maxAgeDays (maximum days since posting), maxDurationSeconds (maximum clip length), brief (what the researcher wants to find) and judgeLimit (maximum new checks per cut, default 40). Each gpt-5.6-sol check records usage on the control book and costs about $0.0072 at the Standard rates in force since 2026-12-01, using the token counts measured in Thailand research on 2026-11-27. The cut reuses cached verdicts for the same brief. With judgeLimit=0, a missing OPENAI_API_KEY, or no usable verdicts, the cut ranks on earned engagement alone. Status shows the effective criteria and the judge's availability and limit. "
       + "With substitute_failures=true, the cut keeps up to four runners-up per clip, and a clip whose download fails for good (after three attempts, or at once when the post is removed, unavailable or shown by TikTok only in its home region, and a runner-up is left) is replaced on the cut's local date by the next runner-up from the same cut, never delivering more than top_n clips; authentic cuts substitute only runners-up whose check scored at least 6/10. "
       + "When the server sets VIDEOBOOK_RESEARCH_PROXY (an http:// proxy), a ranked clip's download that TikTok refuses with status code 10231 gets one more try through it: first one request through the proxy to Cloudflare's trace page (10 s limit), and only if it answers with the schedule's country, the same yt-dlp request plus --proxy, at least 5 s after the direct try and stopped after 3 minutes. If that delivers the clip, no runner-up is used; otherwise the refusal and substitution stand as without the setting. No other download uses the proxy. Status shows exit (configured, address, lastCheck) and, per download of a run, via (direct or exit) and the exit check. "
-      + "The optional remake setting (default off) runs one nightly HeyGen person-swap remake after a day book's downloads settle, guarded by nightlyBudgetUsd, a validated image character reference ({ bookId, artifactId, description }), and optional ownHandle. It checks at most 3 candidates in rank order (delivered clips first, then runners-up), trims clips over 15 s, submits at most one fal:heygen/heygen-video/reference-to-video request with no paid retries, renders graphics with inherited creator credit, and stages a TikTok draft Post cell without publishing or exporting to iCloud. Use op=remake with an existing cut date (or omit date for the latest cut) to run or resume a remake under the same guards. "
+      + "The optional remake setting (default off) runs one nightly HeyGen person-swap remake after a day book's downloads settle, guarded by nightlyBudgetUsd, a validated image character reference ({ bookId, artifactId, description }), and optional ownHandle. It checks at most 3 candidates in rank order (delivered clips first, then runners-up), trims clips over 15 s, submits at most one fal:heygen/heygen-video/reference-to-video request with no paid retries, renders graphics with inherited creator credit, and stages a TikTok draft Post cell without publishing or exporting to iCloud. Use op=remake with an existing cut date (or omit date for the latest cut) to run or resume a remake under the same guards. The HeyGen submit counts against the local date in the schedule timezone at dispatch. The answer includes spendNight (projected until submission). Use op=remake_history with a run date for a free check of the saved HeyGen request against provider history. "
       + "The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule disables future automatic runs and preserves research history. After each cutoff, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book; archive_top_clips archives their completed clips first, and the archiving's provider usage is copied into the control book too. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, Endless and TikTok Creative Center, and transcription off. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: comedy, daily-life, animals, cars). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, and status use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.",
     scope: "global",
     schema,
@@ -207,6 +213,12 @@ export function trendingResearchDef(books: BookManager, options: {
           return json({ bookId: book.bookId, schedule });
         }
         if (!selected.ok || !previous) throw new Error(`No research schedule for ${country}; create one with op=schedule`);
+        if (args.op === "remake_history") {
+          if (!args.date) throw new Error("A run date is required for remake_history");
+          return json(await queue.enqueueAndWait(`trending-remake-history:${uuidv7()}`, {
+            type: "trending_remake_history", bookId: selected.value.bookId, date: args.date,
+          }));
+        }
         if (args.op === "unschedule") {
           const schedule = { ...previous, enabled: false };
           await writeSchedule(selected.value.engine, schedule);
@@ -237,7 +249,9 @@ export function trendingResearchDef(books: BookManager, options: {
           const key = `trending-remake:${previous.scheduleId}:${targetRun.date}`;
           const payload = { type: "trending_remake", bookId, date: targetRun.date, onDemand: true };
           const job = await (options.enqueue ?? queue.enqueue)(key, payload);
-          return json({ date: targetRun.date, jobs: [{ bookId, jobId: job.id, jobKey: key }] });
+          const receipt = generationReceipt(selected.value.engine, previous.scheduleId, targetRun.date);
+          const spendNight = receipt?.night ?? localDate(now, previous.timezone);
+          return json({ date: targetRun.date, spendNight, timezone: previous.timezone, jobs: [{ bookId, jobId: job.id, jobKey: key }] });
         }
         if (!previous.enabled) throw new Error("Research schedule is disabled; enable it with op=schedule enabled=true before running");
         const bookId = selected.value.bookId;

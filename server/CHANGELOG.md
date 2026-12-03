@@ -12,6 +12,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Nightly remakes check the fal key before paid analysis and stop immediately when HeyGen refuses a submission. Final provider errors release the day book for retention. Status breaks out remake analysis and generation costs, and on-demand remakes report the local spend night. `trending_research op=remake_history` checks a saved receipt for free, and `videobook doctor` shows the latest lookup result.
+
 - Nightly remakes check that research charges leave room for both clip analysis and a 15-second take. A truncated analysis stops paid work for the night. Pending takes keep collecting through pauses, provider errors and expired work leases. Request lookup ends after two hours and collection ends after 48 hours.
 - Editing a Post preserves its other cell inputs, including the creation request ID that lets a resumed remake reuse an edited draft.
 

@@ -105,6 +105,7 @@ export interface TrendingRemakeRecord {
   completedAt?: string;
   nightlyBudgetUsd: number;
   spendUsd: number;
+  remakeSpendUsd?: { understanding: number; generation: number };
   pendingEstimateUsd: number;
   reason?: string;
   candidates: TrendingRemakeCandidateRecord[];

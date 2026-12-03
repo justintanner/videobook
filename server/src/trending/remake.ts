@@ -9,7 +9,7 @@ import { appendDiagnostic } from "../diagnostics.js";
 import { AUDIO_OPTS, H264_VISUALLY_LOSSLESS, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { sourceCredit } from "../graphics/credit.js";
 import { bookWatermarkProfile } from "../graphics/service.js";
-import { describeFalError } from "../jobs/_fal-shared.js";
+import { describeFalError, falResponseError } from "../jobs/_fal-shared.js";
 import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.js";
 import { processVideoFiles } from "../jobs/process-video.js";
 import { estimateGeneration } from "../media/cost.js";
@@ -25,7 +25,7 @@ import { normalizeHandle } from "../watermark-config.js";
 import { syncDayBookDownloads } from "./day-book.js";
 import { readRuns, readSchedule, updateRun } from "./ledger.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
-import { generationReceipt, pricedEstimate, remakeSpend } from "./remake-spend.js";
+import { generationReceipt, pricedEstimate, remakeSpend, remakeSpendUsd } from "./remake-spend.js";
 import {
   analyzeRemakeCandidate,
   estimateUnderstandingPass,
@@ -48,7 +48,8 @@ import {
   MAX_REMAKE_CANDIDATES_CHECKED,
   resolveRemakeConfig,
 } from "./remake-config.js";
-import { collectionFailure, collectionRecorded, failPendingHeygen, pollAndCompleteHeygen, recoverRequestId, takeDeadline } from "./remake-collection.js";
+import { collectionFailure, collectionRecorded, failPendingHeygen, FinalRemakeResult, pollAndCompleteHeygen, takeDeadline } from "./remake-collection.js";
+import { lookupRemakeHistory } from "./remake-history.js";
 import { buildRemakeGraphicsDocument, renderRemakeGraphics } from "./remake-graphics.js";
 import type {
   RankedVideo,
@@ -549,6 +550,7 @@ async function runRemake(
       ...(patch.stage && patch.stage !== remake.stage ? { freeStepFailures: undefined } : {}),
       ...patch,
       spendUsd: totals.recordedUsd,
+      remakeSpendUsd: remakeSpendUsd(control, dayEngine, schedule.scheduleId, date),
       pendingEstimateUsd: totals.pendingUsd,
       updatedAt: now().toISOString(),
     };
@@ -592,11 +594,10 @@ async function runRemake(
       }
       if (!id && attempt) {
         const timeout = AbortSignal.timeout(Math.max(1, deadline - now().getTime()));
-        try { id = await recoverRequestId(dayEngine, artifactId, attempt.at, AbortSignal.any([signal, timeout])); }
-        catch (error) {
-          signal.throwIfAborted();
-          throw new Error("Waiting for HeyGen request history: " + describeFalError(error));
-        }
+        const lookup = await lookupRemakeHistory(dayEngine, artifactId, attempt.at, undefined, AbortSignal.any([signal, timeout]));
+        if (lookup.error) throw new Error(lookup.error);
+        if (lookup.matchCount !== null && lookup.matchCount > 1) throw new Error("Ambiguous HeyGen request history: multiple requests match the reserved payload");
+        id = lookup.requestId ?? undefined;
       }
       if (!id) throw new Error("Waiting for acknowledgement of the submitted take");
       spend.accepted(id);
@@ -615,11 +616,18 @@ async function runRemake(
         if (!linked.ok) throw new Error(linked.error.message);
       }
       const resolved = applyPromptDialect("natural", remake.plan.prompt, { video: [remake.workingArtifactId], image: [remake.characterArtifactId] });
-      await pollAndCompleteHeygen({ dayEngine, dayBookId, artifactId, taskId: id, workingArtifactId: remake.workingArtifactId,
-        characterArtifactId: remake.characterArtifactId, prompt: resolved, signal,
-        pollIntervalMs: options.pollIntervalMs ?? providerEndpoints().pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
-        pollTimeoutMs: remake.stage === "waiting" ? 0 : Math.min(deadline - now().getTime(), options.pollTimeoutMs ?? providerEndpoints().timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS),
-      });
+      try {
+        await pollAndCompleteHeygen({ dayEngine, dayBookId, artifactId, taskId: id, workingArtifactId: remake.workingArtifactId,
+          characterArtifactId: remake.characterArtifactId, prompt: resolved, signal,
+          pollIntervalMs: options.pollIntervalMs ?? providerEndpoints().pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+          pollTimeoutMs: remake.stage === "waiting" ? 0 : Math.min(deadline - now().getTime(), options.pollTimeoutMs ?? providerEndpoints().timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS),
+        });
+      } catch (error) {
+        if (!(error instanceof FinalRemakeResult)) throw error;
+        await failPendingHeygen(dayEngine, artifactId, id, error.message);
+        if (remake.generationCellId) await updateCellState(dayEngine, notebookId, remake.generationCellId, "failed", error.message);
+        return persist({ stage: "failed", completedAt: now().toISOString(), nextPollAt: undefined, reason: error.message });
+      }
       if (remake.generationCellId) {
         await updateCellState(dayEngine, notebookId, remake.generationCellId, "completed");
       }
@@ -728,6 +736,7 @@ async function runRemake(
   const characterDescription = config.character?.description?.trim() || DEFAULT_REMAKE_CHARACTER_DESCRIPTION;
 
   if (!remake.plan || !remake.sourceArtifactId) {
+    if (!getApiKey("FAL_API_KEY")) return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "FAL_API_KEY is not set" });
     await persist({ stage: "selecting" });
     const candidates = buildCandidates(run, dayEngine);
 
@@ -861,9 +870,9 @@ async function runRemake(
 
       const promptBytes = understandingPromptBytes(characterDescription, candidate.video, probeDuration, frames);
       const quote = (options.estimateUnderstanding ?? estimateUnderstandingPass)(frames.length, promptBytes);
-      if (!pricedEstimate(quote)) return persist({ stage: "stopped", reason: "Candidate cost estimate is unavailable or has warnings" });
+      if (!pricedEstimate(quote)) return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "Candidate cost estimate is unavailable or has warnings" });
       const headroom = await quoteHeygen(options.estimateGeneration ?? estimateGeneration, HEYGEN_R2V_MAX_DURATION_SECONDS, "Remake a single adult person");
-      if (!headroom.ok || !pricedEstimate(headroom.estimate)) return persist({ stage: "stopped", reason: "15s HeyGen cost estimate is unavailable or has warnings" });
+      if (!headroom.ok || !pricedEstimate(headroom.estimate)) return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "15s HeyGen cost estimate is unavailable or has warnings" });
       const generationUsd = headroom.estimate.usd;
       const attempt: TrendingRemakeCandidateRecord = {
         videoId: candidate.video.videoId, rank: candidate.video.rank, handle: candidate.video.author.handle,
@@ -1198,24 +1207,27 @@ async function runRemake(
       return stopBeforeDispatch(stopReason);
     }
     const reserved = spend.generation();
-    if (reserved) {
+    const response = falResponseError(submitError);
+    const refused = reserved && !reserved.requestId && response && response.status >= 400 && response.status < 500;
+    if (reserved && !refused) {
       return persist({ generationAttempted: true, generationStartedAt: reserved.at, providerRequestId: reserved.requestId,
         ...collectionFailure(remake, now(), describeFalError(submitError), reserved.at, reserved.requestId) });
     }
     const lease = inline.currentLease();
-    const msg = errorMessage(submitError);
+    const msg = describeFalError(response ?? submitError);
     if (lease?.kind === "owner") {
       await dayEngine.jobs.artifactWork.fail(generationArtifactId, lease.ownerId, { message: msg });
     } else {
       await dayEngine.jobs.failures.write(generationArtifactId, { message: msg });
     }
     await updateCellState(dayEngine, notebookId, outputCell.id, "failed", msg);
-    const stopped = isPaymentOrAuthError(submitError);
+    const stopped = refused || isPaymentOrAuthError(submitError);
     return persist({
       stage: stopped ? "stopped" : "failed",
-      generationAttempted: false,
+      generationAttempted: Boolean(reserved),
+      ...(reserved && { generationStartedAt: reserved.at }),
       completedAt: now().toISOString(),
-      reason: stopped ? `HeyGen provider returned 402/403: ${msg}` : `HeyGen generation failed: ${msg}`,
+      reason: refused ? `HeyGen submit returned HTTP ${response.status}: ${msg}` : `HeyGen generation failed: ${msg}`,
     });
   }
   return resumeTake();

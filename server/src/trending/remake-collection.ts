@@ -1,11 +1,12 @@
+import { FalError } from "@apicity/fal";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { isDeepStrictEqual } from "node:util";
 import type { Engine } from "videobook-engine";
 import { getApiKey } from "../api-key.js";
 import { withBookContext } from "../book-context.js";
 import { probeVideo } from "../ffmpeg.js";
 import { processVideoFiles } from "../jobs/process-video.js";
+import { describeFalError, falErrorDetail } from "../jobs/_fal-shared.js";
 import { MEDIA_TASK_TYPES } from "../media/adapters/types.js";
 import { providerResultUrls } from "../media/complete.js";
 import { providerEndpoints } from "../media/endpoints.js";
@@ -14,11 +15,12 @@ import { createFal } from "../usage-providers.js";
 import { HEYGEN_R2V_ENDPOINT, HEYGEN_R2V_MODEL, HEYGEN_R2V_NAMESPACE } from "./remake-config.js";
 import type { TrendingRemakeRecord } from "./types.js";
 
-const HISTORY_MARGIN_MS = 5 * 60_000;
 const LOOKUP_HORIZON_MS = 2 * 3_600_000;
 const COLLECTION_HORIZON_MS = 48 * 3_600_000;
 const MAX_POLL_DELAY_MS = 15 * 60_000;
 const COLLECTION_LEASE_MS = 2 * MAX_POLL_DELAY_MS;
+
+export class FinalRemakeResult extends Error {}
 
 export function takeDeadline(record: TrendingRemakeRecord, reservedAt?: string, requestId?: string): number {
   return Date.parse(reservedAt ?? record.generationStartedAt ?? record.startedAt)
@@ -118,36 +120,6 @@ export async function failPendingHeygen(dayEngine: Engine, artifactId: string, t
   await settleFinishedUsage(dayEngine);
 }
 
-export async function recoverRequestId(day: Engine, artifactId: string, since: string, signal: AbortSignal): Promise<string | undefined> {
-  const stored = await day.metadata.artifacts.read<{ input: Record<string, unknown> }>(artifactId, "generation-payload");
-  if (!stored.ok || !stored.value?.input) throw new Error("Missing saved HeyGen request payload");
-  const apiKey = getApiKey("FAL_API_KEY");
-  if (!apiKey) throw new Error("FAL_API_KEY is not set");
-  const provider = createFal({ apiKey, baseURL: providerEndpoints().falBaseURL, timeout: 30_000 });
-  let cursor: string | undefined;
-  const reservedAt = Date.parse(since);
-  const start = new Date(reservedAt - HISTORY_MARGIN_MS).toISOString();
-  const cursors = new Set<string>();
-  const matches = new Set<string>();
-  do {
-    const result = await provider.get.v1.models.requests.byEndpoint({
-      endpoint_id: HEYGEN_R2V_ENDPOINT, expand: ["payloads"], start, cursor,
-    }, signal);
-    for (const item of result.items) {
-      const sentAt = Date.parse(item.sent_at);
-      if (item.endpoint_id === HEYGEN_R2V_ENDPOINT && Math.abs(sentAt - reservedAt) <= HISTORY_MARGIN_MS
-        && isDeepStrictEqual(item.json_input, stored.value.input)) {
-        matches.add(item.request_id);
-        if (matches.size > 1) throw new Error("Ambiguous HeyGen request history: multiple requests match the reserved payload");
-      }
-    }
-    cursor = result.next_cursor ?? undefined;
-    if (cursor && cursors.has(cursor)) throw new Error("Repeated cursor in HeyGen request history");
-    if (cursor) cursors.add(cursor);
-  } while (cursor);
-  return matches.values().next().value;
-}
-
 async function ensureCollectionLease(day: Engine, artifactId: string, taskId: string): Promise<void> {
   const work = day.jobs.artifactWork.read(artifactId);
   if (!work.ok) throw new Error(work.error.message);
@@ -211,10 +183,18 @@ export async function pollAndCompleteHeygen(input: TakeInput & {
     signal.throwIfAborted();
     const status = await withBookContext(ctx, () => provider.v1.queue.status(request, signal));
     if (status.status === "COMPLETED") {
-      if (status.error) throw new Error(status.error);
-      const result = await withBookContext(ctx, () => provider.v1.queue.result(request, signal));
-      const [videoUrl] = providerResultUrls([], result);
-      if (!videoUrl) throw new Error("HeyGen completed without an output video URL");
+      if (status.error) throw new FinalRemakeResult(status.error);
+      const result = await withBookContext(ctx, () => provider.v1.queue.result(request, signal)).catch((error: unknown) => {
+        if (error instanceof FalError && error.status === 422) throw new FinalRemakeResult(describeFalError(error));
+        throw error;
+      });
+      const videoUrl = providerResultUrls([], {
+        video: result?.video, videos: result?.videos, video_url: result?.video_url, resultUrls: result?.resultUrls,
+      }).find(url => URL.canParse(url) && /^https?:\/\//iu.test(url));
+      if (!videoUrl) {
+        const detail = typeof result?.error === "string" ? result.error : falErrorDetail(result);
+        throw new FinalRemakeResult(detail || "HeyGen completed without a usable output video URL");
+      }
       await completeHeygenArtifact({ ...input, videoUrl });
       return;
     }

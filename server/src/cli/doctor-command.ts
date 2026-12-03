@@ -13,6 +13,7 @@ import { MANAGED_ENV_KEYS, getDefaultSecretStore } from "../env-secrets.js";
 import { FFMPEG } from "../ffmpeg-binary.js";
 import { FFPROBE, bundledFfprobe, libavformatVersion, readsDurationFromMvhd } from "../ffprobe-binary.js";
 import { inspectServerOwner } from "../server-lock.js";
+import { lastRemakeHistoryLookup } from "../trending/remake-history.js";
 import { readOnePasswordSettings, type OnePasswordResolution } from "../one-password.js";
 import { remotionBrowserDir, remotionCacheRoot } from "../remotion/browser.js";
 import { researchProxySetting, resolveYtdlp, ytdlpCookiesSetting, ytdlpImpersonateTargets, type YtdlpCookiesSetting } from "../ytdlp-binary.js";
@@ -219,6 +220,17 @@ function researchProxyCheck(): DoctorCheck {
   });
 }
 
+async function remakeHistoryCheck(): Promise<DoctorCheck> {
+  const marker = await lastRemakeHistoryLookup();
+  const base = { id: "remake-history", label: "Remake history", required: false };
+  if (!marker) return check({ ...base, status: "ok", detail: "never run" });
+  const http = marker.httpStatus === null ? "no HTTP response" : `HTTP ${marker.httpStatus}`;
+  const count = marker.matchCount === null ? "lookup failed" : `${marker.matchCount} matching request${marker.matchCount === 1 ? "" : "s"}`;
+  const compared = marker.matchesStoredRequestId === null ? "" : marker.matchesStoredRequestId ? ", matches saved ID" : ", differs from saved ID";
+  return check({ ...base, status: marker.matchCount === 1 && marker.matchesStoredRequestId !== false ? "ok" : "warn",
+    detail: `${marker.checkedAt} · ${http}, ${count}${compared}` });
+}
+
 function sharedObjects(pattern: RegExp): string[] {
   const report = process.report.getReport() as { sharedObjects?: string[] };
   return (report.sharedObjects ?? []).filter((name) => pattern.test(name));
@@ -385,6 +397,7 @@ async function collectDoctorChecks(): Promise<DoctorCheck[]> {
     await binaryCheck("ffprobe", "ffprobe", FFPROBE, bundledFfprobe(), "VIDEOBOOK_FFPROBE_PATH", ffprobeVersionWarning),
     await ytdlpCheck(),
     researchProxyCheck(),
+    await remakeHistoryCheck(),
     nativeCoreCheck(),
     searchRuntimeCheck(),
     await renderBrowserCheck(),

@@ -23,6 +23,11 @@ export function describeFalError(cause: unknown): string {
   return `${message}: ${detail.slice(0, 2000)}`;
 }
 
+export function falResponseError(error: unknown): FalError | undefined {
+  if (error instanceof FalError) return error;
+  return error instanceof Error && error.cause ? falResponseError(error.cause) : undefined;
+}
+
 export function withFalStorageErrors(base: typeof fetch): typeof fetch {
   return async (input, init) => {
     const response = await base(input, init);
@@ -50,10 +55,7 @@ export function falRefusalCategories(body: unknown): string[] | null {
 }
 
 export function falContentRefusal(cause: unknown, model?: string): { message: string; failCode: string; categories: string[] } | null {
-  if (!(cause instanceof FalError)) {
-    return cause instanceof Error && cause.cause ? falContentRefusal(cause.cause, model) : null;
-  }
-  const categories = falRefusalCategories(cause.body);
+  const categories = falRefusalCategories(falResponseError(cause)?.body);
   if (!categories) return null;
   const titles = MODEL_DISPLAY.fal as Record<string, string>;
   const label = model ? titles[model.replace(/^fal:/u, "")] ?? model : "The model";

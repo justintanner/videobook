@@ -21,6 +21,23 @@ export function generationReceipt(control: Engine, scheduleId: string, date: str
   return control.settings.get<Attempt>(`trending.remake.generation.${scheduleId}.${date}`) ?? undefined;
 }
 
+function attemptsForDate(control: Engine, scheduleId: string, date: string): Attempt[] {
+  const candidates = control.settings.get<Attempt[]>(`trending.remake.attempts.${scheduleId}.${date}`) ?? [];
+  const generation = generationReceipt(control, scheduleId, date);
+  return generation ? [...candidates, generation] : candidates;
+}
+
+export function remakeSpendUsd(control: Engine, day: Engine, scheduleId: string, date: string) {
+  const costs = { understanding: 0, generation: 0 };
+  for (const attempt of attemptsForDate(control, scheduleId, date)) {
+    const row = day.usage.read(attempt.usageId);
+    const booked = row && row.status !== "pending" && (row.basis === "reported" || (row.basis === "estimated"
+      && (row.status === "completed" || row.inputTokens !== null || row.outputTokens !== null)));
+    costs[attempt.kind] += (booked ? row.costUsd : null) ?? attempt.chargedUsd ?? 0;
+  }
+  return costs;
+}
+
 export function pricedEstimate(quote: Pick<CostEstimate, "usd" | "warnings">): quote is typeof quote & { usd: number } {
   return typeof quote.usd === "number" && Number.isFinite(quote.usd) && quote.usd > 0 && !quote.warnings?.length;
 }
@@ -34,10 +51,7 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
   const key = (date: string) => `trending.remake.attempts.${scheduleId}.${date}`;
   const generationKey = `trending.remake.generation.${scheduleId}.${run.date}`;
   const candidates = (date: string) => control.settings.get<Attempt[]>(key(date)) ?? [];
-  const attempts = (date = run.date) => {
-    const generation = generationReceipt(control, scheduleId, date);
-    return generation ? [...candidates(date), generation] : candidates(date);
-  };
+  const attempts = (date = run.date) => attemptsForDate(control, scheduleId, date);
   const settle = () => {
     const entries = attempts();
     let candidatesChanged = false;
