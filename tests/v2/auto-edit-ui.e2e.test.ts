@@ -390,6 +390,8 @@ describe('auto-edit review sheet in the browser', () => {
     const hookRenderBtn = sheet().getByRole('button', { name: /^Render/ })
     await hookRenderBtn.focus()
     await page.keyboard.press('Tab')
+    expect(await sheet().evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')).toBe('Cancel')
+    await page.keyboard.press('Tab')
     const afterRenderFocus = await sheet().evaluate((el) => ({
       inside: el.contains(document.activeElement),
       inBody: el.querySelector('.confirm-sheet-body')?.contains(document.activeElement) ?? false,

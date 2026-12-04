@@ -24,7 +24,7 @@ export function WorkspaceCropPreview({ media, values, disabled, onChange }: {
   if (!media.url) return <p>Preview unavailable for this media.</p>
 
   return <section className="workspace-crop-preview" aria-label="Crop preview">
-    <div className="workspace-crop-ratios" role="group" aria-label="Crop aspect ratio">
+    <div className="workspace-crop-ratios dock-segmented" role="group" aria-label="Crop aspect ratio">
       <button type="button" disabled={disabled} aria-pressed={values.ratio === '16:9'} onClick={() => preset('16:9')}>Landscape 16:9</button>
       <button type="button" disabled={disabled} aria-pressed={values.ratio === '9:16'} onClick={() => preset('9:16')}>Portrait 9:16</button>
       <button type="button" disabled={disabled} aria-pressed={values.ratio === '1:1'} onClick={() => preset('1:1')}>Square 1:1</button>

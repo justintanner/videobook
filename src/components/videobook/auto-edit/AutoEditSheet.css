@@ -18,15 +18,18 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #7fa992;
-  font-size: 12px;
+  color: #6f9a82;
+  font-size: var(--dock-label-font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
 .confirm-sheet .auto-edit-preset select {
   width: auto;
   max-width: 200px;
-  min-height: 34px;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .auto-edit-summary {
@@ -60,14 +63,14 @@
 }
 
 :where(.auto-edit-body button) {
-  min-height: 32px;
+  min-height: var(--dock-control-h);
   padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -231,16 +234,16 @@
 
 .auto-edit-body .auto-edit-icon-button {
   display: inline-grid;
-  width: 34px;
-  height: 34px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   min-height: 0;
   place-items: center;
   padding: 0;
 }
 
 .auto-edit-body .auto-edit-play {
-  width: 40px;
-  height: 40px;
+  width: calc(var(--dock-control-h) + 8px);
+  height: calc(var(--dock-control-h) + 8px);
   border-color: var(--green);
   border-radius: 50%;
   color: #b5f5d2;
@@ -320,7 +323,7 @@
   gap: 8px 12px;
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
   background: rgba(4, 18, 12, 0.72);
 }
 
@@ -439,8 +442,8 @@
 .auto-edit-lane-label span,
 .auto-edit-lane-caption {
   color: #6f9a82;
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: var(--dock-label-font);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -808,7 +811,7 @@
 .auto-edit-panel-title {
   margin: 0;
   color: #6f9a82;
-  font-size: 11px;
+  font-size: var(--dock-label-font);
   font-weight: 500;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -862,7 +865,7 @@
 
 .auto-edit-beat-name {
   color: #e1ffed;
-  font-size: 13px;
+  font-size: var(--dock-control-font);
 }
 
 .auto-edit-beat-detail {
@@ -888,7 +891,7 @@
 .auto-edit-inspector {
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
   background: rgba(4, 18, 12, 0.72);
 }
 
@@ -1048,22 +1051,25 @@
 }
 
 .auto-edit-trim-label {
-  color: #7fa992;
-  font-size: 11px;
+  color: #6f9a82;
+  font-size: var(--dock-label-font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .auto-edit-trim-field-row {
   display: flex;
-  height: 34px;
+  height: var(--dock-control-h);
   min-width: 0;
   align-items: stretch;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  background: var(--control-bg);
+  border: 1px solid var(--dock-field-border);
+  border-radius: var(--dock-radius);
+  background: var(--dock-field-bg);
 }
 
 .auto-edit-trim-field-row:focus-within {
   border-color: var(--green);
+  box-shadow: 0 0 0 2px rgba(114, 231, 170, 0.18);
 }
 
 .auto-edit-trim-time {
@@ -1086,7 +1092,7 @@
   color: #e1ffed;
   background: transparent;
   box-shadow: none;
-  font-size: 13px;
+  font-size: var(--dock-field-font);
   font-variant-numeric: tabular-nums;
   appearance: textfield;
 }
@@ -1103,10 +1109,10 @@
   padding: 0 10px;
   border: 0;
   border-left: 1px solid var(--line);
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 calc(var(--dock-radius) - 1px) calc(var(--dock-radius) - 1px) 0;
   color: #a9d6bf;
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .auto-edit-body .auto-edit-trim-field-row button:hover:not(:disabled) {
@@ -1137,7 +1143,7 @@
   margin: 0;
   padding: 8px 12px 8px 24px;
   border: 1px solid rgba(244, 183, 64, 0.35);
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
   color: #f7cb6e;
   background: rgba(244, 183, 64, 0.08);
   font-size: 12px;
@@ -1146,10 +1152,6 @@
 @media (pointer: coarse) {
   .auto-edit-body {
     --auto-edit-preview-width: clamp(300px, calc((100cqh - 220px) * var(--auto-edit-aspect, 0.5625)), 44%);
-  }
-
-  .confirm-sheet .auto-edit-preset select {
-    min-height: 44px;
   }
 
   .auto-edit-summary {
@@ -1161,19 +1163,7 @@
   }
 
   :where(.auto-edit-body button) {
-    min-height: 44px;
     padding: 0 16px;
-    font-size: 14px;
-  }
-
-  .auto-edit-body .auto-edit-icon-button {
-    width: 44px;
-    height: 44px;
-  }
-
-  .auto-edit-body .auto-edit-play {
-    width: 52px;
-    height: 52px;
   }
 
   .auto-edit-focus-dot {
@@ -1195,11 +1185,7 @@
   }
 
   .auto-edit-clock span,
-  .auto-edit-lane-label span,
-  .auto-edit-lane-caption,
-  .auto-edit-panel-title,
   .auto-edit-confidence,
-  .auto-edit-trim-label,
   .auto-edit-trim-field small,
   .auto-edit-ruler {
     font-size: 12px;
@@ -1259,48 +1245,10 @@
   }
 
   .auto-edit-beats .auto-edit-beat input[role='switch'] {
-    position: relative;
     order: 3;
-    width: 48px;
-    height: 28px;
-    border: 0;
-    border-radius: 14px;
-    background: #1d3a2b;
-    appearance: none;
-    cursor: inherit;
   }
 
-  .auto-edit-beats .auto-edit-beat input[role='switch']::after {
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #7fa992;
-    content: '';
-    transition: transform 120ms ease;
-  }
-
-  .auto-edit-beats .auto-edit-beat input[role='switch']:checked {
-    background: var(--green);
-  }
-
-  .auto-edit-beats .auto-edit-beat input[role='switch']:checked::after {
-    background: #030907;
-    transform: translateX(20px);
-  }
-
-  .auto-edit-beats .auto-edit-beat input[role='switch']:disabled {
-    opacity: 0.45;
-  }
-
-  .auto-edit-beat-name {
-    font-size: 15px;
-  }
-
-  .auto-edit-beat-detail,
-  .auto-edit-beat-amount {
+  .auto-edit-beat-detail {
     font-size: 12px;
   }
 
@@ -1308,16 +1256,9 @@
     font-size: 13px;
   }
 
-  .auto-edit-trim-field-row {
-    height: 44px;
-  }
-
-  .confirm-sheet .auto-edit-trim-time input[type='number'] {
-    font-size: 15px;
-  }
-
   .auto-edit-body .auto-edit-trim-field-row button {
-    font-size: 13px;
+    padding: 0 12px;
+    font-size: 14px;
   }
 }
 
@@ -1388,7 +1329,7 @@
   }
 
   .auto-edit-body[data-orientation='portrait'] .auto-edit-transport {
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: var(--dock-control-h) minmax(0, 1fr) var(--dock-control-h);
     grid-template-areas:
       'clock clock clock'
       'back play forward'
@@ -1405,8 +1346,8 @@
 
   .auto-edit-body[data-orientation='portrait'] .auto-edit-play {
     width: 100%;
-    height: 44px;
-    border-radius: 10px;
+    height: var(--dock-control-h);
+    border-radius: var(--dock-radius);
   }
 
   .auto-edit-lane-row {
@@ -1430,9 +1371,5 @@
 
   .auto-edit-trim-controls {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .confirm-sheet .auto-edit-trim-time input[type='number'] {
-    font-size: 16px;
   }
 }

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -13,9 +14,12 @@ import type { WorkspaceAction } from '../../server/src/workspace-action-contract
 import { WorkspaceActionSheet } from '../../src/components/videobook/WorkspaceActionSheet'
 import {
   dubFormDraft,
+  dubOutcome,
   dubPrice,
+  dubSheetCost,
   dubSheetEffect,
   dubSheetState,
+  dubSheetTitle,
   dubSlashCommand,
   dubValidation,
   filterDubLanguages,
@@ -31,6 +35,7 @@ import {
 import { loadWorkspaceActionResources } from '../../src/videobook/workspace-action-resources'
 import type { WorkspaceActionContext } from '../../src/videobook/workspace-actions'
 
+const formCss = readFileSync(new URL('../../src/components/videobook/DubVideoActionForm.css', import.meta.url), 'utf8')
 const catalog = buildWorkspaceActionCatalog(getAllToolDefs(scopedEngine), getCanonicalCommands())
 const dubAction = catalog.actions.find((entry) => isDubVideoAction(entry)) as WorkspaceAction
 
@@ -115,7 +120,7 @@ describe('dub video action form', () => {
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('Add another language')
     expect(html).toContain('Dub into 2 languages')
-    expect(html).toContain('At least $1.00 · 2 new videos')
+    expect(html).toContain('Spends at least $1.00')
     expect(html).toContain('2 × 0:10 × $0.05/s')
     expect(html).toContain('confirm-sheet confirm-sheet-dub-video')
     expect(html).toContain('/dub @c3 Thai (Thailand), Spanish (Mexico)')
@@ -126,7 +131,60 @@ describe('dub video action form', () => {
     const state = dubSheetState(dubAction, context, draft, review, false)
     expect(state.address).toBe('@c3')
     expect(state.sources.map((choice) => choice.value)).toEqual(['video-3'])
-    expect(dubSheetEffect(state)).toEqual({ label: 'At least $1.00 · 2 new videos', tone: 'warning' })
+    expect(dubSheetEffect(state)).toEqual({ label: 'Spends at least $1.00', tone: 'warning' })
+  })
+
+  it('heads the sheet with the dub as a sentence and keeps the price in the header and the footer', async () => {
+    const context = dubContext(await languageChoices())
+    const draft = { ...seedWorkspaceActionDraft(dubAction, context, { asset_id: 'video-3' }), language: ['Thai (Thailand)', 'Spanish (Mexico)'] }
+    const estimate = estimateDubCost({ durationSeconds: 9.4, quality: 'speed', languageCount: 2 })
+    const html = render(context, draft, workspaceActionReview(dubAction, 'generation', estimate) ?? null)
+    const head = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(head).toContain('dock-badge dock-badge-video')
+    expect(head).toContain('lucide-languages')
+    expect(head).toContain('<span class="dock-kind">DUB VIDEO</span>')
+    expect(head).toContain('>Dub @c3 into Thai (Thailand) and Spanish (Mexico)</h2>')
+    expect(head).toContain('<span class="dock-address">@c3</span>')
+    expect(head).toContain('Spends at least $1.00</span>')
+    expect(head).not.toContain('ACTION ·')
+    expect(html).toContain('<span class="confirm-sheet-cost"><span>At least</span><strong>$1.00</strong></span>')
+    expect(html).toContain('<button type="button" class="dock-button-quiet workspace-actions-back">')
+    expect(html).toContain('<span class="workspace-action-command"><small>Same as</small><code>/dub @c3 Thai (Thailand), Spanish (Mexico)</code></span>')
+    expect(html.match(/class="dock-segmented dub-form-segmented"/gu)?.length).toBe(4)
+    for (const label of ['Speed', 'Precision', 'Lip sync', 'Voice only', 'Auto', 'Fit to speech', 'Keep 0:10']) {
+      expect(html).toMatch(new RegExp(`<button type="button" aria-pressed="(?:true|false)"[^>]*>${label}`, 'u'))
+    }
+    expect(html).toContain('aria-label="More speakers"')
+    expect(html).toContain('<li>2 new videos, one per language</li>')
+    expect(html).toContain('<li>@c3 stays as it is</li>')
+  })
+
+  it('words the title, the footer cost and the outcome from the draft', () => {
+    expect(dubSheetTitle('@a1', [])).toBe('Dub @a1')
+    expect(dubSheetTitle(null, ['Thai (Thailand)'])).toBe('Dub video into Thai (Thailand)')
+    expect(dubSheetTitle('@b8', ['Thai', 'Japanese'])).toBe('Dub @b8 into Thai and Japanese')
+    expect(dubSheetTitle('@b8', ['Thai', 'Japanese', 'Korean'])).toBe('Dub @b8 into 3 languages')
+    expect(dubSheetCost({ state: 'quoted', usd: 4.2 })).toEqual({ label: 'At least', amount: '$4.20' })
+    expect(dubSheetCost({ state: 'estimating' })).toEqual({ label: 'Estimating…', amount: null })
+    expect(dubSheetCost({ state: 'empty' })).toBeNull()
+    expect(dubSheetCost({ state: 'unavailable' })).toBeNull()
+    const voiceOnly = dubFormDraft({ language: ['Thai'], lip_sync: false, dynamic_duration: true }, ['Thai'])
+    expect(dubOutcome(voiceOnly, null)).toEqual([
+      '1 new video',
+      'The source stays as it is',
+      'HeyGen swaps the voice; the lips stay as filmed',
+      'The length can change to fit the new speech, and you pay for the output length',
+    ])
+  })
+
+  it('draws the form from the dock tokens and the palette', () => {
+    expect(formCss).not.toMatch(/#91bea4|#7fa892|#4f6e5d|var\(--muted\)/iu)
+    expect(formCss).not.toMatch(/font-size: (?:[0-9]|10|1[6-9])px/u)
+    const label = formCss.slice(formCss.indexOf('.dub-form-label {'), formCss.indexOf('}', formCss.indexOf('.dub-form-label {')))
+    expect(label).toContain('font-size: var(--dock-label-font);')
+    expect(label).toContain('color: #6f9a82;')
+    expect(formCss).toMatch(/\.dub-form-remove \{[^}]*width: var\(--dock-control-h\);\s*height: var\(--dock-control-h\);/u)
+    expect(formCss).toMatch(/@container dub-form \(min-width: 1500px\) \{\s*\.dub-form-columns \{\s*grid-template-columns: 300px minmax\(0, 1fr\) 320px;/u)
   })
 
   it('blocks running until a language is picked and shows a pending estimate', async () => {

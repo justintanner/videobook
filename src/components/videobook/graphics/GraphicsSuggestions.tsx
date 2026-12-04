@@ -18,7 +18,7 @@ function HeadlineSuggest({ busy, disabled, onSuggest }: { busy: boolean; disable
   const [language, setLanguage] = useState<GraphicsSuggestLanguage>(() => graphicsSuggestLanguage('headline', ''))
   return (
     <div className="graphics-assist-row">
-      <div className="dock-segmented graphics-language" role="group" aria-label="Headline language">
+      <div className="dock-segmented dock-segmented-compact graphics-language" role="group" aria-label="Headline language">
         {GRAPHICS_SUGGEST_LANGUAGES.map((choice) => (
           <button key={choice} type="button" aria-pressed={choice === language} disabled={disabled || busy} onClick={() => setLanguage(choice)}>
             {GRAPHICS_SUGGEST_LANGUAGE_NAMES[choice]}

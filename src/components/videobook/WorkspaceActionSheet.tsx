@@ -1,7 +1,27 @@
 import { z } from 'zod'
-import { ArrowLeft } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
-import type { WorkspaceAction } from '../../../server/src/workspace-action-contract'
+import {
+  ArrowLeft,
+  AudioLines,
+  Files,
+  Film,
+  History as HistoryIcon,
+  Image as ImageIcon,
+  KeyRound,
+  Languages,
+  LayoutGrid,
+  LifeBuoy,
+  Search as SearchIcon,
+  Send,
+  Sparkles,
+  SquareTerminal,
+  Tag,
+  Users,
+  Video as VideoIcon,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ActionGroup, WorkspaceAction } from '../../../server/src/workspace-action-contract'
 import { FRAME_ASPECT_DESCRIPTION } from '../../../server/src/media/frame-options'
 import { SEEDANCE_EDIT_DESCRIPTION } from '../../../server/src/media/seedance-edit'
 import {
@@ -25,10 +45,13 @@ import {
   type WorkspaceActionResult,
   type WorkspaceActionReview,
 } from '@/videobook/workspace-action-draft'
+import { workspaceActionAddress, workspaceActionTag, workspaceActionTone } from '@/videobook/workspace-action-chrome'
 import { WORKSPACE_ACTION_FORM_ID } from '@/videobook/workspace-action-form'
 import { generationModelsSplit } from '@/videobook/generation-frontier'
+import { confirmSheetToolTag } from '@/videobook/confirm-sheet-chrome'
 import { ConfirmSheet } from './confirm/ConfirmSheet'
 import type { ConfirmSheetEffect } from './confirm/ConfirmSheetHints'
+import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
 import { useVoicePreviewPlayer } from '@/videobook/voice-preview-player'
 import { BuiltinSoundField } from './BuiltinSoundField'
 import { WorkspaceActionField } from './WorkspaceActionField'
@@ -37,7 +60,17 @@ import { WorkspaceActionResultLinks } from './WorkspaceActionResultLinks'
 import { WorkspaceCropPreview } from './WorkspaceCropPreview'
 import { WorkspaceZoomPreview } from './WorkspaceZoomPreview'
 import { DubVideoActionForm } from './DubVideoActionForm'
-import { dubRunLabel, dubSheetEffect, dubSheetState, dubValidation, isDubVideoAction, type DubSheetState } from '@/videobook/dub-video-form'
+import {
+  dubRunLabel,
+  dubSheetCost,
+  dubSheetEffect,
+  dubSheetState,
+  dubSheetTitle,
+  dubSlashCommand,
+  dubValidation,
+  isDubVideoAction,
+  type DubSheetState,
+} from '@/videobook/dub-video-form'
 import './workspace-actions.css'
 
 const graphicsBatchResultSchema = z.object({ results: z.array(z.object({
@@ -58,6 +91,24 @@ const ENTITY_EDITOR_SCHEMA = {
 }
 
 const DEPENDENT_CHOICE_FIELDS = ['commit_hash', 'filename', 'subject_id', 'subject_ids', 'template_id']
+
+const ICON_BY_GROUP: Readonly<Record<ActionGroup, LucideIcon>> = {
+  Audio: AudioLines,
+  Entities: Users,
+  Generation: Sparkles,
+  History: HistoryIcon,
+  Images: ImageIcon,
+  Media: Files,
+  Notebook: Workflow,
+  Providers: KeyRound,
+  Publishing: Send,
+  Recovery: LifeBuoy,
+  Search: SearchIcon,
+  Sequence: Film,
+  Tags: Tag,
+  Video: VideoIcon,
+  Workspace: LayoutGrid,
+}
 
 type OpenAction = (actionId: string | undefined, values: WorkspaceActionDraft) => void
 
@@ -180,19 +231,45 @@ function WorkspaceEntityPicker({ context, entityId, busy, onPatch }: {
   busy: boolean
   onPatch: (patch: WorkspaceActionDraft) => void
 }) {
-  return <label className="workspace-action-field">Saved item<select aria-label="Saved item" required value={entityId} disabled={busy}
-    onChange={(event) => onPatch({ entity: structuredClone(context.entities?.[event.target.value]) })}>
-    <option value="">Choose a saved item</option>
-    {(context.choices.entity_id ?? []).map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-  </select></label>
+  const id = useId()
+  return <div className="workspace-action-field workspace-action-wide">
+    <label htmlFor={id}>Saved item</label>
+    <select id={id} aria-label="Saved item" required value={entityId} disabled={busy}
+      onChange={(event) => onPatch({ entity: structuredClone(context.entities?.[event.target.value]) })}>
+      <option value="">Choose a saved item</option>
+      {(context.choices.entity_id ?? []).map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+    </select>
+  </div>
+}
+
+function WorkspaceActionBar({ busy, onBack, children = null }: { busy: boolean; onBack: () => void; children?: ReactNode }) {
+  return <div className="workspace-action-bar">
+    <button type="button" className="dock-button-quiet workspace-actions-back" disabled={busy} onClick={onBack}>
+      <ArrowLeft aria-hidden="true" />All actions
+    </button>
+    {children && <span className="workspace-action-bar-rule" aria-hidden="true" />}
+    {children}
+  </div>
+}
+
+function WorkspaceActionHeaderBack({ busy, onBack }: { busy: boolean; onBack: () => void }) {
+  return <button type="button" className="dock-back" aria-label="All actions" title="All actions" disabled={busy} onClick={onBack}>
+    <ArrowLeft aria-hidden="true" />
+    <span>All actions</span>
+  </button>
 }
 
 function DubVideoActionBody({ action, dub, draft, result, busy, onChange, onBack, onOpenAction }: WorkspaceActionBodyProps & { dub: DubSheetState }) {
   return <form id={WORKSPACE_ACTION_FORM_ID} className="dub-form" data-action-id={action.id} noValidate
     onSubmit={(event) => event.preventDefault()}>
-    <DubVideoActionForm {...dub} busy={busy} onChange={onChange} onBack={onBack} />
-    {result && <WorkspaceActionResultSection action={action} result={result}
-      values={effectiveWorkspaceActionValues(action, draft)} onOpenAction={onOpenAction} />}
+    <WorkspaceActionBar busy={busy} onBack={onBack}>
+      <span className="workspace-action-command"><small>Same as</small><code>{dubSlashCommand(dub.address, dub.draft)}</code></span>
+    </WorkspaceActionBar>
+    <div className="workspace-action-content">
+      <DubVideoActionForm {...dub} busy={busy} onChange={onChange} />
+      {result && <WorkspaceActionResultSection action={action} result={result}
+        values={effectiveWorkspaceActionValues(action, draft)} onOpenAction={onOpenAction} />}
+    </div>
   </form>
 }
 
@@ -216,38 +293,39 @@ function WorkspaceActionBody({ action, variants, context, draft, review, result,
 
   return <form ref={formRef} id={WORKSPACE_ACTION_FORM_ID} className="workspace-action-form" data-action-id={action.id} noValidate
     onSubmit={(event) => event.preventDefault()}>
-    <div className="workspace-action-heading">
-      <button type="button" className="workspace-actions-back" disabled={busy} onClick={onBack}><ArrowLeft size={13} />All actions</button>
+    <WorkspaceActionBar busy={busy} onBack={onBack}>
+      <code className="workspace-action-command">{action.command}</code>
+    </WorkspaceActionBar>
+    <div className="workspace-action-content">
       <p className="workspace-action-description">{action.description}</p>
-      <code>{action.command}</code>
+      <WorkspaceActionVariants action={action} variants={variants} values={values} busy={busy} onOpenAction={onOpenAction} />
+      <div className="workspace-action-fields">
+        {cropMedia && <WorkspaceCropPreview media={cropMedia} values={values} disabled={busy} onChange={onPatch} />}
+        {zoomMedia && <WorkspaceZoomPreview media={zoomMedia} values={values} disabled={busy} sounds={soundPreview} onChange={onPatch} />}
+        {entityEditor && <WorkspaceEntityPicker context={context} entityId={entityId} busy={busy} onPatch={onPatch} />}
+        {workspaceActionFields(action).map(([name, schema]) => {
+          if (workspaceActionBuiltinSoundField(action, name)) return <BuiltinSoundField key={name} name={name}
+            label={schema.title ?? actionFieldLabel(name)} value={values[name]} required={required.has(name)} disabled={busy}
+            preview={soundPreview} onChange={(value) => onChange(name, value)} />
+          if (name === 'model' && action.generation && generationModelsSplit(context.choices.model ?? [])) {
+            return <WorkspaceGenerationModelField key={name} media={action.generation.mediaType} values={values}
+              value={typeof values.model === 'string' ? values.model : ''} choices={context.choices.model ?? []}
+              providerMemory={providerMemory} required={required.has(name)} disabled={busy} hint={schema.description}
+              onChange={(value) => onChange(name, value)} onRememberProvider={onRememberProvider} />
+          }
+          const entityField = entityEditor && name === 'entity'
+          return <WorkspaceActionField key={entityField ? `${name}:${entityId}` : name} name={name} schema={entityField ? ENTITY_EDITOR_SCHEMA : schema}
+            value={values[name]} choices={choices} required={required.has(name)}
+            disabled={busy || (name === 'aspect_ratio' && Boolean(frameAspectRatio))}
+            onChange={(value) => onChange(name, value)} />
+        })}
+      </div>
+      {workspaceActionSeedanceEdit(draft) && <p className="workspace-action-note" role="status">{SEEDANCE_EDIT_DESCRIPTION}</p>}
+      {frameAspectRatio && <p className="workspace-action-note" role="status">{FRAME_ASPECT_DESCRIPTION}</p>}
+      {hasDependentChoices && <button type="button" className="workspace-action-refresh" disabled={busy} onClick={() => onOpenAction(action.id, values)}>Refresh available choices</button>}
+      {review && <div className="workspace-action-review" role="status"><p>{review.message}</p></div>}
+      {result && <WorkspaceActionResultSection action={action} result={result} values={values} onOpenAction={onOpenAction} />}
     </div>
-    <WorkspaceActionVariants action={action} variants={variants} values={values} busy={busy} onOpenAction={onOpenAction} />
-    <div className="workspace-action-fields">
-      {cropMedia && <WorkspaceCropPreview media={cropMedia} values={values} disabled={busy} onChange={onPatch} />}
-      {zoomMedia && <WorkspaceZoomPreview media={zoomMedia} values={values} disabled={busy} sounds={soundPreview} onChange={onPatch} />}
-      {entityEditor && <WorkspaceEntityPicker context={context} entityId={entityId} busy={busy} onPatch={onPatch} />}
-      {workspaceActionFields(action).map(([name, schema]) => {
-        if (workspaceActionBuiltinSoundField(action, name)) return <BuiltinSoundField key={name} name={name}
-          label={schema.title ?? actionFieldLabel(name)} value={values[name]} required={required.has(name)} disabled={busy}
-          preview={soundPreview} onChange={(value) => onChange(name, value)} />
-        if (name === 'model' && action.generation && generationModelsSplit(context.choices.model ?? [])) {
-          return <WorkspaceGenerationModelField key={name} media={action.generation.mediaType} values={values}
-            value={typeof values.model === 'string' ? values.model : ''} choices={context.choices.model ?? []}
-            providerMemory={providerMemory} required={required.has(name)} disabled={busy} hint={schema.description}
-            onChange={(value) => onChange(name, value)} onRememberProvider={onRememberProvider} />
-        }
-        const entityField = entityEditor && name === 'entity'
-        return <WorkspaceActionField key={entityField ? `${name}:${entityId}` : name} name={name} schema={entityField ? ENTITY_EDITOR_SCHEMA : schema}
-          value={values[name]} choices={choices} required={required.has(name)}
-          disabled={busy || (name === 'aspect_ratio' && Boolean(frameAspectRatio))}
-          onChange={(value) => onChange(name, value)} />
-      })}
-    </div>
-    {workspaceActionSeedanceEdit(draft) && <p role="status">{SEEDANCE_EDIT_DESCRIPTION}</p>}
-    {frameAspectRatio && <p role="status">{FRAME_ASPECT_DESCRIPTION}</p>}
-    {hasDependentChoices && <button type="button" disabled={busy} onClick={() => onOpenAction(action.id, values)}>Refresh available choices</button>}
-    {review && <div className="workspace-action-review" role="status">{review.cost && <strong>{review.cost}</strong>}<p>{review.message}</p></div>}
-    {result && <WorkspaceActionResultSection action={action} result={result} values={values} onOpenAction={onOpenAction} />}
   </form>
 }
 
@@ -257,17 +335,40 @@ function dubBlocking(validation: ReturnType<typeof workspaceActionValidation>, d
   return blocking ? { blocking, notice: null } : validation
 }
 
+function sheetCost(dub: DubSheetState | null, review: WorkspaceActionReview | null): ReactNode {
+  if (!dub) return review?.cost ? <strong>{review.cost}</strong> : null
+  const cost = dubSheetCost(dub.price)
+  if (!cost) return null
+  return <><span>{cost.label}</span>{cost.amount && <strong>{cost.amount}</strong>}</>
+}
+
+function sheetIcon(action: WorkspaceAction | null, dub: DubSheetState | null): LucideIcon {
+  if (dub) return Languages
+  return action ? ICON_BY_GROUP[action.group] : SquareTerminal
+}
+
+function sheetTag(action: WorkspaceAction | null, dub: DubSheetState | null): string {
+  if (dub && action?.handler.kind === 'tool') return confirmSheetToolTag(action.handler.tool)
+  return workspaceActionTag(action)
+}
+
 export function WorkspaceActionSheet(props: WorkspaceActionSheetProps) {
-  const { action, draft, review, result, loading, error, busy, reviewing = false, applyFormId, context, onCancel } = props
+  const { action, draft, review, result, loading, error, busy, reviewing = false, applyFormId, context, onBack, onCancel } = props
+  const compact = useConfirmSheetCompact()
   const dub = action && draft && isDubVideoAction(action) ? dubSheetState(action, context, draft, review, reviewing) : null
   const validation = dubBlocking(workspaceActionValidation({ action, context, loading, error, ready: Boolean(draft) }), dub, result)
   return <ConfirmSheet
     kind={dub ? 'dub-video' : 'workspace-action'}
     hints={dub ? <span><kbd>⌘↵</kbd> dub from any field · <kbd>Esc</kbd> cancel</span> : undefined}
     ariaLabel="Workspace action review"
-    tag={action ? `ACTION · ${action.group.toUpperCase()}` : 'ACTION'}
-    title={action?.title ?? 'Action'}
+    icon={sheetIcon(action, dub)}
+    tone={dub ? 'video' : workspaceActionTone(action)}
+    tag={sheetTag(action, dub)}
+    title={dub ? dubSheetTitle(dub.address, dub.draft.languages) : action?.title ?? 'Action'}
+    address={dub ? dub.address : workspaceActionAddress(action, context, draft)}
     effect={dub ? dubSheetEffect(dub) : workspaceActionEffect(action, draft)}
+    cost={sheetCost(dub, review)}
+    back={compact ? <WorkspaceActionHeaderBack busy={busy} onBack={onBack} /> : null}
     validation={validation}
     busy={busy}
     applyLabel={dub ? dubRunLabel(dub.draft.languages.length) : 'Run action'}
@@ -278,8 +379,6 @@ export function WorkspaceActionSheet(props: WorkspaceActionSheetProps) {
   >
     {action && draft && !loading
       ? dub ? <DubVideoActionBody {...props} action={action} draft={draft} dub={dub} /> : <WorkspaceActionBody {...props} action={action} draft={draft} />
-      : !loading && <div className="workspace-action-heading">
-        <button type="button" className="workspace-actions-back" onClick={props.onBack}><ArrowLeft size={13} />All actions</button>
-      </div>}
+      : !loading && <div className="workspace-action-empty"><WorkspaceActionBar busy={false} onBack={onBack} /></div>}
   </ConfirmSheet>
 }

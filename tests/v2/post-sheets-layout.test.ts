@@ -40,6 +40,12 @@ function selectors(css: string): string[] {
   return [...css.replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{/gu)].map((match) => match[1]!.trim())
 }
 
+function rule(css: string, selector: string): string {
+  const openAt = css.indexOf(`\n${selector} {`)
+  expect(openAt, selector).toBeGreaterThan(-1)
+  return css.slice(openAt + 1, css.indexOf('\n}', openAt + 1))
+}
+
 const post: PostView = {
   id: '01a13a51-c60a-77de-9db7-699805479eab',
   notebookId: 'notebook-1',
@@ -257,6 +263,29 @@ describe('post sheet styles', () => {
     const sizes = [...`${deliveryCss}${postCss}`.matchAll(/font-size: (\d+)px/gu)].map((match) => Number(match[1]))
     expect(sizes.length).toBeGreaterThan(0)
     expect(sizes.filter((size) => size < 11)).toEqual([])
+  })
+
+  it('size buttons, fields and segmented rows from the dock tokens instead of fixed heights', () => {
+    for (const selector of ['.post-delivery-destinations > button', '.post-delivery-downloads > a', '.post-delivery-link > button', '.post-delivery-link-details > summary']) {
+      expect(rule(deliveryCss, selector), selector).toContain('min-height: var(--dock-control-h);')
+    }
+    expect(rule(postCss, '.confirm-post-destination-list')).toContain('height: var(--dock-control-h);')
+    expect(rule(postCss, '.confirm-post-connection button')).toContain('min-height: var(--dock-control-h);')
+    expect(rule(deliveryCss, '.post-delivery-versions > button')).toContain('width: var(--dock-control-compact-h);')
+    expect(`${deliveryCss}${postCss}`).not.toMatch(/min-height: (40|44|48)px/u)
+    expect(deliveryCss).not.toContain('.post-delivery-folder > input')
+    expect(postCss).not.toContain(".confirm-post-thread-toggle input[type='checkbox']")
+  })
+
+  it('write captions and post text in the sans prose face at the prose size', () => {
+    for (const [css, selector] of [
+      [deliveryCss, '.confirm-sheet .post-delivery-caption-card textarea'],
+      [postCss, '.confirm-sheet .confirm-post-text textarea'],
+      [postCss, '.confirm-sheet .confirm-post-reply textarea'],
+    ] as const) {
+      expect(rule(css, selector), selector).toContain("font-family: 'Videobook Tile Sans', system-ui, sans-serif;")
+      expect(rule(css, selector), selector).toContain('font-size: var(--dock-prose-font);')
+    }
   })
 
   it('no longer style Post to X from the shared stylesheet', () => {

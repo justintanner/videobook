@@ -34,12 +34,12 @@
 
 .cut-inspector-switch > button {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   place-items: center;
   padding: 0;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
   cursor: pointer;
@@ -64,12 +64,6 @@
 }
 
 @media (pointer: coarse) {
-  .cut-inspector-switch > button {
-    width: 44px;
-    height: 44px;
-    border-radius: 8px;
-  }
-
   .cut-inspector-meta {
     font-size: 13px;
   }
@@ -78,7 +72,7 @@
 @media (max-width: 600px) {
   .cut-inspector-head {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: var(--dock-control-h) minmax(0, 1fr) var(--dock-control-h);
     grid-template-areas:
       'prev time next'
       'prev label next'
@@ -109,10 +103,6 @@
 
   .cut-inspector-head > .dock-section-label {
     grid-area: label;
-  }
-
-  .cut-inspector-switch > button {
-    border-radius: 10px;
   }
 
   .cut-inspector-meta {

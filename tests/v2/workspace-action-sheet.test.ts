@@ -1,4 +1,5 @@
 import { BUILTIN_SOUNDS } from '../../server/src/sound-effects/catalog'
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -35,6 +36,14 @@ import {
 import type { WorkspaceActionContext } from '../../src/videobook/workspace-actions'
 
 const catalog = buildWorkspaceActionCatalog(getAllToolDefs(scopedEngine), getCanonicalCommands())
+const actionCss = readFileSync(new URL('../../src/components/videobook/workspace-actions.css', import.meta.url), 'utf8')
+const clipCss = readFileSync(new URL('../../src/components/videobook/TimelineClipSheet.css', import.meta.url), 'utf8')
+
+function cssRule(source: string, selector: string): string {
+  const openAt = source.indexOf(`\n${selector} {`)
+  expect(openAt, selector).toBeGreaterThan(-1)
+  return source.slice(openAt + 1, source.indexOf('\n}', openAt + 1))
+}
 
 function catalogAction(id: string): WorkspaceAction {
   const action = catalog.actions.find((entry) => entry.id === id)
@@ -120,6 +129,41 @@ describe('workspace action sheet', () => {
     expect(html).toContain('aria-label="Crop preview"')
   })
 
+  it('heads a generic action with its group, its medium and the target address, and keeps navigation in a quiet bar', () => {
+    const crop = catalogAction('tool.crop_asset')
+    const html = renderActionSheet(crop, { draft: seedWorkspaceActionDraft(crop, context, { asset_id: 'image-1' }) })
+    const head = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(head).toContain('dock-badge dock-badge-neutral')
+    expect(head).toContain('<span class="dock-kind">ACTION · MEDIA</span>')
+    expect(head).toContain('<span class="dock-address">@a2</span>')
+    expect(head).not.toContain('CHAT')
+    expect(html).toContain('<button type="button" class="dock-button-quiet workspace-actions-back">')
+    expect(html).toContain('<code class="workspace-action-command">/crop-asset</code>')
+    expect(html).toContain('<p class="workspace-action-description">')
+    expect(html).toContain('class="workspace-crop-ratios dock-segmented"')
+    const zoom = catalogAction('tool.zoom_video')
+    const video = renderActionSheet(zoom, { draft: seedWorkspaceActionDraft(zoom, context, { asset_id: 'video-1' }) })
+    expect(video).toContain('dock-badge dock-badge-video')
+    expect(video).toContain('<span class="dock-address">@a1</span>')
+  })
+
+  it('puts body buttons, labels and cards on the dock vocabulary', () => {
+    const button = cssRule(actionCss, '.workspace-action-form :where(button:not(.dock-button-quiet, .dock-segmented > button)),\n.workspace-action-linked-results a')
+    expect(button).toContain('min-height: var(--dock-control-h);')
+    expect(button).toContain('font-size: var(--dock-control-font);')
+    expect(button).toContain('border-radius: var(--dock-radius);')
+    const label = cssRule(actionCss, '.workspace-action-field > label,\n.workspace-generation-models > label > span,\n.workspace-action-fixed > span')
+    expect(label).toContain('font-size: var(--dock-label-font);')
+    expect(label).toContain('text-transform: uppercase;')
+    const card = cssRule(actionCss, '.workspace-action-review,\n.workspace-action-result')
+    expect(card).toContain('border-radius: var(--dock-card-radius);')
+    expect(card).toContain('background: var(--dock-card-bg);')
+    expect(cssRule(actionCss, '.workspace-action-command')).toContain('color: #b5f5d2;')
+    expect(cssRule(actionCss, '.workspace-action-hint')).toContain('color: #7fa992;')
+    expect(actionCss).not.toMatch(/#91bea4|font-size: 10px|min-height: 26px/u)
+    expect(actionCss).not.toContain('.workspace-action-heading')
+  })
+
   it('shows a destructive action\'s review on the card and runs it with one Apply', () => {
     const remove = catalogAction('tool.delete_entity')
     const html = renderActionSheet(remove, { review: { message: 'Delete entity changes or removes the selected content.' } })
@@ -128,7 +172,8 @@ describe('workspace action sheet', () => {
     expect(html).toContain('Delete entity changes or removes the selected content.')
     expect(html).not.toContain('Cancel review')
     const priced = renderActionSheet(remove, { review: { message: 'May incur charges.', cost: 'Estimated cost: $0.0400' } })
-    expect(priced).toContain('<strong>Estimated cost: $0.0400</strong>')
+    expect(priced).toContain('<span class="confirm-sheet-cost"><strong>Estimated cost: $0.0400</strong></span>')
+    expect(priced).toContain('<div class="workspace-action-review" role="status"><p>May incur charges.</p></div>')
   })
 
   it('edits a single sound effect as plain fields and sends it as one entry', () => {
@@ -257,7 +302,7 @@ describe('workspace action sheet', () => {
       warnings: ["no cost adapter registered for tool 'video_graphics'"],
     })
     const html = renderActionSheet(graphics, { draft: { book_id: 'book-1', asset_id: 'video-1', op: 'suggest' }, review: paid })
-    expect(html).toContain('<strong>Cost estimate unavailable</strong>')
+    expect(html).toContain('<span class="confirm-sheet-cost"><strong>Cost estimate unavailable</strong></span>')
     expect(html).not.toContain('no cost adapter')
     expect(review({ op: 'get' })).toBeUndefined()
     expect(review({ op: 'delete_template' })).toEqual({ message: `${graphics.title} changes or removes the selected content.` })
@@ -480,6 +525,25 @@ describe('timeline clip sheet', () => {
     const failed = renderClipSheet('video-2', { error: 'The timeline changed. Try again.' })
     expect(failed).toContain('The timeline changed. Try again.')
     expect(failed).toContain('class="dock-primary">Add clip <kbd>↵</kbd>')
+  })
+
+  it('heads the chooser with a film badge and keeps the filter, the tiles and Load more on the standard controls', () => {
+    const html = renderClipSheet('video-2')
+    const head = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(head).toContain('dock-badge dock-badge-neutral')
+    expect(head).toContain('lucide-film')
+    expect(head).toContain('<span class="dock-kind">TIMELINE</span>')
+    expect(html).toContain('aria-label="Filter timeline sources"')
+    expect(html).toContain('<span class="timeline-clip-count">2 media</span>')
+    expect(html).toContain('<span class="timeline-source-label">portrait.mp4</span><span class="timeline-source-meta">video</span>')
+    const aside = html.slice(html.indexOf('<div class="confirm-sheet-aside">'), html.indexOf('</footer>'))
+    expect(aside).toContain('class="timeline-source-more">Load more media</button>')
+    const tile = cssRule(clipCss, '.confirm-sheet .timeline-source-list > button')
+    expect(tile).toContain('border-radius: var(--dock-card-radius);')
+    expect(tile).toContain('background: var(--dock-card-bg);')
+    expect(cssRule(clipCss, '.timeline-source-list img,\n.timeline-source-thumb')).toContain('object-fit: contain;')
+    expect(cssRule(clipCss, '.timeline-source-list > p')).toContain('color: #7fa992;')
+    expect(clipCss).not.toMatch(/var\(--muted\)|#bee5d0|#91bea4|border-radius: 0;/u)
   })
 })
 
