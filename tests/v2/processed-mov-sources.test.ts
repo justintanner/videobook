@@ -8,7 +8,6 @@ import { createEngine } from 'videobook-engine'
 import { coldOpenSource } from '../../server/src/cold-open.js'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { processVideoFiles } from '../../server/src/jobs/process-video.js'
-import { musicSource } from '../../server/src/rhythm/music-analysis.js'
 import { editingMomentsDefs } from '../../server/src/tools/editing-moments.js'
 
 const execFileAsync = promisify(execFile)
@@ -61,10 +60,6 @@ describe('processed .mov uploads', () => {
     expect(await coldOpenSource(engine, artifactId)).toMatchObject({
       file: { name: 'original.mp4', objectHash: mp4.objectHash },
       path: join(manifest.value.path, 'original.mp4'),
-    })
-    expect(await musicSource(engine, artifactId)).toMatchObject({
-      objectHash: mp4.objectHash,
-      inputPath: join(manifest.value.path, 'original.mp4'),
     })
     const tools = new Map(editingMomentsDefs(engine).map((tool) => [tool.name, tool]))
     const moments = await tools.get('get_editing_moments')!.handler({

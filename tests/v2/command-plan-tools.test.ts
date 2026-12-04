@@ -712,8 +712,6 @@ describe('CommandPlan edit tools', () => {
 
     expect(await placement({ kind: 'append', artifact_id: audio, track_id: audioTracks[0]!.trackId }))
       .toMatchObject({ durationFrames: 30, source: { kind: 'timed', range: currentAudio } })
-    expect(await placement({ kind: 'music_video_setup', audio_artifact_id: audio, audio_track_id: audioTracks[1]!.trackId }))
-      .toMatchObject({ durationFrames: 30, source: { kind: 'timed', range: currentAudio } })
     expect(await placement({ kind: 'insert', artifact_id: video, timeline_start_frame: 0 }))
       .toMatchObject({ trackId: videoTrack.trackId, durationFrames: 60, source: { kind: 'timed', range: currentVideo } })
     expect(await placement({ kind: 'append_clips', track_id: videoTrack.trackId, artifact_ids: [video], timeline_limit_frame: 60 }))
@@ -745,8 +743,6 @@ describe('CommandPlan edit tools', () => {
     const processing = 'Wait for the current source media to finish processing before adding it'
     expect(await refusal({ kind: 'insert', artifact_id: audio, timeline_start_frame: 30 })).toBe(processing)
     expect(await refusal({ kind: 'append', artifact_id: audio, track_id: audioTracks[0]!.trackId })).toBe(processing)
-    expect(await refusal({ kind: 'music_video_setup', audio_artifact_id: audio, audio_track_id: audioTracks[1]!.trackId }))
-      .toBe('The soundtrack has no registered audio stream')
     expect(await refusal({ kind: 'insert', artifact_id: video, timeline_start_frame: 0 })).toBe(processing)
     expect(await refusal({ kind: 'append_clips', track_id: videoTrack.trackId, artifact_ids: [video], timeline_limit_frame: 60 }))
       .toBe(`Video source has no registered stream: ${video}`)

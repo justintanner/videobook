@@ -1,5 +1,5 @@
 import { editPreviewError } from '@/videobook/command-plan-edit'
-import { useMusicVideoEditing } from '@/videobook/useMusicVideoEditing'
+import { useTimelineEditing } from '@/videobook/useTimelineEditing'
 import { isCompatibleLibraryAsset, useMediaLibrarySearch } from '@/videobook/useMediaLibrarySearch'
 import { PostInspector } from '@/components/videobook/PostInspector'
 import { insertVideoReviewError } from '@/videobook/insert-video-review'
@@ -114,7 +114,6 @@ import type {
 } from 'videobook-engine'
 import { sequenceContentRevision } from './videobook/sequence-revision'
 import { useTimelineAssembly } from './videobook/useTimelineAssembly'
-import { useMusicRhythm } from './videobook/useMusicRhythm'
 import {
   clearReferencesConfirmation,
   forgetConfirmation,
@@ -332,7 +331,6 @@ import type {
 } from '@/videobook/command-plan'
 import { useLastWorkSlot } from '@/videobook/last-work-slot'
 import { useNotebookViewport } from '@/videobook/useNotebookViewport'
-import { resolveMusicVideoCommandAsset } from '@/videobook/music-video-command'
 import { composerGoal, goalGenerationMarks } from '@/videobook/goals'
 import { useVideoGoals } from '@/videobook/use-video-goals'
 import { exportValidationMessage, parseExportSequenceCommand } from '@/videobook/export-sequence-command'
@@ -544,7 +542,6 @@ import {
 } from '@/videobook/command-composer-focus'
 import {
   composerDockShouldOpen,
-  composerPanelDrawsClose,
   pauseComposerDockMedia,
   notebookCreatedCellIds,
 } from '@/videobook/composer-dock'
@@ -679,9 +676,9 @@ import {
   type CanvasNode,
 } from '@/videobook/notebook-canvas'
 
-const MusicVideoEditor = lazy(async () => {
-  const module = await import('@/components/videobook/MusicVideoEditor')
-  return { default: module.MusicVideoEditor }
+const TimelineEditor = lazy(async () => {
+  const module = await import('@/components/videobook/TimelineEditor')
+  return { default: module.TimelineEditor }
 })
 
 const AutoEditSheet = lazy(async () => {
@@ -1619,28 +1616,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       return [...merged.values()]
     }),
   })
-  const musicRhythm = useMusicRhythm({
-    bookId, ready: mcp.state === 'ready', sequence, call,
-    onSequence: (value) => {
-      const next = asSequence(value)
-      if (next) { watchSnapshotClockRef.current = performance.now(); setSequence(next) }
-    },
-  })
-  const {
-    musicVideoSession,
-    setMusicVideoSession,
-    prepareMusicVideoSetup,
-    applyMusicVideoSetup,
-    commitMusicVideoEdit,
-    planMusicDraft,
-    applyMusicDraft,
-    restoreMusicVideoRevision,
-    createMusicVideoTrack,
-    closeMusicVideoEditor,
-  } = useMusicVideoEditing({
+  const { commitTimelineEdit, restoreTimelineRevision } = useTimelineEditing({
     bookId,
+    ready: mcp.state === 'ready',
     call,
-    musicRhythm,
     setSequence,
     watchSnapshotClockRef,
   })
@@ -1648,7 +1627,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     ? notebook?.cells.find((cell) => cell.id === timelinePreview.cellId && cell.type === 'timeline')
     : undefined
   const timelinePreviewOpen = Boolean(timelinePreviewCell && sequence && screen === 'notebook')
-  const composerClipPicker = timelinePreviewOpen || musicVideoSession ? null : timeline.picker
+  const composerClipPicker = timelinePreviewOpen ? null : timeline.picker
   const composerReviewOpen = Boolean(pendingChatAction || currentActionSheet || composerClipPicker)
 
   const { preview: generationCellPreview, select: selectGenerationCellPreview } = useGenerationCellPreview({
@@ -6063,7 +6042,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const presentEditorSheet = (action: PendingChatAction, chat?: ChatExecution) => {
     presentChat(chat, () => setMediaFullscreen(null))
     setTimelinePreview(null)
-    setMusicVideoSession(null)
     reviewChat(chat, true, () => setPendingChatAction(action))
     setComposerDockOpen(true)
   }
@@ -8603,36 +8581,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           ? { ok: true, message: 'Project selector opened' }
           : { ok: false, message: result.error }
       }
-      if (command.uiAction === 'open_music_video') {
-        if (!sequence) {
-          return { ok: false, message: 'Load the primary sequence first.' }
-        }
-        const parsed = parseCommandArgs(resolvedRest, command.params)
-        const audioReference = asString(parsed.audio_ref)
-        const resolved = resolveMusicVideoCommandAsset(audioReference, assets)
-        if (!resolved.ok) return resolved
-        const audioAsset = resolved.asset
-        const sessionKey = uuidv7()
-        const returnFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-          ? document.activeElement
-          : document.querySelector<HTMLElement>('[aria-label="Videobook command input"]')
-        presentChat(chat, () => setMediaFullscreen(null))
-        setTimelinePreview(null)
-        void musicRhythm.load()
-        setMusicVideoSession({
-          key: sessionKey,
-          audioArtifactId: audioAsset.artifactId,
-          returnFocus,
-          setup: { status: 'loading' },
-        })
-        if (composerDockShouldOpen('action')) setComposerDockOpen(true)
-        void prepareMusicVideoSetup(
-          sessionKey,
-          audioAsset.artifactId,
-          sequence, chat,
-        ).catch(() => undefined)
-        return { ok: true, message: `Music-video editor opened for ${audioAsset.label}` }
-      }
       if (command.uiAction === 'speak_preview') {
         const parsed = parseCommandArgs(resolvedRest, command.params)
         const action = resolveSpeakPreviewAction({
@@ -9723,7 +9671,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const currentActionDiscovery = actionDiscovery?.bookId === bookId && actionDiscovery.session === composerSession ? actionDiscovery : null
   const workspaceChatPreview = workspacePreview?.turnId !== undefined && workspacePreview.turnId === chatTurns.at(-1)?.id
   const temporaryActionComposer = Boolean(currentActionComposer && (workspacePreview || mediaFullscreen))
-  const showCommandComposer = !timelinePreviewOpen && !musicVideoSession
+  const showCommandComposer = !timelinePreviewOpen
   // A spoken decision about the review already on screen. Apply and cancel run
   // the same composer commands the sheet's own buttons do, so the two routes
   // cannot drift; revise changes the prompt and leaves the review open, which
@@ -9794,7 +9742,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     bookId,
     notebookId: notebook?.id,
     scope: composerSession,
-    available: showCommandComposer && mcp.state === 'ready' && Boolean(bookId) && !mediaFullscreen && !workspacePreview && !musicVideoSession,
+    available: showCommandComposer && mcp.state === 'ready' && Boolean(bookId) && !mediaFullscreen && !workspacePreview,
     disabled: busy || composerReviewOpen,
     onUserTurn: () => {
       if (composerReviewOpen) return
@@ -10389,8 +10337,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const openTimelinePreview = (cellId: string, frame = timeline.frame) => {
     if (!sequence) return
     selectCanvasCell(cellId)
-    setMusicVideoSession(null)
-    void musicRhythm.load()
     timeline.seek(frame)
     setTimelinePreview({
       bookId,
@@ -10401,11 +10347,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   }
   const closeTimelinePreview = () => {
     timeline.closePicker()
-    musicRhythm.stop()
     setTimelinePreview(null)
   }
   const openTimelinePicker = (trackId: string) => {
-    if (!timelinePreviewOpen && !musicVideoSession) {
+    if (!timelinePreviewOpen) {
       if (pendingChatAction) dismissPendingChatAction()
       else if (actionSheet) cancelChatReview()
       actionCatalogRequestRef.current += 1
@@ -10760,20 +10705,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       ))}
     </div>
   ) : null)
-  /* Whichever contextual panel is on screen draws the dock's close control in
-     its own header row, so the composer only drops its strip once one has. */
-  const composerPanelHasHeader = composerPanelDrawsClose({
-    musicSession: Boolean(musicVideoSession),
-    cellInspector: Boolean(notebookDockContent),
-  })
-  const composerContextualContent = notebookDockContent || musicVideoSession ? (
-    <div
-      hidden={Boolean(musicVideoSession)}
-      inert={musicVideoSession ? true : undefined}
-    >
-      {notebookDockContent}
-    </div>
-  ) : null
 
   return (
     <main
@@ -11190,62 +11121,22 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         />
       )}
 
-      {musicVideoSession && sequence && (
-        <Suspense fallback={<div role="status">Loading music-video editor…</div>}>
-          <MusicVideoEditor
-            key={musicVideoSession.key}
-            assembly={timelineAssembly}
-            rhythm={musicRhythm}
-            onFrameUpdate={timeline.seek}
-            onExport={() => { timeline.closePicker(); closeMusicVideoEditor(); timelineContext.onExport() }}
-            sequence={sequence}
-            assets={assets}
-            audioArtifactId={musicVideoSession.audioArtifactId}
-            setup={musicVideoSession.setup}
-            returnFocus={musicVideoSession.returnFocus}
-            onApplySetup={applyMusicVideoSetup}
-            onClose={() => { timeline.closePicker(); musicRhythm.stop(); closeMusicVideoEditor() }}
-            onCommit={commitMusicVideoEdit}
-            onPlanDraft={planMusicDraft}
-            onApplyDraft={applyMusicDraft}
-            onCreateTrack={createMusicVideoTrack}
-            onRefreshAssets={async () => {
-              if (!bookId) throw new Error('Load or create a book first.')
-              await refreshBookData(bookId, notebook?.id)
-            }}
-            onRestore={restoreMusicVideoRevision}
-            onReviewSetup={(nextSequence) => prepareMusicVideoSetup(
-              musicVideoSession.key,
-              musicVideoSession.audioArtifactId,
-              nextSequence ?? sequence,
-            )}
-          />
-        </Suspense>
-      )}
-
       {timelinePreviewOpen && timelinePreview && timelinePreviewCell && sequence && (
         <Suspense fallback={<div role="status">Opening timeline preview…</div>}>
-          <MusicVideoEditor
+          <TimelineEditor
             key={`${bookId}:${timelinePreviewCell.id}`}
             sequence={sequence}
             assets={assets}
             assembly={timelineAssembly}
-            rhythm={musicRhythm}
-            setup={{ status: 'timeline' }}
             address={notebookGridTag(timelinePreviewCell.slot)}
             initialFrame={timelinePreview.initialFrame}
             returnFocus={timelinePreview.returnFocus}
             onFrameUpdate={timeline.seek}
             onExport={() => { closeTimelinePreview(); timelineContext.onExport() }}
             onClose={closeTimelinePreview}
-            onApplySetup={applyMusicVideoSetup}
-            onCommit={commitMusicVideoEdit}
-            onPlanDraft={planMusicDraft}
-            onApplyDraft={applyMusicDraft}
-            onCreateTrack={createMusicVideoTrack}
+            onCommit={commitTimelineEdit}
             onRefreshAssets={async () => { await refreshBookData(bookId, notebook?.id) }}
-            onRestore={restoreMusicVideoRevision}
-            onReviewSetup={async () => { await musicRhythm.load() }}
+            onRestore={restoreTimelineRevision}
           />
         </Suspense>
       )}
@@ -11322,8 +11213,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         hidden={!showCommandComposer}
         dockOpen={composerDockOpen && screen !== 'settings'}
         onDockOpenChange={setComposerDockOpen}
-        contextualContent={composerContextualContent}
-        contextualHasHeader={composerPanelHasHeader}
+        contextualContent={notebookDockContent}
+        contextualHasHeader={Boolean(notebookDockContent)}
         goalStatus={activeComposerGoal ? (
           <GoalComposerStatus
             goal={activeComposerGoal}

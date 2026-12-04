@@ -7,7 +7,6 @@ import {
   composerDockHeightPx,
   composerDockReviewPriority,
   composerMediaRowHeightPx,
-  musicDockViewAfterSetup,
   type ComposerDockCloseOwner,
 } from './composer-dock'
 
@@ -33,14 +32,6 @@ describe('composer dock close ownership', () => {
     expect(composerDockCloseInPanel(owner({ dockOpen: false }))).toBe(false)
     expect(composerDockCloseInPanel(owner({ dockOpen: false, panelHasHeader: false })))
       .toBe(false)
-  })
-})
-
-describe('music dock view after soundtrack apply', () => {
-  it('leaves the music tab for media once the master is applied', () => {
-    expect(musicDockViewAfterSetup('applied', 'music')).toBe('media')
-    expect(musicDockViewAfterSetup('applied', 'autocut')).toBe('autocut')
-    expect(musicDockViewAfterSetup('ready', 'music')).toBe('music')
   })
 })
 

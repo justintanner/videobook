@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type {
   ArtifactStream,
   ClipAudio,
+  ClipTransform,
   EditIntent,
   EditOperation,
   Engine,
@@ -19,12 +20,16 @@ import {
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import type { ToolDef, ToolResult } from "./tool-def.js";
-import { fittedTransform } from "../rhythm/visual-fit.js";
 import { currentStream, currentStreams } from "../current-media-streams.js";
 
 const bookSchema = { book_id: z.string().uuid() };
 
-export function sequenceContinuationRevision(sequence: Sequence): string {
+function fittedTransform(fit: ClipTransform["fit"] = "fit"): ClipTransform {
+  return { fit, positionX: 0, positionY: 0, scaleX: 1, scaleY: 1, anchorX: 0.5, anchorY: 0.5,
+    rotationDegrees: 0, cropTop: 0, cropRight: 0, cropBottom: 0, cropLeft: 0, opacity: 1, blendMode: "normal" };
+}
+
+function sequenceContinuationRevision(sequence: Sequence): string {
   const { revision: _revision, ...content } = sequence;
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
@@ -140,11 +145,6 @@ const editRequestSchema = z.discriminatedUnion("kind", [
     text: z.string().min(1),
     style_id: z.enum(["clean", "bold", "high-contrast"]),
     speaker: z.string().min(1).optional(),
-  }),
-  z.object({
-    kind: z.literal("music_video_setup"),
-    audio_artifact_id: z.string().uuid(),
-    audio_track_id: z.string().uuid(),
   }),
   z.object({
     kind: z.literal("append_clips"),
@@ -271,7 +271,7 @@ function shiftedTrackEnd(
 
 function requireTimelineLimit(limit: number | undefined, endFrame: number): void {
   if (limit !== undefined && endFrame > limit) {
-    throw new Error(`Music-video edit ends at frame ${endFrame}, beyond soundtrack frame ${limit}`);
+    throw new Error(`Sequence edit ends at frame ${endFrame}, beyond timeline limit ${limit}`);
   }
 }
 
@@ -304,7 +304,7 @@ async function requiredVideoStream(
   const artifact = engine.artifacts.get(artifactId);
   if (!artifact.ok) throw new Error(artifact.error.message);
   if (artifact.value.kind !== "video" && artifact.value.kind !== "final") {
-    throw new Error("Music-video sources must be video or final artifacts");
+    throw new Error("Clip sources must be video or final artifacts");
   }
   const stream = await currentStream(engine, artifactId, "video");
   if (!stream) throw new Error(`Video source has no registered stream: ${artifactId}`);
@@ -363,7 +363,7 @@ function rebalanceLaneAppend(
   const count = existing.length + sources.length;
   if (limit < count) {
     throw new Error(
-      `Music-video edit ends at frame ${count}, beyond soundtrack frame ${limit}`,
+      `Sequence edit ends at frame ${count}, beyond timeline limit ${limit}`,
     );
   }
   const slots = splitFrames(limit, count);
@@ -471,146 +471,6 @@ function rippleMoves(
     trackId: candidate.trackId,
     timelineStartFrame: candidate.timelineStartFrame + deltaFrames,
   }));
-}
-
-function clipAudio(clip: SequenceClip, muted: boolean): ClipAudio {
-  return {
-    gainDb: clip.audio?.gainDb ?? 0,
-    muted,
-    fadeInFrames: clip.audio?.fadeInFrames ?? 0,
-    fadeOutFrames: clip.audio?.fadeOutFrames ?? 0,
-  };
-}
-
-async function audioSetupOperations(
-  engine: Engine,
-  sequence: Sequence,
-  audioArtifactId: string,
-  audioTrackId: string,
-): Promise<EditOperation[]> {
-  const artifact = engine.artifacts.get(audioArtifactId);
-  if (!artifact.ok) throw new Error(artifact.error.message);
-  if (artifact.value.kind !== "audio") {
-    throw new Error("Music-video setup requires an audio artifact");
-  }
-  const track = requiredTrack(sequence, audioTrackId, "audio");
-  if (track.muted) throw new Error("The soundtrack track is muted");
-  if (sequence.tracks.some((candidate) =>
-    candidate.kind === "audio"
-    && candidate.trackId !== track.trackId
-    && candidate.solo)) {
-    throw new Error("Disable solo on other audio tracks before applying the soundtrack");
-  }
-  const stream = await currentStream(engine, audioArtifactId, "audio");
-  if (!stream) throw new Error("The soundtrack has no registered audio stream");
-  const durationFrames = sourceTicksToSequenceFrames(
-    stream.durationTicks,
-    stream.timeBase,
-    sequence.frameRate,
-    "ceil",
-  );
-  const destinationClips = clipsOnTrack(sequence, track.trackId);
-  const existingMaster = destinationClips.length === 1
-    && destinationClips[0]?.source.kind === "timed"
-    && destinationClips[0].source.artifactId === audioArtifactId
-    && destinationClips[0].timelineStartFrame === 0
-    ? destinationClips[0] as Extract<SequenceClip, { source: { kind: "timed" } }>
-    : null;
-  if (destinationClips.length > 0 && !existingMaster) {
-    throw new Error("Choose an empty audio track for the master soundtrack");
-  }
-  const operations: EditOperation[] = existingMaster
-    ? [
-        {
-          kind: "trim-clip",
-          clipId: existingMaster.clipId,
-          timelineStartFrame: 0,
-          durationFrames,
-          sourceRange: {
-            streamId: stream.streamId,
-            objectHash: stream.objectHash,
-            startTick: 0,
-            durationTicks: stream.durationTicks,
-            timeBase: stream.timeBase,
-          },
-        },
-        {
-          kind: "set-clip-speed",
-          clipId: existingMaster.clipId,
-          speed: { numerator: 1, denominator: 1 },
-          reverse: false,
-          audioPolicy: "preserve-pitch",
-        },
-        {
-          kind: "set-clip-audio",
-          clipId: existingMaster.clipId,
-          audio: clipAudio(existingMaster, false),
-        },
-      ]
-    : [{
-        kind: "insert-clip",
-        mode: "insert",
-        placement: {
-          trackId: track.trackId,
-          timelineStartFrame: 0,
-          durationFrames,
-          source: {
-            kind: "timed",
-            artifactId: audioArtifactId,
-            range: {
-              streamId: stream.streamId,
-              objectHash: stream.objectHash,
-              startTick: 0,
-              durationTicks: stream.durationTicks,
-              timeBase: stream.timeBase,
-            },
-          },
-          speed: { numerator: 1, denominator: 1 },
-          reverse: false,
-          audioPolicy: "preserve-pitch",
-          audio: {
-            gainDb: 0,
-            muted: false,
-            fadeInFrames: 0,
-            fadeOutFrames: 0,
-          },
-        },
-      }];
-  for (const clip of sequence.clips) {
-    if (clip.clipId === existingMaster?.clipId || !clip.enabled) continue;
-    const clipTrack = sequence.tracks.find((candidate) =>
-      candidate.trackId === clip.trackId);
-    if (!clipTrack?.enabled) continue;
-    if (clipTrack.kind === "audio") {
-      if (clipTrack.muted || clip.audio?.muted) continue;
-      if (clipTrack.locked) {
-        throw new Error(`Unlock audio track ${clipTrack.name} before applying the soundtrack`);
-      }
-      operations.push({
-        kind: "set-clip-audio",
-        clipId: clip.clipId,
-        audio: clipAudio(clip, true),
-      });
-      continue;
-    }
-    if (
-      clipTrack.kind === "video"
-      && isTimedClip(clip)
-      && clip.audioPolicy !== "mute"
-    ) {
-      if (clipTrack.locked) {
-        throw new Error(`Unlock video track ${clipTrack.name} before muting embedded audio`);
-      }
-      operations.push({
-        kind: "set-clip-speed",
-        clipId: clip.clipId,
-        speed: clip.speed,
-        reverse: clip.reverse,
-        audioPolicy: "mute",
-      });
-    }
-  }
-  return operations;
 }
 
 function rippleTrimOperations(
@@ -781,14 +641,6 @@ async function operationsForRequest(
         audioPolicy: "preserve-pitch",
       },
     }];
-  }
-  if (request.kind === "music_video_setup") {
-    return audioSetupOperations(
-      engine,
-      sequence,
-      request.audio_artifact_id,
-      request.audio_track_id,
-    );
   }
   if (request.kind === "append_clips") {
     const track = requiredTrack(sequence, request.track_id, "video");

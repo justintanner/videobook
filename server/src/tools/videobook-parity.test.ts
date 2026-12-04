@@ -20,8 +20,8 @@ describe("Videobook MCP parity", () => {
     const names = getAllToolDefs(fs).map((definition) => definition.name);
     fs.close();
 
-    expect(names).toHaveLength(213);
-    expect(new Set(names).size).toBe(213);
+    expect(names).toHaveLength(207);
+    expect(new Set(names).size).toBe(207);
     expect(names).toEqual(
       expect.arrayContaining([
         "edit_video",
@@ -31,13 +31,7 @@ describe("Videobook MCP parity", () => {
         "service_status",
         "connect_service",
         "draft_post_copy",
-        "analyze_music",
         "caption_video",
-        "get_music_analysis",
-        "get_sequence_rhythm",
-        "update_sequence_rhythm",
-        "plan_music_video",
-        "commit_music_video",
         "list_books",
         "list_workspace_actions",
         "edit_asset_tag",

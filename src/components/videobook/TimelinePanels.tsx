@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Play, SkipBack, SkipForward } from 'lucide-react'
+import { Play, SkipBack, SkipForward } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import { formatTimecode, parseTimecode } from '@/videobook/timecode'
 
@@ -20,7 +20,7 @@ type SegmentedControlProps<T extends string> = {
 
 export function SegmentedControl<T extends string>({ label, options, value, disabled = false, stretch = false, onChange }: SegmentedControlProps<T>) {
   return (
-    <div className={stretch ? 'mv-segmented stretch' : 'mv-segmented'} role="group" aria-label={label}>
+    <div className={stretch ? 'timeline-editor-segmented stretch' : 'timeline-editor-segmented'} role="group" aria-label={label}>
       {options.map((option) => (
         <button
           key={option.value}
@@ -71,7 +71,7 @@ export function TimecodeField({ label, frame, fps, min, max, disabled, onCommit 
     }
   }
   return (
-    <label className="mv-field">
+    <label className="timeline-editor-field">
       <span>{label}</span>
       <input
         value={text}
@@ -90,24 +90,20 @@ type TransportProps = {
   frame: number
   durationFrames: number
   fps: number
-  previousBeat: number | null
-  nextBeat: number | null
   onTogglePlay: () => void
   onSeek: (frame: number) => void
 }
 
-export function MusicVideoTransport({ frame, durationFrames, fps, previousBeat, nextBeat, onTogglePlay, onSeek }: TransportProps) {
+export function TimelineTransport({ frame, durationFrames, fps, onTogglePlay, onSeek }: TransportProps) {
   return (
-    <div className="mv-transport" role="toolbar" aria-label="Transport">
-      <span className="mv-timecode"><strong>{formatTimecode(frame, fps)}</strong> / {formatTimecode(durationFrames, fps)}</span>
-      <div className="mv-transport-buttons">
-        <button type="button" className="mv-icon" aria-label="Go to start" onClick={() => onSeek(0)}><SkipBack size={17} /></button>
-        <button type="button" className="mv-icon" aria-label="Previous beat" title="Previous beat" disabled={previousBeat === null} onClick={() => { if (previousBeat !== null) onSeek(previousBeat) }}><ChevronLeft size={18} /></button>
-        <button type="button" className="mv-play" aria-label="Play or pause" title="Play or pause (Space)" onClick={onTogglePlay}><Play size={17} /></button>
-        <button type="button" className="mv-icon" aria-label="Next beat" title="Next beat" disabled={nextBeat === null} onClick={() => { if (nextBeat !== null) onSeek(nextBeat) }}><ChevronRight size={18} /></button>
-        <button type="button" className="mv-icon" aria-label="Go to end" onClick={() => onSeek(durationFrames - 1)}><SkipForward size={17} /></button>
+    <div className="timeline-editor-transport" role="toolbar" aria-label="Transport">
+      <span className="timeline-editor-timecode"><strong>{formatTimecode(frame, fps)}</strong> / {formatTimecode(durationFrames, fps)}</span>
+      <div className="timeline-editor-transport-buttons">
+        <button type="button" className="timeline-editor-icon" aria-label="Go to start" onClick={() => onSeek(0)}><SkipBack size={17} /></button>
+        <button type="button" className="timeline-editor-play" aria-label="Play or pause" title="Play or pause (Space)" onClick={onTogglePlay}><Play size={17} /></button>
+        <button type="button" className="timeline-editor-icon" aria-label="Go to end" onClick={() => onSeek(durationFrames - 1)}><SkipForward size={17} /></button>
       </div>
-      <span className="mv-transport-spacer" />
+      <span className="timeline-editor-transport-spacer" />
     </div>
   )
 }

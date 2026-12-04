@@ -220,8 +220,8 @@ describe('chat composer browser flow', () => {
   let notebookId = ''
   let videoCellId = ''
   let videoArtifactId = ''
-  let musicAudioCellId = ''
-  let musicAudioArtifactId = ''
+  let timelineAudioCellId = ''
+  let timelineAudioArtifactId = ''
   let imageCellId = ''
   let generationCellId = ''
   let outputVideoCellId = ''
@@ -364,20 +364,20 @@ describe('chat composer browser flow', () => {
       output_artifact_id: uploadedVideoArtifactId,
       inputs: { durationSeconds: 3 },
     })
-    const musicAudioPath = join(rootDir, 'music-video-master.wav')
+    const timelineAudioPath = join(rootDir, 'timeline-audio.wav')
     await execFileAsync(FFMPEG, [
       '-y',
       '-f', 'lavfi',
       '-i', 'aevalsrc=sin(2*PI*880*t)*lt(mod(t\\,0.5)\\,0.035):s=48000:d=8',
       '-c:a', 'pcm_s16le',
-      musicAudioPath,
+      timelineAudioPath,
     ])
     const uploadedAudio = record(resultValue(await client.callTool({
       name: 'upload_file',
       arguments: {
         book_id: bookId,
-        filename: 'music-video-master.wav',
-        data: (await readFile(musicAudioPath)).toString('base64'),
+        filename: 'timeline-audio.wav',
+        data: (await readFile(timelineAudioPath)).toString('base64'),
       },
     })))
     const uploadedAudioId = typeof uploadedAudio?.assetId === 'string'
@@ -392,17 +392,17 @@ describe('chat composer browser flow', () => {
       : [])
       .map(record)
       .find((asset) => asset?.id === uploadedAudioId)
-    musicAudioArtifactId = typeof uploadedAudioAsset?.artifact_id === 'string'
+    timelineAudioArtifactId = typeof uploadedAudioAsset?.artifact_id === 'string'
       ? uploadedAudioAsset.artifact_id
       : ''
-    if (!musicAudioArtifactId || typeof uploadedAudioAsset?.media_url !== 'string') {
-      throw new Error('Could not create music-video audio fixture asset')
+    if (!timelineAudioArtifactId || typeof uploadedAudioAsset?.media_url !== 'string') {
+      throw new Error('Could not create timeline audio fixture asset')
     }
-    musicAudioCellId = await createCell({
+    timelineAudioCellId = await createCell({
       type: 'audio',
-      label: 'aud-music-master',
+      label: 'aud-timeline-source',
       slot: { row: 0, column: 1 },
-      output_artifact_id: musicAudioArtifactId,
+      output_artifact_id: timelineAudioArtifactId,
       inputs: { durationSeconds: 8 },
     })
     imageCellId = await createCell({
@@ -1080,7 +1080,7 @@ describe('chat composer browser flow', () => {
         }, { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
       }
       const uploadedVideo = await call<{ assetId: string }>('upload_file', { filename: 'timeline-portrait.mp4', data: (await readFile(portraitPath)).toString('base64') })
-      await call('upload_file', { filename: 'music-video-master.wav', data: (await readFile(join(rootDir, 'music-video-master.wav'))).toString('base64') })
+      await call('upload_file', { filename: 'timeline-audio.wav', data: (await readFile(join(rootDir, 'timeline-audio.wav'))).toString('base64') })
       await call('create_notebook_cell', { notebook_id: timelineNotebookId, cell: { type: 'video', slot: { row: 0, column: 7 }, output_artifact_id: uploadedVideo.assetId } })
       await expect.poll(async () => (await call<Array<{ state: string }>>('list_jobs')).every((job) => job.state === 'done'), { timeout: 60_000 }).toBe(true)
       await page.evaluate((id) => localStorage.setItem('videobook.active-book', id), timelineBookId)
@@ -1208,7 +1208,7 @@ describe('chat composer browser flow', () => {
       await previewTimeline.getByLabel(`Add clip to ${previewAudioTrack.name}`, { exact: true }).click()
       const previewPicker = page.getByRole('dialog', { name: 'Add a timeline clip', exact: true })
       await previewPicker.waitFor({ state: 'visible', timeout: MCP_ROUNDTRIP_MS })
-      expect(await fullscreenPreview.locator('.music-video-clip-sheet .confirm-sheet-timeline-clip').count()).toBe(1)
+      expect(await fullscreenPreview.locator('.timeline-editor-clip-sheet .confirm-sheet-timeline-clip').count()).toBe(1)
       await page.keyboard.press('Escape')
       await previewPicker.waitFor({ state: 'hidden', timeout: MCP_ROUNDTRIP_MS })
       expect(await fullscreenPreview.isVisible()).toBe(true)
@@ -3957,7 +3957,7 @@ describe('chat composer browser flow', () => {
         [fullscreenImageCellId, true],
         [reviewGenerationCellId, false],
         [videoCellId, true],
-        [musicAudioCellId, false],
+        [timelineAudioCellId, false],
       ] as const) {
         await collapseComposerDock(page)
         await notebookCellNode(page, cellId).click()
@@ -5751,139 +5751,4 @@ describe('chat composer browser flow', () => {
     expect(await page.getByRole('button', { name: 'Refresh sequence' }).count()).toBe(0)
     notebookDirty = true
   }, 60_000)
-
-  it('edits a music video with analyzed beats, native-speed clips and a reviewed draft', async () => {
-    if (!page) throw new Error('Browser page was not initialized')
-    await openApp()
-    observedCalls.length = 0
-    const client = new Client({ name: 'music-beats-e2e', version: '1' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
-    const currentSequence = async () => resultValue(await client.callTool({ name: 'get_primary_sequence', arguments: { book_id: bookId } })) as Sequence
-    try {
-      const input = page.getByLabel('Videobook command input')
-      await expect.poll(() => input.isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
-      const audioCell = notebookCellNode(page, musicAudioCellId)
-      const address = (await audioCell.locator('.cell-node-header .cell-ref-address').textContent())?.trim()
-      if (!address) throw new Error('Music audio cell address is missing')
-      await input.fill(`/music-video ${address}`)
-      await page.getByLabel('Send command').click()
-      const editor = page.getByRole('dialog', { name: 'Music video editor', exact: true })
-      await editor.waitFor({ state: 'visible', timeout: 60_000 })
-      expect(await editor.evaluate((element) => element.matches('dialog:modal'))).toBe(true)
-      await expect.poll(() => editor.locator('.music-video-setup-card').getAttribute('data-status'), { timeout: 30_000 }).not.toBe('loading')
-      const createTrack = editor.getByRole('button', { name: 'Create soundtrack track', exact: true })
-      if (await createTrack.isVisible()) await createTrack.click()
-      await editor.getByRole('button', { name: 'Apply soundtrack', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
-      await editor.getByRole('button', { name: 'Apply soundtrack', exact: true }).click()
-      await expect.poll(() => editor.locator('.music-video-setup-card').getAttribute('data-status'), { timeout: 30_000 }).toBe('applied')
-      await editor.getByRole('tab', { name: 'Music', exact: true }).click()
-      await editor.getByRole('button', { name: 'Reload beats', exact: true }).click()
-      await editor.locator('.music-rhythm-controls').getByRole('button', { name: 'Analyze beats', exact: true }).click()
-      await editor.locator('.timeline-track-audio .timeline-waveform path').first().waitFor({ state: 'visible', timeout: 60_000 })
-      await expect.poll(() => editor.locator('.timeline-track-audio .timeline-beat').count(), { timeout: 30_000 }).toBeGreaterThan(5)
-      const initial = await currentSequence()
-      const audioClips = initial.clips.filter((clip) => initial.tracks.some((track) => track.trackId === clip.trackId && track.kind === 'audio'))
-      await editor.getByRole('toolbar', { name: 'Transport', exact: true }).getByRole('button', { name: 'Next beat', exact: true }).click()
-      await editor.locator('.music-rhythm-fixes summary').click()
-      await editor.getByRole('button', { name: 'Add beat at playhead', exact: true }).click()
-      await editor.getByLabel('BPM', { exact: true }).fill('120')
-      await editor.getByLabel('Beats per bar', { exact: true }).fill('4')
-      await editor.getByRole('button', { name: 'Set grid from playhead', exact: true }).click()
-      await expect.poll(async () => ({ corrected: await editor.getByText('Using your corrected beat map.', { exact: false }).isVisible(), alerts: await editor.getByRole('alert').allTextContents(), writes: observedCalls.filter((call) => call.name === 'update_sequence_rhythm').map((call) => call.arguments) }), { timeout: 15_000 }).toMatchObject({ corrected: true })
-      await expect.poll(() => editor.locator('.timeline-beat.bar').count()).toBeGreaterThan(0)
-      await editor.getByRole('button', { name: 'Undo beat change', exact: true }).click()
-      await expect.poll(() => editor.getByRole('button', { name: 'Redo beat change', exact: true }).isEnabled()).toBe(true)
-      await editor.getByRole('button', { name: 'Redo beat change', exact: true }).click()
-      await editor.getByRole('tab', { name: 'Media', exact: true }).click()
-      const source = editor.locator('.music-video-source-list button').filter({ hasText: /split-source|vid-source-one/ }).first()
-      await source.waitFor({ state: 'visible' })
-      await source.click()
-      await editor.getByRole('button', { name: /^Add \d+ to end$/ }).click()
-      const lane = editor.locator('.timeline-assembly > .timeline-track-video .timeline-clip')
-      await expect.poll(() => lane.count(), { timeout: 30_000 }).toBe(1)
-      let edited = await currentSequence()
-      const video = edited.clips.find((clip) => edited.tracks.some((track) => track.trackId === clip.trackId && track.kind === 'video'))!
-      expect(video).toMatchObject({ durationFrames: 90, speed: { numerator: 1, denominator: 1 }, transform: { fit: 'fit' } })
-      await lane.first().click()
-      await editor.getByRole('toolbar', { name: 'Transport', exact: true }).getByRole('button', { name: 'Next beat', exact: true }).click()
-      await editor.getByRole('button', { name: 'Split at playhead', exact: true }).click()
-      await expect.poll(() => lane.count(), { timeout: 30_000 }).toBe(2)
-      expect((await currentSequence()).clips.filter((clip) => audioClips.some((audio) => audio.clipId === clip.clipId))).toEqual(audioClips)
-      await editor.getByRole('button', { name: 'Undo', exact: true }).click()
-      await expect.poll(() => lane.count(), { timeout: 30_000 }).toBe(1)
-      await editor.getByRole('tab', { name: 'Media', exact: true }).click()
-      await source.click()
-      await editor.getByRole('tab', { name: 'Auto-cut', exact: true }).click()
-      await editor.getByLabel('Keep existing clips', { exact: true }).uncheck()
-      await editor.getByLabel('Allow repeated footage', { exact: true }).check()
-      const beforeDraft = await currentSequence()
-      await editor.getByRole('button', { name: 'Preview draft', exact: true }).click()
-      await editor.getByRole('button', { name: 'Apply draft', exact: true }).waitFor({ state: 'visible', timeout: 30_000 })
-      expect((await currentSequence()).clips).toEqual(beforeDraft.clips)
-      expect(await editor.locator('.canonical-player').count()).toBe(1)
-      await editor.locator('.canonical-player').focus()
-      await page.keyboard.press('Meta+z')
-      expect((await currentSequence()).clips).toEqual(beforeDraft.clips)
-      await page.setViewportSize({ width: 320, height: 568 })
-      for (const name of ['Apply draft', 'Discard draft']) {
-        const bounds = await editor.getByRole('button', { name, exact: true }).boundingBox()
-        expect(bounds!.x).toBeGreaterThanOrEqual(0)
-        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320)
-      }
-      await page.setViewportSize({ width: 1440, height: 1000 })
-      await editor.getByRole('button', { name: 'Discard draft', exact: true }).click()
-      expect((await currentSequence()).clips).toEqual(beforeDraft.clips)
-      await editor.getByRole('button', { name: 'Preview draft', exact: true }).click()
-      await editor.getByRole('button', { name: 'Apply draft', exact: true }).click()
-      await expect.poll(() => lane.count(), { timeout: 30_000 }).toBeGreaterThan(2)
-      edited = await currentSequence()
-      expect(edited.clips.filter((clip) => audioClips.some((audio) => audio.clipId === clip.clipId))).toEqual(audioClips)
-      await editor.getByRole('button', { name: 'Undo', exact: true }).click()
-      await expect.poll(() => lane.count(), { timeout: 30_000 }).toBe(1)
-      await editor.getByRole('button', { name: 'Redo', exact: true }).click()
-      await expect.poll(() => lane.count(), { timeout: 30_000 }).toBeGreaterThan(2)
-      await editor.getByRole('button', { name: 'Hide tools', exact: true }).click()
-      for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 667, height: 375 }, { width: 1024, height: 500 }]) {
-        await page.setViewportSize(viewport)
-        await expect.poll(() => editor.evaluate((element) => {
-          const bounds = element.getBoundingClientRect()
-          const close = element.querySelector('.music-video-close')!.getBoundingClientRect()
-          const monitor = element.querySelector('.music-video-preview-panel')!.getBoundingClientRect()
-          const timeline = element.querySelector('.notebook-timeline')!.getBoundingClientRect()
-          const fitted = Math.abs(bounds.x) < 1 && Math.abs(bounds.y) < 1
-            && Math.abs(bounds.width - innerWidth) < 1
-            && Math.abs(bounds.height - innerHeight) < 1
-            && close.right <= innerWidth
-            && monitor.height >= 100
-            && monitor.bottom <= timeline.top + 1
-            && timeline.bottom <= innerHeight
-          return fitted ? true : {
-            innerWidth,
-            innerHeight,
-            bounds: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-            closeRight: close.right,
-            monitor: { height: monitor.height, bottom: monitor.bottom },
-            timeline: { top: timeline.top, bottom: timeline.bottom },
-          }
-        }), { timeout: 5_000 }).toBe(true)
-        await page.screenshot({ path: `/tmp/videobook-music-beats-${viewport.width}.png` })
-      }
-      await page.keyboard.press('Escape')
-      await editor.waitFor({ state: 'detached' })
-      await expect.poll(() => page!.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Videobook command input')
-      const persisted = await currentSequence()
-      await input.fill(`/music-video ${address}`)
-      await page.getByLabel('Send command').click()
-      await editor.waitFor({ state: 'visible' })
-      await editor.getByText('Using your corrected beat map.', { exact: false }).waitFor({ state: 'visible', timeout: 30_000 })
-      expect((await currentSequence()).clips).toEqual(persisted.clips)
-      await editor.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
-      expect(await editor.isVisible()).toBe(true)
-      await page.keyboard.press('Escape')
-      await editor.waitFor({ state: 'detached' })
-      notebookDirty = true
-    } finally { await client.close() }
-  }, 180_000)
 })

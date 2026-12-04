@@ -39,7 +39,7 @@ const DENIED_PATHS = [
 ]
 const REQUIRED_PATHS = [
   'package.json', 'LICENSE', 'CHANGELOG.md', 'bin/videobook.js', 'dist/index.js', 'dist/cli/entry.js', 'dist/cli/main.js',
-  'dist/test-queue-cleanup.js', 'dist/rhythm/worker.js', 'dist/remotion/public/qr-outro-impact.wav', 'ui/index.html', 'ui/favicon.svg',
+  'dist/test-queue-cleanup.js', 'dist/remotion/public/qr-outro-impact.wav', 'ui/index.html', 'ui/favicon.svg',
   'dist/cli/book-archive-command.js', 'dist/tools/book-archive.js',
 ]
 

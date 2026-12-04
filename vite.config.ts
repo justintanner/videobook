@@ -18,8 +18,8 @@ function clientManualChunk(id: string): string | undefined {
   if (id.includes('/src/components/videobook/JobsScreen')) {
     return 'jobs-ui'
   }
-  if (id.includes('/src/components/videobook/Music')) {
-    return 'music-video'
+  if (/\/src\/components\/videobook\/Timeline(Editor|Panels|ClipInspector)\./u.test(id)) {
+    return 'timeline-editor'
   }
   if (id.includes('/server/src/remotion/graphics/GraphicsOverlay.tsx') || id.includes('/server/src/remotion/captions/caption-fonts.ts')) {
     return 'shared'

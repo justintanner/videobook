@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FFMPEG, probeVideo } from "../ffmpeg.js";
-import { fftInPlace } from "../rhythm/fft.js";
+import { fftInPlace } from "../audio/fft.js";
 import { testBudget } from "../test-budget.js";
 import type { SegmentPlan, SegmentSource } from "./plan.js";
 import { isVariableFrameRate, renderSegmentPlan, validateSegmentOutput } from "./render.js";

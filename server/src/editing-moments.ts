@@ -11,7 +11,6 @@ export const MOMENTS_CHANGE_THRESHOLD = 0.12;
 export const MOMENTS_MIN_MOMENT_SECONDS = 0.5;
 export const MOMENTS_MAX_SCAN_SECONDS = 1800;
 const MOMENTS_MAX_SHOTS = 4000;
-export const MOMENTS_MAX_RANKED = 12;
 
 const rangeSchema = z.object({
   startSeconds: z.number().finite().nonnegative(),

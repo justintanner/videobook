@@ -4,7 +4,7 @@ import { notebookGrid, notebookGridDetailScale } from '../../src/videobook/noteb
 
 const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
 const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
-const musicCss = readFileSync(new URL('../../src/components/videobook/MusicVideoEditor.css', import.meta.url), 'utf8')
+const timelineCss = readFileSync(new URL('../../src/components/videobook/TimelineEditor.css', import.meta.url), 'utf8')
 const fullscreen = readFileSync(new URL('../../src/components/videobook/NotebookMediaFullscreen.tsx', import.meta.url), 'utf8')
 const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
 const postsCss = readFileSync(new URL('../../src/components/videobook/Posts.css', import.meta.url), 'utf8')
@@ -276,18 +276,18 @@ describe('notebook chrome tokens', () => {
     expect(declaration(rule(css, '.app-screen-notebook .command-composer'), 'right'))
       .toBe('var(--app-gutter)')
     expect(app).toContain('composer-notebook-dock')
-    expect(app).toContain('contextualContent={composerContextualContent}')
+    expect(app).toContain('contextualContent={notebookDockContent}')
     expect(app).not.toContain('className="inspector-reopen"')
   })
 
-  it('splits fullscreen into a full-bleed viewer and a three-column image editor, and gives the music editor side columns it can hide', () => {
+  it('splits fullscreen into a full-bleed viewer and a three-column image editor, and gives the timeline editor side columns it can hide', () => {
     expect(fullscreen).toContain("editing ? 'image-editor' : 'media-viewer'")
     expect(fullscreen).not.toContain('dockPortal')
     expect(declaration(rule(css, '.media-fullscreen-stage'), 'inset')).toBe('0')
     expect(declaration(rule(css, '.notebook-media-fullscreen.image-editor'), 'grid-template-columns'))
       .toBe('76px minmax(0, 1fr) minmax(320px, 400px)')
-    expect(rule(musicCss, '.music-video-editor-main')).toContain("'library preview inspector' 'timeline timeline timeline'")
-    expect(rule(musicCss, '.music-video-editor-main.tools-hidden')).toContain("'preview' 'timeline'")
+    expect(rule(timelineCss, '.timeline-editor-main')).toContain("'library preview inspector' 'timeline timeline timeline'")
+    expect(rule(timelineCss, '.timeline-editor-main.tools-hidden')).toContain("'preview' 'timeline'")
   })
 
   it('keeps confirm sheet actions outside the scrollable body', () => {

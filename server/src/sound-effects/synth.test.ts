@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fftInPlace } from "../rhythm/fft.js";
+import { fftInPlace } from "../audio/fft.js";
 import { BUILTIN_SOUND_IDS, BUILTIN_SOUND_RECORDINGS, BUILTIN_SOUNDS, SYNTH_SOUND_IDS, builtinSound, builtinSoundId, isRecordedSound } from "./catalog.js";
 import { renderBuiltinSound } from "./synth.js";
 

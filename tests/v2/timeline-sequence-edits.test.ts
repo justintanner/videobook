@@ -8,9 +8,6 @@ import {
   type Sequence,
 } from 'videobook-engine'
 import { afterEach, describe, expect, it } from 'vitest'
-import { planMusicVideo, commitMusicVideo } from '../../server/src/rhythm/music-draft.js'
-import { readSequenceRhythm, updateSequenceRhythm } from '../../server/src/rhythm/sequence-rhythm.js'
-import type { MusicDraftOptions } from '../../server/src/rhythm/draft-model.js'
 import { commandPlanDefs } from '../../server/src/tools/command-plan.js'
 
 function resultJson(result: {
@@ -88,7 +85,7 @@ async function plan(
   return resultJson(await tools.get('plan_sequence_edit')!.handler({
     book_id: engine.book.get().bookId,
     source_surface: 'ui',
-    actor: 'music-video-test',
+    actor: 'timeline-test',
     expected_revision: expectedRevision,
     edits: Array.isArray(request) ? request : [request],
   })) as {
@@ -116,7 +113,7 @@ async function commitPlan(
   })) as { sequence: Sequence }).sequence
 }
 
-describe('music-video canonical sequence plans', () => {
+describe('timeline sequence edits', () => {
   let rootDir: string | undefined
   let activeEngine: Engine | undefined
 
@@ -208,123 +205,9 @@ describe('music-video canonical sequence plans', () => {
     expect(engine.sequences.getPrimary()).toEqual(after)
   })
 
-  it('applies an idempotent master soundtrack and atomic ordered appends', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-video-setup-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-video-setup' })
-    activeEngine = engine
-    const soundtrack = await createTimedArtifact(engine, 'audio', 'soundtrack', 480_000)
-    const ambient = await createTimedArtifact(engine, 'audio', 'ambient', 96_000)
-    const firstVideo = await createTimedArtifact(engine, 'video', 'first', 90)
-    const secondVideo = await createTimedArtifact(engine, 'final', 'second', 60)
-    let sequence = engine.sequences.getPrimary()
-    const videoTrack = sequence.tracks.find((track) => track.kind === 'video')!
-    const audioTracks = sequence.tracks.filter((track) => track.kind === 'audio')
-    sequence = await commitPlan(engine, {
-      kind: 'insert',
-      artifact_id: ambient.artifactId,
-      track_id: audioTracks[0]!.trackId,
-      timeline_start_frame: 0,
-    })
-    sequence = await commitPlan(engine, {
-      kind: 'insert',
-      artifact_id: firstVideo.artifactId,
-      track_id: videoTrack.trackId,
-      timeline_start_frame: 0,
-    })
-    const visualBeforeSetup = sequence.clips.find((clip) =>
-      clip.source.artifactId === firstVideo.artifactId)!
-    sequence = await commitPlan(engine, {
-      kind: 'speed',
-      clip_id: visualBeforeSetup.clipId,
-      numerator: 1,
-      denominator: 1,
-      reverse: false,
-      audio_policy: 'preserve-pitch',
-    })
-    const setup = await plan(engine, {
-      kind: 'music_video_setup',
-      audio_artifact_id: soundtrack.artifactId,
-      audio_track_id: audioTracks[1]!.trackId,
-    })
-    expect(setup.stages[0]!.intent.operations).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        kind: 'insert-clip',
-        placement: expect.objectContaining({
-          trackId: audioTracks[1]!.trackId,
-          timelineStartFrame: 0,
-          durationFrames: 300,
-        }),
-      }),
-      expect.objectContaining({
-        kind: 'set-clip-audio',
-        audio: expect.objectContaining({ muted: true }),
-      }),
-      expect.objectContaining({
-        kind: 'set-clip-speed',
-        audioPolicy: 'mute',
-      }),
-    ]))
-    sequence = await commitPlan(engine, {
-      kind: 'music_video_setup',
-      audio_artifact_id: soundtrack.artifactId,
-      audio_track_id: audioTracks[1]!.trackId,
-    })
-    const master = sequence.clips.find((clip) =>
-      clip.source.artifactId === soundtrack.artifactId)
-    const ambientClip = sequence.clips.find((clip) =>
-      clip.source.artifactId === ambient.artifactId)
-    const visual = sequence.clips.find((clip) =>
-      clip.source.artifactId === firstVideo.artifactId)
-    expect(master).toMatchObject({
-      timelineStartFrame: 0,
-      durationFrames: 300,
-      audio: { muted: false },
-    })
-    expect(ambientClip?.audio?.muted).toBe(true)
-    expect(visual).toMatchObject({ audioPolicy: 'mute' })
-    const idempotent = await plan(engine, {
-      kind: 'music_video_setup',
-      audio_artifact_id: soundtrack.artifactId,
-      audio_track_id: audioTracks[1]!.trackId,
-    })
-    expect(idempotent.stages[0]!.intent.operations).toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: 'trim-clip', clipId: master?.clipId }),
-      expect.objectContaining({ kind: 'set-clip-audio', clipId: master?.clipId }),
-    ]))
-    sequence = await commitPlan(engine, {
-      kind: 'append_clips',
-      track_id: videoTrack.trackId,
-      artifact_ids: [secondVideo.artifactId, firstVideo.artifactId],
-      timeline_limit_frame: 300,
-      fit: 'source',
-    })
-    const lane = sequence.clips
-      .filter((clip) => clip.trackId === videoTrack.trackId)
-      .sort((left, right) => left.timelineStartFrame - right.timelineStartFrame)
-    expect(lane.map((clip) => [clip.source.artifactId, clip.timelineStartFrame])).toEqual([
-      [firstVideo.artifactId, 0],
-      [secondVideo.artifactId, 90],
-      [firstVideo.artifactId, 150],
-    ])
-    await expect(plan(engine, {
-      kind: 'append_clips',
-      track_id: videoTrack.trackId,
-      artifact_ids: [firstVideo.artifactId],
-      timeline_limit_frame: 200,
-    })).rejects.toThrow('beyond soundtrack frame 200')
-    const staleRevision = sequence.revision
-    await engine.sequences.addTrack(sequence.sequenceId, { kind: 'video' })
-    await expect(plan(engine, {
-      kind: 'append_clips',
-      track_id: videoTrack.trackId,
-      artifact_ids: [firstVideo.artifactId],
-      timeline_limit_frame: 600,
-    }, staleRevision)).rejects.toThrow('Sequence revision changed')
-  })
-
   it('preserves gaps, source ranges, and downstream timing across reorder, trim, and speed', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-video-ripple-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-video-ripple' })
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-ripple-'))
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'timeline-ripple' })
     activeEngine = engine
     const first = await createTimedArtifact(engine, 'video', 'first', 90)
     const second = await createTimedArtifact(engine, 'video', 'second', 60)
@@ -434,31 +317,13 @@ describe('music-video canonical sequence plans', () => {
     expect(lane[0]).toMatchObject({ durationFrames: 240, source: { range: sourceRange } })
   })
 
-  it('rejects locked-track soundtrack setup and main-lane appends', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-video-locked-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-video-locked' })
+  it('rejects appends to a locked video track', async () => {
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-locked-'))
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'timeline-locked' })
     activeEngine = engine
-    const soundtrack = await createTimedArtifact(engine, 'audio', 'soundtrack', 480_000)
-    const ambient = await createTimedArtifact(engine, 'audio', 'ambient', 96_000)
     const video = await createTimedArtifact(engine, 'video', 'clip', 90)
-    let sequence = engine.sequences.getPrimary()
+    const sequence = engine.sequences.getPrimary()
     const videoTrack = sequence.tracks.find((track) => track.kind === 'video')!
-    const audioTracks = sequence.tracks.filter((track) => track.kind === 'audio')
-    sequence = await commitPlan(engine, {
-      kind: 'insert',
-      artifact_id: ambient.artifactId,
-      track_id: audioTracks[0]!.trackId,
-      timeline_start_frame: 0,
-    })
-    const lockedAudio = await engine.sequences.updateTrack(audioTracks[0]!.trackId, {
-      locked: true,
-    })
-    if (!lockedAudio.ok) throw new Error(lockedAudio.error.message)
-    await expect(plan(engine, {
-      kind: 'music_video_setup',
-      audio_artifact_id: soundtrack.artifactId,
-      audio_track_id: audioTracks[1]!.trackId,
-    })).rejects.toThrow(`Unlock audio track ${audioTracks[0]!.name}`)
     const lockedVideo = await engine.sequences.updateTrack(videoTrack.trackId, {
       locked: true,
     })
@@ -471,9 +336,9 @@ describe('music-video canonical sequence plans', () => {
     })).rejects.toThrow('No editable video track is available')
   })
 
-  it('fills remaining soundtrack time when appending music-video clips', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-video-fill-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-video-fill' })
+  it('fills the requested timeline duration when appending clips', async () => {
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-fill-'))
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'timeline-fill' })
     activeEngine = engine
     const first = await createTimedArtifact(engine, 'video', 'first', 90)
     const second = await createTimedArtifact(engine, 'video', 'second', 60)
@@ -503,9 +368,9 @@ describe('music-video canonical sequence plans', () => {
     })
   })
 
-  it('rebalances a full music-video lane when more clips are added', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-video-rebalance-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-video-rebalance' })
+  it('rebalances a full video track when more clips are added', async () => {
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-rebalance-'))
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'timeline-rebalance' })
     activeEngine = engine
     const first = await createTimedArtifact(engine, 'video', 'first', 90)
     const second = await createTimedArtifact(engine, 'video', 'second', 60)
@@ -547,8 +412,8 @@ describe('music-video canonical sequence plans', () => {
   })
 
   it('rebalances an existing short clip when more sources are added', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-video-short-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-video-short' })
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-short-'))
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'timeline-short' })
     activeEngine = engine
     const first = await createTimedArtifact(engine, 'video', 'first', 90)
     const second = await createTimedArtifact(engine, 'video', 'second', 60)
@@ -586,84 +451,4 @@ describe('music-video canonical sequence plans', () => {
       speed: { numerator: 2, denominator: 5 },
     })
   })
-  async function draftFixture() {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-music-draft-'))
-    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'music-draft' })
-    activeEngine = engine
-    const audio = await createTimedArtifact(engine, 'audio', 'song', 480_000)
-    const video = await createTimedArtifact(engine, 'video', 'portrait', 90)
-    const video2 = await createTimedArtifact(engine, 'video', 'landscape', 180)
-    let sequence = engine.sequences.getPrimary()
-    const videoTrack = sequence.tracks.find((track) => track.kind === 'video')!
-    const audioTrack = sequence.tracks.find((track) => track.kind === 'audio')!
-    sequence = await commitPlan(engine, { kind: 'append', artifact_id: audio.artifactId, track_id: audioTrack.trackId })
-    const master = sequence.clips.find((clip) => clip.trackId === audioTrack.trackId)!
-    const rhythm = await updateSequenceRhythm(engine, sequence.sequenceId, 'none', {
-      masterClipId: master.clipId, correction: { objectHash: audio.stream.objectHash, analysisId: null, bpm: 120, beatsPerBar: 4,
-        markers: Array.from({ length: 20 }, (_, index) => ({ id: `beat-${index}`, timeSeconds: index / 2, bar: index % 4 === 0, manual: true })) },
-    })
-    const options: MusicDraftOptions = { track_id: videoTrack.trackId, start_frame: 0, end_frame: 300,
-      sources: [{ artifact_id: video.artifactId }, { artifact_id: video2.artifactId }], interval: 4, unit: 'beats',
-      minimum_shot_frames: 8, preserve_existing: true, preserve_clip_ids: [], reuse_sources: false, allow_retiming: false,
-      strategy: 'beat_interval' }
-    const make = (overrides: Partial<MusicDraftOptions> = {}) => planMusicVideo(engine, { ...options, ...overrides }, engine.sequences.getPrimary().revision, rhythm.revision, 'draft-test', 'ui')
-    return { engine, video, video2, master, videoTrack, rhythm, options, make }
-  }
-
-  it('previews deterministic drafts without mutation, exposes uncovered spans, and applies one idempotent undoable edit', async () => {
-    const { engine, master, make } = await draftFixture()
-    const before = engine.sequences.getPrimary()
-    const incomplete = await make()
-    expect(incomplete.uncovered).not.toHaveLength(0)
-    expect(incomplete.shots.every((shot) => shot.speed === 1)).toBe(true)
-    const draft = await make({ reuse_sources: true })
-    expect(draft.uncovered).toEqual([])
-    expect(draft.shots.map((shot) => shot.startFrame)).toEqual([0, 60, 120, 180, 240])
-    expect((await make({ reuse_sources: true })).shots).toEqual(draft.shots)
-    expect(engine.sequences.getPrimary()).toEqual(before)
-    expect(draft.sequence.clips.find((clip) => clip.clipId === master.clipId)).toEqual(master)
-    expect(draft.sequence.clips.filter((clip) => clip.trackId !== master.trackId).every((clip) => clip.transform?.fit === 'fit')).toBe(true)
-    const intent = draft.plan.stages[0]!.intent
-    const commit = await commitMusicVideo(engine, intent, draft.preview.previewHash, draft.rhythmRevision, draft.sequenceContentRevision)
-    expect(commit.sequence.clips).toEqual(expect.arrayContaining(draft.sequence.clips))
-    const retry = await commitMusicVideo(engine, intent, draft.preview.previewHash, draft.rhythmRevision, draft.sequenceContentRevision)
-    expect(retry.actionId).toBe(commit.actionId)
-    expect(retry.sequence.clips).toHaveLength(6)
-    const restored = await engine.edits.restore({ targetRevision: intent.baseRevision, baseRevision: engine.head, actor: 'test', sourceSurface: 'ui' })
-    if (!restored.ok) throw new Error(restored.error.message)
-    expect(restored.value.sequence.clips).toEqual(before.clips)
-  })
-
-  it('preserves boundary clips, handles source limits and rejects stale beat maps and locked tracks', async () => {
-    const { engine, master, make, video, videoTrack, rhythm, options } = await draftFixture()
-    const first = await commitPlan(engine, { kind: 'append_clips', track_id: videoTrack.trackId, artifact_ids: [video.artifactId], timeline_limit_frame: 300, fit: 'source', visual_fit: 'fit' })
-    expect(first.clips.find((clip) => clip.trackId === videoTrack.trackId)).toMatchObject({ durationFrames: 90, speed: { numerator: 1, denominator: 1 }, transform: { fit: 'fit' } })
-    const boundary = await make({ start_frame: 60, preserve_existing: false, reuse_sources: true })
-    expect(boundary.shots[0]!.startFrame).toBe(90)
-    expect(boundary.sequence.clips.find((clip) => clip.trackId === videoTrack.trackId && clip.timelineStartFrame === 0)).toEqual(first.clips.find((clip) => clip.trackId === videoTrack.trackId))
-    expect(boundary.sequence.clips.find((clip) => clip.clipId === master.clipId)).toEqual(master)
-    const protectedDraft = await make({ preserve_existing: false, preserve_clip_ids: [first.clips.find((clip) => clip.trackId === videoTrack.trackId)!.clipId], reuse_sources: true })
-    expect(protectedDraft.shots[0]!.startFrame).toBe(90)
-    const short = await make({ sources: [{ artifact_id: video.artifactId, start_seconds: 1, end_seconds: 2 }], interval: 1, reuse_sources: true })
-    expect(short.shots.every((shot) => shot.sourceStartSeconds >= 1 && shot.sourceEndSeconds <= 2)).toBe(true)
-    const retimed = await make({ start_frame: 90, end_frame: 300, interval: 8, sources: [{ artifact_id: video.artifactId }], allow_retiming: true, reuse_sources: true })
-    expect(retimed.shots.some((shot) => shot.speed !== 1)).toBe(true)
-    const current = await readSequenceRhythm(engine, first.sequenceId)
-    await updateSequenceRhythm(engine, first.sequenceId, current.revision, { ...current.settings, correction: { ...current.settings.correction!, bpm: 121 } })
-    await expect(commitMusicVideo(engine, boundary.plan.stages[0]!.intent, boundary.preview.previewHash, boundary.rhythmRevision, boundary.sequenceContentRevision)).rejects.toThrow('beat map changed')
-    await expect(planMusicVideo(engine, options, engine.head, rhythm.revision, 'test', 'ui')).rejects.toThrow('beat map changed')
-    const latest = await readSequenceRhythm(engine, first.sequenceId)
-    expect((await engine.sequences.updateTrack(videoTrack.trackId, { locked: true })).ok).toBe(true)
-    await expect(planMusicVideo(engine, options, engine.head, latest.revision, 'test', 'ui')).rejects.toThrow('unlocked video track')
-  })
-
-  it('drafts from a processed .mov upload whose streams live on original.mp4', async () => {
-    const { engine, video, make } = await draftFixture()
-    expect((await engine.files.write(video.artifactId, 'original.mov', Buffer.from('archival upload'))).ok).toBe(true)
-    const draft = await make({ sources: [{ artifact_id: video.artifactId }], reuse_sources: true })
-    const placed = draft.sequence.clips.filter((clip) => clip.source.artifactId === video.artifactId)
-    expect(placed.length).toBeGreaterThan(0)
-    expect(placed.every((clip) => clip.source.kind === 'timed' && clip.source.range.streamId === video.stream.streamId)).toBe(true)
-  })
-
 })
