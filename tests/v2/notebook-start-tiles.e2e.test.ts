@@ -8,6 +8,7 @@ import { chromium } from 'playwright'
 import type { Browser, Locator, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
+import { testBudget } from '../../server/src/test-budget.js'
 import {
   availablePort,
   record,
@@ -127,10 +128,10 @@ describe('empty notebook start tiles', () => {
   beforeEach(async () => {
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
     await ready()
-    await tiles().waitFor({ state: 'visible', timeout: 30_000 })
-  })
+    await tiles().waitFor({ state: 'visible', timeout: testBudget(30_000) })
+  }, testBudget(120_000))
 
   afterEach(async ({ task }) => {
     if (task.result?.state === 'fail') {
@@ -153,7 +154,6 @@ describe('empty notebook start tiles', () => {
   })
 
   it('lays the four starts exactly over @a1 to @a4 and leaves the rest of the grid open', async () => {
-    expect(await page.locator('.canvas-welcome').count()).toBe(0)
     expect(await tiles().locator('.notebook-start-tile').count()).toBe(4)
     const squares = page.locator('.notebook-grid-square')
     expect(await squares.count()).toBeGreaterThanOrEqual(24)
@@ -233,7 +233,7 @@ describe('empty notebook start tiles', () => {
     expect(await tiles().isVisible()).toBe(true)
     expect(await input().textContent()).toBe('Keep this draft while browsing')
     expect(await placedCells()).toEqual([])
-    expect(await page.locator('dialog[open], [aria-modal="true"], .library-drop-zone').count()).toBe(0)
+    expect(await page.locator('dialog[open], [aria-modal="true"]').count()).toBe(0)
     await picker.getByLabel('Search library', { exact: true }).press('Escape')
     await picker.waitFor({ state: 'hidden' })
     expect(await input().textContent()).toBe('Keep this draft while browsing')

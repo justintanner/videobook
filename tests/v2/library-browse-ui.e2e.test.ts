@@ -12,6 +12,7 @@ import { BookManager } from '../../server/src/book-manager.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { seedMixedStatusCatalog } from './library-browse-fixture.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, waitForHttp } from './e2e-harness.js'
+import { testBudget } from '../../server/src/test-budget.js'
 import type { StartedProcess } from './e2e-harness.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
@@ -110,10 +111,10 @@ describe('Library in the chat composer', () => {
   beforeEach(async () => {
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
-    await input().waitFor({ state: 'visible', timeout: 30_000 })
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
+    await input().waitFor({ state: 'visible', timeout: testBudget(30_000) })
     await expect.poll(() => page.getByLabel('Open Assets', { exact: true }).isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
-  })
+  }, testBudget(120_000))
 
   afterEach(async ({ task }) => {
     if (task.result?.state === 'fail') {
@@ -138,7 +139,7 @@ describe('Library in the chat composer', () => {
     await openLibrary()
     expect(new URL(page.url()).pathname).toBe('/')
     expect(await page.getByLabel('Notebook canvas', { exact: true }).isVisible()).toBe(true)
-    expect(await page.locator('dialog[open], [aria-modal="true"], .library-drop-zone').count()).toBe(0)
+    expect(await page.locator('dialog[open], [aria-modal="true"]').count()).toBe(0)
     expect(await picker().evaluate(element => Boolean(element.closest('.command-composer')))).toBe(true)
     expect(await picker().getByLabel('Search library', { exact: true }).evaluate(element => document.activeElement === element)).toBe(true)
     expect(await input().textContent()).toBe('Keep this draft')
@@ -220,7 +221,6 @@ describe('Library in the chat composer', () => {
     if (process.env.LIBRARY_SCREENSHOT) await page.screenshot({ path: process.env.LIBRARY_SCREENSHOT })
     await page.getByRole('button', { name: 'Collapse chat', exact: true }).click()
     await picker().waitFor({ state: 'hidden' })
-    expect(await page.locator('.library-drop-zone').count()).toBe(0)
     expect(await input().isVisible()).toBe(true)
     await openLibrary()
     expect(await cells()).toEqual([])

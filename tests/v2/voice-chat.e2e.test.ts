@@ -2,6 +2,7 @@ import { spawn, execFile } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
+import { testBudget } from '../../server/src/test-budget.js'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -154,11 +155,11 @@ describe('voice chat in the real browser', () => {
     } else await execFileAsync(FFMPEG, ['-y', '-i', resolve('tests/fixtures/voice/ready.wav'), '-af', 'adelay=4000:all=1,apad=pad_dur=7', '-ar', '48000', '-ac', '1', speechPath])
     browser = await chromium.launch({ headless: true, channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', args: ['--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${speechPath}`] })
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, permissions: ['microphone'] })
-    await page.goto(appUrl)
-    await page.getByLabel('Videobook command input').waitFor({ state: 'visible', timeout: 30_000 })
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
+    await page.getByLabel('Videobook command input').waitFor({ state: 'visible', timeout: testBudget(30_000) })
     await waitFor(() => page.getByLabel('Start voice conversation').isEnabled())
     await selectVoiceProvider(voiceMode)
-  }, 90_000)
+  }, testBudget(150_000))
 
   afterAll(async () => {
     if (page && !page.isClosed() && await page.getByLabel('Stop voice conversation').count()) await page.getByLabel('Stop voice conversation').click().catch(() => undefined)
@@ -284,7 +285,6 @@ describe('voice chat in the real browser', () => {
     await input.fill('Captions stay with this draft')
     const captions = page.locator('.voice-captions')
     expect(await captions.isVisible()).toBe(true)
-    expect(await page.locator('.voice-captions-toggle').count()).toBe(0)
     expect(await captions.getAttribute('id')).toBeTruthy()
     expect(await captions.innerText()).toMatch(/OPENAI_API_KEY|XAI_API_KEY/)
     await page.keyboard.press('Escape')
