@@ -1932,7 +1932,7 @@ describe('NotebookCellInspector', () => {
     expect(html).not.toContain('inspector-analysis-summary')
     expect(html).not.toContain('inspector-media-field-label">ANALYSIS')
     expect(html).toContain('aria-label="LLM exchanges"')
-    expect(html).toContain('<code>1 call</code>')
+    expect(html).toContain('<span class="analysis-heading-meta">1 call</span>')
     expect(html).toContain('<strong>shot labels</strong>')
     expect(html).toContain('<dt>Provider</dt><dd>openai</dd>')
     expect(html).toContain('<dt>Model</dt><dd>gpt-5.6-sol</dd>')

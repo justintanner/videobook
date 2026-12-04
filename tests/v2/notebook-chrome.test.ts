@@ -74,7 +74,7 @@ describe('tile fonts', () => {
     expect(declaration(rule(css, '.cell-ref-address-draggable::after'), 'font-family')).toBe("'Videobook Tile Sans', system-ui, sans-serif")
     const tileStacks = [...css.matchAll(/font-family: ([^;]*'JetBrains Mono'[^;]*);/gu)].map((match) => match[1] ?? '')
     expect(tileStacks.filter((stack) => !stack.startsWith("'Videobook Tile Mono'"))).toEqual(["'JetBrains Mono', 'SFMono-Regular', Consolas, monospace"])
-    expect([...postsCss.matchAll(/font-family:([^;]*JetBrains Mono[^;]*);/gu)].every((match) => match[1]?.startsWith("'Videobook Tile Mono'"))).toBe(true)
+    expect([...postsCss.matchAll(/font-family:\s*([^;]*JetBrains Mono[^;]*);/gu)].every((match) => match[1]?.startsWith("'Videobook Tile Mono'"))).toBe(true)
   })
 })
 describe('notebook chrome tokens', () => {

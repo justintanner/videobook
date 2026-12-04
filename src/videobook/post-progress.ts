@@ -21,3 +21,13 @@ export function postProgressCurrent(steps: readonly PostProgressStep[]): PostPro
 export function postPreviewAspect(width: number | null | undefined, height: number | null | undefined): string {
   return width && height ? `${width} / ${height}` : '9 / 16'
 }
+
+export function postClipDuration(seconds: number | null | undefined): string | null {
+  if (!seconds) return null
+  const total = Math.round(seconds)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+export function postClipShape(width: number | null | undefined, height: number | null | undefined): string | null {
+  return width && height ? `${width}×${height}` : null
+}

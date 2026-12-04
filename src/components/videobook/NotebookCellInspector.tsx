@@ -2,7 +2,6 @@ import { insertVideoReviewError } from '@/videobook/insert-video-review'
 import {
   ArrowRight,
   Ban,
-  Braces,
   Check,
   ChevronDown,
   CircleAlert,
@@ -182,6 +181,12 @@ import {
 } from '@/videobook/notebook-graph'
 import { RichJson } from './RichJson'
 import {
+  analysisClipCell,
+  analysisLongestShot,
+  formatShotSeconds,
+  type AnalysisShotDuration,
+} from '@/videobook/analysis-dock'
+import {
   AutocompleteDropdown,
   type AutocompleteItem,
 } from '@/components/ui/AutocompleteDropdown'
@@ -189,6 +194,7 @@ import { PromptHistoryControls } from './PromptHistoryControls'
 import { usePromptHistory } from '@/videobook/use-prompt-history'
 import { generationPromptSurface } from '../../../server/src/prompt-surfaces'
 import './ExecutableCellInspector.css'
+import './AnalysisCellInspector.css'
 
 const actionCellTypes = new Set<NotebookCell['type']>([
   'extract_audio',
@@ -2249,112 +2255,181 @@ function MediaCellInspector({
   )
 }
 
+type AnalysisJsonSlot = {
+  value: unknown
+  loading: boolean
+  error: string | null
+}
+
+type AnalysisExchangeKey = 'input' | 'response'
+
+type AnalysisView = 'shots' | 'calls'
+
+function useAnalysisJsonDisclosure(
+  value: unknown,
+  loadValue?: () => Promise<unknown>,
+) {
+  const [open, setOpen] = useState(false)
+  const [slot, setSlot] = useState<AnalysisJsonSlot>({
+    value,
+    loading: false,
+    error: null,
+  })
+  const toggle = () => {
+    const nextOpen = !open
+    setOpen(nextOpen)
+    if (!nextOpen || slot.value !== undefined || !loadValue || slot.loading) {
+      return
+    }
+    setSlot({ value: undefined, loading: true, error: null })
+    void loadValue()
+      .then((nextValue) => setSlot({
+        value: nextValue,
+        loading: false,
+        error: null,
+      }))
+      .catch((loadError: unknown) => setSlot({
+        value: undefined,
+        loading: false,
+        error: loadError instanceof Error
+          ? loadError.message
+          : String(loadError),
+      }))
+  }
+  return { open, slot, toggle }
+}
+
+function AnalysisJsonToggle({
+  label,
+  open,
+  panelId,
+  onToggle,
+}: {
+  label: string
+  open: boolean
+  panelId: string
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="dock-button analysis-json-toggle"
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      onClick={onToggle}
+    >
+      <ChevronDown aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  )
+}
+
+function AnalysisPayloadMentions({ value }: { value: unknown }) {
+  const mentions = providerPayloadPreviewMentions(value)
+  if (
+    mentions.promptLeaks.length === 0
+    && mentions.urlPlaceholders.length === 0
+  ) {
+    return null
+  }
+  return (
+    <div className="inspector-payload-mentions">
+      {mentions.promptLeaks.map((leak) => (
+        <span
+          className="inspector-payload-mention leak"
+          key={`${leak.token}:${leak.code}`}
+          title={leak.message}
+        >
+          <CircleAlert size={11} aria-hidden="true" />
+          <code>{leak.token}</code>
+          {leak.message}
+        </span>
+      ))}
+      {mentions.urlPlaceholders.map((placeholder) => (
+        <span
+          className="inspector-payload-mention placeholder"
+          key={`${placeholder.path}:${placeholder.url}`}
+          title={placeholder.path}
+        >
+          <Check size={11} aria-hidden="true" />
+          <code>{placeholder.reference}</code>
+          resolves at dispatch
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function AnalysisJsonPanel({
+  id,
+  slot,
+  ariaLabel,
+  artifactAssets,
+}: {
+  id: string
+  slot: AnalysisJsonSlot
+  ariaLabel: string
+  artifactAssets?: ReadonlyMap<string, NotebookCellInspectorAsset>
+}) {
+  if (slot.value === undefined) {
+    return (
+      <div id={id} className="inspector-analysis-json-status" role="status">
+        {slot.loading
+          ? 'Loading complete JSON…'
+          : slot.error ?? 'Complete JSON is unavailable for this run.'}
+      </div>
+    )
+  }
+  return (
+    <div id={id} className="analysis-json-panel">
+      <AnalysisPayloadMentions value={slot.value} />
+      <div className="inspector-analysis-json-scroll" tabIndex={0}>
+        <RichJson
+          value={slot.value}
+          ariaLabel={ariaLabel}
+          artifactAssets={artifactAssets}
+        />
+      </div>
+    </div>
+  )
+}
+
 function AnalysisJsonDisclosure({
   label,
-  summary,
-  className,
   value,
   loadValue,
   ariaLabel,
   artifactAssets,
 }: {
   label: string
-  summary?: string
-  className?: string
   value?: unknown
   loadValue?: () => Promise<unknown>
   ariaLabel: string
   artifactAssets?: ReadonlyMap<string, NotebookCellInspectorAsset>
 }) {
-  const [open, setOpen] = useState(false)
-  const [resolvedValue, setResolvedValue] = useState(value)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const mentions = providerPayloadPreviewMentions(resolvedValue)
+  const panelId = useId()
+  const disclosure = useAnalysisJsonDisclosure(value, loadValue)
 
   return (
-    <details
-      className={[
-        'inspector-analysis-json-disclosure',
-        className,
-      ].filter(Boolean).join(' ')}
-      aria-busy={loading}
-      onToggle={(event) => {
-        const nextOpen = event.currentTarget.open
-        setOpen(nextOpen)
-        if (
-          !nextOpen
-          || resolvedValue !== undefined
-          || !loadValue
-          || loading
-        ) {
-          return
-        }
-        setLoading(true)
-        setError(null)
-        void loadValue()
-          .then((nextValue) => setResolvedValue(nextValue))
-          .catch((loadError: unknown) => {
-            setError(
-              loadError instanceof Error
-                ? loadError.message
-                : String(loadError),
-            )
-          })
-          .finally(() => setLoading(false))
-      }}
+    <div
+      className="analysis-json-disclosure"
+      aria-busy={disclosure.slot.loading}
     >
-      <summary>
-        <Braces size={12} aria-hidden="true" />
-        <span>{label}</span>
-        {summary && <code className="inspector-json-summary">{summary}</code>}
-      </summary>
-      {open && resolvedValue !== undefined && (
-        <>
-          {(mentions.promptLeaks.length > 0
-            || mentions.urlPlaceholders.length > 0) && (
-            <div className="inspector-payload-mentions">
-              {mentions.promptLeaks.map((leak) => (
-                <span
-                  className="inspector-payload-mention leak"
-                  key={`${leak.token}:${leak.code}`}
-                  title={leak.message}
-                >
-                  <CircleAlert size={11} aria-hidden="true" />
-                  <code>{leak.token}</code>
-                  {leak.message}
-                </span>
-              ))}
-              {mentions.urlPlaceholders.map((placeholder) => (
-                <span
-                  className="inspector-payload-mention placeholder"
-                  key={`${placeholder.path}:${placeholder.url}`}
-                  title={placeholder.path}
-                >
-                  <Check size={11} aria-hidden="true" />
-                  <code>{placeholder.reference}</code>
-                  resolves at dispatch
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="inspector-analysis-json-scroll" tabIndex={0}>
-            <RichJson
-              value={resolvedValue}
-              ariaLabel={ariaLabel}
-              artifactAssets={artifactAssets}
-            />
-          </div>
-        </>
+      <AnalysisJsonToggle
+        label={label}
+        open={disclosure.open}
+        panelId={panelId}
+        onToggle={disclosure.toggle}
+      />
+      {disclosure.open && (
+        <AnalysisJsonPanel
+          id={panelId}
+          slot={disclosure.slot}
+          ariaLabel={ariaLabel}
+          artifactAssets={artifactAssets}
+        />
       )}
-      {open && resolvedValue === undefined && (
-        <div className="inspector-analysis-json-status" role="status">
-          {loading
-            ? 'Loading complete JSON…'
-            : error ?? 'Complete JSON is unavailable for this run.'}
-        </div>
-      )}
-    </details>
+    </div>
   )
 }
 
@@ -2376,22 +2451,114 @@ function analysisResponseFormatLabel(
   return format.type.replaceAll('_', ' ')
 }
 
+function analysisExchanges(
+  info: NotebookAnalysisInfo,
+): NotebookAnalysisLlmExchange[] {
+  if (!info.llmExchanges?.length) {
+    return notebookAnalysisLlmExchanges(info.outputJson)
+  }
+  return info.llmExchanges.map((exchange) => ({
+    ...exchange,
+    responseFormat: exchange.responseFormat ?? null,
+    complete: true,
+    input: undefined,
+    response: undefined,
+  }))
+}
+
+function AnalysisLlmCall({
+  exchange,
+  index,
+  onLoad,
+}: {
+  exchange: NotebookAnalysisLlmExchange
+  index: number
+  onLoad: (key: AnalysisExchangeKey) => Promise<unknown>
+}) {
+  const stage = analysisStageLabel(exchange.stage)
+  const ordinal = String(index + 1).padStart(2, '0')
+  const inputId = useId()
+  const responseId = useId()
+  const input = useAnalysisJsonDisclosure(
+    exchange.input,
+    exchange.input === undefined ? () => onLoad('input') : undefined,
+  )
+  const response = useAnalysisJsonDisclosure(
+    exchange.response,
+    exchange.response === undefined ? () => onLoad('response') : undefined,
+  )
+
+  return (
+    <article className="dock-card analysis-call" aria-label={`Call ${ordinal}`}>
+      <header className="dock-card-head analysis-call-head">
+        <span>{ordinal}</span>
+        <strong>{stage}</strong>
+      </header>
+      <dl className="analysis-call-meta">
+        <dt>Provider</dt>
+        <dd>{exchange.provider}</dd>
+        <dt>Model</dt>
+        <dd>{exchange.model}</dd>
+        {exchange.responseFormat && (
+          <>
+            <dt>Response format</dt>
+            <dd>
+              <span>{analysisResponseFormatLabel(exchange.responseFormat)}</span>
+              {exchange.responseFormat.name && (
+                <code>{exchange.responseFormat.name}</code>
+              )}
+            </dd>
+          </>
+        )}
+      </dl>
+      {!exchange.complete && (
+        <p className="dock-help analysis-call-note">
+          This older run retained summary payloads only. Re-run the
+          Analyze cell to record the complete provider exchange.
+        </p>
+      )}
+      <div
+        className="analysis-call-toggles"
+        aria-busy={input.slot.loading || response.slot.loading}
+      >
+        <AnalysisJsonToggle
+          label="LLM input"
+          open={input.open}
+          panelId={inputId}
+          onToggle={input.toggle}
+        />
+        <AnalysisJsonToggle
+          label="LLM response"
+          open={response.open}
+          panelId={responseId}
+          onToggle={response.toggle}
+        />
+      </div>
+      {input.open && (
+        <AnalysisJsonPanel
+          id={inputId}
+          slot={input.slot}
+          ariaLabel={`LLM input JSON for ${stage}`}
+        />
+      )}
+      {response.open && (
+        <AnalysisJsonPanel
+          id={responseId}
+          slot={response.slot}
+          ariaLabel={`LLM response JSON for ${stage}`}
+        />
+      )}
+    </article>
+  )
+}
+
 function AnalysisLlmExchanges({
   analysisInfo,
+  exchanges,
 }: {
   analysisInfo: NotebookAnalysisInfo
+  exchanges: readonly NotebookAnalysisLlmExchange[]
 }) {
-  const inlineExchanges = notebookAnalysisLlmExchanges(
-    analysisInfo.outputJson,
-  )
-  const exchanges = analysisInfo.llmExchanges?.length
-    ? analysisInfo.llmExchanges.map((exchange) => ({
-        ...exchange,
-        complete: true,
-        input: undefined,
-        response: undefined,
-      }))
-    : inlineExchanges
   const exchangeLoadRef = useRef<
     Promise<NotebookAnalysisLlmExchange[]> | null
   >(null)
@@ -2423,10 +2590,10 @@ function AnalysisLlmExchanges({
     }
     return exchangeLoadRef.current
   }
-  const loadExchangeValue = (
+  const loadExchangeValue = async (
     index: number,
-    key: 'input' | 'response',
-  ) => async (): Promise<unknown> => {
+    key: AnalysisExchangeKey,
+  ): Promise<unknown> => {
     const loaded = await loadExchanges()
     const exchange = loaded[index]
     if (!exchange) {
@@ -2434,88 +2601,147 @@ function AnalysisLlmExchanges({
     }
     return exchange[key]
   }
-  if (exchanges.length === 0) return null
 
   return (
-    <section
-      className="inspector-analysis-llm"
-      aria-label="LLM exchanges"
-    >
-      <header className="inspector-analysis-llm-heading">
-        <span>LLM exchange</span>
-        <code>{exchanges.length} {exchanges.length === 1 ? 'call' : 'calls'}</code>
+    <section className="analysis-llm" aria-label="LLM exchanges">
+      <header className="analysis-heading">
+        <span className="dock-section-label">LLM exchange</span>
+        <span className="analysis-heading-meta">
+          {`${exchanges.length} ${exchanges.length === 1 ? 'call' : 'calls'}`}
+        </span>
       </header>
-      <div className="inspector-analysis-llm-calls">
-        {exchanges.map((exchange, index) => {
-          const stage = analysisStageLabel(exchange.stage)
-          const ordinal = String(index + 1).padStart(2, '0')
+      {exchanges.map((exchange, index) => (
+        <AnalysisLlmCall
+          key={`${exchange.stage}-${index}`}
+          exchange={exchange}
+          index={index}
+          onLoad={(key) => loadExchangeValue(index, key)}
+        />
+      ))}
+    </section>
+  )
+}
 
-          return (
-            <article
-              className="inspector-analysis-llm-call"
-              key={`${exchange.stage}-${index}`}
-            >
-              <header>
-                <span>{ordinal}</span>
-                <strong>{stage}</strong>
-              </header>
-              <dl className="inspector-analysis-llm-meta">
-                <div>
-                  <dt>Provider</dt>
-                  <dd>{exchange.provider}</dd>
-                </div>
-                <div>
-                  <dt>Model</dt>
-                  <dd>{exchange.model}</dd>
-                </div>
-                {exchange.responseFormat && (
-                  <div className="inspector-analysis-llm-format">
-                    <dt>Response format</dt>
-                    <dd>
-                      <span>
-                        <Braces size={11} aria-hidden="true" />
-                        {analysisResponseFormatLabel(exchange.responseFormat)}
-                      </span>
-                      {exchange.responseFormat.name && (
-                        <code>{exchange.responseFormat.name}</code>
-                      )}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-              {!exchange.complete && (
-                <p className="inspector-analysis-llm-incomplete">
-                  This older run retained summary payloads only. Re-run the
-                  Analyze cell to record the complete provider exchange.
-                </p>
-              )}
-              <div className="inspector-analysis-json-disclosures">
-                <AnalysisJsonDisclosure
-                  label="LLM input"
-                  value={exchange.input}
-                  loadValue={
-                    exchange.input === undefined
-                      ? loadExchangeValue(index, 'input')
-                      : undefined
-                  }
-                  ariaLabel={`LLM input JSON for ${stage}`}
-                />
-                <AnalysisJsonDisclosure
-                  label="LLM response"
-                  value={exchange.response}
-                  loadValue={
-                    exchange.response === undefined
-                      ? loadExchangeValue(index, 'response')
-                      : undefined
-                  }
-                  ariaLabel={`LLM response JSON for ${stage}`}
-                />
-              </div>
-            </article>
-          )
-        })}
+function AnalysisClipCard({
+  clip,
+  asset,
+  durationSeconds,
+}: {
+  clip: NotebookCell
+  asset: NotebookCellInspectorAsset | undefined
+  durationSeconds: number | null
+}) {
+  const facts = [
+    sourceCellTypeLabel(clip),
+    durationSeconds ? formatMediaTime(durationSeconds) : null,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <section className="analysis-clip" aria-label="Analyzed clip">
+      <span className="dock-section-label">Analyzed clip</span>
+      <div className="analysis-clip-card">
+        <SourceCellThumb cell={clip} asset={asset} />
+        <span className="analysis-clip-copy">
+          <strong>{notebookGridTag(clip.slot)}</strong>
+          <small>{facts}</small>
+        </span>
       </div>
     </section>
+  )
+}
+
+function AnalysisShotStats({
+  shots,
+}: {
+  shots: readonly AnalysisShotDuration[]
+}) {
+  const longest = analysisLongestShot(shots)
+
+  return (
+    <dl className="analysis-stats">
+      <div>
+        <dt>Shots</dt>
+        <dd>{shots.length}</dd>
+      </div>
+      {longest && (
+        <div>
+          <dt>Longest</dt>
+          <dd>
+            {`${formatShotSeconds(longest.durationSeconds)} · shot ${String(longest.ordinal).padStart(2, '0')}`}
+          </dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+function AnalysisShotList({
+  shots,
+  sourceDurationSeconds,
+}: {
+  shots: NotebookAnalysisInfo['shots']
+  sourceDurationSeconds: number
+}) {
+  return (
+    <section className="analysis-shots" aria-label="Shots">
+      <header className="analysis-heading">
+        <span className="dock-section-label">Shots</span>
+        <span className="analysis-heading-meta">
+          {`normalized · ${formatMediaTime(0)} – ${formatMediaTime(sourceDurationSeconds)}`}
+        </span>
+      </header>
+      <ol className="inspector-analysis-shots">
+        {shots.map((shot) => (
+          <li key={shot.ordinal}>
+            <span className="inspector-analysis-shot-number">
+              {String(shot.ordinal).padStart(2, '0')}
+            </span>
+            <strong>{shot.label}</strong>
+            <time>
+              {`${formatMediaTime(shot.startSeconds)} – ${formatMediaTime(shot.endSeconds)}`}
+            </time>
+            <span className="analysis-shot-length">
+              {formatShotSeconds(shot.durationSeconds)}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function AnalysisViewToggle({
+  view,
+  shotCount,
+  callCount,
+  onChange,
+}: {
+  view: AnalysisView
+  shotCount: number
+  callCount: number
+  onChange: (view: AnalysisView) => void
+}) {
+  return (
+    <div
+      className="dock-segmented analysis-view-toggle"
+      role="group"
+      aria-label="Analysis view"
+    >
+      <button
+        type="button"
+        aria-pressed={view === 'shots'}
+        onClick={() => onChange('shots')}
+      >
+        {`Shots · ${shotCount}`}
+      </button>
+      <button
+        type="button"
+        aria-pressed={view === 'calls'}
+        onClick={() => onChange('calls')}
+      >
+        {`LLM calls · ${callCount}`}
+      </button>
+    </div>
   )
 }
 
@@ -2556,6 +2782,7 @@ function AnalysisCellInspector({
     currentArtifactId: string
     versionKey: string
   } | null>(null)
+  const [view, setView] = useState<AnalysisView>('shots')
   const selectedArtifactId = (
     selection?.cellId === cell.id
     && selection.currentArtifactId === currentArtifactId
@@ -2581,10 +2808,25 @@ function AnalysisCellInspector({
   const shots = info?.shots
     .slice()
     .sort((left, right) => left.ordinal - right.ordinal) ?? []
+  const exchanges = info ? analysisExchanges(info) : []
+  const activeView: AnalysisView = exchanges.length > 0 ? view : 'shots'
+  const clip = analysisClipCell(cell, cells, edges)
+  const clipAsset = clip ? cellAssets?.get(clip.id) : undefined
 
   return (
-    <div className="inspector-body inspector-analysis-body">
-      <div className="inspector-analysis-content">
+    <div
+      className="inspector-body inspector-analysis-body"
+      data-analysis-view={activeView}
+    >
+      {clip && (
+        <AnalysisClipCard
+          clip={clip}
+          asset={clipAsset}
+          durationSeconds={clipAsset?.duration ?? info?.sourceDurationSeconds ?? null}
+        />
+      )}
+      <div className="analysis-side">
+        {info && <AnalysisShotStats shots={shots} />}
         {artifactIds.length > 1 && (
           <OutputVersionSelector
             artifactIds={artifactIds}
@@ -2602,38 +2844,6 @@ function AnalysisCellInspector({
             }}
           />
         )}
-        {info ? (
-          <>
-            <AnalysisLlmExchanges
-              key={effectiveArtifactId}
-              analysisInfo={info}
-            />
-            <ol className="inspector-analysis-shots">
-              {shots.map((shot) => (
-                <li key={shot.ordinal}>
-                  <span className="inspector-analysis-shot-number">
-                    {String(shot.ordinal).padStart(2, '0')}
-                  </span>
-                  <div>
-                    <strong>{shot.label}</strong>
-                    <time>
-                      {formatMediaTime(shot.startSeconds)}
-                      {' – '}
-                      {formatMediaTime(shot.endSeconds)}
-                      {' · '}
-                      {formatMediaTime(shot.durationSeconds)}
-                    </time>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </>
-        ) : (
-          <div className="inspector-media-empty">
-            <span>Analysis pending</span>
-            <p>Run the connected Analyze cell to populate normalized shots.</p>
-          </div>
-        )}
         <InputSources
           cell={cell}
           cells={cells}
@@ -2648,6 +2858,32 @@ function AnalysisCellInspector({
           onDelete={onDelete}
         />
       </div>
+      {exchanges.length > 0 && (
+        <AnalysisViewToggle
+          view={activeView}
+          shotCount={shots.length}
+          callCount={exchanges.length}
+          onChange={setView}
+        />
+      )}
+      {info ? (
+        <AnalysisShotList
+          shots={shots}
+          sourceDurationSeconds={info.sourceDurationSeconds}
+        />
+      ) : (
+        <div className="analysis-empty">
+          <span>Analysis pending</span>
+          <p>Run the connected Analyze cell to populate normalized shots.</p>
+        </div>
+      )}
+      {info && exchanges.length > 0 && (
+        <AnalysisLlmExchanges
+          key={effectiveArtifactId}
+          analysisInfo={info}
+          exchanges={exchanges}
+        />
+      )}
     </div>
   )
 }

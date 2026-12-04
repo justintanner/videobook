@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PostView } from '../../server/src/posts/post-contract'
-import { postPreviewAspect, postProgressCurrent, postProgressSteps } from './post-progress'
+import { postClipDuration, postClipShape, postPreviewAspect, postProgressCurrent, postProgressSteps } from './post-progress'
 
 function postView(caption: string, runtime: Partial<PostView['runtime']> = {}, source = true): PostView {
   return {
@@ -62,5 +62,14 @@ describe('post progress', () => {
     expect(postPreviewAspect(1920, 1080)).toBe('1920 / 1080')
     expect(postPreviewAspect(null, 1080)).toBe('9 / 16')
     expect(postPreviewAspect(undefined, undefined)).toBe('9 / 16')
+  })
+
+  it('labels the clip by its whole-second length and its pixel size', () => {
+    expect(postClipDuration(14.4)).toBe('0:14')
+    expect(postClipDuration(75.6)).toBe('1:16')
+    expect(postClipDuration(0)).toBeNull()
+    expect(postClipDuration(null)).toBeNull()
+    expect(postClipShape(1080, 1920)).toBe('1080×1920')
+    expect(postClipShape(1080, null)).toBeNull()
   })
 })
