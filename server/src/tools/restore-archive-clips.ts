@@ -5,7 +5,7 @@ import { indexKey } from "../archive-b2.js";
 import type { ArchiveIndex } from "../archive-b2.js";
 import { getArchiveStore } from "../archive-store.js";
 import { queue } from "../queue.js";
-import type { ToolDef } from "./tool-def.js";
+import type { ToolDef, ToolResult } from "./tool-def.js";
 
 const MAX_RESTORE_IDS = 25;
 const ARCHIVE_ID_RE = /^[a-f0-9]{64}$/i;
@@ -128,6 +128,92 @@ async function existingArchiveAssets(
   return out;
 }
 
+const restoreChains = new Map<string, Promise<unknown>>();
+
+async function oneRestoreAtATime<T>(bookId: string, restore: () => Promise<T>): Promise<T> {
+  const next = (restoreChains.get(bookId) ?? Promise.resolve()).then(restore);
+  restoreChains.set(bookId, next.catch(() => undefined));
+  return await next;
+}
+
+async function restoreIndices(
+  engine: Engine,
+  bookId: string,
+  indices: ArchiveIndex[],
+  skipExisting: boolean,
+): Promise<ToolResult> {
+  const existing = skipExisting
+    ? await existingArchiveAssets(engine, indices.map((index) => index.archive_id))
+    : new Map<string, string>();
+  const targets = new Map<string, ArchiveMediaTarget>();
+  for (const index of indices) {
+    if (existing.has(index.archive_id)) continue;
+    const target = archiveMediaTarget(index);
+    if (!target) return toolError(`Archive media type is not supported: ${index.media.filename}`);
+    targets.set(index.archive_id, target);
+  }
+  const restored: Array<{ archive_id: string; asset_id: string; job_id: string }> = [];
+  const skipped: Array<{ archive_id: string; asset_id: string; reason: string }> = [];
+
+  for (const index of indices) {
+    const existingAssetId = existing.get(index.archive_id);
+    if (existingAssetId) {
+      skipped.push({ archive_id: index.archive_id, asset_id: existingAssetId, reason: "already_restored" });
+      continue;
+    }
+
+    const target = targets.get(index.archive_id)!;
+
+    const created = await engine.artifacts.create(target.kind, archiveAssetName(index));
+    if (!created.ok) return toolError(created.error.message);
+
+    const writeArchive = await engine.metadata.artifacts.write(created.value.artifactId, "archive", archiveMetadata(index));
+    if (!writeArchive.ok) {
+      await engine.artifacts.delete(created.value.artifactId).catch(() => undefined);
+      return toolError(writeArchive.error.message);
+    }
+
+    const jobId = `restore-archive-${created.value.artifactId}-${Date.now()}`;
+    try {
+      await queue.enqueue(jobId, {
+        type: "restore_archive_clip",
+        bookId,
+        assetId: created.value.artifactId,
+        assetDir: created.value.path,
+        archiveId: index.archive_id,
+        mediaKey: index.media.key,
+        filename: target.filename,
+        contentType: index.media.content_type,
+        mediaKind: target.kind,
+        title: index.title,
+        duration: index.duration,
+        topics: tagLabels(index.topics),
+        people: tagLabels(index.people),
+      } as unknown as Record<string, unknown>);
+    } catch (error) {
+      await engine.artifacts.delete(created.value.artifactId).catch(() => undefined);
+      return toolError(error instanceof Error ? error.message : String(error));
+    }
+
+    restored.push({
+      archive_id: index.archive_id,
+      asset_id: created.value.artifactId,
+      job_id: jobId,
+    });
+  }
+
+  return {
+    content: [{
+      type: "text" as const,
+      text: JSON.stringify({
+        status: restored.length > 0 ? "enqueued" : "noop",
+        restored,
+        skipped,
+      }),
+    }],
+  };
+}
+
 export function restoreArchiveClipsDef(engine: Engine): ToolDef {
   return {
     name: "restore_archive_clips",
@@ -158,76 +244,7 @@ export function restoreArchiveClipsDef(engine: Engine): ToolDef {
         indices.push(index);
       }
 
-      const existing = skip_existing
-        ? await existingArchiveAssets(engine, indices.map((index) => index.archive_id))
-        : new Map<string, string>();
-      const targets = new Map<string, ArchiveMediaTarget>();
-      for (const index of indices) {
-        if (existing.has(index.archive_id)) continue;
-        const target = archiveMediaTarget(index);
-        if (!target) return toolError(`Archive media type is not supported: ${index.media.filename}`);
-        targets.set(index.archive_id, target);
-      }
-      const restored: Array<{ archive_id: string; asset_id: string; job_id: string }> = [];
-      const skipped: Array<{ archive_id: string; asset_id: string; reason: string }> = [];
-
-      for (const index of indices) {
-        const existingAssetId = existing.get(index.archive_id);
-        if (existingAssetId) {
-          skipped.push({ archive_id: index.archive_id, asset_id: existingAssetId, reason: "already_restored" });
-          continue;
-        }
-
-        const target = targets.get(index.archive_id)!;
-
-        const created = await engine.artifacts.create(target.kind, archiveAssetName(index));
-        if (!created.ok) return toolError(created.error.message);
-
-        const writeArchive = await engine.metadata.artifacts.write(created.value.artifactId, "archive", archiveMetadata(index));
-        if (!writeArchive.ok) {
-          await engine.artifacts.delete(created.value.artifactId).catch(() => undefined);
-          return toolError(writeArchive.error.message);
-        }
-
-        const jobId = `restore-archive-${created.value.artifactId}-${Date.now()}`;
-        try {
-          await queue.enqueue(jobId, {
-            type: "restore_archive_clip",
-            bookId: book_id,
-            assetId: created.value.artifactId,
-            assetDir: created.value.path,
-            archiveId: index.archive_id,
-            mediaKey: index.media.key,
-            filename: target.filename,
-            contentType: index.media.content_type,
-            mediaKind: target.kind,
-            title: index.title,
-            duration: index.duration,
-            topics: tagLabels(index.topics),
-            people: tagLabels(index.people),
-          } as unknown as Record<string, unknown>);
-        } catch (error) {
-          await engine.artifacts.delete(created.value.artifactId).catch(() => undefined);
-          return toolError(error instanceof Error ? error.message : String(error));
-        }
-
-        restored.push({
-          archive_id: index.archive_id,
-          asset_id: created.value.artifactId,
-          job_id: jobId,
-        });
-      }
-
-      return {
-        content: [{
-          type: "text" as const,
-          text: JSON.stringify({
-            status: restored.length > 0 ? "enqueued" : "noop",
-            restored,
-            skipped,
-          }),
-        }],
-      };
+      return await oneRestoreAtATime(book_id, () => restoreIndices(engine, book_id, indices, skip_existing));
     },
   };
 }
