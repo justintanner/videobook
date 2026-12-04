@@ -3051,7 +3051,7 @@ describe('chat composer browser flow', () => {
         .getByRole('button', { name: option, exact: true })
         .click()
       expect(await pressed('Destination', 'X')).toBe('true')
-      expect(await review.locator('.confirm-sheet-address').textContent()).toBe('@a1')
+      expect(await review.locator('.dock-address').textContent()).toBe('@a1')
       expect(await review.getByLabel('Action settings').count()).toBe(0)
 
       const postPreview = review.getByLabel('X post preview')
