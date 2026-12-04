@@ -1,6 +1,6 @@
-import type { ChangeEvent, ReactNode } from 'react'
+import { useId, type ChangeEvent, type ReactNode } from 'react'
+import { ChevronDown } from 'lucide-react'
 import type { CaptionEdit } from '../../../../server/src/captions/edits'
-import { DEFAULT_CAPTION_POSITIONS } from '../../../../server/src/captions/layout'
 import {
   CAPTION_ASPECTS,
   CAPTION_FONT_SCALE_RANGE,
@@ -14,10 +14,26 @@ import {
 } from '../../../../server/src/captions/model'
 import { SUBTITLE_LANGUAGE_NAMES } from '../../../../server/src/subtitle-languages'
 import type { SubtitleLineProgress } from '@/videobook/subtitles-model'
-import type { SubtitlePositionTarget } from './SubtitlesPreview'
+import {
+  captionAspectLabel,
+  facesSummary,
+  languagesSummary,
+  offsetLabel,
+  positionSummary,
+  SUBTITLE_PRESET_LABELS,
+  subtitlePercent,
+  subtitlePosition,
+  timingSummary,
+  type SubtitlePositionTarget,
+  type SubtitlesPanelProps,
+  type SubtitlesSection,
+} from './subtitles-sections'
+import { Segmented, SettingRow, Swatch, Toggle } from './SubtitlesFields'
 import { SubtitlesTranslationLines } from './SubtitlesTranslationLines'
 
 type Edit = (edits: CaptionEdit[], coalesce?: string | null) => boolean
+type SetStyle = (patch: Partial<CaptionStyle>, coalesce?: string | null) => void
+type GroupHeading = 'toggle' | 'label' | 'none'
 
 type SubtitlesControlsProps = {
   document: CaptionDocument
@@ -29,6 +45,12 @@ type SubtitlesControlsProps = {
   disabled: boolean
   busy: boolean
   lineProgress: SubtitleLineProgress[]
+  sections: readonly SubtitlesSection[]
+  collapsible: boolean
+  expanded: ReadonlySet<SubtitlesSection>
+  showStyle: boolean
+  panel: SubtitlesPanelProps | undefined
+  onToggleSection: (section: SubtitlesSection) => void
   onEdit: Edit
   onTranslateLines: (again: boolean) => void
   onLanguage: (language: string) => void
@@ -37,75 +59,127 @@ type SubtitlesControlsProps = {
   onAnalyzeRegions: () => void
 }
 
-const PRESET_LABELS: Record<CaptionStyle['preset'], string> = { karaoke: 'Karaoke', stack: 'Stack', punch: 'Punch' }
 const MOTION_LABELS: Record<CaptionStyle['motion'], string> = { pop: 'Pop', slam: 'Slam', rise: 'Rise' }
+const BACKGROUND_LABELS: Record<CaptionStyle['background'], string> = { blur: 'Blurred fill', black: 'Black bars' }
+const TARGET_LABELS: Record<SubtitlePositionTarget, string> = { all: 'All phrases', phrase: 'Selected phrase' }
+const ASPECT_LABELS = Object.fromEntries(CAPTION_ASPECTS.map((aspect) => [aspect, captionAspectLabel(aspect)])) as Record<CaptionAspect, string>
+const SECTION_TITLES: Record<SubtitlesSection, string> = {
+  look: 'Look',
+  position: 'Position',
+  timing: 'Timing',
+  languages: 'Languages',
+  faces: 'Faces & text',
+}
+const SECTION_NAMES: Record<SubtitlesSection, string> = {
+  look: 'Look',
+  position: 'Position',
+  timing: 'Timing',
+  languages: 'Languages',
+  faces: 'Faces and on-screen text',
+}
 
-function Segmented<T extends string>({ label, value, options, labels, disabled, onChange }: {
-  label: string
-  value: T
-  options: readonly T[]
-  labels: Record<T, string>
-  disabled: boolean
-  onChange: (value: T) => void
+function groupHeading(section: SubtitlesSection, index: number, collapsible: boolean): GroupHeading {
+  if (collapsible) return section === 'look' ? 'label' : 'toggle'
+  return index === 0 ? 'none' : 'label'
+}
+
+function SettingsGroup({ section, heading, summary, expanded, onToggle, children }: {
+  section: SubtitlesSection
+  heading: GroupHeading
+  summary: string
+  expanded: boolean
+  onToggle: () => void
+  children: ReactNode
 }) {
+  const bodyId = useId()
+  const open = heading !== 'toggle' || expanded
   return (
-    <div className="subtitles-segmented" role="group" aria-label={label}>
-      {options.map((option) => (
-        <button key={option} type="button" aria-pressed={option === value} disabled={disabled} onClick={() => onChange(option)}>
-          {labels[option]}
+    <section className="subtitles-group" data-section={section} aria-label={SECTION_NAMES[section]}>
+      {heading === 'label' && <span className="confirm-section-label">{SECTION_TITLES[section]}</span>}
+      {heading === 'toggle' && (
+        <button type="button" className="subtitles-group-toggle" aria-expanded={expanded} aria-controls={expanded ? bodyId : undefined} onClick={onToggle}>
+          <span className="subtitles-group-title">{SECTION_TITLES[section]}</span>
+          <span className="subtitles-group-summary">{summary}</span>
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
-      ))}
-    </div>
-  )
-}
-
-function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="subtitles-switch">
-      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-      <span>{label}</span>
-    </label>
-  )
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="subtitles-field">
-      <span>{label}</span>
-      {children}
-    </label>
-  )
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="subtitles-group" aria-label={title}>
-      <span className="confirm-section-label">{title}</span>
-      {children}
+      )}
+      {open && <div className="subtitles-group-body" id={bodyId}>{children}</div>}
     </section>
   )
 }
 
-function positionValue(document: CaptionDocument, target: SubtitlePositionTarget, phraseId: string | null): { value: number; explicit: boolean } {
-  const aspect = document.aspect
-  const global = document.positions[aspect]
-  if (target === 'phrase' && phraseId) {
-    const own = document.phrases.find((phrase) => phrase.id === phraseId)?.positions[aspect]
-    if (own !== undefined) return { value: own, explicit: true }
-  }
-  if (target === 'all' && global !== undefined) return { value: global, explicit: true }
-  return { value: global ?? DEFAULT_CAPTION_POSITIONS[aspect], explicit: false }
+function LookControls({ style, disabled, showStyle, setStyle }: { style: CaptionStyle; disabled: boolean; showStyle: boolean; setStyle: SetStyle }) {
+  return (
+    <>
+      {showStyle && (
+        <SettingRow label="Style">
+          <Segmented label="Subtitle style" value={style.preset} options={CAPTION_PRESETS} labels={SUBTITLE_PRESET_LABELS} disabled={disabled} onChange={(preset) => setStyle({ preset })} />
+        </SettingRow>
+      )}
+      {style.preset !== 'karaoke' && (
+        <SettingRow label="Entrance">
+          <Segmented label="Word entrance" value={style.motion} options={CAPTION_MOTIONS} labels={MOTION_LABELS} disabled={disabled} onChange={(motion) => setStyle({ motion })} />
+        </SettingRow>
+      )}
+      <SettingRow label="Fill">
+        <Segmented label="Padding" value={style.background} options={['blur', 'black'] as const} labels={BACKGROUND_LABELS} disabled={disabled} onChange={(background) => setStyle({ background })} />
+      </SettingRow>
+      <SettingRow label="Size" value={`${Math.round(style.fontScale * 100)}%`}>
+        <input
+          type="range"
+          min={CAPTION_FONT_SCALE_RANGE.min}
+          max={CAPTION_FONT_SCALE_RANGE.max}
+          step={0.05}
+          value={style.fontScale}
+          disabled={disabled}
+          aria-label="Subtitle size"
+          onChange={(event) => setStyle({ fontScale: Number(event.target.value) }, 'font-scale')}
+        />
+      </SettingRow>
+      <SettingRow label="Colors">
+        <div className="subtitles-swatches">
+          <Swatch label="Text" ariaLabel="Text color" value={style.textColor} disabled={disabled} onChange={(textColor) => setStyle({ textColor }, 'text-color')} />
+          <Swatch label="Highlight" ariaLabel="Highlight color" value={style.highlightColor} disabled={disabled} onChange={(highlightColor) => setStyle({ highlightColor }, 'highlight-color')} />
+          <Swatch label="Outline" ariaLabel="Outline color" value={style.outlineColor} disabled={disabled} onChange={(outlineColor) => setStyle({ outlineColor }, 'outline-color')} />
+        </div>
+      </SettingRow>
+      <SettingRow label="Outline" value={`${style.outlineWidth}px`}>
+        <input
+          type="range"
+          min={CAPTION_OUTLINE_RANGE.min}
+          max={CAPTION_OUTLINE_RANGE.max}
+          step={1}
+          value={style.outlineWidth}
+          disabled={disabled}
+          aria-label="Outline width"
+          onChange={(event) => setStyle({ outlineWidth: Number(event.target.value) }, 'outline-width')}
+        />
+      </SettingRow>
+      <div className="subtitles-toggles">
+        <Toggle label="Shadow" checked={style.shadow} disabled={disabled} onChange={(shadow) => setStyle({ shadow })} />
+        <Toggle label="Uppercase" checked={style.uppercase} disabled={disabled} onChange={(uppercase) => setStyle({ uppercase })} />
+        {style.preset !== 'karaoke' && <Toggle label="Size by vocal energy" checked={style.energySizing} disabled={disabled} onChange={(energySizing) => setStyle({ energySizing })} />}
+      </div>
+    </>
+  )
 }
 
-export function SubtitlesControls(props: SubtitlesControlsProps) {
-  const { document, disabled, onEdit, selectedPhraseId, positionTarget } = props
-  const style = document.style
-  const setStyle = (patch: Partial<CaptionStyle>, coalesce: string | null = null) => onEdit([{ op: 'set_style', style: patch }], coalesce)
-  const phraseTarget = positionTarget === 'phrase' && selectedPhraseId !== null
-  const position = positionValue(document, phraseTarget ? 'phrase' : 'all', selectedPhraseId)
+function PositionControls({ document, disabled, phraseTarget, positionTarget, selectedPhraseId, guides, onEdit, onPositionTarget, onGuides }: {
+  document: CaptionDocument
+  disabled: boolean
+  phraseTarget: boolean
+  positionTarget: SubtitlePositionTarget
+  selectedPhraseId: string | null
+  guides: boolean
+  onEdit: Edit
+  onPositionTarget: (target: SubtitlePositionTarget) => void
+  onGuides: (guides: boolean) => void
+}) {
+  const position = subtitlePosition(document, phraseTarget ? 'phrase' : 'all', selectedPhraseId)
+  const waiting = positionTarget === 'phrase' && !selectedPhraseId
   const setPosition = (y: number | null, coalesce: string | null) => {
-    const edit: CaptionEdit = phraseTarget
-      ? { op: 'set_phrase_position', phrase_id: selectedPhraseId!, y }
+    const edit: CaptionEdit = phraseTarget && selectedPhraseId
+      ? { op: 'set_phrase_position', phrase_id: selectedPhraseId, y }
       : { op: 'set_position', y }
     onEdit([edit], coalesce)
   }
@@ -113,146 +187,190 @@ export function SubtitlesControls(props: SubtitlesControlsProps) {
     const value = Number(event.target.value)
     if (Number.isFinite(value)) setPosition(Math.max(0, Math.min(100, value)) / 100, `position:${phraseTarget ? selectedPhraseId : 'all'}`)
   }
-  const estimated = document.wordTiming === 'estimated'
-
   return (
-    <div className="subtitles-controls">
-      <Group title="Look">
-        <Segmented label="Subtitle style" value={style.preset} options={CAPTION_PRESETS} labels={PRESET_LABELS} disabled={disabled} onChange={(preset) => setStyle({ preset })} />
-        {style.preset !== 'karaoke' && (
-          <Segmented label="Word entrance" value={style.motion} options={CAPTION_MOTIONS} labels={MOTION_LABELS} disabled={disabled} onChange={(motion) => setStyle({ motion })} />
-        )}
-        <Field label={`Size ${Math.round(style.fontScale * 100)}%`}>
-          <input
-            type="range"
-            min={CAPTION_FONT_SCALE_RANGE.min}
-            max={CAPTION_FONT_SCALE_RANGE.max}
-            step={0.05}
-            value={style.fontScale}
-            disabled={disabled}
-            aria-label="Subtitle size"
-            onChange={(event) => setStyle({ fontScale: Number(event.target.value) }, 'font-scale')}
-          />
-        </Field>
-        <div className="subtitles-colors">
-          <Field label="Text"><input type="color" value={style.textColor.toLowerCase()} disabled={disabled} aria-label="Text color" onChange={(event) => setStyle({ textColor: event.target.value.toUpperCase() }, 'text-color')} /></Field>
-          <Field label="Highlight"><input type="color" value={style.highlightColor.toLowerCase()} disabled={disabled} aria-label="Highlight color" onChange={(event) => setStyle({ highlightColor: event.target.value.toUpperCase() }, 'highlight-color')} /></Field>
-          <Field label="Outline"><input type="color" value={style.outlineColor.toLowerCase()} disabled={disabled} aria-label="Outline color" onChange={(event) => setStyle({ outlineColor: event.target.value.toUpperCase() }, 'outline-color')} /></Field>
-        </div>
-        <Field label={`Outline ${style.outlineWidth}px`}>
-          <input
-            type="range"
-            min={CAPTION_OUTLINE_RANGE.min}
-            max={CAPTION_OUTLINE_RANGE.max}
-            step={1}
-            value={style.outlineWidth}
-            disabled={disabled}
-            aria-label="Outline width"
-            onChange={(event) => setStyle({ outlineWidth: Number(event.target.value) }, 'outline-width')}
-          />
-        </Field>
-        <Segmented label="Padding" value={style.background} options={['blur', 'black'] as const} labels={{ blur: 'Blurred fill', black: 'Black bars' }} disabled={disabled} onChange={(background) => setStyle({ background })} />
-        <div className="subtitles-switches">
-          <Switch label="Shadow" checked={style.shadow} disabled={disabled} onChange={(shadow) => setStyle({ shadow })} />
-          <Switch label="Uppercase" checked={style.uppercase} disabled={disabled} onChange={(uppercase) => setStyle({ uppercase })} />
-          {style.preset !== 'karaoke' && <Switch label="Size by vocal energy" checked={style.energySizing} disabled={disabled} onChange={(energySizing) => setStyle({ energySizing })} />}
-        </div>
-      </Group>
-
-      <Group title="Position">
+    <>
+      <SettingRow label="Applies to">
         <Segmented
           label="Position applies to"
           value={phraseTarget ? 'phrase' : 'all'}
           options={['all', 'phrase'] as const}
-          labels={{ all: 'All phrases', phrase: 'Selected phrase' }}
+          labels={TARGET_LABELS}
           disabled={disabled}
-          onChange={(target) => props.onPositionTarget(target)}
+          onChange={onPositionTarget}
         />
+      </SettingRow>
+      <SettingRow label="From top">
         <div className="subtitles-position">
           <input
             type="range"
             min={0}
             max={100}
             step={0.5}
-            value={Math.round(position.value * 1000) / 10}
-            disabled={disabled || (positionTarget === 'phrase' && !selectedPhraseId)}
+            value={subtitlePercent(position.value)}
+            disabled={disabled || waiting}
             aria-label={phraseTarget ? 'Selected phrase vertical position, percent from top' : 'Subtitle vertical position, percent from top'}
             onChange={percentChange}
           />
-          <input
-            type="number"
-            min={0}
-            max={100}
-            step={0.5}
-            value={Math.round(position.value * 1000) / 10}
-            disabled={disabled || (positionTarget === 'phrase' && !selectedPhraseId)}
-            aria-label="Vertical position in percent"
-            onChange={percentChange}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.preventDefault()
-            }}
-          />
-          <button type="button" disabled={disabled || !position.explicit} onClick={() => setPosition(null, null)}>
-            {phraseTarget ? 'Use all-phrase position' : 'Automatic'}
-          </button>
+          <span className="subtitles-percent">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={0.5}
+              value={subtitlePercent(position.value)}
+              disabled={disabled || waiting}
+              aria-label="Vertical position in percent"
+              onChange={percentChange}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.preventDefault()
+              }}
+            />
+            <span aria-hidden="true">%</span>
+          </span>
         </div>
-        {positionTarget === 'phrase' && !selectedPhraseId && <p className="subtitles-muted">Select a phrase in the transcript or drag one in the preview.</p>}
-        <div className="subtitles-switches">
-          <Switch label="Safe-area guides" checked={props.guides} disabled={false} onChange={props.onGuides} />
+      </SettingRow>
+      <div className="confirm-actions-row subtitles-position-actions">
+        <button type="button" disabled={disabled || !position.explicit} onClick={() => setPosition(null, null)}>
+          {phraseTarget ? 'Use all-phrase position' : 'Automatic'}
+        </button>
+        <Toggle label="Safe-area guides" checked={guides} disabled={false} onChange={onGuides} />
+      </div>
+      {waiting && <p className="confirm-help">Select a phrase in the transcript or drag one in the preview.</p>}
+      <SettingRow label="Frame">
+        <Segmented
+          label="Output aspect ratio"
+          value={document.aspect}
+          options={CAPTION_ASPECTS}
+          labels={ASPECT_LABELS}
+          disabled={disabled}
+          onChange={(aspect) => onEdit([{ op: 'set_aspect', aspect }])}
+        />
+      </SettingRow>
+    </>
+  )
+}
+
+function TimingControls({ style, estimated, disabled, setStyle }: { style: CaptionStyle; estimated: boolean; disabled: boolean; setStyle: SetStyle }) {
+  return (
+    <>
+      <div className="subtitles-toggles">
+        <Toggle label="Snap words to vocal onsets" checked={style.snapToOnsets} disabled={disabled || estimated} onChange={(snapToOnsets) => setStyle({ snapToOnsets })} />
+      </div>
+      <SettingRow label="Offset" value={offsetLabel(style.offsetMs)}>
+        <input
+          type="range"
+          min={-MAX_CAPTION_OFFSET_MS}
+          max={MAX_CAPTION_OFFSET_MS}
+          step={10}
+          value={style.offsetMs}
+          disabled={disabled}
+          aria-label="Subtitle timing offset in milliseconds"
+          onChange={(event) => setStyle({ offsetMs: Number(event.target.value) }, 'offset')}
+        />
+      </SettingRow>
+      {estimated && <p className="confirm-help">Translated subtitles use estimated word timing, so words are not highlighted one by one.</p>}
+    </>
+  )
+}
+
+function LanguageControls({ document, language, disabled, onLanguage }: { document: CaptionDocument; language: string; disabled: boolean; onLanguage: (language: string) => void }) {
+  return (
+    <SettingRow label="Language">
+      <select value={language} disabled={disabled} aria-label="Subtitle language" onChange={(event) => onLanguage(event.target.value)}>
+        <option value="original">Original{document.sourceLanguage ? ` (${document.sourceLanguage})` : ''}</option>
+        {Object.entries(SUBTITLE_LANGUAGE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+      </select>
+    </SettingRow>
+  )
+}
+
+function FacesControls({ style, disabled, regionsStatus, setStyle, onAnalyzeRegions }: {
+  style: CaptionStyle
+  disabled: boolean
+  regionsStatus: string | null
+  setStyle: SetStyle
+  onAnalyzeRegions: () => void
+}) {
+  return (
+    <>
+      <div className="subtitles-toggles">
+        <Toggle label="Avoid faces" checked={style.avoidFaces} disabled={disabled} onChange={(avoidFaces) => setStyle({ avoidFaces })} />
+        <Toggle label="Avoid on-screen text" checked={style.avoidText} disabled={disabled} onChange={(avoidText) => setStyle({ avoidText })} />
+      </div>
+      {regionsStatus === 'unavailable' && <p className="confirm-help">Add OPENAI_API_KEY to detect faces and text; subtitles still work without it.</p>}
+      {(regionsStatus === 'missing' || regionsStatus === 'failed') && (
+        <div className="confirm-actions-row">
+          <button type="button" disabled={disabled} onClick={onAnalyzeRegions}>Check frames for faces and text (OpenAI)</button>
         </div>
-        <Field label="Frame">
-          <select value={document.aspect} disabled={disabled} aria-label="Output aspect ratio" onChange={(event) => onEdit([{ op: 'set_aspect', aspect: event.target.value as CaptionAspect }])}>
-            {CAPTION_ASPECTS.map((aspect) => <option key={aspect} value={aspect}>{aspect}{aspect === '9:16' ? ' · TikTok' : ''}</option>)}
-          </select>
-        </Field>
-      </Group>
+      )}
+      {(regionsStatus === 'queued' || regionsStatus === 'running') && <p className="confirm-help" role="status">Checking frames for faces and text…</p>}
+    </>
+  )
+}
 
-      <Group title="Timing">
-        <div className="subtitles-switches">
-          <Switch label="Snap words to vocal onsets" checked={style.snapToOnsets} disabled={disabled || estimated} onChange={(snapToOnsets) => setStyle({ snapToOnsets })} />
-        </div>
-        <Field label={`Offset ${style.offsetMs > 0 ? '+' : ''}${style.offsetMs} ms`}>
-          <input
-            type="range"
-            min={-MAX_CAPTION_OFFSET_MS}
-            max={MAX_CAPTION_OFFSET_MS}
-            step={10}
-            value={style.offsetMs}
-            disabled={disabled}
-            aria-label="Subtitle timing offset in milliseconds"
-            onChange={(event) => setStyle({ offsetMs: Number(event.target.value) }, 'offset')}
-          />
-        </Field>
-        {estimated && <p className="subtitles-muted">Translated subtitles use estimated word timing, so words are not highlighted one by one.</p>}
-      </Group>
+function sectionSummary(section: SubtitlesSection, props: SubtitlesControlsProps, phraseTarget: boolean): string {
+  const { document } = props
+  if (section === 'position') return positionSummary(document, phraseTarget ? 'phrase' : 'all', props.selectedPhraseId)
+  if (section === 'timing') return timingSummary(document.style, document.wordTiming === 'estimated')
+  if (section === 'languages') return languagesSummary(document, props.language)
+  if (section === 'faces') return facesSummary(document.style)
+  return ''
+}
 
-      <Group title="Language">
-        <select value={props.language} disabled={disabled} aria-label="Subtitle language" onChange={(event) => props.onLanguage(event.target.value)}>
-          <option value="original">Original{document.sourceLanguage ? ` (${document.sourceLanguage})` : ''}</option>
-          {Object.entries(SUBTITLE_LANGUAGE_NAMES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-        </select>
-      </Group>
-
+function SectionControls({ section, props, phraseTarget, setStyle }: { section: SubtitlesSection; props: SubtitlesControlsProps; phraseTarget: boolean; setStyle: SetStyle }) {
+  const { document, disabled } = props
+  if (section === 'look') return <LookControls style={document.style} disabled={disabled} showStyle={props.showStyle} setStyle={setStyle} />
+  if (section === 'position') {
+    return (
+      <PositionControls
+        document={document}
+        disabled={disabled}
+        phraseTarget={phraseTarget}
+        positionTarget={props.positionTarget}
+        selectedPhraseId={props.selectedPhraseId}
+        guides={props.guides}
+        onEdit={props.onEdit}
+        onPositionTarget={props.onPositionTarget}
+        onGuides={props.onGuides}
+      />
+    )
+  }
+  if (section === 'timing') return <TimingControls style={document.style} estimated={document.wordTiming === 'estimated'} disabled={disabled} setStyle={setStyle} />
+  if (section === 'faces') return <FacesControls style={document.style} disabled={disabled} regionsStatus={props.regionsStatus} setStyle={setStyle} onAnalyzeRegions={props.onAnalyzeRegions} />
+  return (
+    <>
+      <LanguageControls document={document} language={props.language} disabled={disabled} onLanguage={props.onLanguage} />
       <SubtitlesTranslationLines
         document={document}
         progress={props.lineProgress}
         disabled={disabled}
         busy={props.busy}
-        onEdit={onEdit}
+        onEdit={props.onEdit}
         onTranslate={props.onTranslateLines}
       />
+    </>
+  )
+}
 
-      <Group title="Faces and on-screen text">
-        <div className="subtitles-switches">
-          <Switch label="Avoid faces" checked={style.avoidFaces} disabled={disabled} onChange={(avoidFaces) => setStyle({ avoidFaces })} />
-          <Switch label="Avoid on-screen text" checked={style.avoidText} disabled={disabled} onChange={(avoidText) => setStyle({ avoidText })} />
-        </div>
-        {props.regionsStatus === 'unavailable' && <p className="subtitles-muted">Add OPENAI_API_KEY to detect faces and text; subtitles still work without it.</p>}
-        {(props.regionsStatus === 'missing' || props.regionsStatus === 'failed') && (
-          <button type="button" disabled={disabled} onClick={props.onAnalyzeRegions}>Check frames for faces and text (OpenAI)</button>
-        )}
-        {(props.regionsStatus === 'queued' || props.regionsStatus === 'running') && <p className="subtitles-muted" role="status">Checking frames for faces and text…</p>}
-      </Group>
+export function SubtitlesControls(props: SubtitlesControlsProps) {
+  const { onEdit, selectedPhraseId, positionTarget } = props
+  const setStyle: SetStyle = (patch, coalesce = null) => onEdit([{ op: 'set_style', style: patch }], coalesce)
+  const phraseTarget = positionTarget === 'phrase' && selectedPhraseId !== null
+  const landmark = props.panel ?? { role: 'region', 'aria-label': 'Look and settings' }
+  return (
+    <div className="subtitles-controls" {...landmark}>
+      {props.sections.map((section, index) => (
+        <SettingsGroup
+          key={section}
+          section={section}
+          heading={groupHeading(section, index, props.collapsible)}
+          summary={sectionSummary(section, props, phraseTarget)}
+          expanded={props.expanded.has(section)}
+          onToggle={() => props.onToggleSection(section)}
+        >
+          <SectionControls section={section} props={props} phraseTarget={phraseTarget} setStyle={setStyle} />
+        </SettingsGroup>
+      ))}
     </div>
   )
 }

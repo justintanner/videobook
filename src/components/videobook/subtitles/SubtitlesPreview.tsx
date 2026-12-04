@@ -10,8 +10,6 @@ import { CAPTION_FONT_URLS } from '@/remotion/caption-font-urls'
 import { formatCaptionTime } from '@/videobook/subtitles-model'
 import { usePlayerFrame, useStageSize } from '../preview-stage'
 
-export type SubtitlePositionTarget = 'all' | 'phrase'
-
 type SubtitlesPreviewProps = {
   document: CaptionDocument
   mediaUrl: string
@@ -19,6 +17,7 @@ type SubtitlesPreviewProps = {
   regions: CaptionRegionFrame[]
   playerRef: RefObject<PlayerRef | null>
   guides: boolean
+  compact: boolean
   selectedPhraseId: string | null
   onFrameChange: (frame: number) => void
   onDragPosition: (centerY: number, phraseId: string) => void
@@ -26,13 +25,27 @@ type SubtitlesPreviewProps = {
 }
 
 type Drag = { pointerId: number; startY: number; startCenter: number; height: number; phraseId: string }
+type StageBox = { width: number; height: number; stacked: boolean }
+type AspectSize = { width: number; height: number }
+
+const TRANSPORT_RESERVE = 20
 
 function percent(value: number): string {
   return `${(value * 100).toFixed(3)}%`
 }
 
+function stageStyle(compact: boolean, stage: StageBox, size: AspectSize): CSSProperties {
+  if (compact) return { aspectRatio: `${size.width} / ${size.height}` }
+  return { width: stage.width || undefined, height: stage.height || undefined }
+}
+
+function previewStyle(compact: boolean, stage: StageBox): CSSProperties | undefined {
+  if (compact || stage.stacked || stage.width === 0) return undefined
+  return { width: stage.width }
+}
+
 export function SubtitlesPreview(props: SubtitlesPreviewProps) {
-  const { document, mediaUrl, source, regions, playerRef, guides, selectedPhraseId } = props
+  const { document, mediaUrl, source, regions, playerRef, guides, compact, selectedPhraseId } = props
   const size = CAPTION_ASPECT_SIZES[document.aspect]
   const fps = document.source.fps
   const durationInFrames = captionDurationInFrames(source.durationSeconds, fps)
@@ -44,7 +57,7 @@ export function SubtitlesPreview(props: SubtitlesPreviewProps) {
   const dragRef = useRef<Drag | null>(null)
   const zone = CAPTION_SAFE_ZONES[document.aspect]
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const stage = useStageSize(containerRef, size, '.confirm-subtitles')
+  const stage = useStageSize(containerRef, size, '.confirm-subtitles', TRANSPORT_RESERVE)
 
   const inputProps = useMemo<CaptionCompositionProps>(() => ({
     videoSrc: mediaUrl,
@@ -101,10 +114,10 @@ export function SubtitlesPreview(props: SubtitlesPreviewProps) {
   } : undefined
 
   return (
-    <div className="subtitles-preview" ref={containerRef} style={stage.stacked || stage.width === 0 ? undefined : { width: stage.width }}>
+    <div className="subtitles-preview" ref={containerRef} style={previewStyle(compact, stage)}>
       <div
-        className="subtitles-stage"
-        style={{ width: stage.width || undefined, height: stage.height || undefined }}
+        className="confirm-stage subtitles-stage"
+        style={stageStyle(compact, stage, size)}
         tabIndex={0}
         role="group"
         aria-label="Subtitle preview. Space plays or pauses; arrow keys step frames."
@@ -147,8 +160,8 @@ export function SubtitlesPreview(props: SubtitlesPreviewProps) {
         </div>
       </div>
       <div className="subtitles-transport">
-        <button type="button" className="subtitles-icon-button" aria-label={playing ? 'Pause' : 'Play'} onClick={() => playerRef.current?.toggle()}>
-          {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+        <button type="button" className="subtitles-transport-button subtitles-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => playerRef.current?.toggle()}>
+          {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
         </button>
         <input
           type="range"
@@ -163,12 +176,12 @@ export function SubtitlesPreview(props: SubtitlesPreviewProps) {
         <span className="subtitles-time" aria-live="off">{formatCaptionTime(time)} / {formatCaptionTime(source.durationSeconds)}</span>
         <button
           type="button"
-          className="subtitles-icon-button"
+          className="subtitles-transport-button subtitles-mute"
           aria-label={muted ? 'Unmute preview' : 'Mute preview'}
           aria-pressed={muted}
           onClick={() => (muted ? playerRef.current?.unmute() : playerRef.current?.mute())}
         >
-          {muted ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+          {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
         </button>
       </div>
     </div>
