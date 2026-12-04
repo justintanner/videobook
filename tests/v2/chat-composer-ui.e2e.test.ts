@@ -2834,8 +2834,8 @@ describe('chat composer browser flow', () => {
     await generationCell.click()
 
     const inspector = page.locator('.inspector')
-    await inspector.locator('.inspector-cell-address').waitFor({ state: 'visible' })
-    expect(await inspector.locator('.inspector-cell-address').textContent()).toBe('@b1')
+    await inspector.locator('.dock-header .dock-address').waitFor({ state: 'visible' })
+    expect(await inspector.locator('.dock-header .dock-address').textContent()).toBe('@b1')
     // The grid address is the cell handle, so the compact header carries no
     // editable identity field of its own.
     expect(await inspector.locator('header input, header textarea').count()).toBe(0)

@@ -303,6 +303,40 @@
   cursor: progress;
 }
 
+.dock-signal {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+}
+
+.dock-signal > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--green);
+  animation: dock-signal 1.2s ease-in-out infinite;
+}
+
+.dock-signal > i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.dock-signal > i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes dock-signal {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 .dock-close {
   display: inline-flex;
   height: 32px;
@@ -570,5 +604,19 @@
 
   .dock-close > .dock-close-icon {
     display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-signal > i {
+    animation: none;
+  }
+
+  .dock-signal > i:nth-child(2) {
+    opacity: 0.6;
+  }
+
+  .dock-signal > i:nth-child(3) {
+    opacity: 0.3;
   }
 }

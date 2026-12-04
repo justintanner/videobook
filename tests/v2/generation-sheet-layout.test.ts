@@ -299,8 +299,8 @@ describe('generation sheet layout', () => {
   })
 
   it('keeps the dock signal dots still for people who reduce motion', () => {
-    const [, inspector] = stylesheets[3]!
-    const reduced = inspector.slice(inspector.indexOf('@media (prefers-reduced-motion: reduce) {'))
+    const header = readFileSync(new URL('../../src/components/videobook/dock/DockHeader.css', import.meta.url), 'utf8')
+    const reduced = header.slice(header.indexOf('@media (prefers-reduced-motion: reduce) {'))
     expect(reduced).toMatch(/\.dock-signal > i \{\s*animation: none;/u)
   })
 
