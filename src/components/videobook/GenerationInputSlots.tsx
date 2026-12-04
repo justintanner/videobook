@@ -183,6 +183,7 @@ function SlotChip({
     <li
       className="generation-slot-chip"
       data-drop={marker}
+      onDragEnter={column ? (event) => handlers.dragOver(event, { target, index: rowIndex(event, index) }) : undefined}
       onDragOver={column ? (event) => handlers.dragOver(event, { target, index: rowIndex(event, index) }) : undefined}
       onDrop={column ? (event) => handlers.drop(event, { target, index: rowIndex(event, index) }) : undefined}
     >
@@ -263,6 +264,7 @@ function SlotSection({
       data-target={spec.target}
       data-refused={hover?.error ? 'true' : undefined}
       data-hover={hover && !hover.error ? 'true' : undefined}
+      onDragEnter={(event) => handlers.dragOver(event, end)}
       onDragOver={(event) => handlers.dragOver(event, end)}
       onDrop={(event) => handlers.drop(event, end)}
     >

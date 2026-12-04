@@ -1,5 +1,5 @@
 import { useState, type FocusEvent, type KeyboardEvent } from 'react'
-import { ChevronLeft, ChevronRight, History, Pin, Search, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListFilter, Pin, Search, X } from 'lucide-react'
 import {
   filterPromptHistory,
   pinnedFirst,
@@ -72,7 +72,7 @@ function HistoryRow({
         title={pinned ? 'Unpin prompt' : 'Pin prompt'}
         onClick={onPin}
       >
-        <Pin size={11} aria-hidden="true" />
+        <Pin size={13} aria-hidden="true" />
       </button>
     </li>
   )
@@ -108,23 +108,23 @@ function HistoryPopover({ history }: { history: PromptHistoryControl }) {
   }
 
   return (
-    <div className="prompt-history-popover" role="dialog" aria-label="Prompt history" onKeyDown={onKeyDown}>
+    <div className="prompt-history-popover" role="dialog" aria-label="Past prompts" onKeyDown={onKeyDown}>
       <div className="prompt-history-head">
         <div className="prompt-history-title">
-          <span className="dock-section-label">Prompt history</span>
+          <span className="dock-section-label">Past prompts</span>
           <span className="prompt-history-faint">newest first</span>
           <button
             type="button"
             className="prompt-history-icon"
-            aria-label="Close history"
+            aria-label="Close past prompts"
             onClick={history.close}
           >
-            <X size={10} aria-hidden="true" />
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
         <div className="prompt-history-filters">
           <label className="prompt-history-search">
-            <Search size={11} aria-hidden="true" />
+            <Search size={14} aria-hidden="true" />
             <input
               type="search"
               aria-label="Search prompts"
@@ -201,7 +201,7 @@ export function PromptHistoryControls({ history, disabled = false }: PromptHisto
     <div className="prompt-history-controls" onBlur={closeOnBlur}>
       {history.stepping && (
         <span className="prompt-history-status" role="status">
-          History {history.position} · esc restores draft
+          Past prompt {history.position} · esc restores draft
         </span>
       )}
       <span className="prompt-history-steppers">
@@ -214,7 +214,7 @@ export function PromptHistoryControls({ history, disabled = false }: PromptHisto
           disabled={off || !history.canOlder}
           onClick={history.older}
         >
-          <ChevronLeft size={12} aria-hidden="true" />
+          <ChevronLeft size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -225,7 +225,7 @@ export function PromptHistoryControls({ history, disabled = false }: PromptHisto
           disabled={off || !history.canNewer}
           onClick={history.newer}
         >
-          <ChevronRight size={12} aria-hidden="true" />
+          <ChevronRight size={14} aria-hidden="true" />
         </button>
       </span>
       <button
@@ -236,8 +236,8 @@ export function PromptHistoryControls({ history, disabled = false }: PromptHisto
         disabled={off}
         onClick={history.toggleOpen}
       >
-        <History size={11} aria-hidden="true" />
-        <span>History</span>
+        <ListFilter size={14} aria-hidden="true" />
+        <span>Past prompts</span>
         {history.entries && <span className="prompt-history-count">{history.entries.length}</span>}
       </button>
       {history.open && <HistoryPopover history={history} />}

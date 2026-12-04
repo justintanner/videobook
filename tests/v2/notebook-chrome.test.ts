@@ -316,10 +316,9 @@ describe('notebook chrome tokens', () => {
       .toBe(`'inputs dolt mcp'`)
     expect(declaration(source, 'grid-template-columns'))
       .toBe('var(--generation-review-inputs-width) minmax(0, 1fr) minmax(0, 1fr)')
-    expect(declaration(editor, '--generation-review-inputs-width')).toBe('minmax(220px, min(22%, 300px))')
-    expect(declaration(rule(generationCss, ".confirm-generation[data-inputs='slots']"), '--generation-review-inputs-width'))
-      .toBe('minmax(240px, min(26%, 360px))')
-    expect(declaration(editor, '--generation-review-payload-width')).toBe('minmax(260px, min(28%, 380px))')
+    expect(declaration(editor, '--generation-review-inputs-width')).toBe('minmax(260px, 340px)')
+    expect(declaration(editor, '--generation-review-payload-width')).toBe('minmax(280px, 380px)')
+    expect(declaration(editor, 'gap')).toBe('16px')
     const touch = braceBlock(generationCss, generationCss.indexOf('@media (pointer: coarse) and (min-width: 901px) {'))
     expect(declaration(rule(touch, ".confirm-generation[data-view='form']"), 'grid-template-areas').replace(/\s+/g, ' '))
       .toBe(`'inputs editor' 'inputs source'`)
@@ -337,23 +336,19 @@ describe('notebook chrome tokens', () => {
     expect(css).not.toContain('.confirm-generation')
   })
 
-  it('sizes generation review source cards from a shared token', () => {
-    const review = rule(generationCss, '.confirm-generation')
-    expect(pixelCount(
-      declaration(review, '--generation-review-source-preview-size'),
-    )).toBe(48)
+  it('sizes generation review source cards like the dock input slots', () => {
     const preview = rule(generationCss, '.generation-review-source-preview')
-    expect(declaration(preview, 'min-height'))
-      .toBe('var(--generation-review-source-preview-size)')
+    expect(declaration(preview, 'width')).toBe('64px')
+    expect(declaration(preview, 'height')).toBe('36px')
     const media = rule(
       generationCss,
       '.generation-review-source-preview > .media-library-asset-placeholder',
     )
-    expect(declaration(media, 'height'))
-      .toBe('var(--generation-review-source-preview-size)')
+    expect(declaration(media, 'height')).toBe('36px')
     expect(declaration(media, 'object-fit')).toBe('cover')
+    expect(declaration(rule(generationCss, '.generation-review-source'), 'min-height')).toBe('48px')
     expect(declaration(rule(generationCss, '.generation-review-text-input'), 'min-height'))
-      .toBe('64px')
+      .toBe('48px')
     expect(declaration(rule(generationCss, '.generation-review-source-add'), 'min-height'))
       .toBe('40px')
   })

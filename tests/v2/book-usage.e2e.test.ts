@@ -24,30 +24,37 @@ interface CellCostLayout {
   panelHeights: number[]
   panelBottom: number
   formBottom: number
-  costTop: number
-  costBottom: number
-  costHeight: number
+  footerTop: number
+  footerBottom: number
+  footerHeight: number
   bodyBottom: number
   open: boolean
+  callsBottom: number | null
   lastCallInside: boolean
 }
 
 function cellCostLayout(): CellCostLayout {
+  const inspector = document.querySelector<HTMLElement>('.generation-cell-inspector')!
+  inspector.scrollTop = inspector.scrollHeight
   const box = (selector: string): DOMRect => document.querySelector(selector)!.getBoundingClientRect()
   const panels = [...document.querySelectorAll('.generation-cell-inspector .confirm-generation > .dock-section:not([hidden])')]
     .map((panel) => panel.getBoundingClientRect())
-  const cost = box('.generation-cell-inspector > .usage-cost-scopes')
+  const footer = box('.generation-cell-inspector > .cell-dock-footer')
+  const calls = document.querySelector('.generation-cell-inspector .cell-footer-cost .usage-cost-details[open] > .usage-cost-calls')
+    ?.getBoundingClientRect()
   const lastCall = [...document.querySelectorAll('.generation-cell-inspector .usage-cost-call')].at(-1)?.getBoundingClientRect()
   return {
     panelHeights: panels.map((panel) => panel.height),
     panelBottom: Math.max(...panels.map((panel) => panel.bottom)),
     formBottom: box('.generation-cell-form').bottom,
-    costTop: cost.top,
-    costBottom: cost.bottom,
-    costHeight: cost.height,
-    bodyBottom: box('.generation-cell-inspector').bottom,
+    footerTop: footer.top,
+    footerBottom: footer.bottom,
+    footerHeight: footer.height,
+    bodyBottom: inspector.getBoundingClientRect().bottom,
     open: document.querySelector<HTMLDetailsElement>('.generation-cell-inspector .usage-cost-details')?.open === true,
-    lastCallInside: lastCall !== undefined && lastCall.top >= cost.top - 1 && lastCall.bottom <= cost.bottom + 1,
+    callsBottom: calls ? calls.bottom : null,
+    lastCallInside: lastCall !== undefined && calls !== undefined
+      && lastCall.top >= calls.top - 1 && lastCall.bottom <= calls.bottom + 1,
   }
 }
 
@@ -65,7 +72,8 @@ function expectPanelsClearOfCost(layout: CellCostLayout, label: string): void {
   expect(layout.panelHeights, label).toHaveLength(3)
   expect(Math.min(...layout.panelHeights), label).toBeGreaterThanOrEqual(PANEL_MIN_HEIGHT - 0.5)
   expect(layout.panelBottom, label).toBeLessThanOrEqual(layout.formBottom + 0.5)
-  expect(layout.costTop, label).toBeGreaterThanOrEqual(layout.panelBottom - 0.5)
+  expect(layout.footerTop, label).toBeGreaterThanOrEqual(layout.panelBottom - 0.5)
+  expect(layout.footerBottom, label).toBeLessThanOrEqual(layout.bodyBottom + 0.5)
 }
 
 async function expectCostLayoutAt(page: Page, width: number, height: number, calls: number): Promise<void> {
@@ -75,13 +83,14 @@ async function expectCostLayoutAt(page: Page, width: number, height: number, cal
   const folded = await page.evaluate(cellCostLayout)
   expect(folded.open, label).toBe(false)
   expectPanelsClearOfCost(folded, `${label}, folded`)
-  expect(folded.costHeight, label).toBeLessThanOrEqual(32)
-  expect(folded.costBottom, label).toBeLessThanOrEqual(folded.bodyBottom + 0.5)
+  expect(folded.footerHeight, label).toBeLessThanOrEqual(40.5)
   await summary.click()
   await page.locator('.generation-cell-inspector .usage-cost-call').last().scrollIntoViewIfNeeded()
   const opened = await page.evaluate(cellCostLayout)
   expect(opened.open, label).toBe(true)
   expectPanelsClearOfCost(opened, `${label}, opened`)
+  expect(opened.callsBottom, label).not.toBeNull()
+  expect(opened.callsBottom!, label).toBeLessThanOrEqual(opened.footerTop + 0.5)
   expect(opened.lastCallInside, label).toBe(true)
   await summary.press('Enter')
 }
@@ -233,7 +242,7 @@ describe('book usage counter in the real browser', () => {
     }
     const node = (cellId: string) => page.locator(`.notebook-flow .react-flow__node[data-id="${cellId}"] .cell-node`)
     const inspector = page.locator('.generation-cell-inspector')
-    const scopes = inspector.locator('> .usage-cost-scopes')
+    const scopes = inspector.locator('> .cell-dock-footer .usage-cost-scopes')
     const summary = inspector.locator('.usage-cost-details > summary')
     await page.setViewportSize({ width: 1474, height: 810 })
     await page.reload()
@@ -243,9 +252,12 @@ describe('book usage counter in the real browser', () => {
     expect(await scopes.isVisible()).toBe(false)
     const bare = await page.evaluate(() => ({
       panelBottom: document.querySelector('.generation-cell-inspector .generation-review-source-section')!.getBoundingClientRect().bottom,
+      footerTop: document.querySelector('.generation-cell-inspector > .cell-dock-footer')!.getBoundingClientRect().top,
+      footerBottom: document.querySelector('.generation-cell-inspector > .cell-dock-footer')!.getBoundingClientRect().bottom,
       bodyBottom: document.querySelector('.generation-cell-inspector')!.getBoundingClientRect().bottom,
     }))
-    expect(bare.bodyBottom - bare.panelBottom).toBeLessThanOrEqual(8.5)
+    expect(bare.footerTop - bare.panelBottom).toBeLessThanOrEqual(16.5)
+    expect(Math.abs(bare.bodyBottom - bare.footerBottom)).toBeLessThanOrEqual(0.5)
 
     await node(priced.id).click()
     let recorded = 0

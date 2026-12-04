@@ -282,7 +282,8 @@ describe('generation slot editor in the browser', () => {
   it('takes a board cell dragged by its address into a slot', async () => {
     const nodes = await page.locator('.notebook-flow .react-flow__node').count()
     const address = page.locator(`.notebook-flow .react-flow__node[data-id="${images[0]}"] .cell-ref-address`)
-    await address.dragTo(chip('Keyframes', 1), { targetPosition: { x: 40, y: 50 } })
+    const lastKeyframe = chip('Keyframes', 1)
+    await address.dragTo(lastKeyframe, { targetPosition: { x: 40, y: (await lastKeyframe.boundingBox())!.height - 6 } })
     await expect.poll(keyframes, { timeout: testBudget(15_000) })
       .toEqual([[0, 'image'], [1, 'keyframe'], [2, 'keyframe_2'], [0, 'keyframe_3']])
     expect(await page.locator('.notebook-flow .react-flow__node').count()).toBe(nodes)
