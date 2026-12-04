@@ -100,16 +100,16 @@
 .confirm-split-set-playhead,
 .confirm-split-piece-actions > button {
   display: inline-flex;
-  min-height: 32px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0 10px;
+  gap: 8px;
+  padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -147,7 +147,7 @@
   gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
 }
 
 .confirm-split-bound[data-focused='true'] {
@@ -166,7 +166,7 @@
 .confirm-split-bound-name {
   flex: 0 0 auto;
   color: #6f9a82;
-  font-size: 11px;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
 }
 
@@ -175,27 +175,11 @@
 }
 
 .confirm-sheet .confirm-split-bound-head > input[type='number'] {
-  width: 7.5ch;
-  min-width: 0;
-  min-height: 40px;
+  width: 11ch;
   flex: 0 0 auto;
-  padding: 0 6px;
-  border-color: transparent;
-  color: #e1ffed;
-  background: transparent;
-  font-size: 24px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   appearance: textfield;
-}
-
-.confirm-sheet .confirm-split-bound-head > input[type='number']:hover {
-  border-color: rgba(114, 231, 170, 0.28);
-}
-
-.confirm-sheet .confirm-split-bound-head > input[type='number']:focus {
-  border-color: var(--green);
-  background: rgba(3, 9, 7, 0.9);
 }
 
 .confirm-split-bound-input::-webkit-inner-spin-button,
@@ -232,13 +216,13 @@
 
 .confirm-split-nudges > button {
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   padding: 0 4px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -272,10 +256,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.confirm-split-move > .confirm-split-nudges > button {
-  min-height: 32px;
-}
-
 .confirm-split-keys {
   margin: 0;
   color: #7fa992;
@@ -298,10 +278,8 @@
 }
 
 .confirm-split-output > .dock-segmented > button {
-  min-height: 36px;
   flex: 1 1 0;
   padding: 0 8px;
-  font-size: 13px;
 }
 
 .confirm-split-output > .dock-help {
@@ -318,8 +296,8 @@
 
 .confirm-split-stats dt {
   color: #6f9a82;
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-size: var(--dock-label-font);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -364,15 +342,15 @@
 .confirm-split-pieces[data-layout='list'] button {
   display: flex;
   width: 100%;
-  min-height: 42px;
+  min-height: 40px;
   align-items: center;
   gap: 10px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
@@ -420,7 +398,7 @@
 .confirm-split-pieces[data-layout='labels'] button {
   display: block;
   width: 100%;
-  min-height: 28px;
+  min-height: var(--dock-control-compact-h);
   overflow: hidden;
   padding: 2px 6px 0 0;
   border: 0;
@@ -469,10 +447,7 @@
 }
 
 .confirm-split-piece-list > .confirm-split-piece-actions > button {
-  min-height: 36px;
   justify-content: flex-start;
-  padding: 0 12px;
-  font-size: 13px;
 }
 
 .confirm-split-piece-actions > .confirm-split-delete-cut {
@@ -624,8 +599,7 @@
 @media (pointer: coarse) {
   .confirm-split-stage,
   .confirm-split-track,
-  .confirm-split-selection,
-  .confirm-split-bound {
+  .confirm-split-selection {
     border-radius: 8px;
   }
 
@@ -637,24 +611,24 @@
 
   .confirm-split-loop-modes > button,
   .confirm-split-set-playhead,
-  .confirm-split-piece-actions > button,
-  .confirm-split-nudges > button,
-  .confirm-split-move > .confirm-split-nudges > button,
+  .confirm-split-piece-actions > button {
+    padding: 0 16px;
+  }
+
+  .confirm-split-loop-modes {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-left: 0;
+  }
+
   .confirm-split-piece-list > .confirm-split-piece-actions > button {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 8px;
-    font-size: 13px;
+    padding: 0 8px;
   }
 
-  .confirm-split-nudges > button {
+  .confirm-split-output > .dock-segmented > button {
+    flex: 1 1 auto;
     padding: 0 4px;
-    font-size: 14px;
-  }
-
-  .confirm-split-bound-name,
-  .confirm-split-stats dt {
-    font-size: 12px;
   }
 
   .confirm-split-bound-meta,
@@ -666,18 +640,8 @@
     display: none;
   }
 
-  .confirm-split-output > .dock-segmented > button {
-    min-height: 40px;
-  }
-
   .confirm-split-pieces[data-layout='list'] button {
-    min-height: 48px;
-    border-radius: 8px;
-    font-size: 14px;
-  }
-
-  .confirm-split-pieces[data-layout='labels'] button {
-    min-height: 44px;
+    min-height: 52px;
   }
 
   .confirm-split-track {
@@ -815,7 +779,6 @@
 
   .confirm-split-loop-modes > button {
     padding: 0 6px;
-    border-radius: 10px;
   }
 
   .confirm-split-track {
@@ -846,8 +809,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    color: #7fa992;
-    font-size: 12px;
+    color: #6f9a82;
+    font-size: var(--dock-label-font);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
   }
 
   .confirm-split-step > .dock-segmented {
@@ -874,8 +839,6 @@
   .confirm-split-bounds-compact .dock-stepper {
     display: flex;
     width: 100%;
-    min-height: 52px;
-    border-radius: 10px;
   }
 
   .confirm-split-bounds-compact .confirm-split-bound[data-focused='true'] .dock-stepper {
@@ -888,7 +851,7 @@
     min-width: 0;
     flex: 1 1 auto;
     color: #e1ffed;
-    font-size: 16px;
+    font-size: var(--dock-field-font);
     font-weight: 600;
     text-align: center;
   }
@@ -900,7 +863,6 @@
 
   .confirm-split-bounds-compact .confirm-split-set-playhead {
     margin-left: 0;
-    border-radius: 10px;
   }
 
   .confirm-split-bounds-compact .confirm-split-move {
@@ -910,6 +872,5 @@
 
   .confirm-split-piece-actions > button {
     flex: 1 1 auto;
-    border-radius: 10px;
   }
 }

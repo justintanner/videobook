@@ -62,7 +62,9 @@ describe('speed change body', () => {
   it('keeps its styles in its own file, out of index.css, with touch targets', () => {
     expect(indexCss).not.toContain('.confirm-speed')
     expect(rule(speedCss, '.confirm-speed')).toMatch(/'preview speed scope'\s*'source speed scope'/)
-    const touch = speedCss.slice(speedCss.indexOf('@media (pointer: coarse)'))
-    expect(touch).toMatch(/\.confirm-speed-presets > button,\s*\.confirm-speed-quick > button \{\s*min-height: 44px;/)
+    const presets = rule(speedCss, '.confirm-speed-presets > button,\n.confirm-speed-quick > button')
+    expect(presets).toContain('min-height: var(--dock-control-h);')
+    expect(presets).toContain('font-size: var(--dock-control-font);')
+    expect(speedCss).not.toMatch(/min-height: (3[0-9]|4[0-8])px;/)
   })
 })

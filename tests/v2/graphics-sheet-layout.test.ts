@@ -203,12 +203,21 @@ describe('graphics sheet layout', () => {
     expect(between(css, '@container graphics-sheet (min-width: 860px) {', '\n}\n')).toContain("'preview switch'")
   })
 
-  it('gives fingers 44px targets and keeps the phone transport on one line', () => {
+  it('sizes controls from the dock tokens, so fingers get 44px targets, and keeps the phone transport on one line', () => {
+    const square = /width: var\(--dock-control-h\);\n {2}height: var\(--dock-control-h\);/u
+    expect(between(css, '\n.graphics-icon-button {', '\n}')).toMatch(square)
+    expect(between(css, '\n.graphics-place > button {', '\n}')).toMatch(square)
+    expect(between(css, '\n.graphics-logo-corners > button {', '\n}')).toMatch(square)
+    expect(between(css, '\n.graphics-item-name {', '\n}')).toContain('min-height: var(--dock-control-h);')
     const touch = block('@media (pointer: coarse)')
-    expect(touch).toMatch(/\.graphics-icon-button \{\n {4}width: 44px;\n {4}height: 44px;/u)
-    expect(touch).toMatch(/\.graphics-place > button \{\n {4}width: 44px;\n {4}height: 44px;/u)
+    expect(touch).not.toMatch(/(?:width|height): 44px;/u)
     expect(touch).toMatch(/\.graphics-trim-handle \{[^}]*width: 12px;/u)
     expect(block('@media (max-width: 600px)')).toMatch(/\.graphics-time-total \{\n {4}display: none;/u)
+  })
+
+  it('keeps a long title, the address and Close on the first header row of a phone', () => {
+    const phone = block('@media (max-width: 600px)')
+    expect(phone).toMatch(/\.confirm-sheet-graphics \.dock-header > \.dock-title \{\n {4}max-width: max-content;\n {4}flex: 1000 1 0;/u)
   })
 
   it('takes every color from the palette, apart from black behind video', () => {

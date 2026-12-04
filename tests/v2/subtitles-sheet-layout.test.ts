@@ -243,11 +243,16 @@ describe('subtitles sheet layout', () => {
     expect(rule('.subtitles-word')).toContain("font-family: 'Videobook Tile Sans', system-ui, sans-serif;")
   })
 
-  it('gives fingers 44px targets on touch screens and fits the sheet header in the resizable composer', () => {
-    const touch = mediaBlock('(pointer: coarse)')
-    expect(touch).toMatch(/\.subtitles-icon-button,\s*\.subtitles-history-button,\s*\.subtitles-transport-button \{\s*width: 44px;\s*height: 44px;/)
-    expect(touch).toMatch(/\.subtitles-word \{\s*min-height: 44px;/)
-    expect(touch).toMatch(/\.subtitles-toggle,\s*\.subtitles-swatch \{\s*min-height: 44px;/)
+  it('sizes its controls from the dock tokens, so fingers get 44px targets on touch screens, and fits the sheet header in the resizable composer', () => {
+    expect(css).toMatch(/\.subtitles-icon-button,\s*\.subtitles-history-button,\s*\.subtitles-transport-button \{\s*display: inline-grid;\s*width: var\(--dock-control-h\);\s*height: var\(--dock-control-h\);/)
+    for (const selector of ['.subtitles-word', '.subtitles-toggle', '.subtitles-swatch']) {
+      expect(rule(selector)).toContain('min-height: var(--dock-control-h);')
+    }
+    expect(rule('.subtitles-phrase-head')).toContain('min-height: var(--dock-control-compact-h);')
+    expect(rule('.subtitles-export')).toContain('height: var(--dock-control-h);')
+    expect(rule('.subtitles-row-label')).toContain('font-size: var(--dock-label-font);')
+    expect(rule(".confirm-subtitles[data-portrait='true'] .subtitles-segmented-stacked")).toContain('height: auto;')
+    expect(mediaBlock('(pointer: coarse)')).not.toMatch(/\.subtitles-(icon|history|transport)-button[^{]*\{[^}]*height: 44px/)
     const composer = rule(".command-composer[data-resizable-review='true'] .command-composer-dock-body > .confirm-sheet-subtitles")
     expect(composer).toContain('grid-template-rows: auto minmax(0, 1fr) auto 8px;')
   })

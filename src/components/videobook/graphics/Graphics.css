@@ -205,16 +205,16 @@
   .graphics-logo-picker
 ) > button:where(:not(.graphics-icon-button)) {
   display: inline-flex;
-  min-height: 32px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -251,13 +251,13 @@
 
 .graphics-icon-button {
   display: inline-grid;
-  width: 34px;
-  height: 34px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   flex: none;
   place-items: center;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--ink);
   background: transparent;
   cursor: pointer;
@@ -469,7 +469,7 @@
 .graphics-transport {
   display: flex;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   align-items: center;
   gap: 10px;
 }
@@ -509,7 +509,7 @@
   align-items: center;
   gap: 6px;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -529,7 +529,7 @@
 
 .graphics-field-head {
   display: flex;
-  min-height: 26px;
+  min-height: var(--dock-control-compact-h);
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
@@ -545,10 +545,10 @@
 .graphics-field-head > button,
 .graphics-assist-row > button,
 .graphics-field-empty > button {
-  min-height: 26px;
+  min-height: var(--dock-control-compact-h);
   padding: 0 8px;
   border-color: var(--line);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .graphics-suggestion {
@@ -562,12 +562,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.graphics-language > button {
-  min-height: 22px;
-  padding: 0 8px;
-  font-size: 11px;
 }
 
 .graphics-field-input {
@@ -644,13 +638,13 @@
 
 .graphics-suggestions-close {
   display: inline-grid;
-  width: 28px;
-  height: 28px;
+  width: var(--dock-control-compact-h);
+  height: var(--dock-control-compact-h);
   flex: none;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--ink);
   background: transparent;
   cursor: pointer;
@@ -677,14 +671,14 @@
 
 .graphics-suggestion-options button {
   width: 100%;
-  min-height: 34px;
+  min-height: var(--dock-control-h);
   padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: #e1ffed;
   background: transparent;
   font-family: 'Videobook Tile Sans', system-ui, sans-serif;
-  font-size: 14px;
+  font-size: var(--dock-prose-font);
   line-height: 1.35;
   text-align: left;
   overflow-wrap: anywhere;
@@ -735,18 +729,18 @@
 .graphics-templates-head,
 .graphics-logo-head {
   display: flex;
-  min-height: 26px;
+  min-height: var(--dock-control-compact-h);
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
 .graphics-templates-head > button {
-  min-height: 26px;
+  min-height: var(--dock-control-compact-h);
   padding: 0 8px;
   border-color: transparent;
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .graphics-templates-head > button[aria-expanded='true'] {
@@ -875,11 +869,6 @@
   width: auto;
 }
 
-.graphics-template-save > button,
-.graphics-template-copy > button {
-  min-height: 36px;
-}
-
 .graphics-template-list {
   display: grid;
   margin: 0;
@@ -916,8 +905,8 @@
 .graphics-template-kind,
 .graphics-template-badge {
   color: #6f9a82;
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: var(--dock-label-font);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -940,12 +929,6 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.graphics-template-actions > button {
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
 }
 
 .graphics-template-notice {
@@ -1055,18 +1038,18 @@
 
 .graphics-logo-corners {
   display: grid;
-  grid-template-columns: repeat(2, 32px);
+  grid-template-columns: repeat(2, var(--dock-control-h));
   gap: 4px;
 }
 
 .graphics-logo-corners > button {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   place-items: center;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--ink);
   background: transparent;
   cursor: pointer;
@@ -1305,11 +1288,11 @@
 
 .graphics-color input[type='color'] {
   width: 72px;
-  height: 36px;
+  height: var(--dock-control-h);
   padding: 3px;
-  border: 1px solid rgba(114, 231, 170, 0.28);
-  border-radius: 5px;
-  background: rgba(3, 9, 7, 0.9);
+  border: 1px solid var(--dock-field-border);
+  border-radius: var(--dock-radius);
+  background: var(--dock-field-bg);
   cursor: pointer;
 }
 
@@ -1320,7 +1303,7 @@
 
 .graphics-switches {
   display: flex;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 16px;
@@ -1331,12 +1314,12 @@
   align-items: center;
   gap: 8px;
   color: var(--control-fg);
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   cursor: pointer;
 }
 
 .graphics-section > .graphics-switch {
-  min-height: 36px;
+  min-height: var(--dock-control-h);
 }
 
 .confirm-sheet .graphics-item-text > textarea {
@@ -1364,16 +1347,16 @@
   display: grid;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--dock-control-h);
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   text-align: left;
   cursor: pointer;
 }
@@ -1410,17 +1393,17 @@
 
 .graphics-place {
   display: grid;
-  grid-template-columns: repeat(3, 28px);
+  grid-template-columns: repeat(3, var(--dock-control-h));
   gap: 4px;
 }
 
 .graphics-place > button {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--dock-radius);
   background: transparent;
   cursor: pointer;
 }
@@ -1517,11 +1500,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.graphics-add > button {
-  min-height: 30px;
-  padding: 0 10px;
 }
 
 .graphics-add > button[aria-expanded='true'] {
@@ -1693,15 +1671,13 @@
 }
 
 .graphics-layer-label .graphics-icon-button {
-  width: 28px;
-  height: 28px;
   border-color: transparent;
 }
 
 .graphics-layer-name {
   display: grid;
   min-width: 0;
-  min-height: 30px;
+  min-height: var(--dock-control-h);
   flex: 1 1 60px;
   grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
   align-items: center;
@@ -1711,7 +1687,7 @@
   border-radius: 4px;
   color: var(--control-fg);
   background: transparent;
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   text-align: left;
   cursor: pointer;
 }
@@ -1752,15 +1728,15 @@
 .graphics-layer-rename {
   width: 100%;
   min-width: 0;
-  min-height: 30px;
+  min-height: var(--dock-control-h);
   flex: 1 1 60px;
   padding: 0 8px;
   border: 1px solid var(--green);
-  border-radius: 4px;
+  border-radius: var(--dock-radius);
   color: #e1ffed;
-  background: rgba(3, 9, 7, 0.9);
+  background: var(--dock-field-bg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dock-field-font);
 }
 
 .graphics-layer-rename:focus {
@@ -1878,11 +1854,6 @@
 }
 
 @media (pointer: coarse) {
-  .graphics-icon-button {
-    width: 44px;
-    height: 44px;
-  }
-
   .graphics-save-state {
     font-size: 13px;
   }
@@ -1905,15 +1876,17 @@
     .graphics-image-picker,
     .graphics-logo-picker
   ) > button:where(:not(.graphics-icon-button)) {
-    min-height: 44px;
-    padding: 0 14px;
-    font-size: 14px;
+    padding: 0 16px;
   }
 
-  .graphics-language > button {
-    min-height: 44px;
+  :is(
+    .graphics-field-head,
+    .graphics-assist-row,
+    .graphics-field-empty,
+    .graphics-templates-head
+  ) > button {
     padding: 0 12px;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .graphics-preview-frame {
@@ -1921,11 +1894,10 @@
   }
 
   .graphics-toggle {
-    min-height: 44px;
+    min-height: var(--dock-control-h);
     padding: 0 12px;
     border: 1px solid var(--line);
-    border-radius: 5px;
-    font-size: 13px;
+    border-radius: var(--dock-radius);
   }
 
   .graphics-toggle:has(input:checked) {
@@ -1948,28 +1920,8 @@
     font-size: 13px;
   }
 
-  .graphics-suggestions-close {
-    width: 44px;
-    height: 44px;
-  }
-
-  .graphics-suggestion-options button,
-  .graphics-item-name {
-    min-height: 44px;
-    font-size: 14px;
-  }
-
   .graphics-template-tile {
     font-size: 12px;
-  }
-
-  .graphics-logo-corners {
-    grid-template-columns: repeat(2, 44px);
-  }
-
-  .graphics-logo-corners > button {
-    width: 44px;
-    height: 44px;
   }
 
   .graphics-logo-tile {
@@ -1983,30 +1935,12 @@
   }
 
   .graphics-logo-picker > button {
-    min-height: 44px;
-  }
-
-  .graphics-place {
-    grid-template-columns: repeat(3, 44px);
-  }
-
-  .graphics-place > button {
-    width: 44px;
-    height: 44px;
-  }
-
-  .graphics-color input[type='color'] {
-    height: 44px;
-  }
-
-  .graphics-switches,
-  .graphics-section > .graphics-switch {
-    min-height: 44px;
+    min-height: var(--dock-control-h);
   }
 
   .confirm-sheet .graphics-range input[type='range'],
   .confirm-sheet .graphics-focus-ranges input[type='range'] {
-    height: 32px;
+    height: var(--dock-control-h);
   }
 
   .graphics-handle {
@@ -2024,27 +1958,8 @@
     --layers-label: clamp(300px, 34%, 440px);
   }
 
-  .graphics-add > button {
-    min-height: 40px;
-  }
-
   .graphics-layer-label {
     min-height: 48px;
-  }
-
-  .graphics-layer-label .graphics-icon-button {
-    width: 44px;
-    height: 44px;
-  }
-
-  .graphics-layer-name {
-    min-height: 44px;
-    font-size: 14px;
-  }
-
-  .graphics-layer-rename {
-    min-height: 40px;
-    font-size: 15px;
   }
 
   .graphics-layer-track {
@@ -2068,12 +1983,13 @@
 }
 
 @media (max-width: 600px) {
-  .graphics-time-total {
-    display: none;
+  .confirm-sheet-graphics .dock-header > .dock-title {
+    max-width: max-content;
+    flex: 1000 1 0;
   }
 
-  .graphics-layer-rename {
-    font-size: 16px;
+  .graphics-time-total {
+    display: none;
   }
 
   .graphics-toggles {

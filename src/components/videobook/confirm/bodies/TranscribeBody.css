@@ -23,7 +23,7 @@
 .confirm-transcribe-clip-head {
   display: flex;
   min-width: 0;
-  min-height: 30px;
+  min-height: var(--dock-control-h);
   align-items: center;
   gap: 10px;
 }
@@ -41,15 +41,16 @@
 .confirm-transcribe-pick {
   position: relative;
   display: inline-flex;
-  height: 30px;
+  height: var(--dock-control-h);
   flex: 0 0 auto;
   align-items: center;
   margin-left: auto;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  color: var(--ink);
-  font-size: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--dock-radius);
+  color: var(--control-fg);
+  background: var(--control-bg);
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -57,7 +58,8 @@
 .confirm-transcribe-pick:hover,
 .confirm-transcribe-pick:focus-within {
   border-color: var(--control-border-hover);
-  color: #e1ffed;
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
 }
 
 .confirm-sheet .confirm-transcribe-pick > select {
@@ -128,23 +130,25 @@
 
 .confirm-transcribe-code {
   display: inline-flex;
-  height: 36px;
+  height: var(--dock-control-h);
   align-items: center;
   gap: 8px;
-  padding-left: 12px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  padding-left: 10px;
+  border: 1px solid var(--dock-field-border);
+  border-radius: var(--dock-radius);
   color: #7fa992;
-  background: #06110b;
-  font-size: 13px;
+  background: var(--dock-field-bg);
+  font-size: var(--dock-control-font);
 }
 
 .confirm-transcribe-code:focus-within {
   border-color: var(--green);
+  box-shadow: 0 0 0 2px rgba(114, 231, 170, 0.18);
 }
 
 .confirm-transcribe-code:has(input[aria-invalid='true']) {
   border-color: rgba(240, 126, 126, 0.6);
+  box-shadow: 0 0 0 2px rgba(240, 126, 126, 0.16);
 }
 
 .confirm-sheet .confirm-transcribe-code > input[type='text'] {
@@ -155,7 +159,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 14px;
+  font-size: var(--dock-field-font);
 }
 
 .confirm-transcribe-options {
@@ -200,12 +204,12 @@
 
 .confirm-transcribe-option-copy > span {
   color: #e1ffed;
-  font-size: 14px;
+  font-size: var(--dock-control-font);
 }
 
 .confirm-transcribe-option-copy > small {
   color: #7fa992;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .confirm-transcribe-only {
@@ -293,10 +297,7 @@
 
 @media (pointer: coarse) {
   .confirm-transcribe-pick {
-    height: 44px;
-    padding: 0 14px;
-    border-radius: 8px;
-    font-size: 14px;
+    padding: 0 16px;
   }
 
   .confirm-transcribe-clip-meta,
@@ -305,22 +306,15 @@
   }
 
   .confirm-transcribe-code {
-    height: 44px;
-    border-radius: 8px;
-    font-size: 14px;
+    padding-left: 12px;
   }
 
   .confirm-sheet .confirm-transcribe-code > input[type='text'] {
     width: 136px;
-    font-size: 15px;
   }
 
   .confirm-transcribe-option {
     min-height: 64px;
-  }
-
-  .confirm-transcribe-option-copy > span {
-    font-size: 15px;
   }
 
   .confirm-transcribe-only {
@@ -398,7 +392,6 @@
 
   .confirm-transcribe-pick {
     grid-area: pick;
-    border-radius: 10px;
   }
 
   .dock-stage.confirm-transcribe-stage {
@@ -419,7 +412,6 @@
 
   .confirm-sheet .confirm-transcribe-code > input[type='text'] {
     flex: 1 1 auto;
-    font-size: 16px;
   }
 
   .confirm-transcribe-options {

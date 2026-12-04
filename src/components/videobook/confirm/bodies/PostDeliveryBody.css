@@ -106,12 +106,6 @@
   cursor: not-allowed;
 }
 
-.post-delivery-body input:disabled,
-.post-delivery-body textarea:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 .post-delivery-heading > strong {
   min-width: 0;
   overflow: hidden;
@@ -291,10 +285,14 @@
 
 .post-delivery-caption-head {
   display: flex;
-  min-height: 28px;
+  min-height: var(--dock-control-compact-h);
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+}
+
+.post-delivery-caption-head:empty {
+  display: none;
 }
 
 .post-delivery-badge {
@@ -326,8 +324,8 @@
 
 .post-delivery-versions > button {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: var(--dock-control-compact-h);
+  height: var(--dock-control-compact-h);
   place-items: center;
   padding: 0;
   border: 0;
@@ -350,7 +348,8 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 18px;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: var(--dock-prose-font);
   line-height: 1.5;
 }
 
@@ -433,27 +432,28 @@
 
 .post-delivery-tags-label > label {
   color: #6f9a82;
-  font-size: 11px;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .post-delivery-tag {
   display: inline-flex;
-  min-height: 30px;
+  min-height: 24px;
   align-items: center;
   gap: 2px;
   padding: 0 2px 0 10px;
-  border: 1px solid var(--control-border);
-  border-radius: 15px;
-  color: #c6f2d8;
-  font-size: 13px;
+  border: 1px solid var(--dock-field-border);
+  border-radius: 12px;
+  color: var(--control-fg);
+  font-size: 12px;
 }
 
 .post-delivery-tag > button {
+  position: relative;
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -471,11 +471,11 @@
 
 .confirm-sheet .post-delivery-tags input[type='text'] {
   width: 15ch;
-  min-height: 30px;
+  min-height: 24px;
   flex: 0 1 15ch;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px dashed #385847;
-  border-radius: 15px;
+  border-radius: 12px;
   background: transparent;
 }
 
@@ -519,16 +519,16 @@
 .post-delivery-destinations > button {
   display: inline-flex;
   min-width: 0;
-  min-height: 48px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 6px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 14px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -547,13 +547,10 @@
 }
 
 .post-delivery-destinations > .post-delivery-destination-x {
-  min-height: 40px;
   grid-column: 1 / -1;
   justify-content: space-between;
-  padding: 0 12px;
   border-color: var(--line);
   color: var(--ink);
-  font-size: 13px;
 }
 
 .post-delivery-destination-x > svg {
@@ -568,14 +565,9 @@
 
 .post-delivery-folder > label {
   color: #6f9a82;
-  font-size: 11px;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.confirm-sheet .post-delivery-folder > input {
-  min-height: 40px;
-  font-size: 14px;
 }
 
 .post-delivery-downloads {
@@ -588,15 +580,15 @@
 .post-delivery-downloads > a {
   display: inline-flex;
   max-width: 100%;
-  min-height: 32px;
+  min-height: var(--dock-control-h);
   align-items: center;
   gap: 6px;
   padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   overflow-wrap: anywhere;
   text-decoration: none;
 }
@@ -614,8 +606,8 @@
   gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(4, 18, 12, 0.72);
+  border-radius: var(--dock-card-radius);
+  background: var(--dock-card-bg);
 }
 
 .delivery-status-on-phone,
@@ -766,18 +758,18 @@
 
 .post-delivery-link-details {
   border: 1px dashed #385847;
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
 }
 
 .post-delivery-link-details > summary {
   display: flex;
-  min-height: 40px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding: 0 12px;
   color: #7fa992;
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   list-style: none;
   cursor: pointer;
 }
@@ -819,7 +811,7 @@
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid rgba(244, 183, 64, 0.45);
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
   background: rgba(244, 183, 64, 0.06);
 }
 
@@ -844,23 +836,23 @@
 .post-delivery-link > label {
   margin-top: 4px;
   color: #6f9a82;
-  font-size: 11px;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .post-delivery-link > button {
   display: inline-flex;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-self: start;
   margin-top: 6px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--green);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: #b5f5d2;
   background: rgba(50, 147, 91, 0.16);
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   cursor: pointer;
 }
 
@@ -958,12 +950,6 @@
     font-size: 13px;
   }
 
-  .post-delivery-tags-label > label,
-  .post-delivery-folder > label,
-  .post-delivery-link > label {
-    font-size: 12px;
-  }
-
   .post-delivery-note,
   .post-delivery-warning,
   .post-delivery-done,
@@ -974,37 +960,38 @@
     font-size: 13px;
   }
 
-  .post-delivery-versions > button,
-  .post-delivery-tag > button {
-    width: 44px;
-    height: 44px;
+  .post-delivery-versions > button {
+    border-radius: var(--dock-radius);
   }
 
   .post-delivery-tag {
-    min-height: 44px;
+    min-height: 36px;
     padding-left: 14px;
-    border-radius: 22px;
+    border-radius: 18px;
     font-size: 14px;
   }
 
+  .post-delivery-tag > button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .post-delivery-tag > button::before {
+    position: absolute;
+    inset: -6px;
+    content: '';
+  }
+
   .confirm-sheet .post-delivery-tags input[type='text'] {
-    min-height: 44px;
+    min-height: var(--dock-control-h);
+    padding: 0 14px;
     border-radius: 22px;
   }
 
-  .confirm-sheet .post-delivery-folder > input {
-    min-height: 44px;
-    font-size: 15px;
-  }
-
-  .post-delivery-destinations > button {
-    min-height: 52px;
-  }
-
-  .post-delivery-destinations > .post-delivery-destination-x,
-  .post-delivery-link-details > summary,
+  .post-delivery-destinations > button,
+  .post-delivery-downloads > a,
   .post-delivery-link > button {
-    min-height: 44px;
+    padding: 0 16px;
   }
 
   .delivery-status-head > strong,
@@ -1053,11 +1040,6 @@
 
   .confirm-sheet .post-delivery-caption-card textarea {
     min-height: 96px;
-    font-size: 16px;
-  }
-
-  .confirm-sheet .post-delivery-folder > input {
-    font-size: 16px;
   }
 }
 

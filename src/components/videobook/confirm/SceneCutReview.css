@@ -57,15 +57,15 @@
 .cut-review-row {
   display: flex;
   width: 100%;
-  min-height: 48px;
+  min-height: 40px;
   align-items: center;
   gap: 10px;
   padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 14px;
+  font-size: var(--dock-control-font);
   text-align: left;
   cursor: pointer;
 }
@@ -139,16 +139,16 @@
 .cut-review-timeline-head > button,
 .cut-review-toggles > button {
   display: inline-flex;
-  min-height: 34px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -187,13 +187,13 @@
 
 .cut-review-nav > button:not(.cut-review-nav-weaker) {
   display: grid;
-  width: 44px;
-  height: 44px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   flex: 0 0 auto;
   place-items: center;
   padding: 0;
   border: 1px solid var(--control-border);
-  border-radius: 8px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
   cursor: pointer;
@@ -213,7 +213,7 @@
 
 .cut-review-nav-position {
   color: #6f9a82;
-  font-size: 12px;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -240,7 +240,6 @@
 }
 
 .cut-review-nav-weaker {
-  min-height: 44px;
   border-color: var(--line);
   color: var(--ink);
 }
@@ -317,16 +316,16 @@
 
 .cut-review-decisions > button {
   display: flex;
-  min-height: 52px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 16px;
+  padding: 0 8px 0 12px;
   border: 1px solid var(--green);
-  border-radius: 6px;
+  border-radius: var(--dock-radius);
   color: #b5f5d2;
   background: rgba(50, 147, 91, 0.16);
-  font-size: 15px;
+  font-size: var(--dock-control-font);
   font-weight: 600;
   cursor: pointer;
 }
@@ -340,7 +339,6 @@
 .cut-review-decisions > .cut-review-keep kbd {
   border-color: rgba(114, 231, 170, 0.45);
   color: var(--green);
-  font-size: 12px;
 }
 
 .cut-review-decisions > .cut-review-remove {
@@ -358,7 +356,6 @@
 .cut-review-decisions > .cut-review-remove kbd {
   border-color: rgba(240, 126, 126, 0.45);
   color: #f5a3a3;
-  font-size: 12px;
 }
 
 .cut-review-decisions > button:disabled {
@@ -389,10 +386,6 @@
 
 .cut-review-timeline-spacer {
   flex: 1 1 auto;
-}
-
-.cut-review-timeline-head > button {
-  min-height: 32px;
 }
 
 .cut-review-timeline-hint {
@@ -518,7 +511,6 @@
 @media (pointer: coarse) {
   .cut-review-row {
     min-height: 52px;
-    font-size: 15px;
   }
 
   .cut-review-progress,
@@ -534,18 +526,15 @@
   }
 
   .cut-review-weaker > button,
+  .cut-review-nav-weaker,
   .cut-review-timeline-head > button,
   .cut-review-toggles > button {
-    min-height: 44px;
-    border-radius: 8px;
-    font-size: 13px;
+    padding: 0 16px;
   }
 
   .cut-review-decisions > button {
-    min-height: 60px;
     justify-content: center;
-    border-radius: 10px;
-    font-size: 16px;
+    padding: 0 16px;
   }
 
   .cut-review-keys,
@@ -651,9 +640,9 @@
   }
 
   .cut-review-decisions > button {
-    min-height: 56px;
+    min-height: 48px;
     justify-content: center;
-    border-radius: 12px;
+    border-radius: 10px;
     font-size: 16px;
   }
 
@@ -674,14 +663,10 @@
 
   .cut-review-nav {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-columns: var(--dock-control-h) minmax(0, 1fr) var(--dock-control-h);
     gap: 8px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
-  }
-
-  .cut-review-nav > button:not(.cut-review-nav-weaker) {
-    border-radius: 10px;
   }
 
   .cut-review-nav-title {
@@ -729,17 +714,9 @@
     grid-column: 1 / -1;
   }
 
-  .cut-review-toggles > button {
-    border-radius: 10px;
-  }
-
   .cut-review-timeline-head > .dock-section-label,
   .cut-review-timeline-spacer {
     display: none;
-  }
-
-  .cut-review-timeline-head > button {
-    border-radius: 10px;
   }
 
   .cut-review-track {

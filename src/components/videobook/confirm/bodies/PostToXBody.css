@@ -44,12 +44,6 @@
   margin: 0;
 }
 
-.confirm-post input:disabled:not([type='checkbox']),
-.confirm-post textarea:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* ---- destination ---- */
 
 .confirm-post-destinations {
@@ -62,40 +56,40 @@
 .confirm-post-destination-list {
   display: flex;
   min-width: 0;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  height: var(--dock-control-h);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(101, 190, 145, 0.28);
+  border-radius: var(--dock-radius);
 }
 
 .confirm-post-destination-list > button {
   display: flex;
   min-width: 0;
-  min-height: 36px;
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--ink);
   background: transparent;
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .confirm-post-destination-list > button[aria-pressed='true'] {
   color: #e1ffed;
-  background: var(--control-bg-active);
+  background: rgba(114, 231, 170, 0.14);
   cursor: default;
 }
 
 .confirm-post-destination-list > button[aria-pressed='false']:hover:not(:disabled),
 .confirm-post-destination-list > button[aria-pressed='false']:focus-visible:not(:disabled) {
-  color: var(--control-fg-hover);
-  background: var(--control-bg-hover);
+  color: #e1ffed;
+  background: var(--row-bg-hover);
 }
 
 .confirm-post-destination-list > button:disabled {
@@ -252,15 +246,15 @@
 
 .confirm-post-connection button {
   display: inline-flex;
-  min-height: 32px;
+  min-height: var(--dock-control-h);
   flex: 0 0 auto;
   align-items: center;
   padding: 0 12px;
   border: 1px solid var(--green);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: #b5f5d2;
   background: rgba(50, 147, 91, 0.16);
-  font-size: 12px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -286,7 +280,8 @@
   min-height: 88px;
   border-radius: 6px;
   background: #06120c;
-  font-size: 17px;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: var(--dock-prose-font);
   line-height: 1.5;
 }
 
@@ -379,7 +374,7 @@
 
 .confirm-post-thread-toggle strong {
   color: #e1ffed;
-  font-size: 14px;
+  font-size: var(--dock-control-font);
   font-weight: 500;
 }
 
@@ -387,50 +382,6 @@
   color: #7fa992;
   font-size: 12px;
   line-height: 1.45;
-}
-
-.confirm-post .confirm-post-thread-toggle input[type='checkbox'] {
-  position: relative;
-  width: 44px;
-  height: 26px;
-  flex: 0 0 auto;
-  margin: 0;
-  border-radius: 13px;
-  background: #1d3a2b;
-  appearance: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.confirm-post .confirm-post-thread-toggle input[type='checkbox']::after {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #7fa992;
-  content: '';
-  transition: transform 0.15s ease, background-color 0.15s ease;
-}
-
-.confirm-post .confirm-post-thread-toggle input[type='checkbox']:checked {
-  background: var(--green);
-}
-
-.confirm-post .confirm-post-thread-toggle input[type='checkbox']:checked::after {
-  background: var(--surface-deep);
-  transform: translateX(18px);
-}
-
-.confirm-post .confirm-post-thread-toggle input[type='checkbox']:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-
-.confirm-post .confirm-post-thread-toggle input[type='checkbox']:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .confirm-post-replies {
@@ -456,8 +407,8 @@
   gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(4, 18, 12, 0.72);
+  border-radius: var(--dock-card-radius);
+  background: var(--dock-card-bg);
 }
 
 .confirm-post-reply-head {
@@ -472,7 +423,7 @@
 .confirm-post-reply-head > label,
 .confirm-post-reply-images > span {
   color: #6f9a82;
-  font-size: 11px;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -498,7 +449,8 @@
 
 .confirm-sheet .confirm-post-reply textarea {
   min-height: 64px;
-  font-size: 14px;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: var(--dock-prose-font);
   line-height: 1.5;
 }
 
@@ -554,8 +506,8 @@
   gap: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #06110b;
+  border-radius: var(--dock-card-radius);
+  background: var(--dock-card-bg);
 }
 
 .confirm-post-row + .confirm-post-row {
@@ -569,7 +521,7 @@
   gap: 10px;
   padding: 0 12px 0 14px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--dock-control-font);
   list-style: none;
   cursor: pointer;
 }
@@ -633,11 +585,6 @@
     overflow: auto;
     scrollbar-width: thin;
   }
-
-  .confirm-post-destination-list > button {
-    min-height: 40px;
-    font-size: 14px;
-  }
 }
 
 /* ---- three columns ---- */
@@ -672,6 +619,7 @@
   }
 
   .confirm-post-destination-list {
+    height: auto;
     flex-direction: column;
     gap: 6px;
     padding: 0;
@@ -679,12 +627,13 @@
   }
 
   .confirm-post-destination-list > button {
-    min-height: 44px;
+    min-height: var(--dock-control-h);
     justify-content: flex-start;
+    padding: 0 12px;
     border: 1px solid var(--control-border);
-    border-radius: 6px;
+    border-radius: var(--dock-radius);
     color: var(--control-fg);
-    font-size: 14px;
+    font-size: var(--dock-control-font);
   }
 
   .confirm-post-destination-list > button[aria-pressed='true'] {
@@ -722,14 +671,8 @@
 }
 
 @media (pointer: coarse) {
-  .confirm-post-destination-list > button {
-    min-height: 44px;
-  }
-
-  .confirm-post-reply-head > span,
-  .confirm-post-reply-head > label,
-  .confirm-post-reply-images > span {
-    font-size: 12px;
+  .confirm-post-connection button {
+    padding: 0 16px;
   }
 
   .confirm-post-author small,
@@ -740,35 +683,30 @@
     font-size: 13px;
   }
 
-  .confirm-post-thread-toggle strong {
-    font-size: 15px;
+  @container confirm-post (max-width: 1399.98px) {
+    .confirm-post-destination-list {
+      padding: 3px;
+    }
+
+    .confirm-post-destination-list > button {
+      padding: 0 14px;
+      border-radius: 4px;
+      font-size: 14px;
+    }
   }
 
-  .confirm-sheet .confirm-post-text textarea {
-    font-size: 18px;
-  }
-
-  .confirm-sheet .confirm-post-reply textarea {
-    font-size: 15px;
-  }
-
-  .confirm-post .confirm-post-thread-toggle input[type='checkbox'] {
-    width: 52px;
-    height: 32px;
-    border-radius: 16px;
-  }
-
-  .confirm-post .confirm-post-thread-toggle input[type='checkbox']::after {
-    width: 26px;
-    height: 26px;
-  }
-
-  .confirm-post .confirm-post-thread-toggle input[type='checkbox']:checked::after {
-    transform: translateX(20px);
+  @container confirm-post (min-width: 1400px) {
+    .confirm-post-destination-list > button {
+      padding: 0 16px;
+    }
   }
 }
 
 @media (max-width: 600px) {
+  .confirm-post-destination-list > button {
+    border-radius: 6px;
+  }
+
   .confirm-post-card {
     padding: 12px;
   }
@@ -782,7 +720,6 @@
   .confirm-sheet .confirm-post-text textarea,
   .confirm-sheet .confirm-post-reply textarea {
     min-height: 72px;
-    font-size: 16px;
   }
 
   .confirm-post-media {
@@ -795,8 +732,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .confirm-post .confirm-post-thread-toggle input[type='checkbox'],
-  .confirm-post .confirm-post-thread-toggle input[type='checkbox']::after,
   .confirm-post-row > summary > svg {
     transition: none;
   }

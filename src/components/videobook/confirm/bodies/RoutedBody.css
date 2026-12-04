@@ -56,8 +56,8 @@
   color: #e1ffed;
   background: #06110b;
   font-family: 'Videobook Tile Sans', system-ui, sans-serif;
-  font-size: 16px;
-  line-height: 1.45;
+  font-size: var(--dock-prose-font);
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
@@ -103,7 +103,7 @@
 
 .dock-settings.confirm-routed-settings dd {
   overflow: visible;
-  font-size: 14px;
+  font-size: var(--dock-control-font);
   line-height: 1.45;
   text-overflow: clip;
   overflow-wrap: anywhere;
@@ -175,11 +175,6 @@
 @media (pointer: coarse) {
   .confirm-routed-prompt {
     border-radius: 8px;
-    font-size: 17px;
-  }
-
-  .dock-settings.confirm-routed-settings dd {
-    font-size: 15px;
   }
 
   .confirm-routed-hint,
@@ -236,7 +231,6 @@
   .confirm-routed-prompt {
     padding: 12px 14px;
     border-radius: 10px;
-    font-size: 16px;
   }
 
   .dock-stage.confirm-routed-source {

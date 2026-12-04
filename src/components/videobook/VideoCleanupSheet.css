@@ -57,14 +57,14 @@
 }
 
 :where(.video-cleanup-body button, .video-cleanup-body select, .video-cleanup-body input[type='number']) {
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: var(--dock-control-h);
+  padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--dock-control-font);
 }
 
 :where(.video-cleanup-body button) {
@@ -194,8 +194,8 @@
 .video-cleanup-body .cleanup-play {
   display: grid;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: var(--dock-control-h);
+  height: var(--dock-control-h);
   place-items: center;
   padding: 0;
 }
@@ -348,11 +348,11 @@
 }
 
 .video-cleanup-body .cleanup-primary {
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   border-color: var(--green);
   color: #b5f5d2;
   background: rgba(50, 147, 91, 0.16);
-  font-size: 13px;
+  font-size: var(--dock-control-font);
 }
 
 .cleanup-models {
@@ -458,7 +458,7 @@
 
 .cleanup-selected-actions > .cleanup-delete {
   flex: 0 0 auto;
-  width: 40px;
+  width: var(--dock-control-h);
   padding: 0;
   border-color: rgba(240, 126, 126, 0.45);
   color: #f5a3a3;
@@ -527,11 +527,6 @@
     font-size: 13px;
   }
 
-  .video-cleanup-body .cleanup-play {
-    width: 44px;
-    height: 44px;
-  }
-
   .cleanup-clock strong {
     font-size: 15px;
   }
@@ -558,7 +553,6 @@
     height: 32px;
   }
 
-  .video-cleanup-body .cleanup-primary,
   .video-cleanup-body .cleanup-regions > button {
     min-height: 48px;
     font-size: 14px;
@@ -572,10 +566,6 @@
 
   .cleanup-fields-box {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .cleanup-selected-actions > .cleanup-delete {
-    width: 48px;
   }
 
   .confirm-sheet-video-cleanup .video-cleanup-body {

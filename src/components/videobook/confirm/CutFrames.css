@@ -145,14 +145,14 @@
 
 .cut-frames-nudges > button {
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   flex: 1 1 0;
   padding: 0 8px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -179,12 +179,6 @@
   .cut-frames-strip > button .cut-frames-pending {
     height: 60px;
     border-radius: 5px;
-  }
-
-  .cut-frames-nudges > button {
-    min-height: 44px;
-    border-radius: 8px;
-    font-size: 14px;
   }
 }
 
@@ -240,10 +234,5 @@
   .cut-frames-nudges {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .cut-frames-nudges > button {
-    border-radius: 10px;
-    font-size: 13px;
   }
 }

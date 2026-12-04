@@ -158,6 +158,19 @@ describe('action review bodies', () => {
     expect(renderToStaticMarkup(createElement(LocalCost))).toBe('<strong>Free</strong> <span>· local</span>')
   })
 
+  it('sizes the transcribe controls, the routed prompt and the stage labels from the dock tokens', () => {
+    const transcribe = read('src/components/videobook/confirm/bodies/TranscribeBody.css')
+    expect(rule(transcribe, '.confirm-transcribe-pick')).toContain('height: var(--dock-control-h);')
+    expect(rule(transcribe, '.confirm-transcribe-pick')).toContain('font-size: var(--dock-control-font);')
+    expect(rule(transcribe, '.confirm-transcribe-code')).toContain('height: var(--dock-control-h);')
+    expect(mediaBlock(transcribe, '(pointer: coarse)')).not.toMatch(/height: 44px/u)
+    const routed = read('src/components/videobook/confirm/bodies/RoutedBody.css')
+    expect(rule(routed, '.confirm-routed-prompt')).toContain('font-size: var(--dock-prose-font);')
+    const notebook = read('src/components/videobook/confirm/bodies/NotebookActionBody.css')
+    expect(rule(notebook, '.confirm-stages li > span')).toContain('font-size: var(--dock-label-font);')
+    expect(rule(notebook, '.confirm-plan-reason')).toContain('font-size: var(--dock-prose-font);')
+  })
+
   it('arranges the routed columns for desktop, iPad and iPhone', () => {
     const css = read('src/components/videobook/confirm/bodies/RoutedBody.css')
     expect(rule(css, ".confirm-routed[data-columns='ask run spend']")).toContain("grid-template-areas: 'ask run spend';")
