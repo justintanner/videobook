@@ -36,6 +36,8 @@ Retention runs once a day after the cutoff. It deletes day books older than `ret
 
 ## Nightly remake spending and recovery
 
+A nightly remake checks up to eight candidates, starting with delivered clips and then downloading runners-up in rank order. A free skip based on the saved judge verdict or a failed download leaves the check available for another clip. Before each paid check, the nightly budget must cover both that check and a 15-second HeyGen take.
+
 An on-demand `trending_research op=remake` can use an older cut. The HeyGen generation counts against the local date in the schedule timezone when the submit is dispatched. For example, a submit at 17:05 UTC on December 3 uses December 4 in `Asia/Bangkok`. The command returns `date` for the cut and `spendNight` for the reservation, projected from the current time until dispatch. With `op=status`, `remake.lastRun.spendUsd` includes the day book’s research charges. `remake.lastRun.remakeSpendUsd` shows the booked USD amounts for `understanding` and `generation` separately. Pending estimates remain in `pendingEstimateUsd`.
 
 The fal key must be configured before candidate understanding starts. An HTTP 4xx refusal at HeyGen submit stops the night and retains its generation reservation. A dropped connection, timeout or HTTP 5xx response can leave the outcome unknown. The worker looks for the request in fal history for up to two hours. Once acknowledged, a final provider error, an HTTP 422 result or a result without a usable video URL ends the run as failed. Temporary lookup, download and local video probe failures can recover for up to 48 hours after reservation of an acknowledged request.

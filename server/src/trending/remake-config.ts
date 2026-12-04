@@ -21,7 +21,7 @@ export const HEYGEN_R2V_OPTIONS = {
   resolution: "2k",
 } as const;
 export const DEFAULT_REMAKE_CHARACTER_DESCRIPTION = "the man in the green shirt";
-export const MAX_REMAKE_CANDIDATES_CHECKED = 3;
+export const MAX_REMAKE_CANDIDATES_CHECKED = 8;
 
 export interface RemakePatch {
   enabled?: boolean;

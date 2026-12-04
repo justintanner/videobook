@@ -46,7 +46,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
   `nightlyBudgetUsd`, validated image `character: { bookId, artifactId,
   description }`, optional `ownHandle`), and `op: "remake"` (`/trending remake`)
   runs or resumes a remake for an existing research cut under the same guards.
-  After a day book's downloads settle, `trending_remake` checks up to three
+  After a day book's downloads settle, `trending_remake` checks up to eight
   candidates in rank order (delivered clips first, then runners-up downloaded on
   demand, skipping personless cover verdicts for free), trims clips over 15 s,
   copies the character sheet once without `describe_image`, submits at most one

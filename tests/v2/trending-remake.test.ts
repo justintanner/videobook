@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -90,7 +91,7 @@ function sendJson(response: ServerResponse, value: unknown, status = 200): void 
 
 function openaiResponseBody(decision: Record<string, unknown>): Record<string, unknown> {
   return {
-    id: "resp_remake",
+    id: `resp_${randomUUID()}`,
     object: "response",
     created_at: 0,
     status: "completed",
@@ -897,17 +898,19 @@ describe("trending nightly HeyGen remake", () => {
     } finally { reaper.stop(); vi.useRealTimers(); }
   }, testBudget(120_000));
 
-  it("counts an interrupted understanding call and tries at most two more candidates after restart", async () => {
-    const delivered = Array.from({ length: 4 }, (_, i) => ({ video: makeRankedVideo("abort" + i, i + 1, "person"), bytes: media15 }));
+  it("counts an interrupted understanding call and tries at most seven more candidates after restart", async () => {
+    const delivered = Array.from({ length: 9 }, (_, i) => ({ video: makeRankedVideo("abort" + i, i + 1, "person"), bytes: media15 }));
     const { control, run } = await seedDayBookRun({ delivered });
     const stop = new AbortController();
-    stub.openaiQueue.push({ decision: usableDecision(), received: () => stop.abort() }, { decision: {} }, { decision: {} });
+    stub.openaiQueue.push({ decision: usableDecision(), received: () => stop.abort() });
+    for (let i = 0; i < 7; i++) stub.openaiQueue.push({ decision: rejectedDecision("No adult") });
     await expect(remakeTrending(control.engine, books, run.date, {}, stop.signal)).rejects.toThrow();
     const result = await remakeTrending(control.engine, books, run.date);
-    expect(result?.candidates).toHaveLength(3);
+    expect(result?.stage).toBe("skipped");
+    expect(result?.candidates).toHaveLength(8);
     expect(result?.candidates[0]?.reason).toContain("interrupted");
     expect(result!.spendUsd + result!.pendingEstimateUsd).toBeGreaterThan(0);
-    expect(stub.openaiRequests).toHaveLength(3);
+    expect(stub.openaiRequests).toHaveLength(8);
     expect(stub.falSubmissions).toHaveLength(0);
   }, testBudget(90_000));
 
@@ -1372,54 +1375,92 @@ describe("trending nightly HeyGen remake", () => {
     expect(credit?.handle).toBe("goodrunner");
   }, testBudget(90_000));
 
-  it("(4) stops after checking at most 3 candidates with zero HeyGen spend when none is usable and reports all reasons", async () => {
-    const c1 = makeRankedVideo("2001", 1, "u1");
-    const c2 = makeRankedVideo("2002", 2, "u2");
-    const c3 = makeRankedVideo("2003", 3, "u3");
-    const c4 = makeRankedVideo("2004", 4, "u4");
+  it.each([
+    { count: 9, withSkips: false },
+    { count: 11, withSkips: true },
+  ])("(4) stops after eight rejected checks among $count candidates and reports every reason", async ({ count, withSkips }) => {
+    const videos = Array.from({ length: count }, (_, i) => makeRankedVideo(String(2001 + i), i + 1, `u${i + 1}`));
+    const first = videos[0]!;
+    if (withSkips) {
+      first.authentic = { score: 0.8, organic: 0.8, verdict: { kind: "candid", fit: 7, cover: true, why: "No person is shown." } };
+    }
+    const delivered = videos.slice(0, 3).map((video) => ({ video, bytes: media15 }));
+    const runnersUp = videos.slice(3);
+    const { control, day, run, date } = await seedDayBookRun({ delivered, runnersUp });
+    const checked = videos.slice(0, -1).filter((video) => !withSkips || (video !== first && video !== runnersUp[0]));
+    const rejected = checked.map((video) => ({
+      videoId: video.videoId, outcome: "rejected", reason: `No adult in clip ${video.videoId}`,
+    }));
+    stub.openaiQueue.push(...rejected.map(({ reason }) => ({ decision: rejectedDecision(reason) })), { decision: usableDecision() });
 
-    const { control, day, run, date } = await seedDayBookRun({
-      delivered: [
-        { video: c1, bytes: media15 },
-        { video: c2, bytes: media15 },
-      ],
-      runnersUp: [c3, c4],
-    });
-
-    stub.openaiQueue.push(
-      { decision: rejectedDecision("Animal-only clip with no person") },
-      { decision: rejectedDecision("Burned-in captions cover the person", { hasSingleAdultPerson: true, hasObstructingText: true }) },
-      { decision: rejectedDecision("Main subject is a toddler", { hasChildSubject: true }) },
-      { decision: usableDecision() },
-    );
-
-    const downloadRunnerUp: RunnerUpDownloader = async ({ day: dayEngine, artifactId }) => {
+    const downloads: string[] = [];
+    const downloadRunnerUp: RunnerUpDownloader = async ({ day: dayEngine, video, artifactId }) => {
+      downloads.push(video.videoId);
+      if (withSkips && video.videoId === runnersUp[0]!.videoId) throw new Error("Clip unavailable");
       const wrote = await dayEngine.files.write(artifactId, "original.mp4", media15);
       if (!wrote.ok) throw new Error(wrote.error.message);
     };
 
-    const result = await remakeTrending(control.engine, books, date, {
-      pollIntervalMs: 10,
-      pollTimeoutMs: testBudget(10_000),
-      downloadRunnerUp,
-    });
-    expect(result?.stage).toBe("skipped");
-    expect(stub.openaiRequests).toHaveLength(3);
+    const result = await remakeTrending(control.engine, books, date, { downloadRunnerUp });
+    expect(result).toMatchObject({ stage: "skipped", remakeSpendUsd: { generation: 0 } });
+    expect(stub.openaiRequests).toHaveLength(8);
     expect(stub.falSubmissions).toHaveLength(0);
-    expect(result?.candidates).toHaveLength(3);
+    expect(downloads).toEqual(runnersUp.slice(0, -1).map((video) => video.videoId));
+    expect(result?.candidates.map((entry) => entry.videoId)).toEqual(videos.slice(0, -1).map((video) => video.videoId));
+    expect(result?.candidates.filter((entry) => entry.outcome === "rejected")).toMatchObject(rejected);
+    if (withSkips) {
+      expect(result?.candidates[0]).toMatchObject({ outcome: "skipped-verdict" });
+      expect(result?.candidates[3]).toMatchObject({ outcome: "download-failed", reason: "Clip unavailable" });
+    }
 
-    const tool = makeTool();
-    const status = JSON.parse((await tool.handler({ op: "status", date })).content[0].text).schedules[0];
-    expect(status.remake.lastRun.stage).toBe("skipped");
-    expect(status.remake.lastRun.candidates).toHaveLength(3);
-
+    const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
+    expect(status.remake.lastRun).toMatchObject({ stage: "skipped", candidates: result!.candidates });
     const notebook = day.engine.notebooks.read(run.notebookId!);
     if (!notebook.ok) throw new Error(notebook.error.message);
-    const summaryCell = notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
-    expect(summaryCell?.prompt).toContain("Remake: skipped");
-    expect(summaryCell?.prompt).toContain("u1");
-    expect(summaryCell?.prompt).toContain("u2");
-    expect(summaryCell?.prompt).toContain("u3");
+    const summary = notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
+    expect(summary?.prompt).toContain("Remake: skipped");
+    for (const entry of result!.candidates) expect(summary?.prompt).toContain(entry.reason);
+  }, testBudget(90_000));
+
+  it("refuses a ninth understanding reservation on the same spend night across cut dates", async () => {
+    const first = await seedDayBookRun({ date: "2026-12-01", nightlyBudgetUsd: 5, delivered: [] });
+    const next = await seedDayBookRun({ date: "2026-12-02", nightlyBudgetUsd: 5, delivered: [] });
+    const now = () => new Date("2026-12-03T01:00:00Z");
+    const quote = estimateUnderstandingPass(6, 2500);
+    const spend = remakeSpend(first.control.engine, first.day.engine, first.schedule.scheduleId, first.run, now, false);
+    for (let rank = 1; rank <= 8; rank++) {
+      spend.reserve("understanding", quote, `usage-${rank}`, `asset-${rank}`, `video-${rank}`, 0.90);
+    }
+    const otherDate = remakeSpend(next.control.engine, next.day.engine, next.schedule.scheduleId, next.run, now, false);
+    expect(() => otherDate.reserve("understanding", quote, "usage-9", "asset-9", "video-9", 0.90)).toThrow("Candidate check limit reached");
+  });
+
+  it("stops before the fourth check when the budget only covers three checks and a 15-second take", async () => {
+    const quote = estimateUnderstandingPass(6, 2500);
+    const settled = computeEstimate({ provider: "openai", payload: { model: "gpt-5.6-sol" },
+      costHints: { inputTokens: 1200, outputTokens: 400, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 } });
+    const delivered = [1, 2, 3, 4].map((rank) => ({ video: makeRankedVideo(String(rank), rank, "person"), bytes: media15 }));
+    const { control, date } = await seedDayBookRun({ delivered, nightlyBudgetUsd: 0.90 + quote.usd! + 2.5 * settled.usd! });
+    stub.openaiQueue.push(...[1, 2, 3].map(() => ({ decision: rejectedDecision("No adult") })), { decision: usableDecision() });
+
+    const result = await remakeTrending(control.engine, books, date, { estimateUnderstanding: () => quote });
+    expect(result).toMatchObject({ stage: "stopped", reason: expect.stringMatching(/Candidate plus 15s HeyGen.*nightly budget/),
+      remakeSpendUsd: { generation: 0 } });
+    expect(result?.candidates.map((entry) => entry.rank)).toEqual([1, 2, 3]);
+    expect(stub.openaiRequests).toHaveLength(3);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(90_000));
+
+  it("generates one take when the fourth checked candidate is the first usable clip", async () => {
+    const delivered = [1, 2, 3, 4, 5].map((rank) => ({ video: makeRankedVideo(String(rank), rank, "person"), bytes: media15 }));
+    const { control, date } = await seedDayBookRun({ delivered });
+    stub.openaiQueue.push(...[1, 2, 3].map(() => ({ decision: rejectedDecision("No adult") })), { decision: usableDecision() });
+
+    const result = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(result).toMatchObject({ stage: "completed", selectedRank: 4, selectedVideoId: "4" });
+    expect(result?.candidates.map((entry) => entry.outcome)).toEqual(["rejected", "rejected", "rejected", "selected"]);
+    expect(stub.openaiRequests).toHaveLength(4);
+    expect(stub.falSubmissions).toHaveLength(1);
   }, testBudget(90_000));
 
   it("(5) enforces nightlyBudgetUsd before each paid call and skips calls that do not fit", async () => {
