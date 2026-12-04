@@ -87,17 +87,20 @@ let downloadNow: () => number = Date.now;
 let downloadSleep: DownloadSleep = defaultDownloadSleep;
 let exitCheckTimeoutMs = EXIT_CHECK_TIMEOUT_MS;
 let exitTryLimitMs = EXIT_TRY_LIMIT_MS;
+let exitCheckCa: string | undefined;
 
 export function configureDownloadClockForTests(options: {
   now?: () => number;
   sleep?: DownloadSleep;
   exitCheckTimeoutMs?: number;
   exitTryLimitMs?: number;
+  exitCheckCa?: string;
 } | null): void {
   downloadNow = options?.now ?? Date.now;
   downloadSleep = options?.sleep ?? defaultDownloadSleep;
   exitCheckTimeoutMs = options?.exitCheckTimeoutMs ?? EXIT_CHECK_TIMEOUT_MS;
   exitTryLimitMs = options?.exitTryLimitMs ?? EXIT_TRY_LIMIT_MS;
+  exitCheckCa = options?.exitCheckCa;
 }
 
 function errorMessage(error: unknown): string {
@@ -306,6 +309,7 @@ async function tryThroughExit<T>(
     checkedAt: new Date(directEndedAt).toISOString(),
     timeoutMs: exitCheckTimeoutMs,
     signal: input.signal,
+    ...(exitCheckCa ? { ca: exitCheckCa } : {}),
   });
   if (!check.ok) return { delivered: false, route: { via: "direct", exit: { ...check, tried: false } } };
   await waitForTikTokTurn(input.bookId, input.signal, directEndedAt + TIKTOK_DOWNLOAD_SPACING_MS);
