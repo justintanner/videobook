@@ -2,19 +2,18 @@
 
 Every current MCP endpoint and discoverable action is listed once. Use the Actions button on any screen, press Ctrl+Shift+K / Cmd+Shift+K, or type a slash in chat to browse the complete catalog. Search includes aliases and descriptions. A command with missing arguments opens its form; media, notebook, entity, track and clip selectors provide targets. Image and video generation choose a model and a provider separately. Shared fields stay in the form, and a cost review appears before generation.
 
-Media commands `/delete`, `/reverse` and `/trim` target media, and media trimming uses seconds. `/export` (also `/export-sequence`) queues an export of the current sequence; `/export @sequence-main` remains accepted. Timeline clips are edited in the timeline and music video editors. Use grid addresses such as `/crop @a1` or `/trim @a1 0 2`.
+Media commands `/delete`, `/reverse` and `/trim` target media, and media trimming uses seconds. `/export` (also `/export-sequence`) queues an export of the current sequence; `/export @sequence-main` remains accepted. Timeline clips are edited in the timeline editor. Use grid addresses such as `/crop @a1` or `/trim @a1 0 2`.
 
 Image, video and audio generation runs through `generate_image`, `generate_video` and `generate_audio` with a model id from `list_generation_models`; see [generation-models.md](generation-models.md). Slash aliases match their canonical action in search. The legacy `/skeleton` shortcut opens a reviewed AI pose-guide request. Import owns upload transport and duplicate-byte checks; it uses a native file picker. Set `VIDEOBOOK_DOWNLOADS_DIR` to override the server's default Downloads directory.
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (213)
+## MCP endpoints (207)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
 - `analyze_jokes` — Find and classify the jokes in a clip from its ElevenLabs transcript (verbatim text, start and end times, why each works) in a background job. Run transcribe first when there is no transcript. Returns status cached with the earlier jokes when the current transcript was already analysed; pass force to analyse again.
-- `analyze_music` — Analyze an audio source's beats and waveform locally in a background job, reusing results for unchanged audio. sections adds an energy curve and suggested section boundaries and labels, which may use a paid model.
 - `analyze_video` — Analyze a video with vision and its transcript in a background job: summary, scenes, tags, subjects, and burned-in subtitles or watermarks. The analysis appears on the asset when the job finishes. Returns status cached when the current video and transcript were already analysed; a repeated or concurrent request joins the running job.
 - `animate_keywords` — Turn transcript-timed keyword titles on or off for a video's renders, placed by vision away from faces, subtitles and on-screen text. Pass keywords for exact transcript words, or omit them for automatic picks.
 - `apply_builtin_sfx` — Mix local, free sound effects into a video: zoom_in, zoom_out, whoosh, swish, pop, click, ding, impact, riser, glitch, shutdown, error, boing, cartoon_laugh, fart, clown_horn, slide_whistle, sparkle, bonk, cinematic_whoosh, boom, record_scratch, sad_trombone, rimshot, wtf, bruh, gasp, airhorn, bleep, cartoon_footsteps, slip, camera_shutter, cash_register. For other sounds, use apply_sfx to generate them.
@@ -38,7 +37,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `clean_failed_assets` — Clean up assets with a persisted generation error: delete unmaterialized generation husks (returned as 'cleared'), but keep assets that already hold media and only clear their error row (returned as 'error_cleared').
 - `clean_video_audio` — Clean a video's audio in place with ElevenLabs Voice Isolator: dialogue first, a quiet denoised bed for important sounds, edge fades and optional subtle music. The picture is unchanged.
 - `commit_edit_intent` — Commit an unchanged previewed CommandPlan edit stage atomically
-- `commit_music_video` — Apply a reviewed music-video draft once, checking its timeline, source and beat-map revisions. Returns the previous action on a retry.
 - `concat_images` — Combine 1-9 image assets into one new image sheet, each fit without stretching; one or two inputs use a two-slot sheet (landscape side by side, portrait stacked).
 - `configure_asset_tagging` — Read or change how new assets are tagged in a book. Manual tagging, filtering and search keep working whatever this is set to.
 - `connect_notebook_cells` — Create a UUIDv7 notebook edge
@@ -94,14 +92,12 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `get_generation_har` — Return the scrubbed provider HAR capture of one generation attempt, by attempt id or asset id. Several captured calls are combined into one HAR with a page per call. Needs provider capture (set_har_capture).
 - `get_history_action` — Read one authored semantic revision
 - `get_image_subject_map` — Read cached automatic image subjects without starting provider work
-- `get_music_analysis` — Read cached music beats, waveform, analysis job status and optional section energy/label suggestions for the current source audio
 - `get_notebook` — Read a notebook graph
 - `get_notebook_cell_details` — Return selected-cell details including raw Dolt row, edges, and action validation
 - `get_primary_sequence` — Read the canonical primary sequence
 - `get_render_settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations)
 - `get_search_coverage` — Read progressive semantic-index coverage for a book or artifact
 - `get_search_index_status` — Read temporal search manifests, providers, and index statistics
-- `get_sequence_rhythm` — Read the selected master soundtrack and editable beat map with its revision and undo state
 - `get_timeline` — Get the selected book's typed v2 timeline
 - `get_watermark_config` — Read the effective watermark profile for TikTok or X, including alias preferences and appearance. A fresh book returns the TikTok profile. The authenticated handle is available only for X.
 - `inject_first_frame` — Replace the first frame of a video, or of the final render, with an image asset in place, keeping runtime and audio; for final, orientation defaults to the timeline's.
@@ -134,7 +130,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `pad_video` — Append black video frames at the end to make a whole-second video tail. Retains original audio and makes the appended tail silent.
 - `pin_search_moment` — Pin a revision-stable search moment into a notebook media selection cell
 - `plan_generation_insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion
-- `plan_music_video` — Draft a beat-aligned music video from selected sources without saving it. Review the returned sequence, then apply it with commit_music_video using the returned intent, preview hash and revisions.
 - `plan_notebook_generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution
 - `plan_notebook_run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure
 - `plan_notebook_subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation
@@ -215,7 +210,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `update_notebook_cell` — Update one notebook cell
 - `update_post` — Edit a Post's draft or notes, attach the real link after posting it by hand (url with posted_at), or cancel its scheduled X post (cancel_schedule). Delivered media, caption and source versions are immutable; post the clip again for a repost.
 - `update_script` — Update a script asset's markdown content (original.md).
-- `update_sequence_rhythm` — Save or undo a soundtrack choice or corrected source-timed beat map without changing the audio
 - `upload_file` — Upload a media or markdown file into a Videobook project as an asset
 - `validate_sequence_export` — Validate a revision-pinned canonical sequence export and resolve immutable inputs
 - `verify_x_mentions` — Verify that @-mentions in post text are real X (Twitter) accounts using OpenAI web search. Returns per-handle verdicts (exists true/false/null) with display names and one-line summaries.
@@ -224,7 +218,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (256; 99 dedicated command routes)
+## Slash actions (249; 98 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -232,7 +226,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/analyze-editing-moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.; MCP: `analyze_editing_moments`
 - `/analyze-image-subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits; MCP: `analyze_image_subjects`
 - `/analyze-jokes` — Identify the jokes in a clip's transcript, classified by type; MCP: `analyze_jokes`
-- `/analyze-music` — Analyze an audio source's beats and waveform locally in a background job, reusing results for unchanged audio. sections adds an energy curve and suggested section boundaries and labels, which may use a paid model.; MCP: `analyze_music`
 - `/analyze-video` — Analyze a video with vision and its transcript in a background job: summary, scenes, tags, subjects, and burned-in subtitles or watermarks. The analysis appears on the asset when the job finishes. Returns status cached when the current video and transcript were already analysed; a repeated or concurrent request joins the running job.; MCP: `analyze_video`
 - `/apply-builtin-sfx` — Mix local, free sound effects into a video: zoom_in, zoom_out, whoosh, swish, pop, click, ding, impact, riser, glitch, shutdown, error, boing, cartoon_laugh, fart, clown_horn, slide_whistle, sparkle, bonk, cinematic_whoosh, boom, record_scratch, sad_trombone, rimshot, wtf, bruh, gasp, airhorn, bleep, cartoon_footsteps, slip, camera_shutter, cash_register. For other sounds, use apply_sfx to generate them.; MCP: `apply_builtin_sfx`
 - `/apply-graphics-template` — Apply a saved or built-in look to selected videos. Replaces layers while keeping typed text by slot and each video's frame. Render creates a new video cell for each successful video.; MCP: `video_graphics`
@@ -260,7 +253,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/close` — Close the active viewer, panel, or browser and return to the idle screen; UI: `close_viewer`
 - `/collapse` — Close the project selector (left), chat controls (right), or both; UI: `sidebar_collapse`
 - `/commit-edit-intent` — Commit an unchanged previewed CommandPlan edit stage atomically; MCP: `commit_edit_intent`
-- `/commit-music-video` — Apply a reviewed music-video draft once, checking its timeline, source and beat-map revisions. Returns the previous action on a retry.; MCP: `commit_music_video`
 - `/configure-asset-tagging` — Read or change how new assets are tagged in a book. Manual tagging, filtering and search keep working whatever this is set to.; MCP: `configure_asset_tagging`
 - `/connect-notebook-cells` — Create a UUIDv7 notebook edge; MCP: `connect_notebook_cells`
 - `/connect-service` — Start connecting an X account and return the authorize_url to open; poll service_status until connected. Credentials stay in application state, outside books.; MCP: `connect_service`
@@ -320,14 +312,12 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/get-generation-har` — Return the scrubbed provider HAR capture of one generation attempt, by attempt id or asset id. Several captured calls are combined into one HAR with a page per call. Needs provider capture (set_har_capture).; MCP: `get_generation_har`
 - `/get-history-action` — Read one authored semantic revision; MCP: `get_history_action`
 - `/get-image-subject-map` — Read cached automatic image subjects without starting provider work; MCP: `get_image_subject_map`
-- `/get-music-analysis` — Read cached music beats, waveform, analysis job status and optional section energy/label suggestions for the current source audio; MCP: `get_music_analysis`
 - `/get-notebook` — Read a notebook graph; MCP: `get_notebook`
 - `/get-notebook-cell-details` — Return selected-cell details including raw Dolt row, edges, and action validation; MCP: `get_notebook_cell_details`
 - `/get-primary-sequence` — Read the canonical primary sequence; MCP: `get_primary_sequence`
 - `/get-render-settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations); MCP: `get_render_settings`
 - `/get-search-coverage` — Read progressive semantic-index coverage for a book or artifact; MCP: `get_search_coverage`
 - `/get-search-index-status` — Read temporal search manifests, providers, and index statistics; MCP: `get_search_index_status`
-- `/get-sequence-rhythm` — Read the selected master soundtrack and editable beat map with its revision and undo state; MCP: `get_sequence_rhythm`
 - `/get-timeline` — Get the selected book's typed v2 timeline; MCP: `get_timeline`
 - `/get-watermark-config` — Read the effective watermark profile for TikTok or X, including alias preferences and appearance. A fresh book returns the TikTok profile. The authenticated handle is available only for X.; MCP: `get_watermark_config`
 - `/goal` — Make a realistic short: extract one frame from a mentioned video, replace the character, add a funny believable twist in a separate edit, then make the video. Review each step before continuing; UI: `start_goal`
@@ -363,7 +353,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/make-cover-song` (aliases: `/replicate-song`) — Generate a rhythm-and-style-guided drums-and-strings cover with the source media's exact duration; MCP: `make_cover_song`
 - `/mark-asset-seen` — Mark an asset as seen so the sidebar's NEW badge clears. Idempotent: re-marking an already-seen asset is a no-op.; MCP: `mark_asset_seen`
 - `/move-notebook-cells` — Persist notebook cell grid slots; MCP: `move_notebook_cells`
-- `/music-video` — Open the full-screen music-video editor with a required master soundtrack; UI: `open_music_video`
 - `/notebook` — Open a project Notebook — a workflow of prompt, image, and video steps. Opens the existing notebook when present; creates 'scratch' by default.; UI: `open_notebook`
 - `/notebooks` — List first-class notebooks in the current project; MCP: `list_notebooks`
 - `/open` — Open asset in viewer; UI: `open_asset`
@@ -372,7 +361,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/pad` — Add a whole-second video tail with black frames and silence; MCP: `pad_video`
 - `/pin-search-moment` — Pin a revision-stable search moment into a notebook media selection cell; MCP: `pin_search_moment`
 - `/plan-generation-insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion; MCP: `plan_generation_insert`
-- `/plan-music-video` — Draft a beat-aligned music video from selected sources without saving it. Review the returned sequence, then apply it with commit_music_video using the returned intent, preview hash and revisions.; MCP: `plan_music_video`
 - `/plan-notebook-generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution; MCP: `plan_notebook_generation`
 - `/plan-notebook-run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure; MCP: `plan_notebook_run`
 - `/plan-notebook-subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation; MCP: `plan_notebook_subgraph`
@@ -473,7 +461,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/update-notebook-cell` — Update one notebook cell; MCP: `update_notebook_cell`
 - `/update-post` — Edit a Post's draft or notes, attach the real link after posting it by hand (url with posted_at), or cancel its scheduled X post (cancel_schedule). Delivered media, caption and source versions are immutable; post the clip again for a repost.; MCP: `update_post`
 - `/update-script` — Update a script asset's markdown content (original.md).; MCP: `update_script`
-- `/update-sequence-rhythm` — Save or undo a soundtrack choice or corrected source-timed beat map without changing the audio; MCP: `update_sequence_rhythm`
 - `/upload` — Upload a file; UI: `open_upload`
 - `/validate-sequence-export` — Validate a revision-pinned canonical sequence export and resolve immutable inputs; MCP: `validate_sequence_export`
 - `/verify-x-mentions` — Verify that @-mentions in post text are real X (Twitter) accounts using OpenAI web search. Returns per-handle verdicts (exists true/false/null) with display names and one-line summaries.; MCP: `verify_x_mentions`

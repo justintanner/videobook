@@ -1,12 +1,3 @@
-/**
- * Waveform geometry shared by every surface that draws peaks: the music video
- * editor timeline, the notebook cell preview, and the inspector.
- *
- * `waveformEnvelopePath` draws into a 0-100 square (the editor's viewBox).
- * `waveformBarsPath` draws mirrored bars into an explicit box, which is what a
- * cell preview needs so the bars keep their pitch whatever the frame size.
- */
-
 const envelopeMaximumSamples = 720
 
 export type WaveformBarsOptions = {

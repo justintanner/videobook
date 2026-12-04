@@ -6778,12 +6778,6 @@ textarea:focus-visible {
   display: none;
 }
 
-.command-composer-contextual .music-video-source-panel,
-.command-composer-contextual .music-video-inspector {
-  border: 0;
-  background: transparent;
-}
-
 /* The rail carries the state, so no child needs its own coloured chrome. The
    voice phase sets it; an in-flight command outranks the phase for its duration.
    The transmitting selector doubles the class so it beats the voice-phase rules
@@ -8180,22 +8174,10 @@ textarea:focus-visible {
   opacity: 0;
 }
 
-.notebook-media-composer-host .command-composer,
-.music-video-composer-host .command-composer {
+.notebook-media-composer-host .command-composer {
   pointer-events: auto;
   visibility: visible;
   opacity: 1;
-}
-
-.music-video-composer-host .command-composer {
-  position: relative;
-  inset: auto;
-  z-index: 1;
-  width: 100%;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 
 @media (max-width: 720px) {

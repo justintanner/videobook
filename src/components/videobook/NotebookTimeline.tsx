@@ -3,8 +3,7 @@ import { Film, Plus, Trash2, X } from 'lucide-react'
 import type { Sequence, SequenceClip, SequenceTrack } from 'videobook-engine'
 import { notebookGrid } from '@/videobook/notebook-grid'
 import type { TimelineAsset, useTimelineAssembly } from '@/videobook/useTimelineAssembly'
-import { clipWaveform, nearestBeat } from '../../../server/src/rhythm/timing'
-import type { MusicAnalysis } from '../../../server/src/rhythm/model'
+import { clipWaveform } from '../../../server/src/audio/clip-waveform'
 import { waveformEnvelopePath } from '@/videobook/waveform-path'
 import './NotebookTimeline.css'
 
@@ -27,12 +26,6 @@ export interface NotebookTimelineProps {
   /** Enables edge handles on the selected clip; frames stay inside `trimBounds`. */
   onTrimClip?: (clip: SequenceClip, edge: 'start' | 'end', startFrame: number, endFrame: number) => void
   trimBounds?: { min: number; max: number }
-  rhythm?: {
-    masterClipId: string | null
-    markers: readonly { frame: number; bar: boolean; manual: boolean }[]
-    analysis: MusicAnalysis | null
-    snap: 'off' | 'beats' | 'bars'
-  }
 }
 
 const width = notebookGrid.columnCount * notebookGrid.columnPitch - notebookGrid.gap
@@ -53,7 +46,7 @@ function timeLabel(seconds: number): string {
   return `${minutes}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
 }
 
-export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, address, onSeek, onPreview, onExport, onRemove, presentation = 'canvas', toolbar, onSelectClip, onMoveClip, onRemoveClip, onTrimClip, trimBounds, rhythm }: NotebookTimelineProps) {
+export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, address, onSeek, onPreview, onExport, onRemove, presentation = 'canvas', toolbar, onSelectClip, onMoveClip, onRemoveClip, onTrimClip, trimBounds }: NotebookTimelineProps) {
   const [zoom, setZoom] = useState<number | 'fit'>(presentation === 'preview' ? 'fit' : 48)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [scrollTop, setScrollTop] = useState(0)
@@ -113,22 +106,6 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
   const tickSeconds = Math.max(1, 2 ** Math.ceil(Math.log2(100 / pixelsPerSecond)))
   const firstTick = Math.floor(boundedLeft / pixelsPerSecond / tickSeconds)
   const ticks = Array.from({ length: Math.ceil(laneWidth / pixelsPerSecond / tickSeconds) + 2 }, (_, index) => (firstTick + index) * tickSeconds)
-  const visibleMarkers = useMemo(() => {
-    const visible: NonNullable<NotebookTimelineProps['rhythm']>['markers'][number][] = []
-    for (const marker of rhythm?.markers ?? []) {
-      const x = marker.frame / fps * pixelsPerSecond - boundedLeft
-      const previous = visible[visible.length - 1]
-      const previousX = previous ? previous.frame / fps * pixelsPerSecond - boundedLeft : -Infinity
-      if (x < 0 || x > laneWidth) continue
-      if (x - previousX < (marker.bar ? 8 : 14)) {
-        if (marker.bar && previous && !previous.bar) visible[visible.length - 1] = marker
-        continue
-      }
-      visible.push(marker)
-    }
-    return visible
-  }, [rhythm?.markers, fps, pixelsPerSecond, boundedLeft, laneWidth])
-
   function seekAt(clientX: number, element: HTMLElement) {
     const rect = element.getBoundingClientRect()
     const x = (clientX - rect.left) * element.clientWidth / rect.width
@@ -158,12 +135,11 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
             const left = startFrame / fps * pixelsPerSecond - boundedLeft
             const clipWidth = (trimming ? trimming.end - trimming.start : clip.durationFrames) / fps * pixelsPerSecond
             const trimmable = Boolean(onTrimClip && trimBounds && selectedClip === clip.clipId && track.kind === 'video' && !readOnly && !track.locked && !busy)
-            const analysis = rhythm?.analysis?.artifactId === clip.source.artifactId ? rhythm.analysis : null
-            const peaks = track.kind === 'audio' ? clipWaveform(clip, analysis?.waveform ?? asset?.waveform ?? [], analysis?.durationSeconds ?? asset?.duration ?? 0, fps, Math.min(2048, Math.max(32, Math.ceil(clipWidth / 2)))) : []
+            const peaks = track.kind === 'audio' ? clipWaveform(clip, asset?.waveform ?? [], asset?.duration ?? 0, fps, Math.min(2048, Math.max(32, Math.ceil(clipWidth / 2)))) : []
             const waveform = waveformEnvelopePath(peaks)
             return (
               <button
-                className={`timeline-clip${selectedClip === clip.clipId ? ' selected' : ''}${rhythm?.masterClipId === clip.clipId ? ' timeline-master' : ''}`}
+                className={`timeline-clip${selectedClip === clip.clipId ? ' selected' : ''}`}
                 type="button"
                 key={clip.clipId}
                 data-clip-id={clip.clipId}
@@ -180,7 +156,7 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
                   if (!drag || drag.clipId !== clip.clipId) return
                   if (Math.abs(event.clientX - drag.clientX) > 4) dragged.current = true
                   const raw = Math.max(0, drag.start + (event.clientX - drag.clientX) / pixelsPerSecond * fps)
-                  const target = event.altKey ? Math.round(raw) : nearestBeat(raw, rhythm?.markers ?? [], rhythm?.snap ?? 'off', 12 / pixelsPerSecond * fps)
+                  const target = Math.round(raw)
                   setDrag({ ...drag, frame: target })
                 }}
                 onPointerUp={() => {
@@ -211,7 +187,7 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
                     onPointerMove={(event) => {
                       if (!trim || trim.clipId !== clip.clipId || trim.edge !== edge || !trimBounds) return
                       const raw = trim.origin + (event.clientX - trim.clientX) / pixelsPerSecond * fps
-                      const target = event.altKey ? Math.round(raw) : nearestBeat(raw, rhythm?.markers ?? [], rhythm?.snap ?? 'off', 12 / pixelsPerSecond * fps)
+                      const target = Math.round(raw)
                       setTrim({ ...trim, ...trimmedRange(trim, target, trimBounds) })
                     }}
                     onPointerUp={(event) => {
@@ -229,7 +205,6 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
             )
           })}
           {clips.length === 0 && <span className="timeline-empty-lane">Add {track.kind} to begin</span>}
-          {visibleMarkers.map((marker) => <i key={marker.frame} className={`timeline-beat${marker.bar ? ' bar' : ''}${marker.manual ? ' manual' : ''}`} style={{ left: marker.frame / fps * pixelsPerSecond - boundedLeft }} aria-hidden="true" />)}
           <i className="timeline-playhead" style={{ left: frame / fps * pixelsPerSecond - boundedLeft }} />
         </div>
       </div>
@@ -251,7 +226,7 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
           {onRemove && <button type="button" disabled={busy} aria-label="Remove Timeline element" onClick={onRemove}><Trash2 size={14} /></button>}
         </div>
       </header>
-      {toolbar && <div className="timeline-music-toolbar">{toolbar}</div>}
+      {toolbar && <div className="timeline-edit-toolbar">{toolbar}</div>}
       <div className="timeline-assembly nodrag nopan nowheel">
         {assembly.error && !assembly.picker && <div role="alert" className="timeline-error">{assembly.error}</div>}
         <div className="timeline-ruler-row">

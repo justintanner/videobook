@@ -85,7 +85,7 @@ function uiGroup(action: UiActionId): ActionGroup {
   if (/histor|revision|status|rewind/u.test(action)) return "History";
   if (/entities/u.test(action)) return "Entities";
   if (/post/u.test(action)) return "Publishing";
-  if (/timeline|music_video|slot_player/u.test(action)) return "Sequence";
+  if (/timeline|slot_player/u.test(action)) return "Sequence";
   if (/notebook/u.test(action)) return "Notebook";
   if (/speak|audio/u.test(action)) return "Audio";
   if (/viewer|settings|watermark|^open_edit$|crop|osg|skeleton/u.test(action)) return "Video";

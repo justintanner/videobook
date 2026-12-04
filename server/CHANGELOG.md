@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the music video editor, `/music-video`, music drafts, beat analysis and sequence rhythm settings. The fullscreen timeline still supports clip editing, waveform display and export.
+
 ### Changed
 
 - Opening an existing book clears retired goal cells, records, lineage, remix preferences, cached goal settings and goal analysis components, along with saved music analyses, sections and sequence rhythm settings. The cleanup runs once per book and preserves output media, files and grid positions.

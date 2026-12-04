@@ -73,23 +73,6 @@ export function pauseComposerDockMedia(root: ParentNode | null): void {
   }
 }
 
-export type MusicLibraryTab = 'media' | 'music' | 'autocut'
-
-export function initialMusicDockView(
-  setupStatus: string,
-): MusicLibraryTab {
-  return setupStatus === 'applied' || setupStatus === 'timeline' ? 'media' : 'music'
-}
-
-export function musicDockViewAfterSetup(
-  setupStatus: string,
-  current: MusicLibraryTab,
-): MusicLibraryTab {
-  return setupStatus === 'applied' && current === 'music'
-    ? 'media'
-    : current
-}
-
 export interface ComposerDockCloseOwner {
   dockOpen: boolean
   panelHasHeader: boolean
@@ -98,17 +81,4 @@ export interface ComposerDockCloseOwner {
 
 export function composerDockCloseInPanel(owner: ComposerDockCloseOwner): boolean {
   return owner.dockOpen && owner.panelHasHeader && !owner.reviewPriority
-}
-
-export interface ComposerPanelHeaders {
-  musicSession: boolean
-  cellInspector: boolean
-}
-
-/* Which contextual panel is on screen decides whether one of them draws the
-   dock's close control in a header row of its own. The music editor keeps its
-   own chrome and does not, so the composer's strip stays for it. */
-export function composerPanelDrawsClose(panels: ComposerPanelHeaders): boolean {
-  if (panels.musicSession) return false
-  return panels.cellInspector
 }

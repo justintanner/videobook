@@ -1,6 +1,4 @@
 import {
-  AudioWaveform,
-  Check,
   Download,
   Film,
   PanelsTopLeft,
@@ -10,7 +8,6 @@ import {
   Scissors,
   Search,
   Undo2,
-  Wand2,
   X,
 } from 'lucide-react'
 import {
@@ -26,98 +23,46 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import type { Sequence, SequenceClip, TimedSequenceClip } from 'videobook-engine'
-import { initialMusicDockView, type MusicLibraryTab } from '@/videobook/composer-dock'
+import type { TimelineAsset } from '@/videobook/useTimelineAssembly'
 import { formatTimecode } from '@/videobook/timecode'
 import { restoreFocusElement } from '@/videobook/command-composer-focus'
 import { NotebookTimeline, type NotebookTimelineProps } from './NotebookTimeline'
 import { TimelineClipSheet } from './TimelineClipSheet'
-import { MusicRhythmControls } from './MusicRhythmControls'
-import { MusicDraftControls } from './MusicDraftControls'
-import { MusicVideoClipInspector, type ClipFit } from './MusicVideoClipInspector'
-import { MusicVideoTransport, SegmentedControl, type SegmentedOption } from './MusicVideoPanels'
-import type { MusicDraftOptions, MusicVideoDraft } from '../../../server/src/rhythm/draft-model'
-import type { useMusicRhythm } from '@/videobook/useMusicRhythm'
-import { nearestBeat } from '../../../server/src/rhythm/timing'
+import { TimelineClipInspector, type ClipFit } from './TimelineClipInspector'
+import { TimelineTransport, type SegmentedOption } from './TimelinePanels'
 import './TimelinePreview.css'
 import {
   CanonicalSequencePlayer,
   type CanonicalSequencePlayerHandle,
   type TimelineKeyboardAction,
 } from './CanonicalSequencePlayer'
-import './MusicVideoEditor.css'
+import './TimelineEditor.css'
 
-type MusicVideoAsset = {
-  artifactId: string
-  label: string
-  type: string
-  status: string
-  mediaUrl: string | null
-  thumbnailUrl: string | null
-  duration: number | null
-  waveform: number[] | null
-}
-
-export type MusicVideoSetupState =
-  | { status: 'timeline' }
-  | { status: 'loading' }
-  | { status: 'needs-audio-track'; message: string }
-  | {
-      status: 'ready'
-      audioTrackId: string
-      timelineLimitFrame: number
-      operationCount: number
-      summary: string
-      warnings: string[]
-    }
-  | {
-      status: 'applying'
-      audioTrackId: string
-      timelineLimitFrame: number
-      operationCount: number
-      summary: string
-      warnings: string[]
-    }
-  | {
-      status: 'applied'
-      audioTrackId: string
-      timelineLimitFrame: number
-    }
-  | { status: 'error'; message: string }
-
-export type MusicVideoCommitResult = {
+export type TimelineCommitResult = {
   sequence: Sequence
   actionId: string
   beforeRevision: string
 }
 
-type MusicVideoEditorProps = {
+type TimelineEditorProps = {
   assembly: NotebookTimelineProps['assembly']
-  rhythm: ReturnType<typeof useMusicRhythm>
-  address?: string
+  address: string
   initialFrame?: number
   onFrameUpdate: (frame: number) => void
   onExport: () => void
-  onPlanDraft: (options: MusicDraftOptions, sequence: Sequence) => Promise<MusicVideoDraft>
-  onApplyDraft: (draft: MusicVideoDraft) => Promise<MusicVideoCommitResult>
-
   sequence: Sequence
-  assets: MusicVideoAsset[]
-  audioArtifactId?: string
-  setup: MusicVideoSetupState
+  assets: TimelineAsset[]
   returnFocus: HTMLElement | null
-  onApplySetup: () => Promise<MusicVideoCommitResult>
   onClose: () => void
   onCommit: (
     request: Record<string, unknown>,
     expectedSequence: Sequence,
-  ) => Promise<MusicVideoCommitResult>
-  onCreateTrack: (kind: 'video' | 'audio') => Promise<Sequence>
+  ) => Promise<TimelineCommitResult>
   onRefreshAssets: () => Promise<void>
   onRestore: (
     targetRevision: string,
     expectedRevision: string,
-  ) => Promise<MusicVideoCommitResult>
-  onReviewSetup: (sequence?: Sequence) => Promise<void>
+  ) => Promise<TimelineCommitResult>
 }
 
 type RevisionStep = {
@@ -139,14 +84,6 @@ const SPEEDS = [
   { label: '2×', value: '2/1', numerator: 2, denominator: 1 },
 ] as const
 
-const LIBRARY_TABS: readonly { value: MusicLibraryTab; label: string }[] = [
-  { value: 'media', label: 'Media' },
-  { value: 'music', label: 'Music' },
-  { value: 'autocut', label: 'Auto-cut' },
-]
-
-type SnapMode = 'off' | 'beats' | 'bars'
-
 const TIMELINE_HEIGHT_MIN = 20
 const TIMELINE_HEIGHT_MAX = 60
 
@@ -165,13 +102,6 @@ const formatTime = formatTimecode
 function clampTimelineHeight(value: number): number {
   return Math.max(TIMELINE_HEIGHT_MIN, Math.min(TIMELINE_HEIGHT_MAX, Math.round(value)))
 }
-
-function neighbourBeats(markers: readonly { frame: number }[], frame: number): { previous: number | null; next: number | null } {
-  const previous = [...markers].reverse().find((marker) => marker.frame < frame)
-  const next = markers.find((marker) => marker.frame > frame)
-  return { previous: previous?.frame ?? null, next: next?.frame ?? null }
-}
-
 
 function orderedLaneClips(sequence: Sequence, trackId: string | null): SequenceClip[] {
   if (!trackId) return []
@@ -229,7 +159,7 @@ function clipSlideRoom(
 
 function sourceHandleFrames(
   clip: SequenceClip,
-  asset: MusicVideoAsset | undefined,
+  asset: TimelineAsset | undefined,
   fps: number,
 ): { before: number; after: number } {
   if (clip.source.kind !== 'timed') {
@@ -253,7 +183,7 @@ function isImageMediaUrl(url: string): boolean {
   return /\.(avif|bmp|gif|jpe?g|png|webp)(?:$|\?)/i.test(url)
 }
 
-function SourceThumb({ asset }: { asset: MusicVideoAsset }) {
+function SourceThumb({ asset }: { asset: TimelineAsset }) {
   const imageUrl = asset.thumbnailUrl
     ?? (asset.mediaUrl && isImageMediaUrl(asset.mediaUrl) ? asset.mediaUrl : null)
   if (imageUrl) return <img src={imageUrl} alt="" />
@@ -276,49 +206,29 @@ function SourceThumb({ asset }: { asset: MusicVideoAsset }) {
   return <Film size={24} />
 }
 
-function setupLimit(setup: MusicVideoSetupState, sequence: Sequence): number {
-  if (
-    setup.status === 'ready'
-    || setup.status === 'applying'
-    || setup.status === 'applied'
-  ) return setup.timelineLimitFrame
-  return Math.max(1, ...sequence.clips.map(clipEnd))
-}
-
-export function MusicVideoEditor({
+export function TimelineEditor({
   sequence,
   assets,
-  audioArtifactId,
-  setup,
   returnFocus,
   assembly,
-  rhythm,
   address,
   initialFrame = 0,
   onFrameUpdate,
   onExport,
-  onPlanDraft,
-  onApplyDraft,
-  onApplySetup,
   onClose,
   onCommit,
-  onCreateTrack,
   onRefreshAssets,
   onRestore,
-  onReviewSetup,
-}: MusicVideoEditorProps) {
+}: TimelineEditorProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeDialog = useEffectEvent(onClose)
-  const [toolsOpen, setToolsOpen] = useState(setup.status !== 'timeline')
+  const [toolsOpen, setToolsOpen] = useState(false)
   const [timelineHeight, setTimelineHeight] = useState(34)
-  const [snapChoice, setSnapChoice] = useState<{ mode: SnapMode; fallback: SnapMode }>({ mode: 'beats', fallback: 'off' })
-  const [correctionsOpen, setCorrectionsOpen] = useState(false)
   const playerRef = useRef<CanonicalSequencePlayerHandle>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const previewVideoRef = useRef<HTMLVideoElement>(null)
   const [playheadFrame, setPlayheadFrame] = useState(initialFrame)
   const updateFrame = useCallback((frame: number) => { setPlayheadFrame(frame); onFrameUpdate(frame) }, [onFrameUpdate])
-  const [draft, setDraft] = useState<MusicVideoDraft | null>(null)
   const [query, setQuery] = useState('')
   const [sourceSelection, setSourceSelection] = useState<string[]>([])
   const selectedClipId = assembly.selectedClipId
@@ -329,10 +239,6 @@ export function MusicVideoEditor({
   const [undoSteps, setUndoSteps] = useState<RevisionStep[]>([])
   const [redoSteps, setRedoSteps] = useState<RevisionStep[]>([])
   const [previewSourceId, setPreviewSourceId] = useState<string | null>(null)
-  const [libraryTab, setLibraryTab] = useState<MusicLibraryTab>(
-    () => initialMusicDockView(setup.status),
-  )
-  const audioAsset = assets.find((asset) => asset.artifactId === (rhythm.master?.source.artifactId ?? audioArtifactId))
   const mainTrack = [...sequence.tracks].sort((a, b) => a.ordinal - b.ordinal).find((track) => track.kind === 'video') ?? null
   const laneClips = orderedLaneClips(sequence, mainTrack?.trackId ?? null)
   const selectedClip = laneClips.find((clip) => clip.clipId === selectedClipId) ?? null
@@ -361,13 +267,10 @@ export function MusicVideoEditor({
         || asset.artifactId.toLowerCase().includes(normalized)
       ))
   }, [assets, query])
-  const durationFrames = rhythm.master ? rhythm.master.timelineStartFrame + rhythm.master.durationFrames : setupLimit(setup, sequence)
+  const durationFrames = Math.max(1, ...sequence.clips.map(clipEnd), ...sequence.captions.map(cue => cue.timelineStartFrame + cue.durationFrames))
   const fps = sequence.frameRate.numerator / sequence.frameRate.denominator
   const laneEnd = Math.max(0, ...laneClips.map(clipEnd))
-  const overflowFrames = Math.max(0, laneEnd - durationFrames)
-  const editorEnabled = (
-    setup.status === 'ready' || setup.status === 'applied' || setup.status === 'timeline'
-  ) && mainTrack !== null && mainTrack.enabled && !mainTrack.locked
+  const editorEnabled = mainTrack !== null && mainTrack.enabled && !mainTrack.locked
   const activeTrim = selectedClip
     ? trimDraft?.clipId === selectedClip.clipId
       ? trimDraft
@@ -412,44 +315,10 @@ export function MusicVideoEditor({
   )
     ? [...SPEEDS]
     : [{ label: speedLabel(selectedSpeed), value: selectedSpeed }, ...SPEEDS]
-  const beats = neighbourBeats(rhythm.mapped, playheadFrame)
-  const hasBeats = rhythm.mapped.length > 0
-  const hasBars = rhythm.mapped.some((marker) => marker.bar)
-  const estimatedBars = rhythm.analysis?.barSource === 'estimated' && !rhythm.rhythm.settings.correction
-  const analysisPending = rhythm.status === 'queued' || rhythm.status === 'analyzing'
-  const requestedSnap = snapChoice.mode === 'bars' && !hasBars ? snapChoice.fallback : snapChoice.mode
-  const snap = requestedSnap === 'beats' && !hasBeats || requestedSnap === 'bars' && !hasBars ? 'off' : requestedSnap
-  const snapOptions: SegmentedOption<SnapMode>[] = [
-    { value: 'off', label: 'Off' },
-    { value: 'beats', label: 'Beats', disabled: !hasBeats, title: hasBeats ? 'Snap edits to beats' : 'Analyze beats or set a beat grid first' },
-    { value: 'bars', label: 'Bars', disabled: !hasBeats, title: hasBars ? 'Snap edits to bar starts' : 'Set up bar starts to enable bar snapping' },
-  ]
-
-  function openRhythmSettings(mode: SnapMode = 'beats') {
-    setSelectedClipId(null)
-    setToolsOpen(true)
-    setLibraryTab('music')
-    if (mode === 'beats') setCorrectionsOpen(Boolean(rhythm.master))
-    setSnapChoice({ mode, fallback: snap })
-    if (mode === 'bars') requestAnimationFrame(() => {
-      const input = dialogRef.current?.querySelector<HTMLInputElement>('input[name="beats-per-bar"]')
-      input?.focus()
-      input?.scrollIntoView({ block: 'nearest' })
-    })
-  }
-
-  function chooseSnap(mode: SnapMode) {
-    if (mode === 'bars' && !hasBars) {
-      openRhythmSettings(mode)
-      return
-    }
-    setSnapChoice({ mode, fallback: 'off' })
-  }
-
   useEffect(() => {
     const dialog = dialogRef.current
     dialog?.showModal()
-    dialog?.querySelector<HTMLButtonElement>('.music-video-close')?.focus()
+    dialog?.querySelector<HTMLButtonElement>('.timeline-editor-close')?.focus()
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229 || !(event.target instanceof Element) || event.target.closest('dialog') !== dialog) return
       if (event.key === 'Escape') {
@@ -478,13 +347,9 @@ export function MusicVideoEditor({
   }, [returnFocus])
 
   const runEdit = async (label: string, request: Record<string, unknown>) => {
-    if (working || draft) return false
+    if (working) return false
     if (!mainTrack) {
       setError('Create a main video track before editing clips')
-      return false
-    }
-    if (setup.status !== 'ready' && setup.status !== 'applied' && setup.status !== 'timeline') {
-      setError('Wait for the soundtrack duration before editing clips')
       return false
     }
     setWorking(label)
@@ -507,7 +372,7 @@ export function MusicVideoEditor({
   }
 
   const seekTo = (frame: number) => {
-    const next = Math.max(0, Math.min(Math.max(durationFrames, ...sequence.clips.map(clipEnd)) - 1, Math.round(frame)))
+    const next = Math.max(0, Math.min(durationFrames - 1, Math.round(frame)))
     setPreviewSourceId(null)
     updateFrame(next)
     playerRef.current?.seekTo(next)
@@ -516,7 +381,6 @@ export function MusicVideoEditor({
   const selectClip = (clip: SequenceClip) => {
     setPreviewSourceId(null)
     setSelectedClipId(clip.clipId)
-    if (sequence.tracks.find((track) => track.trackId === clip.trackId)?.kind === 'audio') setLibraryTab('music')
     setTrimDraft({
       clipId: clip.clipId,
       startFrame: clip.timelineStartFrame,
@@ -539,7 +403,7 @@ export function MusicVideoEditor({
       kind: 'append_clips',
       track_id: mainTrack.trackId,
       artifact_ids: sourceSelection,
-      timeline_limit_frame: rhythm.master ? durationFrames : Math.max(durationFrames, laneEnd + sourceSelection.reduce((sum, id) => sum + Math.ceil((assetById.get(id)?.duration ?? 0) * fps), 0)),
+      timeline_limit_frame: Math.max(durationFrames, laneEnd + sourceSelection.reduce((sum, id) => sum + Math.ceil((assetById.get(id)?.duration ?? 0) * fps), 0)),
       fit: 'source', visual_fit: 'fit',
     })
     if (!committed) return
@@ -622,11 +486,6 @@ export function MusicVideoEditor({
       startFrame === selectedClip.timelineStartFrame
       && endFrame === clipEnd(selectedClip)
     ) return
-    if (snap !== 'off') {
-      if (edge === 'start') startFrame = nearestBeat(startFrame, rhythm.mapped, snap)
-      else endFrame = nearestBeat(endFrame, rhythm.mapped, snap)
-    }
-    if (endFrame <= startFrame) { setError('Choose distinct beat boundaries or turn snapping off'); return }
     await runEdit('Trimming clip', {
       kind: 'trim',
       clip_id: selectedClip.clipId,
@@ -647,15 +506,10 @@ export function MusicVideoEditor({
       setError('Place the playhead inside the selected clip before cutting')
       return
     }
-    const cutFrame = nearestBeat(playheadFrame, rhythm.mapped, snap)
-    if (cutFrame <= selectedClip.timelineStartFrame || cutFrame >= clipEnd(selectedClip)) {
-      setError('Choose a beat inside the selected clip, or turn snapping off')
-      return
-    }
     await runEdit('Cutting clip', {
       kind: 'split',
       clip_id: selectedClip.clipId,
-      split_frame: cutFrame,
+      split_frame: playheadFrame,
     })
     setSelectedClipId(null)
   }
@@ -736,7 +590,6 @@ export function MusicVideoEditor({
     if (action === 'redo') void redo()
     if (action === 'search') {
       setToolsOpen(true)
-      setLibraryTab('media')
       requestAnimationFrame(() => searchRef.current?.focus())
     }
     if (action === 'zoom-in') dialogRef.current?.querySelector<HTMLButtonElement>('[aria-label="Zoom timeline in"]')?.click()
@@ -754,33 +607,6 @@ export function MusicVideoEditor({
         setTrimDraft({ clipId: selectedClip.clipId, startFrame, endFrame: frame })
         void commitTrim('end', startFrame, frame)
       }
-    }
-  }
-
-  const applySetup = async () => {
-    if (setup.status !== 'ready' || working) return
-    setWorking('Applying soundtrack')
-    setError(null)
-    try {
-      await onApplySetup()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
-    } finally {
-      setWorking(null)
-    }
-  }
-
-  const createTrack = async (kind: 'video' | 'audio') => {
-    if (working) return
-    setWorking(kind === 'audio' ? 'Creating soundtrack track' : 'Creating main lane')
-    setError(null)
-    try {
-      const nextSequence = await onCreateTrack(kind)
-      if (kind === 'audio') await onReviewSetup(nextSequence)
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
-    } finally {
-      setWorking(null)
     }
   }
 
@@ -805,34 +631,7 @@ export function MusicVideoEditor({
     else preview.pause()
   }
 
-  const makeDraft = async (options: MusicDraftOptions) => {
-    if (working) return
-    setWorking('Planning draft')
-    setError(null)
-    playerRef.current?.pause()
-    try {
-      const result = await onPlanDraft(options, sequence)
-      setDraft(result)
-      setPreviewSourceId(null)
-      seekTo(options.start_frame)
-    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) }
-    finally { setWorking(null) }
-  }
-  const applyDraft = async () => {
-    if (!draft || working || draft.uncovered.length) return
-    setWorking('Applying draft')
-    setError(null)
-    playerRef.current?.pause()
-    try {
-      const committed = await onApplyDraft(draft)
-      setUndoSteps((current) => [...current, { beforeRevision: committed.beforeRevision, afterRevision: committed.sequence.revision }])
-      setRedoSteps([])
-      setDraft(null)
-      setSelectedClipId(null)
-    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)) }
-    finally { setWorking(null) }
-  }
-  const clipActionsDisabled = !editorEnabled || Boolean(working) || Boolean(draft)
+  const clipActionsDisabled = !editorEnabled || Boolean(working)
 
   const resizeTimeline = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return
@@ -857,79 +656,45 @@ export function MusicVideoEditor({
     event.stopPropagation()
     setTimelineHeight((current) => clampTimelineHeight(current + step))
   }
-  const discardDraft = () => { playerRef.current?.pause(); setDraft(null) }
-  const selectedSources = sourceSelection.flatMap((id) => { const asset = assetById.get(id); return asset ? [asset] : [] })
-  const barStatus = !hasBars ? ' · Bars not set' : estimatedBars ? ` · Estimated ${rhythm.analysis?.beatsPerBar}-beat bars` : ''
-  const beatStatus = analysisPending
-    ? 'Analyzing beats…'
-    : hasBeats ? `${rhythm.mapped.length} beats${rhythm.analysis?.lowConfidence && !rhythm.rhythm.settings.correction ? ' · Review timing' : ''}${barStatus}`
-      : rhythm.status === 'no-beats' ? 'Analysis complete · No reliable beats found · Set a beat grid'
-        : rhythm.master ? 'Analyze the soundtrack to enable snapping' : 'Choose a soundtrack for snapping'
-
   return createPortal(
     <dialog
-      className="music-video-editor timeline-preview-fullscreen"
-      aria-label={address ? `Timeline preview ${address}` : 'Music video editor'}
-      style={{ '--music-timeline-height': `${timelineHeight}dvh` } as CSSProperties}
+      className="timeline-editor timeline-preview-fullscreen"
+      aria-label={`Timeline preview ${address}`}
+      style={{ '--timeline-height': `${timelineHeight}dvh` } as CSSProperties}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       ref={dialogRef}
       tabIndex={-1}
       onKeyDown={dialogKeyDown}
     >
-      <header className="music-video-editor-header">
-        <button className="music-video-close mv-icon" type="button" onClick={onClose} aria-label={address ? 'Close timeline preview' : 'Close music video editor'}>
+      <header className="timeline-editor-header">
+        <button className="timeline-editor-close timeline-editor-icon" type="button" onClick={onClose} aria-label="Close timeline preview">
           <X size={20} />
         </button>
-        <div className="music-video-title">
+        <div className="timeline-editor-title">
           <h1>
-            {address ? <>Timeline <code>{address}</code></> : audioAsset?.label ?? 'Music video'}
-            {draft && <span className="mv-draft-badge">Draft preview</span>}
+            Timeline <code>{address}</code>
           </h1>
           <p>{sequence.width}×{sequence.height} · {parseFloat(fps.toFixed(2))} fps · {formatTime(durationFrames, fps)}</p>
         </div>
-        <div className="music-video-header-actions">
-          <button type="button" className="mv-quiet mv-tools-toggle" aria-pressed={toolsOpen} aria-label={toolsOpen ? 'Hide tools' : 'Show tools'} onClick={() => setToolsOpen((open) => !open)}>
+        <div className="timeline-editor-header-actions">
+          <button type="button" className="timeline-editor-quiet timeline-editor-tools-toggle" aria-pressed={toolsOpen} aria-label={toolsOpen ? 'Hide tools' : 'Show tools'} onClick={() => setToolsOpen((open) => !open)}>
             <PanelsTopLeft size={16} /> <span>{toolsOpen ? 'Hide tools' : 'Show tools'}</span>
           </button>
-          {draft ? <>
-            <span className="mv-draft-note">Nothing changes until you apply.</span>
-            <button type="button" disabled={Boolean(working)} onClick={discardDraft}>Discard draft</button>
-            <button type="button" className="mv-apply" disabled={Boolean(working) || draft.uncovered.length > 0} onClick={() => void applyDraft()}>
-              <Check size={16} /> Apply draft
-            </button>
-          </> : <>
-            <button type="button" className="mv-quiet" disabled={Boolean(working) || undoSteps.length === 0} onClick={() => void undo()}>
-              <Undo2 size={16} /> Undo
-            </button>
-            <button type="button" className="mv-quiet" disabled={Boolean(working) || redoSteps.length === 0} onClick={() => void redo()}>
-              <Redo2 size={16} /> Redo
-            </button>
-            <button type="button" className="mv-primary" onClick={onExport}><Download size={16} /> Export</button>
-          </>}
+          <button type="button" className="timeline-editor-quiet" disabled={Boolean(working) || undoSteps.length === 0} onClick={() => void undo()}>
+            <Undo2 size={16} /> Undo
+          </button>
+          <button type="button" className="timeline-editor-quiet" disabled={Boolean(working) || redoSteps.length === 0} onClick={() => void redo()}>
+            <Redo2 size={16} /> Redo
+          </button>
+          <button type="button" className="timeline-editor-primary" onClick={onExport}><Download size={16} /> Export</button>
         </div>
       </header>
 
-      <main className={['music-video-editor-main', toolsOpen ? '' : 'tools-hidden', selectedClip || draft ? 'inspecting' : ''].filter(Boolean).join(' ')}>
-        <aside className="music-video-library" aria-label="Library" hidden={!toolsOpen}>
-          <div className="music-video-library-tabs" role="tablist" aria-label="Library views">
-            {LIBRARY_TABS.map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                id={`mv-tab-${tab.value}`}
-                aria-controls={`mv-panel-${tab.value}`}
-                aria-selected={libraryTab === tab.value}
-                onClick={() => setLibraryTab(tab.value)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <section className="music-video-source-panel" role="tabpanel" id="mv-panel-media" aria-labelledby="mv-tab-media" hidden={libraryTab !== 'media'}>
-            <div className="mv-panel-head">
-              <label className="music-video-search">
+      <main className={['timeline-editor-main', toolsOpen ? '' : 'tools-hidden', selectedClip ? 'inspecting' : ''].filter(Boolean).join(' ')}>
+        <aside className="timeline-editor-library" aria-label="Library" hidden={!toolsOpen}>
+          <section className="timeline-editor-source-panel" aria-label="Source media">
+            <div className="timeline-editor-panel-head">
+              <label className="timeline-editor-search">
                 <Search size={15} />
                 <input
                   ref={searchRef}
@@ -939,15 +704,15 @@ export function MusicVideoEditor({
                   aria-label="Search source clips"
                 />
               </label>
-              <button type="button" className="mv-icon" aria-label="Refresh media" title="Refresh media" onClick={() => void onRefreshAssets().catch((caught: unknown) => setError(String(caught)))}>
+              <button type="button" className="timeline-editor-icon" aria-label="Refresh media" title="Refresh media" onClick={() => void onRefreshAssets().catch((caught: unknown) => setError(String(caught)))}>
                 <RefreshCw size={15} />
               </button>
             </div>
-            <div className="mv-panel-meta">
+            <div className="timeline-editor-panel-meta">
               <span>{sourceSelection.length} of {sourceAssets.length} selected</span>
-              {sourceSelection.length > 0 && <button type="button" className="mv-link" onClick={() => setSourceSelection([])}>Clear</button>}
+              {sourceSelection.length > 0 && <button type="button" className="timeline-editor-link" onClick={() => setSourceSelection([])}>Clear</button>}
             </div>
-            <div className="music-video-source-list">
+            <div className="timeline-editor-source-list">
               {sourceAssets.map((asset) => {
                 const order = sourceSelection.indexOf(asset.artifactId)
                 const previewing = previewSourceId === asset.artifactId
@@ -960,79 +725,34 @@ export function MusicVideoEditor({
                     key={asset.artifactId}
                     onClick={() => toggleSource(asset.artifactId)}
                   >
-                    <span className="music-video-source-thumb">
+                    <span className="timeline-editor-source-thumb">
                       <SourceThumb asset={asset} />
                       {order >= 0 && <i>{order + 1}</i>}
-                      {asset.duration !== null && <small>{formatTime(Math.round(asset.duration * fps), fps)}</small>}
+                      {asset.duration != null && <small>{formatTime(Math.round(asset.duration * fps), fps)}</small>}
                     </span>
-                    <span className="music-video-source-name" title={asset.label}>{asset.label}</span>
+                    <span className="timeline-editor-source-name" title={asset.label}>{asset.label}</span>
                   </button>
                 )
               })}
               {sourceAssets.length === 0 && <p>No ready video sources match this search.</p>}
             </div>
-            <footer className="mv-panel-foot">
+            <footer className="timeline-editor-panel-foot">
               <button
                 type="button"
-                className="mv-primary music-video-add-selected"
+                className="timeline-editor-primary timeline-editor-add-selected"
                 disabled={clipActionsDisabled || sourceSelection.length === 0}
                 onClick={() => void appendSelection()}
               >
                 <Plus size={15} /> Add {sourceSelection.length || ''} to end
               </button>
-              <button type="button" disabled={sourceSelection.length === 0} onClick={() => setLibraryTab('autocut')}>
-                <Wand2 size={15} /> Auto-cut…
-              </button>
             </footer>
-          </section>
-
-          <section className="mv-music-panel" role="tabpanel" id="mv-panel-music" aria-labelledby="mv-tab-music" hidden={libraryTab !== 'music'}>
-            <div className="music-video-setup-card" data-status={setup.status}>
-              <span className="mv-kicker"><AudioWaveform size={13} /> Soundtrack{audioAsset ? ` · ${audioAsset.label}` : ''}</span>
-              {setup.status === 'loading' && <p>Building the exact canonical setup plan…</p>}
-              {setup.status === 'needs-audio-track' && <>
-                <p>{setup.message}</p>
-                <button type="button" className="mv-primary" disabled={Boolean(working)} onClick={() => void createTrack('audio')}>
-                  <Plus size={15} /> Create soundtrack track
-                </button>
-              </>}
-              {(setup.status === 'ready' || setup.status === 'applying') && <>
-                <strong>{setup.summary}</strong>
-                <p>{setup.operationCount} atomic operations · ends at {formatTime(setup.timelineLimitFrame, fps)}</p>
-                {setup.warnings.map((warning) => <small key={warning}>{warning}</small>)}
-                <button type="button" className="mv-primary" disabled={Boolean(working)} onClick={() => void applySetup()}>
-                  <AudioWaveform size={15} /> Apply soundtrack
-                </button>
-              </>}
-              {setup.status === 'applied' && <strong className="music-video-applied"><Check size={15} /> Soundtrack applied</strong>}
-              {setup.status === 'error' && <>
-                <p className="music-video-error">{setup.message}</p>
-                <button type="button" disabled={Boolean(working)} onClick={() => void onReviewSetup()}>
-                  <RefreshCw size={15} /> Review again
-                </button>
-              </>}
-            </div>
-            <div className="mv-control">
-              <span>Snap edits to</span>
-              <SegmentedControl label="Snap to music" options={snapOptions} value={snap} onChange={chooseSnap} />
-              <p className="mv-hint">Hold Alt while dragging to ignore snapping.</p>
-            </div>
-            <MusicRhythmControls rhythm={rhythm} sequence={sequence} assets={assets} frame={playheadFrame}
-              correctionsOpen={correctionsOpen} onCorrectionsOpenChange={setCorrectionsOpen} />
-          </section>
-
-          <section className="mv-autocut-panel" role="tabpanel" id="mv-panel-autocut" aria-labelledby="mv-tab-autocut" hidden={libraryTab !== 'autocut'}>
-            <MusicDraftControls sources={selectedSources}
-              trackId={mainTrack?.trackId ?? null} startFrame={rhythm.master?.timelineStartFrame ?? 0} endFrame={durationFrames} fps={fps}
-              hasBars={hasBars} busy={Boolean(working)} draft={draft}
-              onPlan={(options) => void makeDraft(options)} onOrder={setSourceSelection} />
           </section>
         </aside>
 
-        <section className="music-video-preview-panel timeline-preview-body" aria-label="Program monitor">
-          <div className="mv-monitor">
+        <section className="timeline-editor-preview-panel timeline-preview-body" aria-label="Program monitor">
+          <div className="timeline-editor-monitor">
             {previewAsset?.mediaUrl ? (
-              <div className="music-video-source-preview">
+              <div className="timeline-editor-source-preview">
                 <video
                   key={previewAsset.artifactId}
                   ref={previewVideoRef}
@@ -1050,41 +770,30 @@ export function MusicVideoEditor({
             ) : (
               <CanonicalSequencePlayer
                 ref={playerRef}
-                sequence={draft?.sequence ?? sequence}
+                sequence={sequence}
                 assets={playbackAssets}
                 onFrameUpdate={updateFrame}
                 initialFrame={playheadFrame}
                 presentation="preview"
                 allowFullscreen={false}
-                editingEnabled={!draft}
+                editingEnabled
                 onKeyboardAction={playerKeyboard}
               />
             )}
           </div>
-          <MusicVideoTransport
+          <TimelineTransport
             frame={playheadFrame}
-            durationFrames={Math.max(durationFrames, laneEnd)}
+            durationFrames={durationFrames}
             fps={fps}
-            previousBeat={beats.previous}
-            nextBeat={beats.next}
             onTogglePlay={() => { setPreviewSourceId(null); playerRef.current?.togglePlay() }}
             onSeek={seekTo}
           />
         </section>
 
-        <aside className="music-video-inspector" aria-label="Inspector" hidden={!toolsOpen}>
-          {selectedClip && !draft && <button type="button" className="mv-link mv-back" onClick={() => setSelectedClipId(null)}>← Back to library</button>}
-          {draft ? (
-            <div className="mv-draft-summary">
-              <span className="mv-kicker">Draft review</span>
-              <strong>{draft.plan.summary}</strong>
-              <p>{draft.shots.length} shots · replaces {draft.preview.diff.removedClipIds.length} clips</p>
-              {draft.uncovered.length > 0 && <p className="music-video-error">Gaps remain, so the draft can't be applied. Allow repeated footage or add sources in Auto-cut.</p>}
-              {draft.warnings.map((warning) => <small key={warning}>{warning}</small>)}
-              <p className="mv-hint">The full shot list is in Auto-cut.</p>
-            </div>
-          ) : selectedClip && activeTrim ? (
-            <MusicVideoClipInspector
+        <aside className="timeline-editor-inspector" aria-label="Inspector" hidden={!toolsOpen}>
+          {selectedClip && <button type="button" className="timeline-editor-link timeline-editor-back" onClick={() => setSelectedClipId(null)}>← Back to library</button>}
+          {selectedClip && activeTrim ? (
+            <TimelineClipInspector
               clip={selectedClip}
               label={selectedAsset?.label ?? 'Clip'}
               thumbnailUrl={selectedAsset?.thumbnailUrl ?? null}
@@ -1115,8 +824,8 @@ export function MusicVideoEditor({
               onDelete={() => void deleteSelected()}
             />
           ) : (
-            <div className="mv-sequence-summary">
-              <span className="mv-kicker">Sequence</span>
+            <div className="timeline-editor-sequence-summary">
+              <span className="timeline-editor-kicker">Sequence</span>
               <dl>
                 <dt>Frame</dt><dd>{sequence.width} × {sequence.height}</dd>
                 <dt>Rate</dt><dd>{parseFloat(fps.toFixed(2))} fps</dd>
@@ -1125,27 +834,23 @@ export function MusicVideoEditor({
               </dl>
               {laneClips.length > 0
                 ? <p>Select a clip on the timeline to trim, retime or delete it.</p>
-                : <ol className="mv-steps">
-                    <li>Pick footage in Media</li>
-                    <li>Choose a soundtrack in Music</li>
-                    <li>Auto-cut, or add clips and trim by hand</li>
-                  </ol>}
+                : <p>Add source footage to the timeline to begin.</p>}
             </div>
           )}
         </aside>
 
-        <section className="music-video-timeline-panel" aria-label="Music video timeline">
+        <section className="timeline-editor-timeline-panel" aria-label="Sequence tracks">
           <button
             type="button"
-            className="mv-resize-handle"
+            className="timeline-editor-resize-handle"
             aria-label="Resize timeline"
             title="Drag to resize the timeline (↑/↓)"
             onPointerDown={resizeTimeline}
             onKeyDown={resizeTimelineByKey}
           />
           <NotebookTimeline
-            sequence={draft?.sequence ?? sequence} assets={assets} assembly={assembly}
-            disabled={Boolean(working) || Boolean(draft)} frame={playheadFrame} address={address ?? ''}
+            sequence={sequence} assets={assets} assembly={assembly}
+            disabled={Boolean(working)} frame={playheadFrame} address={address}
             onSeek={seekTo} onSelectClip={selectClip} onExport={onExport} presentation="preview"
             onMoveClip={editorEnabled ? (clip, frame) => void runEdit('Moving clip', { kind: 'move', clip_id: clip.clipId, track_id: clip.trackId, timeline_start_frame: frame }) : undefined}
             onRemoveClip={(clip) => void runEdit('Removing clip', { kind: 'remove_clip', clip_id: clip.clipId, ripple: false })}
@@ -1155,30 +860,17 @@ export function MusicVideoEditor({
               void commitTrim(edge, startFrame, endFrame)
             } : undefined}
             trimBounds={selectedClip ? { min: trimMinimum, max: Math.max(clipEnd(selectedClip), trimMaximum) } : undefined}
-            rhythm={{ masterClipId: rhythm.master?.clipId ?? null, markers: rhythm.mapped, analysis: rhythm.analysis, snap }}
-            toolbar={<>
-              <span>Snap</span>
-              <SegmentedControl label="Snap to music" options={snapOptions} value={snap} onChange={chooseSnap} />
-              {!rhythm.master && <button type="button" disabled={rhythm.busy} onClick={() => openRhythmSettings()}>Choose soundtrack</button>}
-              {rhythm.master && !hasBeats && !analysisPending && <button type="button" disabled={rhythm.busy} onClick={() => void rhythm.analyze(Boolean(rhythm.analysis))}>
-                {rhythm.analysis ? 'Analyze again' : 'Analyze beats'}
-              </button>}
-              {analysisPending && <button type="button" disabled={rhythm.busy} onClick={() => void rhythm.cancel()}>Cancel analysis</button>}
-              {rhythm.master && !hasBeats && rhythm.analysis && !analysisPending && <button type="button" disabled={rhythm.busy} onClick={() => openRhythmSettings()}>Set beat grid</button>}
-              {hasBeats && !hasBars && <button type="button" disabled={rhythm.busy || analysisPending} onClick={() => openRhythmSettings('bars')}>Set bars</button>}
+            toolbar={
               <button type="button" disabled={clipActionsDisabled || !selectedClip} title="Split the selected clip at the playhead (S)" onClick={() => void splitSelected()}>
                 <Scissors size={14} /> Split
               </button>
-              {rhythm.master && <span className="music-master-name" title={audioAsset?.label}>♪ {audioAsset?.label ?? 'Soundtrack'}</span>}
-              <span role="status">{beatStatus}</span>
-            </>}
+            }
           />
-          {overflowFrames > 0 && <p>{overflowFrames} frames beyond soundtrack</p>}
         </section>
       </main>
 
       {assembly.picker && (
-        <div className="music-video-clip-sheet" onKeyDown={(event) => { if (event.key !== 'Tab') event.stopPropagation() }}>
+        <div className="timeline-editor-clip-sheet" onKeyDown={(event) => { if (event.key !== 'Tab') event.stopPropagation() }}>
           <TimelineClipSheet
             key={assembly.picker.trackId}
             trackName={sequence.tracks.find((track) => track.trackId === assembly.picker?.trackId)?.name ?? 'track'}
@@ -1195,10 +887,10 @@ export function MusicVideoEditor({
         </div>
       )}
 
-      <footer className="music-video-status" aria-live="polite">
-        <span>{working ?? (draft ? 'Draft ready · review it, then apply or discard' : 'Saved')}</span>
-        {(error || rhythm.error) && <strong role="alert">{error || rhythm.error}</strong>}
-        <span className="mv-shortcuts">Space play · J/L shuttle · ←/→ frame · I/O trim · S split · Delete · ⌘Z undo</span>
+      <footer className="timeline-editor-status" aria-live="polite">
+        <span>{working ?? 'Saved'}</span>
+        {error && <strong role="alert">{error}</strong>}
+        <span className="timeline-editor-shortcuts">Space play · J/L shuttle · ←/→ frame · I/O trim · S split · Delete · ⌘Z undo</span>
       </footer>
     </dialog>,
     document.body,
