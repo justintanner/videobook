@@ -11,7 +11,7 @@ import { ConfirmSheetActions, ConfirmSheetWideApply } from './ConfirmSheetAction
 import { ConfirmSheetFooter } from './ConfirmSheetFooter'
 import { ConfirmSheetHeader } from './ConfirmSheetHeader'
 import type { ConfirmSheetEffect } from './ConfirmSheetHints'
-import { useConfirmSheetCompact } from './useConfirmSheetChrome'
+import { useConfirmSheetChrome } from './useConfirmSheetChrome'
 import { ConfirmSheetInitialFocus, useConfirmSheetKeys } from './useConfirmSheetKeys'
 
 interface ConfirmSheetProps {
@@ -77,7 +77,8 @@ export function ConfirmSheet({
   const outcome = composer && composer.outcome !== staleOutcome ? composer.outcome : null
   const notice = composer && composer.notice !== staleNotice ? composer.notice : null
   const status = confirmSheetStatus({ busy, busyLabel, validation, outcome, notice })
-  const compact = useConfirmSheetCompact()
+  const chrome = useConfirmSheetChrome()
+  const compact = chrome.compact
   const applyDisabled = validation.blocking !== null
   const failed = status.state === 'failed'
   const { sheetRef, onKeyDown } = useConfirmSheetKeys({
@@ -119,7 +120,7 @@ export function ConfirmSheet({
         address={address}
         busy={busy}
         cancelLabel={cancelLabel}
-        compact={compact}
+        chrome={chrome}
         effect={effect}
         extras={headerActions}
         icon={icon}
@@ -138,7 +139,7 @@ export function ConfirmSheet({
       </div>
       <ConfirmSheetFooter
         apply={compact ? <ConfirmSheetWideApply {...applyProps} cost={cost} /> : null}
-        compact={compact}
+        chrome={chrome}
         cost={compact ? null : cost}
         effect={effect}
         hints={hints}

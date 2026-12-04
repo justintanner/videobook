@@ -116,7 +116,7 @@ describe('confirm sheet layout', () => {
       address: '@a1',
       busy: false,
       cancelLabel: 'Cancel',
-      compact: true,
+      chrome: { compact: true, narrow: true, touch: true },
       effect,
       extras: null,
       icon: undefined,
@@ -140,7 +140,7 @@ describe('confirm sheet layout', () => {
         cost: '$0.06',
         failed: false,
       }),
-      compact: true,
+      chrome: { compact: true, narrow: true, touch: true },
       cost: null,
       effect,
       hints: null,
@@ -175,11 +175,15 @@ describe('confirm sheet layout', () => {
   it('gives fingers 44px targets and no key hints on touch screens', () => {
     const touch = mediaBlock('(pointer: coarse)', '.confirm-sheet-apply-wide {\n  display: none;')
     expect(touch).toMatch(/\.confirm-sheet-actions > button,\s*\.confirm-sheet-aside > button \{\s*min-height: 44px;/)
-    expect(touch).toMatch(/\.confirm-sheet kbd,\s*\.confirm-sheet-keys \{\s*display: none;/)
-    expect(touch).toMatch(/\.confirm-sheet-ready-effect \{\s*display: inline;/)
-    expect(css).toMatch(/\n\.confirm-sheet-ready-effect \{\s*display: none;/)
+    expect(touch).toMatch(/\.confirm-sheet kbd \{\s*display: none;/)
     const fields = mediaBlock('(pointer: coarse)', '/* ---- shared body vocabulary ---- */')
     expect(fields).toMatch(/\.confirm-sheet select \{\s*min-height: 44px;/)
+    expect(fields).toMatch(/\.confirm-sheet input\[type='range'\] \{\s*height: 44px;/)
+  })
+
+  it('gives the title the tag\'s room once the window is narrower than a desktop', () => {
+    const narrow = mediaBlock('(max-width: 1100px)', '.confirm-sheet-apply-wide {\n  display: none;')
+    expect(narrow).toMatch(/\.confirm-sheet-head > \.confirm-sheet-tag \{\s*display: none;/)
   })
 
   it('drops the tag and shows the wide Apply on a phone, with text large enough that iOS does not zoom', () => {

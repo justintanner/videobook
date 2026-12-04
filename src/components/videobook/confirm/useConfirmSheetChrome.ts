@@ -1,22 +1,42 @@
 import { useSyncExternalStore } from 'react'
-import { CONFIRM_SHEET_COMPACT_QUERY } from '@/videobook/confirm-sheet-chrome'
+import {
+  CONFIRM_SHEET_COMPACT_QUERY,
+  CONFIRM_SHEET_NARROW_QUERY,
+  CONFIRM_SHEET_TOUCH_QUERY,
+  type ConfirmSheetChrome,
+} from '@/videobook/confirm-sheet-chrome'
 
-function mediaQuery(): MediaQueryList | null {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null
-  return window.matchMedia(CONFIRM_SHEET_COMPACT_QUERY)
+const QUERIES = [CONFIRM_SHEET_COMPACT_QUERY, CONFIRM_SHEET_NARROW_QUERY, CONFIRM_SHEET_TOUCH_QUERY] as const
+
+function mediaQueries(): MediaQueryList[] {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return []
+  return QUERIES.map((query) => window.matchMedia(query))
 }
 
 function subscribe(onChange: () => void): () => void {
-  const query = mediaQuery()
-  if (!query) return () => {}
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
+  const lists = mediaQueries()
+  for (const list of lists) list.addEventListener('change', onChange)
+  return () => {
+    for (const list of lists) list.removeEventListener('change', onChange)
+  }
 }
 
-function snapshot(): boolean {
-  return mediaQuery()?.matches ?? false
+function snapshot(): string {
+  return mediaQueries().map((list) => (list.matches ? '1' : '0')).join('')
+}
+
+function serverSnapshot(): string {
+  return ''
+}
+
+function chromeFromKey(key: string): ConfirmSheetChrome {
+  return { compact: key[0] === '1', narrow: key[1] === '1', touch: key[2] === '1' }
+}
+
+export function useConfirmSheetChrome(): ConfirmSheetChrome {
+  return chromeFromKey(useSyncExternalStore(subscribe, snapshot, serverSnapshot))
 }
 
 export function useConfirmSheetCompact(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => false)
+  return useConfirmSheetChrome().compact
 }

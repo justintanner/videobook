@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Ban, Check, CircleAlert, Info, TriangleAlert, X } from 'lucide-react'
 import type { ConfirmSheetStatus } from '@/videobook/confirm-validation'
+import { confirmSheetReadyParts, type ConfirmSheetChrome } from '@/videobook/confirm-sheet-chrome'
 import { ConfirmSheetReadyHints, type ConfirmSheetEffect } from './ConfirmSheetHints'
 
 function StatusIcon({ state }: { state: ConfirmSheetStatus['state'] }) {
@@ -19,26 +20,29 @@ function StatusIcon({ state }: { state: ConfirmSheetStatus['state'] }) {
 }
 
 function ReadyStatus({
-  compact,
+  chrome,
   effect,
   hints,
 }: {
-  compact: boolean
+  chrome: ConfirmSheetChrome
   effect: ConfirmSheetEffect | null
   hints: ReactNode
 }) {
+  const parts = confirmSheetReadyParts(chrome)
   return (
     <span className="confirm-sheet-ready">
       <strong>Ready</strong>
-      {!compact && <span className="confirm-sheet-keys">{hints ?? <ConfirmSheetReadyHints />}</span>}
-      {effect && <span className={`confirm-sheet-ready-effect confirm-sheet-ready-effect-${effect.tone}`}>{effect.label}</span>}
+      {parts.keys && <span className="confirm-sheet-keys">{hints ?? <ConfirmSheetReadyHints />}</span>}
+      {parts.effect && effect && (
+        <span className={`confirm-sheet-ready-effect confirm-sheet-ready-effect-${effect.tone}`}>{effect.label}</span>
+      )}
     </span>
   )
 }
 
 export function ConfirmSheetFooter({
   apply,
-  compact,
+  chrome,
   cost,
   effect,
   hints,
@@ -48,7 +52,7 @@ export function ConfirmSheetFooter({
   statusId,
 }: {
   apply: ReactNode
-  compact: boolean
+  chrome: ConfirmSheetChrome
   cost: ReactNode
   effect: ConfirmSheetEffect | null
   hints: ReactNode
@@ -68,7 +72,7 @@ export function ConfirmSheetFooter({
       >
         <StatusIcon state={status.state} />
         {status.state === 'ready'
-          ? <ReadyStatus compact={compact} effect={effect} hints={hints} />
+          ? <ReadyStatus chrome={chrome} effect={effect} hints={hints} />
           : (
               <span>
                 {status.state === 'blocking' && <strong>Can’t apply — </strong>}

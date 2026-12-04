@@ -15,7 +15,11 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { ConfirmSheetTone } from '@/videobook/confirm-sheet-chrome'
+import {
+  confirmSheetEffectInHeader,
+  type ConfirmSheetChrome,
+  type ConfirmSheetTone,
+} from '@/videobook/confirm-sheet-chrome'
 import { ConfirmSheetEffectChip, type ConfirmSheetEffect } from './ConfirmSheetHints'
 
 const ICON_BY_KIND: Readonly<Record<string, LucideIcon>> = {
@@ -37,7 +41,7 @@ export function ConfirmSheetHeader({
   address,
   busy,
   cancelLabel,
-  compact,
+  chrome,
   effect,
   extras,
   icon,
@@ -52,7 +56,7 @@ export function ConfirmSheetHeader({
   address: string | null
   busy: boolean
   cancelLabel: string
-  compact: boolean
+  chrome: ConfirmSheetChrome
   effect: ConfirmSheetEffect | null
   extras: ReactNode
   icon: LucideIcon | undefined
@@ -74,14 +78,14 @@ export function ConfirmSheetHeader({
       {address && <span className="confirm-sheet-address">{address}</span>}
       <span className="confirm-sheet-spacer" aria-hidden="true" />
       {extras && <div className="confirm-sheet-head-extras">{extras}</div>}
-      {effect && !compact && <ConfirmSheetEffectChip effect={effect} />}
+      {effect && confirmSheetEffectInHeader(chrome) && <ConfirmSheetEffectChip effect={effect} />}
       {actions && (
         <>
           <span className="confirm-sheet-head-divider" aria-hidden="true" />
           {actions}
         </>
       )}
-      {compact && (
+      {chrome.compact && (
         <button
           type="button"
           className="confirm-sheet-close"
