@@ -1,9 +1,9 @@
 import { generationFrontierType } from '@/videobook/generation-frontier'
 import { actionForFamily, generationFamilyGroups, generationProviderOptions, generationTypeOptions } from '@/videobook/generation-provider-picker'
 import { isSeedanceEdit, SEEDANCE_EDIT_DESCRIPTION } from '../../../../../server/src/media/seedance-edit'
-import { useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { frameAspectRatio as modelFrameAspectRatio, FRAME_ASPECT_DESCRIPTION } from '../../../../../server/src/media/frame-options'
-import { CircleAlert, Plus, RefreshCw, X } from 'lucide-react'
+import { ChevronRight, CircleAlert, Plus, RefreshCw, X } from 'lucide-react'
 import {
   generationModeLabel,
   type GenerationControlValue,
@@ -39,15 +39,11 @@ import { useVoicePreviewPlayer } from '@/videobook/voice-preview-player'
 import { persistSpeakVoiceId } from '@/videobook/speak-preview'
 import type { ElevenLabsVoicesState } from '@/videobook/use-elevenlabs-voices'
 import { recordValue } from '@/videobook/value-decoders'
+import { providerPayloadPreviewMentions } from '@/videobook/provider-payload-preview'
+import { GenerationEstimate } from './GenerationEstimate'
+import './GenerationBody.css'
 
 const emptyDoltArtifactAssets: DoltArtifactAssets = new Map()
-import {
-  generationEstimate,
-  generationEstimateCaption,
-  historicalAverageEstimate,
-  lowerBoundEstimate,
-  providerPayloadPreviewMentions,
-} from '@/videobook/provider-payload-preview'
 
 export type GenerationReviewSource = {
   cellId: string
@@ -84,6 +80,7 @@ type GenerationBodyProps = {
   doltArtifactAssets?: DoltArtifactAssets
   slotEditor?: GenerationSlotEditor
   providerMemory?: Readonly<Record<string, string>>
+  estimateInPayload?: boolean
   onActionChange: (actionId: string, modeId?: string) => void
   onRememberProvider?: (familyId: string, provider: string) => void
   onAddSource: (cellId: string, targetInput?: string) => void
@@ -207,7 +204,7 @@ function GenerationSourceList({
               title={`Remove @${source.address} input`}
               onClick={() => onRemoveSource(source.cellId, source.targetInput)}
             >
-              <X size={11} aria-hidden="true" />
+              <X size={14} aria-hidden="true" />
             </button>
           </div>
         ))}
@@ -255,6 +252,90 @@ function GenerationSourceList({
   )
 }
 
+function GenerationPayloadSection({
+  artifactAssets,
+  busy,
+  estimateInPayload,
+  json,
+  preview,
+  previewError,
+  previewLoading,
+  previewStale,
+  sourceVisible,
+  onRefreshPreview,
+}: {
+  artifactAssets: ReadonlyMap<string, ArtifactThumbAsset>
+  busy: boolean
+  estimateInPayload: boolean
+  json: unknown
+  preview: unknown
+  previewError: string | null
+  previewLoading: boolean
+  previewStale: boolean
+  sourceVisible: boolean
+  onRefreshPreview: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const jsonId = useId()
+  const label = sourceVisible ? 'MCP payload' : 'Payload'
+  return (
+    <section
+      className="confirm-section generation-review-source-section"
+      aria-label={label}
+      data-open={open ? 'true' : undefined}
+    >
+      <div className="confirm-section-heading">
+        <span>{label}</span>
+        <button
+          type="button"
+          className="generation-review-payload-toggle"
+          aria-expanded={open}
+          aria-controls={jsonId}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <ChevronRight size={14} aria-hidden="true" />
+          {label}
+        </button>
+        {estimateInPayload && (
+          <GenerationEstimate
+            preview={preview}
+            loading={previewLoading}
+            stale={previewStale}
+            error={previewError}
+            placement="payload"
+          />
+        )}
+        {(previewStale || previewLoading) && <small className="generation-review-json-stale" role="status">Updating…</small>}
+        {previewError && <button
+          type="button"
+          className="generation-review-retry"
+          disabled={busy || previewLoading}
+          onClick={onRefreshPreview}
+        >
+          <RefreshCw size={13} aria-hidden="true" />
+          Retry preview
+        </button>}
+      </div>
+      <div id={jsonId} className="generation-review-json" tabIndex={0} aria-label={sourceVisible ? 'MCP payload preview' : 'Generation payload preview'} aria-busy={previewLoading}>
+        {previewLoading ? (
+          <span className="generation-review-json-status" role="status">Loading preview…</span>
+        ) : previewError ? (
+          <span className="generation-review-json-status generation-review-json-error" role="alert">
+            {previewError}
+          </span>
+        ) : (
+          <RichJson
+            value={json}
+            ariaLabel={sourceVisible ? 'MCP payload JSON' : 'Generation payload JSON'}
+            artifactAssets={artifactAssets}
+            mediaDisplay={sourceVisible ? 'preview' : 'url-preview'}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function GenerationBody({
   actions,
   busy,
@@ -278,6 +359,7 @@ export function GenerationBody({
   doltArtifactAssets,
   slotEditor,
   providerMemory,
+  estimateInPayload = true,
   onActionChange,
   onRememberProvider,
   onAddSource,
@@ -357,22 +439,6 @@ export function GenerationBody({
   const toggleControls = generalControls.filter((control) => control.kind === 'boolean')
   const previewValue = recordValue(preview)
   const artifactAssets = previewAssets(sources, preview)
-  const estimate = generationEstimate(preview)
-  const estimateText = previewLoading || previewStale
-    ? '…'
-    : !previewError && estimate.usd !== null && !estimate.unknown
-      ? `$${estimate.usd.toFixed(estimate.usd < 0.01 ? 4 : 2)}`
-      : '—'
-  const estimateCaption = previewLoading || previewStale || previewError ? null : generationEstimateCaption(estimate)
-  const estimateAtLeast = estimateCaption !== null && lowerBoundEstimate(estimate.warnings)
-  const estimateNote = previewLoading || previewStale
-    ? 'Updating estimate…'
-    : previewError || estimate.unknown || estimate.usd === null
-      ? 'Cost estimate unavailable'
-      : estimateCaption
-        ?? (historicalAverageEstimate(estimate.warnings)
-          ? 'Historical average per call; this request can differ'
-          : 'Estimated provider cost')
   const promptLeaks = previewStale ? [] : providerPayloadPreviewMentions(preview).promptLeaks
   const previewJson = previewValue ?? {
     status: 'unresolved_draft',
@@ -393,6 +459,7 @@ export function GenerationBody({
     <div className="confirm-generation" data-view={sourceVisible ? 'source' : 'form'} data-inputs={slotEditor ? 'slots' : undefined}>
       <section className="confirm-section generation-review-input-section" aria-label="Inputs">
         <span className="confirm-section-label">Inputs</span>
+        {slotEditor && <small className="generation-review-input-hint">drag from the board or tap +</small>}
         {slotEditor ? (
           <GenerationInputSlots busy={busy} editor={slotEditor} onSelectSource={onSelectSource} />
         ) : (
@@ -575,7 +642,7 @@ export function GenerationBody({
             <div className="generation-review-reference-errors" role="alert">
               {promptLeaks.map((leak) => (
                 <span key={`${leak.token}:${leak.code}`} title={leak.message}>
-                  <CircleAlert size={12} aria-hidden="true" />
+                  <CircleAlert size={14} aria-hidden="true" />
                   <code>{leak.token}</code>
                   {leak.message}
                 </span>
@@ -602,43 +669,18 @@ export function GenerationBody({
         </section>
       )}
 
-      <section className="confirm-section generation-review-source-section" aria-label={sourceVisible ? 'MCP payload' : 'Payload'}>
-        <div className="confirm-section-heading">
-          <span>{sourceVisible ? 'MCP payload' : 'Payload'}</span>
-          <span className="generation-review-estimate" aria-label="Estimate" title={estimateNote}>
-            {estimateAtLeast && <small>at least</small>}
-            <strong>{estimateText}</strong>
-            {estimateText !== '…' && estimateText !== '—' && <small>{estimate.currency}</small>}
-            {estimateCaption && <em>{estimateCaption}</em>}
-          </span>
-          {(previewStale || previewLoading) && <small className="generation-review-json-stale" role="status">Updating…</small>}
-          {previewError && <button
-            type="button"
-            className="generation-review-retry"
-            disabled={busy || previewLoading}
-            onClick={onRefreshPreview}
-          >
-            <RefreshCw size={10} aria-hidden="true" />
-            Retry preview
-          </button>}
-        </div>
-        <div className="generation-review-json" tabIndex={0} aria-label={sourceVisible ? 'MCP payload preview' : 'Generation payload preview'} aria-busy={previewLoading}>
-          {previewLoading ? (
-            <span className="generation-review-json-status" role="status">Loading preview…</span>
-          ) : previewError ? (
-            <span className="generation-review-json-status generation-review-json-error" role="alert">
-              {previewError}
-            </span>
-          ) : (
-            <RichJson
-              value={sourceVisible ? previewJson : previewValue?.payload ?? null}
-              ariaLabel={sourceVisible ? 'MCP payload JSON' : 'Generation payload JSON'}
-              artifactAssets={artifactAssets}
-              mediaDisplay={sourceVisible ? 'preview' : 'url-preview'}
-            />
-          )}
-        </div>
-      </section>
+      <GenerationPayloadSection
+        artifactAssets={artifactAssets}
+        busy={busy}
+        estimateInPayload={estimateInPayload}
+        json={sourceVisible ? previewJson : previewValue?.payload ?? null}
+        preview={preview}
+        previewError={previewError}
+        previewLoading={previewLoading}
+        previewStale={previewStale}
+        sourceVisible={sourceVisible}
+        onRefreshPreview={onRefreshPreview}
+      />
     </div>
   )
 }

@@ -175,6 +175,7 @@ import {
   GenerationBody,
   type GenerationReviewSource,
 } from '@/components/videobook/confirm/bodies/GenerationBody'
+import { GenerationEstimate } from '@/components/videobook/confirm/bodies/GenerationEstimate'
 import { TranscribeBody } from '@/components/videobook/confirm/bodies/TranscribeBody'
 import { usePromptHistory } from '@/videobook/use-prompt-history'
 import { generationPromptSurface } from '../server/src/prompt-surfaces'
@@ -451,6 +452,7 @@ import {
   notebookChatGenerationConnectedInputs,
   notebookChatGenerationParameterReferences,
   notebookChatGenerationReferences,
+  notebookChatGenerationMedium,
   notebookChatGenerationSettings,
   notebookChatGenerationSourceOptions,
   planNotebookChatGeneration,
@@ -9917,9 +9919,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           kind="generation"
           ariaLabel="Generation action review"
           tag="GENERATION"
+          tone={notebookChatGenerationMedium(action.draft)}
           title={action.summary}
           address={firstSource ? `@${firstSource.address}` : null}
-          effect={{ label: 'Queues 1 job · new cell', tone: 'default' }}
+          effect={{ label: `Queues 1 job · new cell @${notebookGridAddress(action.draft.cell.slot)}`, tone: 'default' }}
+          cost={(
+            <GenerationEstimate
+              preview={action.preview}
+              loading={action.previewLoading}
+              stale={action.previewStale}
+              error={action.previewError}
+              placement="footer"
+            />
+          )}
           validation={generationValidation({
             prompt: action.draft.cell.prompt,
             promptRequired: generationRequiresPrompt(action.draft.action),
@@ -9951,6 +9963,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             voiceCatalog={elevenLabsVoices}
             promptHistory={pendingGenerationPromptHistory}
             providerMemory={(notebook as NotebookSnapshot | null)?.generationProviderMemory}
+            estimateInPayload={false}
             onActionChange={updatePendingGenerationAction}
             onRememberProvider={rememberGenerationProvider}
             onAddSource={addPendingGenerationSource}

@@ -10,44 +10,38 @@
 .prompt-history-status {
   overflow: hidden;
   color: var(--cyan);
-  font-size: 9px;
-  letter-spacing: 0.12em;
+  font-size: 12px;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
 .prompt-history-steppers {
   display: inline-flex;
-}
-
-.prompt-history-steppers > .prompt-history-icon + .prompt-history-icon {
-  margin-left: -1px;
+  gap: 4px;
 }
 
 .prompt-history-icon,
 .prompt-history-toggle,
 .prompt-history-segment {
   display: inline-flex;
-  height: 22px;
+  height: 30px;
   min-height: 0;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 0 7px;
+  gap: 6px;
+  padding: 0 10px;
   border: 1px solid var(--line);
-  color: #8fbba1;
+  border-radius: 5px;
+  color: var(--ink);
   background: transparent;
   font: inherit;
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .prompt-history-icon {
-  width: 24px;
+  width: 30px;
   padding: 0;
 }
 
@@ -77,8 +71,7 @@
 }
 
 .prompt-history-count {
-  color: #6fa184;
-  letter-spacing: 0;
+  color: #7fa992;
 }
 
 .prompt-history-popover {
@@ -87,20 +80,21 @@
   top: calc(100% + 6px);
   right: 0;
   display: flex;
-  width: min(540px, 80vw);
-  max-height: min(360px, 60vh);
+  width: min(560px, 80vw);
+  max-height: min(380px, 60vh);
   flex-direction: column;
   border: 1px solid var(--line-bright);
-  background: rgba(4, 15, 10, 0.98);
+  border-radius: 6px;
+  background: rgba(4, 18, 12, 0.98);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
-  text-transform: none;
   letter-spacing: 0;
+  text-transform: none;
 }
 
 .prompt-history-head {
   display: grid;
-  gap: 8px;
-  padding: 10px 10px 8px;
+  gap: 10px;
+  padding: 12px 12px 10px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -115,8 +109,8 @@
 }
 
 .prompt-history-faint {
-  color: #557764;
-  font-size: 9px;
+  color: #7fa992;
+  font-size: 12px;
 }
 
 .prompt-history-filters {
@@ -128,27 +122,28 @@
 
 .prompt-history-search {
   display: flex;
-  flex: 1 1 160px;
   min-width: 0;
-  height: 26px;
+  height: 32px;
+  flex: 1 1 180px;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  color: #6fa184;
-  background: rgba(1, 9, 5, 0.9);
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  color: #7fa992;
+  background: var(--surface-deep);
 }
 
 .prompt-history-search > input {
-  flex: 1;
   min-width: 0;
   min-height: 0;
+  flex: 1;
   padding: 0;
   border: 0;
-  color: #d5f8e4;
+  color: #e1ffed;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   outline: none;
 }
 
@@ -158,10 +153,16 @@
 
 .prompt-history-segments {
   display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 
-.prompt-history-segments > .prompt-history-segment + .prompt-history-segment {
-  margin-left: -1px;
+.prompt-history-segments > .prompt-history-segment {
+  height: 26px;
+  border-color: transparent;
+  border-radius: 4px;
 }
 
 .prompt-history-list {
@@ -177,7 +178,7 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border-bottom: 1px solid rgba(101, 190, 145, 0.12);
 }
 
@@ -193,8 +194,8 @@
 
 .prompt-history-use {
   display: grid;
-  flex: 1 1 auto;
   min-width: 0;
+  flex: 1 1 auto;
   gap: 4px;
   padding: 2px 0;
   border: 0;
@@ -213,8 +214,9 @@
 .prompt-history-text {
   display: -webkit-box;
   overflow: hidden;
-  color: #d5f8e4;
-  font-size: 11px;
+  color: #e1ffed;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -226,22 +228,21 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: #6e9880;
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: #7fa992;
+  font-size: 11px;
 }
 
 .prompt-history-surface {
-  padding: 1px 5px;
+  padding: 1px 6px;
   border: 1px solid rgba(114, 231, 170, 0.4);
+  border-radius: 3px;
   color: var(--green);
 }
 
 .prompt-history-empty {
   padding: 22px 12px;
-  color: #6e9880;
-  font-size: 11px;
+  color: #7fa992;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -250,17 +251,51 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border-top: 1px solid var(--line);
-  color: #6e9880;
-  font-size: 9px;
+  color: #7fa992;
+  font-size: 11px;
 }
 
 .prompt-history-foot kbd {
   padding: 1px 4px;
-  border: 1px solid rgba(101, 190, 145, 0.3);
-  border-radius: 2px;
-  color: #8fbba1;
+  border: 1px solid rgba(114, 231, 170, 0.28);
+  border-radius: 3px;
+  color: #a9d6bf;
   font: inherit;
-  font-size: 9px;
+  font-size: 11px;
+}
+
+@media (pointer: coarse) {
+  .prompt-history-icon,
+  .prompt-history-toggle,
+  .prompt-history-segment {
+    height: 44px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .prompt-history-icon {
+    width: 44px;
+  }
+
+  .prompt-history-segments > .prompt-history-segment {
+    height: 40px;
+  }
+
+  .prompt-history-search {
+    height: 44px;
+  }
+
+  .prompt-history-search > input {
+    font-size: 16px;
+  }
+
+  .prompt-history-foot > span:first-child {
+    display: none;
+  }
+
+  .prompt-history-foot {
+    justify-content: flex-end;
+  }
 }

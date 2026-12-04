@@ -22,6 +22,7 @@ import {
   type SlotPosition,
 } from '@/videobook/generation-slot-layout'
 import type { ItemParamSpec } from '../../../server/src/media/types'
+import './GenerationInputSlots.css'
 
 export type GenerationSlotEditor = {
   layout: SlotLayout
@@ -448,7 +449,6 @@ export function GenerationInputSlots({
   const pickerColumn = picker && editor.layout.slots.find((column) => column.spec.target === picker.target)
   return (
     <div className="generation-slots" data-dragging={dragging ? 'true' : undefined}>
-      <SlotBoard editor={editor} handlers={handlers} />
       {editor.layout.slots.map((column) => (
         <SlotSection key={column.spec.target} column={column} editor={editor} handlers={handlers} />
       ))}
@@ -476,6 +476,7 @@ export function GenerationInputSlots({
       {limitMessages.map((message) => (
         <p key={message} className="generation-slot-limit" role="alert">{message}</p>
       ))}
+      <SlotBoard editor={editor} handlers={handlers} />
       {disconnectFrom && (
         <div
           className="generation-slot-disconnect"

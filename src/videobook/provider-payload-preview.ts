@@ -113,3 +113,56 @@ export function generationEstimate(preview: unknown): GenerationEstimate {
       /not found|unavailable|no cost adapter|unknown/iu.test(warning)),
   }
 }
+
+export type GenerationPreviewState = {
+  loading: boolean
+  stale: boolean
+  error: string | null
+}
+
+export type GenerationEstimateView = {
+  amount: string
+  qualifier: string | null
+  currency: string | null
+  caption: string | null
+  note: string
+  historical: boolean
+}
+
+const PENDING_ESTIMATE: GenerationEstimateView = {
+  amount: '…',
+  qualifier: null,
+  currency: null,
+  caption: null,
+  note: 'Updating estimate…',
+  historical: false,
+}
+
+const UNAVAILABLE_ESTIMATE: GenerationEstimateView = {
+  amount: '—',
+  qualifier: null,
+  currency: null,
+  caption: null,
+  note: 'Cost estimate unavailable',
+  historical: false,
+}
+
+function estimateAmount(usd: number): string {
+  return `$${usd.toFixed(usd < 0.01 ? 4 : 2)}`
+}
+
+export function generationEstimateView(preview: unknown, state: GenerationPreviewState): GenerationEstimateView {
+  if (state.loading || state.stale) return PENDING_ESTIMATE
+  const estimate = generationEstimate(preview)
+  if (state.error || estimate.unknown || estimate.usd === null) return UNAVAILABLE_ESTIMATE
+  const caption = generationEstimateCaption(estimate)
+  const historical = historicalAverageEstimate(estimate.warnings)
+  return {
+    amount: estimateAmount(estimate.usd),
+    qualifier: caption !== null && lowerBoundEstimate(estimate.warnings) ? 'at least' : null,
+    currency: estimate.currency,
+    caption,
+    note: caption ?? (historical ? 'Historical average per call; this request can differ' : 'Estimated provider cost'),
+    historical,
+  }
+}

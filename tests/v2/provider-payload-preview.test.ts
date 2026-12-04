@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   generationEstimate,
   generationEstimateCaption,
+  generationEstimateView,
   historicalAverageEstimate,
   lowerBoundCaption,
   lowerBoundEstimate,
@@ -115,5 +116,32 @@ describe('generation cost preview', () => {
     expect(generationEstimate({
       estimate: { usd: 0, warnings: ['model not found in pricing table'] },
     })).toMatchObject({ usd: 0, currency: 'USD', unknown: true })
+  })
+
+  it('reads a preview into the amount, qualifier and caption the sheet and inspector show', () => {
+    const settled = { loading: false, stale: false, error: null }
+    const floor = "fal 'minimax/h3-max/extend-video': prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted, so this estimate is a lower bound"
+    expect(generationEstimateView({ estimate: { usd: 0.24, currency: 'USD', warnings: [historical] } }, settled)).toEqual({
+      amount: '$0.24',
+      qualifier: null,
+      currency: 'USD',
+      caption: PER_CALL_AVERAGE_CAPTION,
+      note: PER_CALL_AVERAGE_CAPTION,
+      historical: true,
+    })
+    expect(generationEstimateView({ estimate: { usd: 1.6, currency: 'USD', warnings: [floor] } }, settled)).toMatchObject({
+      amount: '$1.60',
+      qualifier: 'at least',
+      historical: false,
+    })
+    expect(generationEstimateView({ estimate: { usd: 0.004, currency: 'USD', warnings: [] } }, settled)).toMatchObject({
+      amount: '$0.0040',
+      caption: null,
+      note: 'Estimated provider cost',
+    })
+    expect(generationEstimateView(null, { ...settled, loading: true })).toMatchObject({ amount: '…', note: 'Updating estimate…' })
+    expect(generationEstimateView({ estimate: { usd: 0.24 } }, { ...settled, stale: true }).amount).toBe('…')
+    expect(generationEstimateView({ estimate: { usd: 0.24 } }, { ...settled, error: 'timeout' })).toMatchObject({ amount: '—', currency: null })
+    expect(generationEstimateView({ estimate: { usd: 0, warnings: ['no cost adapter'] } }, settled).note).toBe('Cost estimate unavailable')
   })
 })

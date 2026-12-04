@@ -12,6 +12,7 @@ import {
   History,
   Layers2,
   Maximize2,
+  Minus,
   Pencil,
   Plus,
   RotateCcw,
@@ -29,7 +30,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useGenerationPreviewRefresh } from '@/videobook/useGenerationPreviewRefresh'
 import type { MediaFullscreenMode } from '@/videobook/image-editor-copy'
-import type { CSSProperties, RefObject } from 'react'
+import type { CSSProperties, FormEvent, RefObject } from 'react'
 import type {
   GenerationStatus,
   NotebookCell,
@@ -154,6 +155,7 @@ import {
 } from './GenerationMadeWith'
 import type { ProviderTaskStatus } from '../../../server/src/provider-status-link'
 import { useConfirmSheetKeys } from './confirm/useConfirmSheetKeys'
+import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
 import { ComposerDockContext } from './composer-dock-context'
 import type { GenerationCellPreview } from '@/videobook/use-generation-cell-preview'
 import { NotebookMediaMetadata } from './NotebookMediaMetadata'
@@ -186,6 +188,7 @@ import {
 import { PromptHistoryControls } from './PromptHistoryControls'
 import { usePromptHistory } from '@/videobook/use-prompt-history'
 import { generationPromptSurface } from '../../../server/src/prompt-surfaces'
+import './ExecutableCellInspector.css'
 
 const actionCellTypes = new Set<NotebookCell['type']>([
   'extract_audio',
@@ -2649,6 +2652,149 @@ function AnalysisCellInspector({
   )
 }
 
+type ExecutableRunPlacement = 'header' | 'runs' | 'foot'
+
+function executableRunPlacement(
+  generationCell: boolean,
+  hasHeaderHost: boolean,
+  compact: boolean,
+): ExecutableRunPlacement {
+  if (!hasHeaderHost) return 'runs'
+  if (generationCell || !compact) return 'header'
+  return 'foot'
+}
+
+type SplitRangeSource = {
+  address: string
+  duration: number | null
+}
+
+function splitRangeSource(
+  cell: NotebookCell,
+  cells: NotebookCell[],
+  edges: NotebookEdge[],
+  cellAssets: ReadonlyMap<string, NotebookCellInspectorAsset> | undefined,
+): SplitRangeSource | null {
+  const edge = edges.find((candidate) =>
+    candidate.target === cell.id && candidate.targetInput === 'video')
+  const source = edge ? cells.find((candidate) => candidate.id === edge.source) : undefined
+  if (!source) return null
+  const duration = cellAssets?.get(source.id)?.duration
+  return {
+    address: notebookGridTag(source.slot),
+    duration: typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : null,
+  }
+}
+
+function secondsLabel(value: number): string {
+  return `${Number(value.toFixed(2))}s`
+}
+
+function nudgedSeconds(value: string, delta: number): string {
+  const current = Number(value)
+  const base = value.trim() && Number.isFinite(current) ? current : 0
+  return String(Math.max(0, Math.round((base + delta) * 100) / 100))
+}
+
+function TimingStepperField({
+  id,
+  label,
+  name,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  name: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="inspector-timing-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="confirm-stepper">
+        <button type="button" aria-label={`${name} 0.1 s earlier`} onClick={() => onChange(nudgedSeconds(value, -0.1))}>
+          <Minus size={15} aria-hidden="true" />
+        </button>
+        <input
+          id={id}
+          type="number"
+          min="0"
+          step="0.01"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <button type="button" aria-label={`${name} 0.1 s later`} onClick={() => onChange(nudgedSeconds(value, 0.1))}>
+          <Plus size={15} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function SplitRangeSummary({
+  endSeconds,
+  source,
+  startSeconds,
+  onSetEnd,
+}: {
+  endSeconds: string
+  source: SplitRangeSource | null
+  startSeconds: string
+  onSetEnd: (value: string) => void
+}) {
+  const start = Number(startSeconds)
+  const end = Number(endSeconds)
+  const duration = source?.duration ?? null
+  if (!startSeconds.trim() || !endSeconds.trim() || !Number.isFinite(start) || !Number.isFinite(end)) return null
+  if (duration !== null && end > duration) {
+    return (
+      <div className="inspector-split-range-issue" role="status">
+        <span>End is past the end of {source?.address} ({secondsLabel(duration)}).</span>
+        <button type="button" onClick={() => onSetEnd(String(duration))}>
+          Set end to {secondsLabel(duration)}
+        </button>
+      </div>
+    )
+  }
+  if (end <= start) return null
+  return (
+    <p className="inspector-split-range-summary">
+      <Check size={15} aria-hidden="true" />
+      Keeps {secondsLabel(start)} to {secondsLabel(end)} · a {secondsLabel(end - start)} clip
+    </p>
+  )
+}
+
+function SplitRangeFields({
+  endSeconds,
+  source,
+  startSeconds,
+  onChange,
+}: {
+  endSeconds: string
+  source: SplitRangeSource | null
+  startSeconds: string
+  onChange: (field: 'startSeconds' | 'endSeconds', value: string) => void
+}) {
+  const startId = useId()
+  const endId = useId()
+  return (
+    <div className="inspector-split-range">
+      <div className="inspector-field-pair">
+        <TimingStepperField id={startId} label="Start seconds" name="Start" value={startSeconds} onChange={(value) => onChange('startSeconds', value)} />
+        <TimingStepperField id={endId} label="End seconds" name="End" value={endSeconds} onChange={(value) => onChange('endSeconds', value)} />
+      </div>
+      <SplitRangeSummary
+        startSeconds={startSeconds}
+        endSeconds={endSeconds}
+        source={source}
+        onSetEnd={(value) => onChange('endSeconds', value)}
+      />
+    </div>
+  )
+}
+
 function ExecutableCellInspector({
   headerActionHost,
   notebookId,
@@ -3461,16 +3607,18 @@ function ExecutableCellInspector({
     enabled: generationCell && Boolean(dock),
     onCancel: () => dock?.hide(),
   })
+  const compact = useConfirmSheetCompact()
+  const runPlacement = executableRunPlacement(generationCell, Boolean(headerActionHost), compact)
   const runAction = runLabel && (action || generationCell) ? (
     <section
-      className={generationCell && headerActionHost
+      className={runPlacement === 'header'
         ? 'confirm-sheet-actions inspector-generation-header-actions'
         : 'inspector-cell-actions'}
       aria-label="Primary cell action"
     >
       <button
         type="button"
-        className={generationCell && headerActionHost ? 'confirm-sheet-apply' : 'inspector-run-action'}
+        className={runPlacement === 'header' ? 'confirm-sheet-apply' : 'inspector-run-action'}
         aria-busy={saveOnRun && saving}
         aria-keyshortcuts={generationCell ? 'Meta+Enter Control+Enter' : undefined}
         title={
@@ -3517,46 +3665,51 @@ function ExecutableCellInspector({
     </div>
   ) : null
 
-  return (
-    <div
-      className={generationCell ? 'generation-cell-inspector' : 'inspector-body inspector-executable-body'}
-      onKeyDown={onKeyDown}
+  const submitCellForm = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (saveOnRun) {
+      void saveAndRun()
+      return
+    }
+    void save()
+  }
+  const runErrorSection = status === 'error' || error ? (
+    <section
+      className="inspector-run-error"
+      role="alert"
+      aria-label="Cell run error"
     >
-      {generationCell && headerActionHost ? createPortal(runAction, headerActionHost) : null}
-      {asset && previewCell && !generationCell && (
-        <NotebookCellMedia
-          asset={asset}
-          address={notebookGridAddress(cell.slot)}
-          allowFullscreen={asset.type === 'image'
-            || asset.type === 'video'
-            || asset.type === 'final'}
-          onOpenFullscreen={onOpenFullscreen}
-        />
-      )}
-      {!generationCell && (
-        <InputSources
-          cell={cell}
-          cells={cells}
-          edges={edges}
-          busy={busy}
-          cellAssets={cellAssets}
-          onSetInput={onSetInput}
-        />
-      )}
-      <form
-        id={formId}
-        className={generationCell ? 'generation-cell-form' : 'inspector-cell-form'}
-        aria-busy={saving}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (saveOnRun) {
-            void saveAndRun()
-            return
-          }
-          void save()
-        }}
-      >
-        {generationCell ? (
+      <CircleAlert size={16} aria-hidden="true" />
+      <div className="inspector-run-error-content">
+        <div className="inspector-run-error-header">
+          <strong>Run failed</strong>
+          <button
+            type="button"
+            aria-label="Copy run error"
+            title="Copy run error"
+            onClick={() => void copyRunError()}
+          >
+            <span aria-live="polite">{copyLabel}</span>
+          </button>
+        </div>
+        <p>{runError}</p>
+      </div>
+    </section>
+  ) : null
+  const headerRun = runPlacement === 'header' && headerActionHost
+    ? createPortal(runAction, headerActionHost)
+    : null
+
+  if (generationCell) {
+    return (
+      <div className="generation-cell-inspector" onKeyDown={onKeyDown}>
+        {headerRun}
+        <form
+          id={formId}
+          className="generation-cell-form"
+          aria-busy={saving}
+          onSubmit={submitCellForm}
+        >
           <GenerationBody
             actions={generationEditorActions}
             busy={busy || saving}
@@ -3613,7 +3766,64 @@ function ExecutableCellInspector({
             onRefreshPreview={() => refreshGenerationPreview()}
             onSettingChange={updateGenerationSetting}
           />
-        ) : promptEditor}
+          {!draft.tool && !draft.model && (
+            <span className="workspace-notice">
+              No generation model matches the current inputs.
+            </span>
+          )}
+          {selectedGenerationValue && !generationCompatible && (
+            <div className="inspector-generation-warning" role="status">
+              <CircleAlert size={14} />
+              <span>
+                {!selectedGenerationAction
+                  ? 'This saved action is unavailable. Choose a supported model.'
+                  : generationInputError ?? (!generationActionCompatible
+                  ? 'This model does not accept the current inputs. Choose a compatible model or change the connections.'
+                  : !generationModeCompatible
+                    ? 'This generation type does not match the current inputs. Choose a compatible type or change the connections.'
+                    : generationSettingsMessage
+                      ?? 'Complete the required generation settings before running.')}
+              </span>
+            </div>
+          )}
+        </form>
+        {runPlacement === 'header' ? null : runAction}
+        {runErrorSection}
+        <CellUsageCost bookId={bookId} call={assetTools} cellId={cell.id} collapsible />
+      </div>
+    )
+  }
+
+  return (
+    <div className="inspector-body inspector-executable-body" onKeyDown={onKeyDown}>
+      {headerRun}
+      <div className="inspector-executable-inputs">
+        {asset && previewCell && (
+          <NotebookCellMedia
+            asset={asset}
+            address={notebookGridAddress(cell.slot)}
+            allowFullscreen={asset.type === 'image'
+              || asset.type === 'video'
+              || asset.type === 'final'}
+            onOpenFullscreen={onOpenFullscreen}
+          />
+        )}
+        <InputSources
+          cell={cell}
+          cells={cells}
+          edges={edges}
+          busy={busy}
+          cellAssets={cellAssets}
+          onSetInput={onSetInput}
+        />
+      </div>
+      <form
+        id={formId}
+        className="inspector-cell-form"
+        aria-busy={saving}
+        onSubmit={submitCellForm}
+      >
+        {promptEditor}
         {cell.type === 'split_video'
           && (cell.operation === 'split_at_points'
             || cell.operation === 'split_ranges') && (
@@ -3643,28 +3853,12 @@ function ExecutableCellInspector({
         {cell.type === 'split_video'
           && cell.operation !== 'split_at_points'
           && cell.operation !== 'split_ranges' && (
-          <div className="inspector-field-pair">
-            <label>
-              Start seconds
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={draft.startSeconds}
-                onChange={(event) => updateDraft('startSeconds', event.target.value)}
-              />
-            </label>
-            <label>
-              End seconds
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={draft.endSeconds}
-                onChange={(event) => updateDraft('endSeconds', event.target.value)}
-              />
-            </label>
-          </div>
+          <SplitRangeFields
+            startSeconds={draft.startSeconds}
+            endSeconds={draft.endSeconds}
+            source={splitRangeSource(cell, cells, edges, cellAssets)}
+            onChange={updateDraft}
+          />
         )}
         {cell.type === 'splice' && draft.operation === 'splice_video' && (
           <SpliceCellPreview
@@ -3679,28 +3873,7 @@ function ExecutableCellInspector({
             onOverlapChange={(value) => updateDraft('overlap', value)}
           />
         )}
-        {generationCell && !draft.tool && !draft.model && (
-          <span className="workspace-notice">
-            No generation model matches the current inputs.
-          </span>
-        )}
-        {generationCell && selectedGenerationValue && !generationCompatible && (
-          <div className="inspector-generation-warning" role="status">
-            <CircleAlert size={14} />
-            <span>
-              {!selectedGenerationAction
-                ? 'This saved action is unavailable. Choose a supported model.'
-                : generationInputError ?? (!generationActionCompatible
-                ? 'This model does not accept the current inputs. Choose a compatible model or change the connections.'
-                : !generationModeCompatible
-                  ? 'This generation type does not match the current inputs. Choose a compatible type or change the connections.'
-                  : generationSettingsMessage
-                    ?? 'Complete the required generation settings before running.')}
-            </span>
-          </div>
-        )}
-        {draftNotice}
-        {!saveOnRun && !generationCell && (
+        {!saveOnRun && (
           <button
             type="submit"
             className="inspector-save-button"
@@ -3711,38 +3884,20 @@ function ExecutableCellInspector({
           </button>
         )}
       </form>
-      {generationCell && headerActionHost ? null : runAction}
-      {(status === 'error' || error) && (
-        <section
-          className="inspector-run-error"
-          role="alert"
-          aria-label="Cell run error"
-        >
-          <CircleAlert size={16} aria-hidden="true" />
-          <div className="inspector-run-error-content">
-            <div className="inspector-run-error-header">
-              <strong>Run failed</strong>
-              <button
-                type="button"
-                aria-label="Copy run error"
-                title="Copy run error"
-                onClick={() => void copyRunError()}
-              >
-                <span aria-live="polite">{copyLabel}</span>
-              </button>
-            </div>
-            <p>{runError}</p>
-          </div>
-        </section>
-      )}
-      <CellUsageCost bookId={bookId} call={assetTools} cellId={cell.id} collapsible={generationCell} />
-      {!generationCell && (
+      <div className="inspector-executable-runs">
+        {runPlacement === 'runs' ? runAction : null}
+        {runErrorSection}
+        <CellUsageCost bookId={bookId} call={assetTools} cellId={cell.id} />
+      </div>
+      <div className="inspector-executable-foot">
+        {draftNotice}
         <CellCleanupActions
           busy={busy}
           deleting={deleting}
           onDelete={onDelete}
         />
-      )}
+        {runPlacement === 'foot' ? runAction : null}
+      </div>
     </div>
   )
 }
