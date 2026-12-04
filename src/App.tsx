@@ -156,6 +156,7 @@ import { dockCellIcon } from '@/components/videobook/dock/dock-cell-icon'
 import {
   dockCellKind,
   dockCellRunState,
+  dockCellSources,
   dockCellStatus,
   dockCellTitle,
   dockCellTone,
@@ -10590,6 +10591,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             : null,
           provider: selectedNotebookCell.provider ?? null,
           post: selectedPost ?? null,
+          inputs: selectedNotebookCell.inputs ?? null,
+          sources: dockCellSources(selectedNotebookCell.id, notebook?.cells ?? [], notebook?.edges ?? []),
         })}
         address={notebookGridTag(selectedNotebookCell.slot)}
         back={inputFocusTrail && inputFocusBackCell ? (

@@ -1,6 +1,6 @@
 .generation-slots {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -11,7 +11,7 @@
   padding: 6px;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--dock-card-radius);
   background: var(--surface-deep);
   scrollbar-width: thin;
 }
@@ -29,10 +29,10 @@
   justify-items: center;
   gap: 3px;
   padding: 3px;
-  border: 1px solid #1b3527;
+  border: 1px solid var(--line);
   border-radius: 5px;
   color: inherit;
-  background: #0a1a12;
+  background: var(--dock-field-bg);
   font: inherit;
   cursor: pointer;
 }
@@ -79,11 +79,11 @@
 .generation-slot {
   display: grid;
   min-width: 0;
-  gap: 8px;
-  padding: 12px;
+  gap: 6px;
+  padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: transparent;
+  border-radius: var(--dock-card-radius);
+  background: var(--dock-card-bg);
 }
 
 .generation-slot[data-hover='true'] {
@@ -103,13 +103,16 @@
 .generation-slot-header {
   display: flex;
   min-width: 0;
-  min-height: 32px;
+  min-height: 28px;
   align-items: center;
   gap: 8px;
+  padding-left: 4px;
 }
 
 .generation-slot-label {
   overflow: hidden;
+  flex: 0 0 auto;
+  max-width: 70%;
   color: #e1ffed;
   font-size: 13px;
   font-weight: 600;
@@ -119,7 +122,9 @@
 
 .generation-slot-field {
   overflow: hidden;
-  color: #7fa992;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #6f9a82;
   font-family: inherit;
   font-size: 11px;
   text-overflow: ellipsis;
@@ -128,7 +133,7 @@
 
 .generation-slot-count {
   margin-left: auto;
-  color: #a9d6bf;
+  color: var(--ink);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -136,12 +141,12 @@
 .generation-slot-add {
   display: grid;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: var(--dock-control-compact-h);
+  height: var(--dock-control-compact-h);
   place-items: center;
   padding: 0;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: transparent;
   cursor: pointer;
@@ -149,7 +154,7 @@
 
 .generation-slot-items {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -159,11 +164,11 @@
 .generation-slot-empty {
   box-sizing: border-box;
   min-width: 0;
-  height: 64px;
+  height: 48px;
 }
 
 .generation-slot-empty {
-  height: 56px;
+  height: 40px;
 }
 
 .generation-slot-chip {
@@ -171,10 +176,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 6px 0 2px;
-  border: 1px solid #1b3527;
+  padding: 0 2px 0 0;
+  border: 1px solid var(--line);
   border-radius: 6px;
-  background: #0a1a12;
+  background: var(--dock-field-bg);
 }
 
 .generation-slot-chip[data-drop='before']::before,
@@ -189,11 +194,11 @@
 }
 
 .generation-slot-chip[data-drop='before']::before {
-  top: -5px;
+  top: -4px;
 }
 
 .generation-slot-chip[data-drop='after']::after {
-  bottom: -5px;
+  bottom: -4px;
 }
 
 .generation-slot-empty {
@@ -201,29 +206,29 @@
   place-items: center;
   border: 1px dashed #385847;
   border-radius: 6px;
-  color: #7fa992;
-  background: #06110b;
+  color: #6f9a82;
 }
 
 .generation-slot-empty > button {
   display: grid;
   width: 100%;
   height: 100%;
-  align-content: center;
-  justify-items: center;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  grid-auto-flow: column;
+  gap: 8px;
   padding: 0;
   border: 0;
   border-radius: 6px;
-  color: #a9d6bf;
+  color: var(--ink);
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
 .generation-slot-empty > button small {
-  color: #7fa992;
+  color: #6f9a82;
   font-size: 12px;
 }
 
@@ -252,8 +257,8 @@
 .generation-slot-grip {
   display: grid;
   flex: none;
-  width: 24px;
-  height: 44px;
+  width: 20px;
+  height: 32px;
   place-items: center;
   padding: 0;
   border: 0;
@@ -277,8 +282,8 @@
 .generation-slot-thumb {
   display: grid;
   flex: none;
-  width: 86px;
-  height: 48px;
+  width: 64px;
+  height: 36px;
   place-items: center;
   overflow: hidden;
   padding: 0;
@@ -292,8 +297,8 @@
 .generation-slot-thumb video,
 .generation-slot-thumb .media-library-asset-preview,
 .generation-slot-thumb .media-library-asset-placeholder {
-  width: 86px;
-  height: 48px;
+  width: 64px;
+  height: 36px;
   object-fit: cover;
 }
 
@@ -306,7 +311,7 @@
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
-  gap: 3px;
+  gap: 2px;
 }
 
 .generation-slot-chip-copy strong,
@@ -318,7 +323,7 @@
 
 .generation-slot-chip-copy strong {
   color: var(--cyan);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -343,13 +348,13 @@
   font-size: 12px;
 }
 
-.generation-slot-param input {
+.dock-panel .generation-slot-param input {
   box-sizing: border-box;
   width: 64px;
-  height: 26px;
+  height: 22px;
   min-height: 0;
   padding: 0 6px;
-  border: 1px solid var(--control-border);
+  border: 1px solid var(--dock-field-border);
   border-radius: 4px;
   color: #e1ffed;
   background: var(--surface-deep);
@@ -370,8 +375,8 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
-  color: #a9d6bf;
+  border-radius: var(--dock-radius);
+  color: var(--ink);
   background: transparent;
   cursor: pointer;
 }
@@ -407,12 +412,21 @@
 }
 
 @media (pointer: coarse) {
+  .generation-slot {
+    padding: 8px;
+  }
+
   .generation-slot-header {
     min-height: 44px;
+    padding-left: 6px;
   }
 
   .generation-slot-label {
     font-size: 14px;
+  }
+
+  .generation-slot-field {
+    display: none;
   }
 
   .generation-slot-count {
@@ -423,91 +437,54 @@
   .generation-slot-remove {
     width: 44px;
     height: 44px;
+  }
+
+  .generation-slot-chip {
+    height: 56px;
+    padding-left: 0;
     border-radius: 8px;
   }
 
-  .generation-slot-param input {
+  .generation-slot-grip {
+    width: 28px;
+    height: 44px;
+  }
+
+  .generation-slot-thumb,
+  .generation-slot-thumb img,
+  .generation-slot-thumb video,
+  .generation-slot-thumb .media-library-asset-preview,
+  .generation-slot-thumb .media-library-asset-placeholder {
+    width: 72px;
+    height: 40px;
+    border-radius: 5px;
+  }
+
+  .generation-slot-chip-copy strong {
+    font-size: 15px;
+  }
+
+  .generation-slot-chip-copy small {
+    font-size: 13px;
+  }
+
+  .dock-panel .generation-slot-param input {
     width: 72px;
     height: 36px;
     font-size: 15px;
   }
 
+  .generation-slot-empty {
+    height: 48px;
+    border-radius: 8px;
+  }
+
   .generation-slot-empty > button {
     font-size: 14px;
   }
-}
 
-@media (pointer: coarse) and (min-width: 601px) {
-  .generation-slot {
-    padding: 14px;
-    border-radius: 8px;
-  }
-
-  .generation-slot-items {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .generation-slot-chip {
-    display: grid;
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 118px auto;
-    padding: 0;
-    overflow: hidden;
-    border-radius: 8px;
-  }
-
-  .generation-slot-chip > * {
-    grid-column: 1;
-  }
-
-  .generation-slot-chip > .generation-slot-thumb,
-  .generation-slot-chip > .generation-slot-thumb img,
-  .generation-slot-chip > .generation-slot-thumb video,
-  .generation-slot-chip > .generation-slot-thumb .media-library-asset-preview,
-  .generation-slot-chip > .generation-slot-thumb .media-library-asset-placeholder {
-    width: 100%;
-    height: 118px;
-    border-radius: 0;
-  }
-
-  .generation-slot-chip > .generation-slot-thumb {
-    grid-row: 1;
-  }
-
-  .generation-slot-chip > .generation-slot-grip,
-  .generation-slot-chip > .generation-slot-remove {
-    z-index: 1;
-    grid-row: 1;
-    align-self: start;
-    width: 44px;
-    height: 44px;
-  }
-
-  .generation-slot-chip > .generation-slot-grip {
-    justify-self: start;
-    color: #e1ffed;
-    background: linear-gradient(135deg, rgba(3, 9, 7, 0.7), transparent 70%);
-  }
-
-  .generation-slot-chip > .generation-slot-remove {
-    justify-self: end;
-    color: #e1ffed;
-    background: radial-gradient(circle, rgba(3, 9, 7, 0.82) 0 14px, transparent 15px);
-  }
-
-  .generation-slot-chip > .generation-slot-chip-copy {
-    grid-row: 2;
-    padding: 8px 10px 10px;
-  }
-
-  .generation-slot-chip-meta {
-    flex-wrap: wrap;
-  }
-
-  .generation-slot-empty {
-    grid-column: 1 / -1;
+  .generation-slot-empty > button small {
+    display: none;
   }
 }
 
@@ -515,6 +492,7 @@
   .generation-slot {
     padding: 0;
     border: 0;
+    background: transparent;
   }
 
   .generation-slot[data-hover='true'],
@@ -522,9 +500,14 @@
     padding: 6px;
   }
 
+  .generation-slot-header {
+    min-height: 44px;
+    padding-left: 0;
+  }
+
   .generation-slot-label {
     color: #6f9a82;
-    font-size: 11px;
+    font-size: var(--dock-label-font);
     font-weight: 400;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -532,7 +515,7 @@
 
   .generation-slot-items {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     margin-right: -12px;
     padding-right: 12px;
     overflow-x: auto;
@@ -541,61 +524,33 @@
   }
 
   .generation-slot-chip {
-    display: grid;
-    flex: 0 0 132px;
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 74px auto;
+    flex: 0 0 auto;
+    gap: 6px;
     padding: 0;
-    overflow: hidden;
     border-radius: 10px;
     scroll-snap-align: start;
   }
 
-  .generation-slot-chip > * {
-    grid-column: 1;
+  .generation-slot-grip {
+    width: 22px;
   }
 
-  .generation-slot-chip > .generation-slot-thumb,
-  .generation-slot-chip > .generation-slot-thumb img,
-  .generation-slot-chip > .generation-slot-thumb video,
-  .generation-slot-chip > .generation-slot-thumb .media-library-asset-preview,
-  .generation-slot-chip > .generation-slot-thumb .media-library-asset-placeholder {
-    width: 132px;
-    height: 74px;
-    border-radius: 0;
-  }
-
-  .generation-slot-chip > .generation-slot-thumb {
-    grid-row: 1;
-  }
-
-  .generation-slot-chip > .generation-slot-grip,
-  .generation-slot-chip > .generation-slot-remove {
-    z-index: 1;
-    grid-row: 1;
-    align-self: start;
-    color: #e1ffed;
-  }
-
-  .generation-slot-chip > .generation-slot-grip {
-    justify-self: start;
-    width: 36px;
-    background: linear-gradient(135deg, rgba(3, 9, 7, 0.7), transparent 70%);
-  }
-
-  .generation-slot-chip > .generation-slot-remove {
-    justify-self: end;
-    background: radial-gradient(circle, rgba(3, 9, 7, 0.82) 0 12px, transparent 13px);
-  }
-
-  .generation-slot-chip > .generation-slot-chip-copy {
-    grid-row: 2;
-    padding: 6px 8px 8px;
+  .generation-slot-thumb,
+  .generation-slot-thumb img,
+  .generation-slot-thumb video,
+  .generation-slot-thumb .media-library-asset-preview,
+  .generation-slot-thumb .media-library-asset-placeholder {
+    width: 60px;
+    height: 40px;
+    border-radius: 6px;
   }
 
   .generation-slot-chip-copy strong {
-    font-size: 13px;
+    font-size: 14px;
+  }
+
+  .generation-slot-chip-copy small {
+    font-size: 12px;
   }
 
   .generation-slot-chip-meta {
@@ -603,16 +558,8 @@
     gap: 4px 8px;
   }
 
-  .generation-slot-chip-copy small {
-    font-size: 11px;
-  }
-
-  .generation-slot-param input {
+  .dock-panel .generation-slot-param input {
     font-size: 16px;
-  }
-
-  .generation-slot-empty {
-    display: none;
   }
 
   .generation-slot-items:has(> .generation-slot-empty) {

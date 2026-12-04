@@ -603,6 +603,7 @@ export function GenerationBody({
             )}
             <button
               type="button"
+              className="dock-button"
               disabled={busy || voiceCatalog.loading}
               onClick={refreshVoiceCatalog}
             >

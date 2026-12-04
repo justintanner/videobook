@@ -14,6 +14,8 @@ const stylesheets = [
   'InsertVideoEditor.css',
   'ExecutableCellInspector.css',
   'PromptHistoryControls.css',
+  'SplitCellRange.css',
+  'SplicePreview.css',
 ].map((path) => [path, readFileSync(new URL(`../../src/components/videobook/${path}`, import.meta.url), 'utf8')] as const)
 
 const palette = new Set(
@@ -114,18 +116,28 @@ function splitInspector(endSeconds: number, error: string | null): string {
     tool: 'ffmpeg',
     inputs: { startSeconds: 2, endSeconds },
   }
-  const edge: NotebookEdge = {
+  const output: NotebookCell = {
+    id: '01900000-0000-7000-8000-0000000000a8',
+    type: 'video',
+    slot: { row: 0, column: 7 },
+  }
+  const edges: NotebookEdge[] = [{
     id: '01900000-0000-7000-8000-0000000000e1',
     source: splitSource.id,
     target: split.id,
     targetInput: 'video',
-  }
+  }, {
+    id: '01900000-0000-7000-8000-0000000000e2',
+    source: split.id,
+    target: output.id,
+    targetInput: 'media',
+  }]
   return renderToStaticMarkup(createElement(NotebookCellInspector, {
     bookId: '01900000-0000-7000-8000-000000000002',
     notebookId: '01900000-0000-7000-8000-000000000003',
     cell: split,
-    cells: [split, splitSource],
-    edges: [edge],
+    cells: [split, splitSource, output],
+    edges,
     asset: undefined,
     cellAssets: new Map([[splitSource.id, splitAsset]]),
     status: error ? 'error' : 'completed',
@@ -139,6 +151,50 @@ function splitInspector(endSeconds: number, error: string | null): string {
     onDelete: async () => undefined,
     onOpenFullscreen: () => undefined,
   }))
+}
+
+function generatorInspector(status: string, error: string | null): string {
+  const generator: NotebookCell = {
+    id: '01900000-0000-7000-8000-0000000000b7',
+    type: 'generate_video',
+    slot: { row: 1, column: 6 },
+    prompt: 'The hooded figure steps out of the alley',
+    provider: insertAction.provider,
+    model: insertAction.model,
+    operation: insertAction.operation,
+    tool: insertAction.tool,
+    inputs: { generationMode: 'default', generationSettings: { start_time: 2, resume_time: 4, duration: 5 } },
+  }
+  const edge: NotebookEdge = {
+    id: '01900000-0000-7000-8000-0000000000e7',
+    source: splitSource.id,
+    target: generator.id,
+    targetInput: 'video',
+  }
+  return renderToStaticMarkup(createElement(NotebookCellInspector, {
+    bookId: '01900000-0000-7000-8000-000000000002',
+    notebookId: '01900000-0000-7000-8000-000000000003',
+    cell: generator,
+    cells: [generator, splitSource],
+    edges: [edge],
+    asset: undefined,
+    cellAssets: new Map([[splitSource.id, splitAsset]]),
+    status,
+    error,
+    busy: false,
+    deleting: false,
+    sourceVisible: false,
+    generationActions: [insertAction],
+    onUpdate: async () => undefined,
+    onSetInput: async () => undefined,
+    onRun: async () => undefined,
+    onDelete: async () => undefined,
+    onOpenFullscreen: () => undefined,
+  }))
+}
+
+function footerOf(html: string): string {
+  return html.slice(html.indexOf('<footer class="dock-footer'), html.indexOf('</footer>') + '</footer>'.length)
 }
 
 describe('generation sheet layout', () => {
@@ -174,22 +230,78 @@ describe('generation sheet layout', () => {
     expect(html).not.toContain('class="insert-video-summary"')
   })
 
-  it('lays an action cell out as inputs, timing and runs above a footer with Delete', () => {
+  it('lays an action cell out as inputs and Delete, the kept range, then the last run above a status footer', () => {
     const html = splitInspector(6, 'ffmpeg exited with code 1\nEnd time exceeds the source duration')
     inOrder(html, [
       'class="inspector-executable-inputs"',
       '<h3>Inputs</h3>',
+      '<small>video · 0:08</small>',
+      'Delete cell',
       'class="inspector-cell-form"',
+      '<span class="dock-section-label">Keep</span>',
+      'aria-label="Split by"',
+      'class="split-cell-strip"',
+      'aria-label="Start handle at 0:02"',
+      'aria-label="End handle at 0:06"',
       'Start seconds',
       'aria-label="Start 0.1 s earlier"',
       'End seconds',
       'Keeps 2s to 6s · a 4s clip',
+      'Output lands in <span class="cell-output-address">@a8</span> · @b3 is not changed',
       'class="inspector-executable-runs"',
       'Split again',
+      '<span class="dock-section-label">Last run</span>',
       'Run failed',
-      'class="inspector-executable-foot"',
-      'Delete cell',
+      'class="dock-footer inspector-executable-foot"',
+      'The last run failed',
+      '⌘↵</kbd> split again · <kbd>Esc</kbd> close',
+      'Free',
     ])
+    expect(html).toMatch(/<button type="button" aria-pressed="true">By range<\/button><button type="button" aria-pressed="false" disabled="" title="Fixed when the split is created">By points<\/button>/u)
+    expect(html).toContain('aria-keyshortcuts="Meta+Enter Control+Enter"')
+  })
+
+  it('names the prompt history Past prompts and keeps its controls quiet beside Copy', () => {
+    const html = generatorInspector('ready', null)
+    inOrder(html, [
+      '<header class="inspector-prompt-header"><h3>Prompt</h3>',
+      'aria-label="Older prompt"',
+      'aria-label="Newer prompt"',
+      '<span>Past prompts</span>',
+      'class="dock-button-quiet inspector-prompt-copy"',
+    ])
+    expect(html).not.toContain('<span>History</span>')
+  })
+
+  it('puts the generator status and cell cost in a dock footer below the form', () => {
+    const html = generatorInspector('ready', null)
+    const footer = footerOf(html)
+    expect(html.indexOf('class="generation-cell-form"')).toBeLessThan(html.indexOf('<footer class="dock-footer cell-dock-footer">'))
+    expect(footer).toContain('class="dock-footer-status cell-footer-status')
+    expect(footer).toContain('class="dock-footer-cost cell-footer-cost"')
+    expect(html).not.toContain('inspector-dirty-notice')
+  })
+
+  it('shows a busy primary and a working footer while a run is in flight', () => {
+    const html = generatorInspector('generating', null)
+    expect(html).toMatch(/<button type="button" class="inspector-run-action" aria-busy="true"[^>]*title="A run is already in progress for this cell" disabled=""><span class="dock-signal" aria-hidden="true"><i><\/i><i><\/i><i><\/i><\/span>Generating…<\/button>/u)
+    expect(footerOf(html)).toContain('data-tone="working" role="status"')
+    expect(footerOf(html)).toContain('Generating…')
+  })
+
+  it('summarizes a failed generator run in the footer and keeps the full error in the danger card', () => {
+    const html = generatorInspector('error', 'Kie rejected the reference video\nIt is over 10 s')
+    const footer = footerOf(html)
+    expect(html).toContain('<section class="inspector-run-error" role="alert" aria-label="Cell run error">')
+    expect(html).toContain('<pre class="inspector-run-error-log">Kie rejected the reference video\nIt is over 10 s</pre>')
+    expect(footer).toMatch(/data-tone="(?:failed|blocked)"/u)
+    if (footer.includes('data-tone="failed"')) expect(footer).toContain('Run failed · Kie rejected the reference video')
+  })
+
+  it('keeps the dock signal dots still for people who reduce motion', () => {
+    const [, inspector] = stylesheets[3]!
+    const reduced = inspector.slice(inspector.indexOf('@media (prefers-reduced-motion: reduce) {'))
+    expect(reduced).toMatch(/\.dock-signal > i \{\s*animation: none;/u)
   })
 
   it('offers to pull the end back to the source length when it runs past the clip', () => {
@@ -210,13 +322,21 @@ describe('generation sheet layout', () => {
     }
   })
 
-  it('gives touch screens 44px targets and phones 16px inputs', () => {
+  it('takes field and control sizes from the dock tokens: 32px on desktop, 44px on touch, 16px phone text', () => {
+    for (const [path, css] of stylesheets) {
+      expect(css, path).not.toMatch(/(?:select|input\[type='(?:text|number)'\])[^{}]*\{[^}]*(?:min-)?height: (?:3[3-9]|4\d)px;/u)
+    }
     const [, generation] = stylesheets[0]!
-    const touch = generation.slice(generation.indexOf('@media (pointer: coarse) {'))
-    expect(touch).toMatch(/\.confirm-generation \.generation-review-settings input\[type='number'\] \{\s*min-height: 44px;/u)
-    const phone = generation.slice(generation.indexOf('@media (max-width: 600px) {'))
-    expect(phone).toMatch(/input\[type='number'\] \{\s*min-height: 44px;\s*font-size: 16px;/u)
+    expect(generation).not.toMatch(/\.generation-review-editor select/u)
+    expect(generation).toMatch(/font-size: var\(--dock-prose-font\);/u)
+    expect(generation).toMatch(/\.generation-review-json \.inspector-source-json \{[^}]*font-size: var\(--dock-code-font\);\s*line-height: 1\.6;/u)
     const [, insert] = stylesheets[2]!
-    expect(insert).toMatch(/\.insert-video-editor \.insert-video-stepper > input \{\s*height: 46px;\s*font-size: 16px;/u)
+    expect(insert).toMatch(/\.insert-video-stepper \{[^}]*height: var\(--dock-control-h\);/u)
+    expect(insert).toMatch(/\.insert-video-editor \.insert-video-stepper > input \{[^}]*font-size: var\(--dock-field-font\);/u)
+    const standard = readFileSync(new URL('../../src/components/videobook/dock/dock-standard.css', import.meta.url), 'utf8')
+    const touch = standard.slice(standard.indexOf('@media (pointer: coarse) {'))
+    expect(touch).toMatch(/--dock-control-h: 44px;/u)
+    const phone = standard.slice(standard.indexOf('@media (max-width: 600px) {'))
+    expect(phone).toMatch(/--dock-field-font: 16px;/u)
   })
 })

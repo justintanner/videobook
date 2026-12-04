@@ -62,18 +62,18 @@
 .splice-preview-transport button,
 .splice-preview-best {
   display: inline-flex;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   flex: none;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -94,7 +94,7 @@
 }
 
 .splice-preview-transport .splice-preview-icon {
-  width: 36px;
+  width: var(--dock-control-h);
   padding: 0;
 }
 
@@ -120,7 +120,7 @@
 
 .splice-preview-readout > strong {
   color: #e1ffed;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
 }
 
@@ -492,11 +492,11 @@
 }
 
 .dock-stepper.splice-preview-stepper {
-  height: 40px;
+  height: var(--dock-control-h);
 }
 
 .dock-stepper.splice-preview-stepper > button {
-  width: 38px;
+  width: var(--dock-control-h);
 }
 
 .dock-stepper.splice-preview-stepper > button:disabled {
@@ -504,12 +504,12 @@
   opacity: 0.45;
 }
 
-.confirm-sheet .dock-stepper.splice-preview-stepper > input[type='number'] {
+.dock-panel .dock-stepper.splice-preview-stepper > input[type='number'] {
   width: 64px;
   min-height: 0;
   padding: 0 2px;
   appearance: textfield;
-  font-size: 15px;
+  font-size: var(--dock-field-font);
   text-align: right;
 }
 
@@ -524,11 +524,10 @@
   place-items: center;
   padding: 0 6px 0 2px;
   color: #7fa992;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .splice-preview-best {
-  min-height: 40px;
   padding: 0 14px;
 }
 
@@ -549,23 +548,7 @@
 
   .splice-preview-transport button,
   .splice-preview-best {
-    min-height: 44px;
     padding: 0 14px;
-    border-radius: 8px;
-    font-size: 14px;
-  }
-
-  .splice-preview-transport .splice-preview-icon {
-    width: 44px;
-  }
-
-  .dock-stepper.splice-preview-stepper {
-    height: 44px;
-    border-radius: 8px;
-  }
-
-  .dock-stepper.splice-preview-stepper > button {
-    width: 44px;
   }
 
   .splice-preview-curve-grip {
@@ -678,14 +661,5 @@
 
   .splice-preview-best {
     flex: 1 1 auto;
-    border-radius: 10px;
-  }
-
-  .dock-stepper.splice-preview-stepper {
-    border-radius: 10px;
-  }
-
-  .confirm-sheet .dock-stepper.splice-preview-stepper > input[type='number'] {
-    font-size: 16px;
   }
 }

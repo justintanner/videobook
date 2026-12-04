@@ -1,0 +1,236 @@
+.inspector-split-range {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.split-cell-head {
+  display: flex;
+  min-height: var(--dock-control-compact-h);
+  align-items: center;
+  gap: 10px;
+}
+
+.split-cell-head > .dock-section-label {
+  margin-right: auto;
+}
+
+.split-cell-head-summary {
+  display: none;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.split-cell-strip {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.split-cell-strip-track {
+  position: relative;
+  height: 64px;
+  margin: 4px 0;
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.split-cell-strip-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(3, 9, 7, 0.62);
+  pointer-events: none;
+}
+
+.split-cell-strip-cut:first-of-type {
+  border-radius: 6px 0 0 6px;
+}
+
+.split-cell-strip-cut:nth-of-type(2) {
+  border-radius: 0 6px 6px 0;
+}
+
+.split-cell-strip-kept {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  border: 2px solid var(--green);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.split-cell-strip-handle {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  z-index: 1;
+  width: 10px;
+  margin-left: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--green);
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.split-cell-strip-handle::before {
+  position: absolute;
+  inset: -8px -8px;
+  content: '';
+}
+
+.split-cell-strip-handle:hover:not(:disabled),
+.split-cell-strip-handle[data-dragging] {
+  background: #b5f5d2;
+}
+
+.split-cell-strip-handle:focus-visible {
+  outline: 2px solid #e1ffed;
+  outline-offset: 2px;
+}
+
+.split-cell-strip-handle:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.inspector-split-range-fields {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.inspector-split-range .inspector-timing-field {
+  display: grid;
+  width: 160px;
+  min-width: 0;
+  gap: 6px;
+}
+
+.inspector-split-range .inspector-field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 200px));
+  gap: 16px;
+}
+
+.inspector-split-range .dock-stepper {
+  display: flex;
+  width: 100%;
+}
+
+.inspector-split-range .dock-stepper:focus-within {
+  border-color: var(--green);
+}
+
+.dock-panel .inspector-split-range .dock-stepper > input {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0 4px;
+}
+
+.dock-panel .inspector-split-range .dock-stepper > input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.inspector-split-range-summary {
+  display: flex;
+  min-height: var(--dock-control-h);
+  align-items: center;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.inspector-split-range-issue {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid rgba(240, 126, 126, 0.45);
+  border-radius: var(--dock-card-radius);
+  color: #f5a3a3;
+  background: rgba(240, 126, 126, 0.08);
+  font-size: 13px;
+}
+
+.inspector-split-range-issue > span {
+  flex: 1 1 auto;
+}
+
+@media (pointer: coarse) {
+  .split-cell-strip-track {
+    height: 76px;
+    border-radius: 8px;
+  }
+
+  .split-cell-strip-kept {
+    border-radius: 8px;
+  }
+
+  .split-cell-strip-handle {
+    top: 10px;
+    bottom: 10px;
+    width: 22px;
+    margin-left: -11px;
+    border-radius: 6px;
+  }
+
+  .inspector-split-range .inspector-timing-field {
+    width: 200px;
+  }
+
+  .inspector-split-range-summary {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .split-cell-head > .dock-segmented {
+    display: none;
+  }
+
+  .split-cell-head-summary {
+    display: inline;
+  }
+
+  .split-cell-strip-track {
+    height: 60px;
+    border-radius: 10px;
+  }
+
+  .split-cell-strip-kept {
+    border-radius: 10px;
+  }
+
+  .inspector-split-range-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .inspector-split-range .inspector-timing-field {
+    width: auto;
+  }
+
+  .inspector-split-range-summary {
+    display: none;
+  }
+
+  .inspector-split-range-issue {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+
+  .inspector-split-range .inspector-field-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
