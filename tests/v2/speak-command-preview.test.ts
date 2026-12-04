@@ -188,13 +188,16 @@ describe('SpeakCommandPreview panel', () => {
       voices: [],
       selectedVoiceId: '',
       playingVoiceId: null,
-      status: 'fallback',
       warning: null,
       loading: true,
       error: null,
+      speakDisabled: true,
+      onCategoryChange: () => undefined,
       onSelect: () => undefined,
       onTogglePreview: () => undefined,
       onRefresh: () => undefined,
+      onSpeak: () => undefined,
+      onClose: () => undefined,
     }))
 
     expect(html).toContain('Loading voices…')
