@@ -320,12 +320,12 @@ describe('auto-edit review sheet in the browser', () => {
     await page.mouse.down()
     await page.mouse.move(grip.x + grip.width / 2 + film.width / 9, grip.y + grip.height / 2, { steps: 6 })
     await page.mouse.up()
-    expect(await field('Body start').inputValue()).toBe('1.00')
+    await expect.poll(() => field('Body start').inputValue(), { timeout: testBudget(5_000) }).toBe('1.00')
     await startHandle.press('ArrowRight')
-    expect(await field('Body start').inputValue()).toBe('1.04')
+    await expect.poll(() => field('Body start').inputValue(), { timeout: testBudget(5_000) }).toBe('1.04')
     await sheet().locator('.auto-edit-source-scrub').click({ position: { x: film.width / 6, y: 40 } })
     await sheet().getByRole('button', { name: 'Set Body start to playhead', exact: true }).click()
-    expect(await field('Body start').inputValue()).toBe('1.50')
+    await expect.poll(() => field('Body start').inputValue(), { timeout: testBudget(5_000) }).toBe('1.50')
     await startHandle.press('Home')
 
     await markerToggle.click()
@@ -434,7 +434,7 @@ describe('auto-edit review sheet in the browser', () => {
     await crashSwitch.focus()
     await page.keyboard.press('Escape')
     await sheet().waitFor({ state: 'hidden' })
-    expect(await page.getByLabel('Videobook command input', { exact: true }).evaluate((el) => document.activeElement === el)).toBe(true)
+    await expect.poll(() => page.getByLabel('Videobook command input', { exact: true }).evaluate((el) => document.activeElement === el), { timeout: testBudget(5_000) }).toBe(true)
     expect((await call<NotebookWire>('get_notebook', { notebook_id: notebookId })).cells).toHaveLength(1)
 
     const sourceNode = page.locator(`.react-flow__node[data-id="${sourceCellId}"] .cell-node`)
@@ -534,7 +534,9 @@ describe('auto-edit review sheet in the browser', () => {
     await cutRow.getByRole('button', { name: 'Keep this part', exact: true }).click()
     await expect.poll(bodyLength).not.toContain('cut')
 
-    await sheet().getByRole('button', { name: /^Cancel/ }).focus()
+    const cancelButton = sheet().getByRole('button', { name: /^Cancel/ })
+    await expect.poll(() => cancelButton.isEnabled(), { timeout: testBudget(10_000) }).toBe(true)
+    await cancelButton.focus()
     await page.keyboard.press('Escape')
     await sheet().waitFor({ state: 'hidden' })
 
