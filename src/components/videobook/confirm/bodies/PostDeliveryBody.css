@@ -60,10 +60,6 @@
   order: 1;
 }
 
-.confirm-sheet-post-delivery > .confirm-sheet-head > .confirm-sheet-decisions {
-  order: 2;
-}
-
 .confirm-sheet-post-delivery > .confirm-sheet-head > .confirm-sheet-head-extras {
   flex: 0 1 auto;
   min-width: 0;

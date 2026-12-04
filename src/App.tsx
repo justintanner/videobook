@@ -255,6 +255,7 @@ import {
   VALID_CONFIRMATION,
   xPostValidation,
 } from '@/videobook/confirm-validation'
+import { confirmSheetToolTag } from '@/videobook/confirm-sheet-chrome'
 import {
   generationEstimate,
   historicalAverageEstimate,
@@ -9853,7 +9854,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         <ConfirmSheet
           kind="transcribe"
           ariaLabel="Transcribe review"
-          tag="TRANSCRIBE · CHAT"
+          tag="TRANSCRIBE"
           title={clip ? `Transcribe ${clip.label}` : 'Transcribe a clip'}
           address={clip?.label ?? null}
           effect={{ label: 'Queues 1 transcription', tone: 'default' }}
@@ -9915,7 +9916,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         <ConfirmSheet
           kind="generation"
           ariaLabel="Generation action review"
-          tag="GENERATION · CHAT"
+          tag="GENERATION"
           title={action.summary}
           address={firstSource ? `@${firstSource.address}` : null}
           effect={{ label: 'Queues 1 job · new cell', tone: 'default' }}
@@ -10021,7 +10022,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         <ConfirmSheet
           kind="split"
           ariaLabel="Video split review"
-          tag={split.scenes ? 'SPLIT INTO SCENES' : split.outputMode === 'all' ? 'SPLIT VIDEO · CHAT' : 'TRIM VIDEO · CHAT'}
+          tag={split.scenes ? 'SPLIT INTO SCENES' : split.outputMode === 'all' ? 'SPLIT VIDEO' : 'TRIM VIDEO'}
           title={split.scenes
             ? `${split.cutPointsSeconds.length} cut${split.cutPointsSeconds.length === 1 ? '' : 's'} to review`
             : splitSelectionTitle({ pieces, selectedIndex: split.selectedIndex })}
@@ -10075,7 +10076,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       const plan = pendingChatAction.plan
       const review = pendingRoutedActionReview
       const source = review?.settings.find((setting) => setting.label === 'Source')?.value
-      const tag = `CHAT · ${plan.routedTool.toUpperCase()}`
+      const tag = confirmSheetToolTag(plan.routedTool)
       if (pendingXPostPreview) {
         return (
           <ConfirmSheet
@@ -10187,7 +10188,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         <ConfirmSheet
           kind="routed"
           ariaLabel="Chain step review"
-          tag={`CHAIN · ${pendingChatAction.review.tool.toUpperCase()}`}
+          tag={`CHAIN · ${confirmSheetToolTag(pendingChatAction.review.tool)}`}
           title={stepReview.title}
           address={pendingChatAction.review.address}
           effect={stepReview.effect}
@@ -10222,7 +10223,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       <ConfirmSheet
         kind={action.kind}
         ariaLabel="Chat action review"
-        tag="NOTEBOOK · CHAT"
+        tag="NOTEBOOK"
         title={summary}
         effect={{ label: effectLabel, tone: 'default' }}
         validation={VALID_CONFIRMATION}

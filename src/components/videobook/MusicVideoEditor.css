@@ -287,5 +287,3 @@
   box-shadow: 0 20px 34px rgba(0, 0, 0, 0.62);
 }
 .music-video-clip-sheet > .confirm-sheet { max-height: min(60dvh, 520px); }
-.music-video-clip-sheet .confirm-sheet-actions > button { gap: 7px; padding: 0 12px; border-radius: 0; font-size: 11px; }
-.music-video-clip-sheet .confirm-sheet-actions > button:not(.confirm-sheet-apply) { color: var(--ink); background: rgba(25, 79, 49, 0.32); }

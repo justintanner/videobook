@@ -1,19 +1,17 @@
 import { Suspense, useContext, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import type { LucideIcon } from 'lucide-react'
 import { PaneResizeHandle } from '../PaneResizeHandle'
 import { ComposerOutcomeContext } from '@/components/videobook/composer-outcome-context'
 import {
   confirmSheetStatus,
   type ConfirmValidation,
 } from '@/videobook/confirm-validation'
-import {
-  confirmSheetFooterVisible,
-  confirmSheetHintsInHeader,
-} from '@/videobook/confirm-sheet-chrome'
-import { ConfirmSheetActions } from './ConfirmSheetActions'
+import { confirmSheetTone, type ConfirmSheetTone } from '@/videobook/confirm-sheet-chrome'
+import { ConfirmSheetActions, ConfirmSheetWideApply } from './ConfirmSheetActions'
 import { ConfirmSheetFooter } from './ConfirmSheetFooter'
 import { ConfirmSheetHeader } from './ConfirmSheetHeader'
-import { ConfirmSheetReadyHints, type ConfirmSheetEffect } from './ConfirmSheetHints'
-import { useConfirmSheetWideChrome } from './useConfirmSheetChrome'
+import type { ConfirmSheetEffect } from './ConfirmSheetHints'
+import { useConfirmSheetCompact } from './useConfirmSheetChrome'
 import { ConfirmSheetInitialFocus, useConfirmSheetKeys } from './useConfirmSheetKeys'
 
 interface ConfirmSheetProps {
@@ -27,22 +25,25 @@ interface ConfirmSheetProps {
   cancelLabel?: string
   busyLabel?: string
   children: ReactNode
+  cost?: ReactNode
   effect?: ConfirmSheetEffect | null
   headerActions?: ReactNode
   hints?: ReactNode
+  icon?: LucideIcon
   kind: string
   onCancel: () => void
   secondaryActions?: ReactNode
   tag: string
   title: string
+  tone?: ConfirmSheetTone
   validation: ConfirmValidation
 }
 
-// The one shell every pending action renders through: an identity strip that
-// carries Apply and Cancel, the body, and a footer whose single status slot
-// explains why Apply is or isn't available and what it will do. Composer
-// outcomes (a failed apply, an info line) land in that slot while the sheet
-// is open.
+// The one shell every pending action renders through: a one-line identity
+// strip that ends in Cancel and Apply, the body, and a footer whose single
+// status slot explains why Apply is or isn't available, beside what it costs.
+// On a phone the strip keeps only the title and a close button, and Apply
+// moves to the bottom of the sheet where a thumb reaches it.
 export function ConfirmSheet({
   address = null,
   applyFormId,
@@ -52,14 +53,17 @@ export function ConfirmSheet({
   busyLabel = 'Applying…',
   cancelLabel = 'Cancel',
   children,
+  cost = null,
   effect = null,
   headerActions = null,
   hints = null,
+  icon,
   kind,
   onCancel,
   secondaryActions = null,
   tag,
   title,
+  tone,
   validation,
 }: ConfirmSheetProps) {
   const id = useId()
@@ -73,16 +77,9 @@ export function ConfirmSheet({
   const outcome = composer && composer.outcome !== staleOutcome ? composer.outcome : null
   const notice = composer && composer.notice !== staleNotice ? composer.notice : null
   const status = confirmSheetStatus({ busy, busyLabel, validation, outcome, notice })
-  const wideEnough = useConfirmSheetWideChrome()
-  const chrome = {
-    state: status.state,
-    hasSecondaryActions: Boolean(secondaryActions),
-    hasHeaderActions: Boolean(headerActions),
-    wideEnough,
-  }
-  const hintsInHeader = confirmSheetHintsInHeader(chrome)
-  const footerVisible = confirmSheetFooterVisible(chrome)
+  const compact = useConfirmSheetCompact()
   const applyDisabled = validation.blocking !== null
+  const failed = status.state === 'failed'
   const { sheetRef, onKeyDown } = useConfirmSheetKeys({
     applyFormId,
     applyDisabled,
@@ -95,38 +92,43 @@ export function ConfirmSheet({
     else if (notice) composer?.dismissNotice()
   }
 
+  const applyProps = {
+    applyDisabled,
+    applyFormId,
+    applyLabel,
+    busy,
+    busyLabel: status.message ?? busyLabel,
+    failed,
+  }
+
   return (
     <aside
       ref={sheetRef}
-      className={`confirm-sheet confirm-sheet-${kind}`}
+      className={`confirm-sheet confirm-sheet-${kind}${compact ? ' confirm-sheet-compact' : ''}`}
       style={reviewHeight === null ? undefined : { '--confirm-review-height': `${reviewHeight}px` } as CSSProperties}
       role="dialog"
       aria-label={ariaLabel}
-      aria-describedby={hintsInHeader || footerVisible ? statusId : undefined}
+      aria-describedby={statusId}
       aria-keyshortcuts="Escape Meta+Enter Control+Enter"
       onKeyDown={onKeyDown}
     >
       <ConfirmSheetHeader
-        actions={(
-          <ConfirmSheetActions
-            applyDisabled={applyDisabled}
-            applyFormId={applyFormId}
-            applyLabel={applyLabel}
-            busy={busy}
-            busyLabel={status.message ?? busyLabel}
-            cancelLabel={cancelLabel}
-            failed={status.state === 'failed'}
-            onCancel={onCancel}
-          />
+        actions={compact ? null : (
+          <ConfirmSheetActions {...applyProps} cancelLabel={cancelLabel} onCancel={onCancel} />
         )}
         address={address}
+        busy={busy}
+        cancelLabel={cancelLabel}
+        compact={compact}
         effect={effect}
         extras={headerActions}
-        hints={hintsInHeader ? hints ?? <ConfirmSheetReadyHints /> : null}
-        hintsId={hintsInHeader ? statusId : undefined}
+        icon={icon}
+        kind={kind}
+        onCancel={onCancel}
         tag={tag}
         title={title}
         titleId={titleId}
+        tone={tone ?? confirmSheetTone(kind)}
       />
       <div className="confirm-sheet-body">
         <Suspense fallback={null}>
@@ -134,15 +136,17 @@ export function ConfirmSheet({
           <ConfirmSheetInitialFocus sheetRef={sheetRef} />
         </Suspense>
       </div>
-      {footerVisible && (
-        <ConfirmSheetFooter
-          hints={hints}
-          onDismissStatus={dismissStatus}
-          secondaryActions={secondaryActions}
-          status={status}
-          statusId={statusId}
-        />
-      )}
+      <ConfirmSheetFooter
+        apply={compact ? <ConfirmSheetWideApply {...applyProps} cost={cost} /> : null}
+        compact={compact}
+        cost={compact ? null : cost}
+        effect={effect}
+        hints={hints}
+        onDismissStatus={dismissStatus}
+        secondaryActions={secondaryActions}
+        status={status}
+        statusId={statusId}
+      />
       <PaneResizeHandle
         label="Resize review and log"
         targetSelector=".confirm-sheet"

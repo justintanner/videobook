@@ -1,30 +1,26 @@
-// Where a confirm sheet's shortcut hints live, and whether the footer row is
-// drawn at all. A ready sheet has nothing to report: its footer is 44px of
-// shortcut text at the far end of the sheet from the two buttons those
-// shortcuts drive. The header takes them, and the footer returns the moment
-// there is a message to carry -- or another action that needs a home, or too
-// little width to put the hints beside Apply.
-import type { ConfirmSheetStatus } from './confirm-validation'
+export const CONFIRM_SHEET_COMPACT_MAX_WIDTH_PX = 600
 
-// Below this the header keeps the title, the address and the two buttons, and
-// the hints go back to a row of their own.
-export const CONFIRM_SHEET_HINTS_MIN_WIDTH_PX = 1024
+export const CONFIRM_SHEET_COMPACT_QUERY = `(max-width: ${CONFIRM_SHEET_COMPACT_MAX_WIDTH_PX}px)`
 
-export const CONFIRM_SHEET_HINTS_QUERY =
-  `(min-width: ${CONFIRM_SHEET_HINTS_MIN_WIDTH_PX}px)`
+export type ConfirmSheetTone = 'video' | 'image' | 'audio' | 'post' | 'review' | 'neutral'
 
-export interface ConfirmSheetChromeInput {
-  state: ConfirmSheetStatus['state']
-  hasSecondaryActions: boolean
-  hasHeaderActions?: boolean
-  wideEnough: boolean
+const TONE_BY_KIND: Readonly<Record<string, ConfirmSheetTone>> = {
+  'auto-edit': 'video',
+  frame: 'image',
+  generation: 'video',
+  graphics: 'video',
+  post: 'post',
+  'post-delivery': 'post',
+  split: 'video',
+  subtitles: 'audio',
+  transcribe: 'audio',
+  'video-cleanup': 'image',
 }
 
-export function confirmSheetHintsInHeader(input: ConfirmSheetChromeInput): boolean {
-  return input.state === 'ready' && !input.hasSecondaryActions && !input.hasHeaderActions && input.wideEnough
+export function confirmSheetTone(kind: string): ConfirmSheetTone {
+  return TONE_BY_KIND[kind] ?? 'neutral'
 }
 
-export function confirmSheetFooterVisible(input: ConfirmSheetChromeInput): boolean {
-  if (input.hasHeaderActions) return input.hasSecondaryActions || input.state !== 'ready'
-  return !confirmSheetHintsInHeader(input)
+export function confirmSheetToolTag(tool: string): string {
+  return tool.replace(/[_-]+/g, ' ').trim().toUpperCase()
 }

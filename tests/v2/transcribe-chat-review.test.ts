@@ -44,7 +44,7 @@ function renderTranscribe(overrides: {
     }),
     effect: { label: 'Queues 1 transcription', tone: 'default' },
     kind: 'transcribe',
-    tag: 'TRANSCRIBE · CHAT',
+    tag: 'TRANSCRIBE',
     title: selected ? `Transcribe ${selected.label}` : 'Transcribe a clip',
     validation: transcribeValidation({
       assetId: selected?.artifactId ?? null,
@@ -60,7 +60,7 @@ describe('transcribe chat review', () => {
     expect(html).toContain('confirm-sheet confirm-sheet-transcribe')
     expect(html).toContain('role="dialog"')
     expect(html).not.toContain('<dialog')
-    expect(html).toContain('TRANSCRIBE · CHAT')
+    expect(html).toContain('>TRANSCRIBE<')
     expect(html).toContain('Transcribe @a1')
     expect(html).toContain('Queues 1 transcription')
     expect(html).toContain('form="command-composer-form"')
@@ -74,7 +74,7 @@ describe('transcribe chat review', () => {
     expect(html).toContain('@a1')
     expect(html).toContain('$0.01')
     expect(html).not.toContain('Workspace actions')
-    expect(html).not.toContain('confirm-sheet-foot')
+    expect(html).toContain('confirm-sheet-foot confirm-sheet-foot-ready')
   })
 
   it('blocks apply until a clip is chosen', () => {

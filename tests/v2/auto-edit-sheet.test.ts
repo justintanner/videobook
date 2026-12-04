@@ -159,7 +159,7 @@ describe('AutoEditSheet server render', () => {
 
     const renderPos = html.indexOf('Render <kbd>↵</kbd>')
     const cancelPos = html.indexOf('Cancel <kbd>Esc</kbd>')
-    expect(renderPos).toBeGreaterThan(-1)
-    expect(cancelPos).toBeGreaterThan(renderPos)
+    expect(cancelPos).toBeGreaterThan(-1)
+    expect(renderPos).toBeGreaterThan(cancelPos)
   })
 })

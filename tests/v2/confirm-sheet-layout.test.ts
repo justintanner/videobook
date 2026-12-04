@@ -3,15 +3,21 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ConfirmSheet } from '@/components/videobook/confirm/ConfirmSheet'
+import { ConfirmSheetWideApply } from '@/components/videobook/confirm/ConfirmSheetActions'
+import { ConfirmSheetFooter } from '@/components/videobook/confirm/ConfirmSheetFooter'
+import { ConfirmSheetHeader } from '@/components/videobook/confirm/ConfirmSheetHeader'
+
+const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
+const effect = { label: 'Queues 1 job · new cell', tone: 'default' } as const
 
 function sheet(props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(createElement(ConfirmSheet, {
     kind: 'generation',
     ariaLabel: 'Generation action review',
-    tag: 'GENERATION · CHAT',
+    tag: 'GENERATION',
     title: 'Animate the image at @a1.',
     address: '@a1',
-    effect: { label: 'Queues 1 job · new cell', tone: 'default' },
+    effect,
     validation: { blocking: null, notice: null },
     busy: false,
     applyFormId: 'command-composer-form',
@@ -21,10 +27,18 @@ function sheet(props: Record<string, unknown> = {}): string {
   } as never))
 }
 
-function rule(css: string, selector: string): string {
+function rule(selector: string): string {
   const openAt = css.indexOf(`${selector} {`)
   expect(openAt, selector).toBeGreaterThan(-1)
   return css.slice(openAt, css.indexOf('\n}', openAt))
+}
+
+function mediaBlock(query: string, after: string): string {
+  const from = css.indexOf(after)
+  expect(from, after).toBeGreaterThan(-1)
+  const openAt = css.indexOf(`@media ${query} {`, from)
+  expect(openAt, query).toBeGreaterThan(-1)
+  return css.slice(openAt, css.indexOf('\n}\n', openAt))
 }
 
 function section(html: string, tag: 'header' | 'footer'): string {
@@ -34,72 +48,138 @@ function section(html: string, tag: 'header' | 'footer'): string {
   return html.slice(open, close)
 }
 
+function inOrder(html: string, parts: string[]): void {
+  const positions = parts.map((part) => {
+    const at = html.indexOf(part)
+    expect(at, part).toBeGreaterThan(-1)
+    return at
+  })
+  expect(positions).toEqual([...positions].sort((a, b) => a - b))
+}
+
 describe('confirm sheet layout', () => {
-  it('puts the decision, what it does and the keys that do it on one row', () => {
-    // Nothing to report, so no footer: the effect chip and the shortcut hints
-    // sit beside the buttons they describe instead of 44px away from them.
-    const html = sheet()
-    const head = section(html, 'header')
-    expect(html).not.toContain('confirm-sheet-foot')
-    expect(head).toContain('class="confirm-sheet-apply"')
-    expect(head).toContain('Cancel <kbd>Esc</kbd>')
-    expect(head.indexOf('class="confirm-sheet-apply"'))
-      .toBeLessThan(head.indexOf('Cancel <kbd>Esc</kbd>'))
-    expect(head).toContain('Queues 1 job · new cell')
-    expect(head).toContain('confirm-sheet-head-hints')
-    expect(head).toContain('<kbd>⌘↵</kbd> apply from any field')
-    expect(head.indexOf('confirm-sheet-head-hints'))
-      .toBeLessThan(head.indexOf('confirm-sheet-effect'))
-    expect(head.indexOf('confirm-sheet-effect'))
-      .toBeLessThan(head.indexOf('confirm-sheet-actions'))
-    // The submit button reaches the composer's form from outside it.
+  it('keeps the identity and both decisions on one line, Cancel before Apply', () => {
+    const head = section(sheet(), 'header')
+    inOrder(head, [
+      'confirm-sheet-badge confirm-sheet-badge-video',
+      '>GENERATION<',
+      '>Animate the image at @a1.</h2>',
+      'confirm-sheet-address',
+      'Queues 1 job · new cell',
+      'Cancel <kbd>Esc</kbd>',
+      'class="confirm-sheet-apply"',
+    ])
     expect(head).toContain('form="command-composer-form"')
+    expect(head).not.toContain('confirm-sheet-close')
+    expect(head).not.toContain('CHAT')
   })
 
-  it('hands the hints back to the footer as soon as the sheet has something to say', () => {
-    const html = sheet({ validation: { blocking: 'Add a prompt', notice: null } })
-    const head = section(html, 'header')
-    const foot = section(html, 'footer')
-    expect(head).not.toContain('confirm-sheet-head-hints')
-    expect(head).toContain('confirm-sheet-effect')
-    expect(foot).toContain('Add a prompt')
-    expect(foot).not.toContain('Queues 1 job · new cell')
+  it('always shows the footer, with the keys while nothing stops Apply', () => {
+    const foot = section(sheet(), 'footer')
+    expect(foot).toContain('confirm-sheet-foot-ready')
+    expect(foot).toContain('<strong>Ready</strong>')
+    expect(foot).toContain('<kbd>⌘↵</kbd> apply from any field')
     expect(foot).not.toContain('confirm-sheet-apply')
-    expect(foot).not.toContain('>Cancel ')
   })
 
-  it('keeps optional actions out of the header so the title keeps its room', () => {
+  it('says why Apply is unavailable in the footer and disables the button', () => {
+    const html = sheet({ validation: { blocking: 'Add a prompt', notice: null } })
+    const foot = section(html, 'footer')
+    expect(foot).toContain('confirm-sheet-foot-blocking')
+    expect(foot).toContain('role="alert"')
+    expect(foot).toContain('Can’t apply — </strong>Add a prompt')
+    expect(foot).not.toContain('<strong>Ready</strong>')
+    expect(section(html, 'header')).toContain('class="confirm-sheet-apply" disabled=""')
+    expect(section(html, 'header')).toContain('Queues 1 job · new cell')
+    expect(section(sheet({ busy: true, busyLabel: 'Queueing…' }), 'header')).toContain('Queueing…')
+  })
+
+  it('shows the cost and optional actions in the footer so the title keeps its room', () => {
     const html = sheet({
+      cost: createElement('strong', null, '$0.42'),
       secondaryActions: createElement(
         'button',
         { type: 'button', className: 'confirm-sheet-secondary' },
         'Extra action' as ReactNode,
       ),
     })
-    expect(section(html, 'header')).not.toContain('Extra action')
+    const head = section(html, 'header')
     const foot = section(html, 'footer')
-    expect(foot).toContain('confirm-sheet-aside')
-    expect(foot).toContain('Extra action')
-    expect(foot).not.toContain('Queues 1 job')
-    expect(section(html, 'header')).toContain('Queues 1 job')
+    expect(head).not.toContain('Extra action')
+    expect(head).not.toContain('$0.42')
+    inOrder(foot, ['confirm-sheet-status', 'confirm-sheet-aside', 'Extra action', 'confirm-sheet-cost', '$0.42'])
   })
 
-  it('disables Apply while a sheet is blocked and names the retry after a failure', () => {
-    expect(section(sheet({ validation: { blocking: 'Add a prompt', notice: null } }), 'header'))
-      .toContain('class="confirm-sheet-apply" disabled=""')
-    expect(section(sheet({ busy: true, busyLabel: 'Queueing…' }), 'header'))
-      .toContain('Queueing…')
+  it('closes from the header and applies from a full-width footer button on a phone', () => {
+    const head = renderToStaticMarkup(createElement(ConfirmSheetHeader, {
+      actions: null,
+      address: '@a1',
+      busy: false,
+      cancelLabel: 'Cancel',
+      compact: true,
+      effect,
+      extras: null,
+      icon: undefined,
+      kind: 'transcribe',
+      onCancel: () => undefined,
+      tag: 'TRANSCRIBE',
+      title: 'Transcribe interview.mov',
+      titleId: 'title',
+      tone: 'audio',
+    }))
+    expect(head).toContain('confirm-sheet-badge-audio')
+    expect(head).toContain('class="confirm-sheet-close" aria-label="Cancel"')
+    expect(head).not.toContain('Queues 1 job')
+    const foot = renderToStaticMarkup(createElement(ConfirmSheetFooter, {
+      apply: createElement(ConfirmSheetWideApply, {
+        applyDisabled: false,
+        applyFormId: 'command-composer-form',
+        applyLabel: 'Transcribe',
+        busy: false,
+        busyLabel: 'Queueing…',
+        cost: '$0.06',
+        failed: false,
+      }),
+      compact: true,
+      cost: null,
+      effect,
+      hints: null,
+      onDismissStatus: () => undefined,
+      secondaryActions: null,
+      status: { state: 'ready', message: null, dismissible: false },
+      statusId: 'status',
+    }))
+    expect(foot).toContain('Queues 1 job · new cell')
+    expect(foot).not.toContain('<kbd>')
+    inOrder(foot, ['<strong>Ready</strong>', 'confirm-sheet-apply-wide', '>Transcribe<', '$0.06'])
   })
 
-  it('leaves the header row room for the actions on a phone', () => {
-    const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
-    const phone = css.slice(
-      css.indexOf('@media (max-width: 600px) {', css.indexOf('.confirm-sheet-aside')),
-    )
-    const block = phone.slice(0, phone.indexOf('\n}\n'))
-    expect(block).toMatch(/\.confirm-sheet-head > \.section-label \{\s*display: none;/)
-    expect(block).toMatch(/\.confirm-sheet-head \.confirm-sheet-actions kbd \{\s*display: none;/)
-    // The trailing footer cluster wraps instead of running off the left edge.
-    expect(rule(css, '.confirm-sheet-aside')).toContain('flex-wrap: wrap;')
+  it('styles Apply as the one solid button and the title in the sans face', () => {
+    const apply = rule('.confirm-sheet-actions > .confirm-sheet-apply,\n.confirm-sheet-apply-wide')
+    expect(apply).toContain('color: var(--surface-deep);')
+    expect(apply).toContain('background: var(--green);')
+    const title = rule('.confirm-sheet-head h2')
+    expect(title).toContain("font-family: 'Videobook Tile Sans', system-ui, sans-serif;")
+    expect(title).toContain('font-weight: 600;')
+    expect(title).toContain('white-space: nowrap;')
+    expect(rule('.confirm-sheet-aside')).toContain('flex-wrap: wrap;')
+  })
+
+  it('gives fingers 44px targets and no key hints on touch screens', () => {
+    const touch = mediaBlock('(pointer: coarse)', '.confirm-sheet-apply-wide {\n  display: none;')
+    expect(touch).toMatch(/\.confirm-sheet-actions > button,\s*\.confirm-sheet-aside > button \{\s*min-height: 44px;/)
+    expect(touch).toMatch(/\.confirm-sheet kbd,\s*\.confirm-sheet-keys \{\s*display: none;/)
+    expect(touch).toMatch(/\.confirm-sheet-ready-effect \{\s*display: inline;/)
+    expect(css).toMatch(/\n\.confirm-sheet-ready-effect \{\s*display: none;/)
+    const fields = mediaBlock('(pointer: coarse)', '/* ---- shared body vocabulary ---- */')
+    expect(fields).toMatch(/\.confirm-sheet select \{\s*min-height: 44px;/)
+  })
+
+  it('drops the tag and shows the wide Apply on a phone, with text large enough that iOS does not zoom', () => {
+    const phone = mediaBlock('(max-width: 600px)', '.confirm-sheet-apply-wide {\n  display: none;')
+    expect(phone).toMatch(/\.confirm-sheet-head > \.confirm-sheet-tag,\s*\.confirm-sheet-head > \.confirm-sheet-spacer \{\s*display: none;/)
+    expect(phone).toMatch(/\.confirm-sheet-apply-wide \{\s*display: flex;\s*min-height: 52px;/)
+    const fields = mediaBlock('(max-width: 600px)', '/* ---- shared body vocabulary ---- */')
+    expect(fields).toMatch(/\.confirm-sheet textarea \{\s*font-size: 16px;/)
   })
 })

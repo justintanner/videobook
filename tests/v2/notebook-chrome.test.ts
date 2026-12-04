@@ -64,7 +64,7 @@ describe('tile fonts', () => {
     expect(mono.length).toBeGreaterThan(0)
     expect(mono.every((face) => face.includes('font-weight: 400 700;') && face.includes('https://fonts.gstatic.com/s/jetbrainsmono/'))).toBe(true)
     expect(sans.length).toBeGreaterThan(0)
-    expect(sans.every((face) => face.includes('font-weight: 400;') && face.includes('https://fonts.gstatic.com/s/inter/'))).toBe(true)
+    expect(sans.every((face) => face.includes('font-weight: 400 700;') && face.includes('https://fonts.gstatic.com/s/inter/'))).toBe(true)
     expect(faces.some((face) => /font-family: '(?:JetBrains Mono|Inter)'/u.test(face))).toBe(false)
     expect(declaration(rule(css, ':root'), 'font-family')).toBe("'JetBrains Mono', 'SFMono-Regular', Consolas, monospace")
     expect(declaration(rule(css, '\n.cell-node'), 'font-family')).toMatch(/^'Videobook Tile Mono', 'JetBrains Mono'/u)
@@ -292,14 +292,13 @@ describe('notebook chrome tokens', () => {
   it('keeps confirm sheet actions outside the scrollable body', () => {
     const sheet = rule(css, '.confirm-sheet')
     expect(declaration(sheet, 'display')).toBe('grid')
-    // The footer track is `auto` so it takes no height at all on a ready sheet,
-    // whose hints the 40px header carries instead.
-    expect(declaration(sheet, 'grid-template-rows')).toBe('40px minmax(0, 1fr) auto')
+    expect(declaration(sheet, 'grid-template-rows')).toBe('auto minmax(0, 1fr) auto')
     const body = rule(css, '.confirm-sheet-body')
     expect(declaration(body, 'min-height')).toBe('0')
     expect(declaration(body, 'overflow')).toBe('auto')
     const foot = rule(css, '.confirm-sheet-foot')
-    expect(declaration(foot, 'grid-template-columns')).toBe('minmax(0, 1fr) auto')
+    expect(declaration(foot, 'display')).toBe('flex')
+    expect(declaration(foot, 'flex-wrap')).toBe('wrap')
   })
 
   it('keeps the generation body responsive arrangements', () => {

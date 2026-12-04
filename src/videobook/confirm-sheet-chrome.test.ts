@@ -1,51 +1,38 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CONFIRM_SHEET_HINTS_MIN_WIDTH_PX,
-  CONFIRM_SHEET_HINTS_QUERY,
-  confirmSheetFooterVisible,
-  confirmSheetHintsInHeader,
-  type ConfirmSheetChromeInput,
+  CONFIRM_SHEET_COMPACT_MAX_WIDTH_PX,
+  CONFIRM_SHEET_COMPACT_QUERY,
+  confirmSheetTone,
+  confirmSheetToolTag,
 } from './confirm-sheet-chrome'
 
-function chrome(patch: Partial<ConfirmSheetChromeInput> = {}): ConfirmSheetChromeInput {
-  return { state: 'ready', hasSecondaryActions: false, wideEnough: true, ...patch }
-}
-
-describe('where a confirm sheet keeps its shortcut hints', () => {
-  it('puts them beside Apply while the sheet has nothing else to report', () => {
-    expect(confirmSheetHintsInHeader(chrome())).toBe(true)
-    expect(confirmSheetFooterVisible(chrome())).toBe(false)
+describe('confirm sheet chrome', () => {
+  it('switches to the phone layout at the width the stylesheet uses', () => {
+    expect(CONFIRM_SHEET_COMPACT_MAX_WIDTH_PX).toBe(600)
+    expect(CONFIRM_SHEET_COMPACT_QUERY).toBe('(max-width: 600px)')
   })
 
-  it('gives the footer back the moment there is a message to carry', () => {
-    for (const state of ['blocking', 'failed', 'busy', 'notice', 'info'] as const) {
-      expect(confirmSheetHintsInHeader(chrome({ state }))).toBe(false)
-      expect(confirmSheetFooterVisible(chrome({ state }))).toBe(true)
-    }
+  it('tints the kind badge with the medium the action produces', () => {
+    expect(confirmSheetTone('generation')).toBe('video')
+    expect(confirmSheetTone('split')).toBe('video')
+    expect(confirmSheetTone('frame')).toBe('image')
+    expect(confirmSheetTone('video-cleanup')).toBe('image')
+    expect(confirmSheetTone('transcribe')).toBe('audio')
+    expect(confirmSheetTone('subtitles')).toBe('audio')
+    expect(confirmSheetTone('post')).toBe('post')
+    expect(confirmSheetTone('post-delivery')).toBe('post')
   })
 
-  it('keeps the footer for a sheet that offers another action', () => {
-    expect(confirmSheetHintsInHeader(chrome({ hasSecondaryActions: true }))).toBe(false)
-    expect(confirmSheetFooterVisible(chrome({ hasSecondaryActions: true, hasHeaderActions: true }))).toBe(true)
+  it('falls back to a neutral badge for kinds without a medium', () => {
+    expect(confirmSheetTone('routed')).toBe('neutral')
+    expect(confirmSheetTone('notebook')).toBe('neutral')
+    expect(confirmSheetTone('workspace-action')).toBe('neutral')
   })
 
-  it('drops the ready footer and the hints for a sheet that keeps its actions in the header', () => {
-    const inHeader = chrome({ hasHeaderActions: true })
-    expect(confirmSheetHintsInHeader(inHeader)).toBe(false)
-    expect(confirmSheetFooterVisible(inHeader)).toBe(false)
-    expect(confirmSheetFooterVisible(chrome({ hasHeaderActions: true, wideEnough: false }))).toBe(false)
-    for (const state of ['blocking', 'failed', 'busy', 'notice', 'info'] as const) {
-      expect(confirmSheetFooterVisible(chrome({ hasHeaderActions: true, state }))).toBe(true)
-    }
-  })
-
-  it('keeps the footer where the header has no room for the hints', () => {
-    expect(confirmSheetHintsInHeader(chrome({ wideEnough: false }))).toBe(false)
-    expect(confirmSheetFooterVisible(chrome({ wideEnough: false }))).toBe(true)
-  })
-
-  it('asks for the width the header needs', () => {
-    expect(CONFIRM_SHEET_HINTS_MIN_WIDTH_PX).toBe(1024)
-    expect(CONFIRM_SHEET_HINTS_QUERY).toBe('(min-width: 1024px)')
+  it('names a tool in words instead of its snake_case id', () => {
+    expect(confirmSheetToolTag('change_video_speed')).toBe('CHANGE VIDEO SPEED')
+    expect(confirmSheetToolTag('dub_video')).toBe('DUB VIDEO')
+    expect(confirmSheetToolTag('generate_kie_seedance_2_5_video')).toBe('GENERATE KIE SEEDANCE 2 5 VIDEO')
+    expect(confirmSheetToolTag('post')).toBe('POST')
   })
 })

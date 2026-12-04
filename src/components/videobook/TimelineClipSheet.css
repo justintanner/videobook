@@ -84,6 +84,6 @@
   flex: 0 1 auto;
   max-width: 20ch;
   overflow: hidden;
-  line-height: 18px;
+  line-height: 22px;
   text-overflow: ellipsis;
 }

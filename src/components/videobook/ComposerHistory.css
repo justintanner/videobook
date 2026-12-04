@@ -20,7 +20,6 @@
   .command-composer:has(.confirm-sheet) .command-composer-dock-body > .composer-history-panel,
   .command-composer-dock-body > .composer-history-panel { max-height: min(104px, 24dvh); }
   .voice-captions, .composer-history { max-height: min(52px, 16dvh); }
-  .command-composer:has(.confirm-sheet) .confirm-sheet-foot { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 }
 
 .command-composer .composer-history {

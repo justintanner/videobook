@@ -131,7 +131,7 @@ function renderReview(
     busy: false,
     children: body,
     kind: 'generation',
-    tag: 'GENERATION · CHAT',
+    tag: 'GENERATION',
     title: 'Generate audio as @a1',
     validation: generationValidation({
       prompt: draft.cell.prompt,
