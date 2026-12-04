@@ -1,4 +1,4 @@
-import { editPreviewError, requestFromEditStage } from '@/videobook/command-plan-edit'
+import { editPreviewError } from '@/videobook/command-plan-edit'
 import { useMusicVideoEditing } from '@/videobook/useMusicVideoEditing'
 import { isCompatibleLibraryAsset, useMediaLibrarySearch } from '@/videobook/useMediaLibrarySearch'
 import { PostInspector } from '@/components/videobook/PostInspector'
@@ -40,7 +40,7 @@ import type { PostCopyLanguage } from '../server/src/posts/post-copy-format'
 import { DEFAULT_IMAGE_EDIT_MODEL_ID } from '../server/src/image-edit-default'
 import { creditRetryProducer } from '../server/src/notebook-credit-retry'
 import { isGenerationCreditError } from '../server/src/generation-credit-error'
-import { presentChat, reviewChat, type ChatExecution } from '@/videobook/chat-turns'
+import { endChatReview, presentChat, reviewChat, type ChatExecution } from '@/videobook/chat-turns'
 import {
   addHighlight,
   expireHighlight,
@@ -92,7 +92,6 @@ import {
   History,
   Library,
   Settings,
-  Undo2,
 } from 'lucide-react'
 import { v7 as uuidv7 } from 'uuid'
 import {
@@ -221,8 +220,6 @@ import type { WorkspaceActionResources } from '@/videobook/workspace-action-reso
 import { WORKSPACE_UI_ROUTES, normalizePanelSide, parseFilePosition, workspaceUiFormValues } from '@/videobook/workspace-ui-routes'
 import { commandOpensPreviewForm, commandRunsAsPreview, fillDirectTarget } from '@/videobook/command-interaction'
 import { rewriteRetiredCommand, routeMergedCommand, transcribeRequestsFreshRun, type MergedCommandRoute } from '@/videobook/command-merges'
-import { commandPlanEditorInput, commandPlanEditorSchema, type CommandPlanEditor } from '@/videobook/command-plan-editor'
-import { CommandPlanEditorFields } from '@/components/videobook/confirm/bodies/CommandPlanEditorFields'
 import { WorkspacePreviewDialog } from '@/components/videobook/WorkspacePreviewDialog'
 import type { WorkspaceMediaPreview } from '@/components/videobook/WorkspacePreviewDialog'
 import type { ActionChoice, WorkspaceActionContext } from '@/videobook/workspace-actions'
@@ -250,11 +247,9 @@ import { RoutedBody } from '@/components/videobook/confirm/bodies/RoutedBody'
 import { SpeedChangeBody, type SpeedChangeEdit } from '@/components/videobook/confirm/bodies/SpeedChangeBody'
 import { speedChangeDraftFromParams, speedChangeOutcome, speedChangeParams } from '@/videobook/speed-change-draft'
 import { SpliceReviewPreview } from '@/components/videobook/confirm/bodies/SpliceReviewPreview'
-import { CommandPlanBody } from '@/components/videobook/confirm/bodies/CommandPlanBody'
 import { NotebookActionBody } from '@/components/videobook/confirm/bodies/NotebookActionBody'
 import { ConfirmSheet } from '@/components/videobook/confirm/ConfirmSheet'
 import {
-  commandPlanValidation,
   generationValidation,
   splitValidation,
   VALID_CONFIRMATION,
@@ -707,12 +702,6 @@ function fullscreenAsset(
   return assetById.get(session.asset.artifactId) ?? session.asset
 }
 
-type PendingCommandPlan = {
-  plan: CommandPlan
-  previews: Record<string, EditPreview>
-  editor?: CommandPlanEditor
-}
-
 type PendingChatAction =
   | { kind: 'post-delivery'; review: PostDeliveryReview }
   | {
@@ -783,8 +772,6 @@ type WorkspaceNotice = { text: string; tone: WorkspaceNoticeTone; action?: { lab
 const CLOUD_GENERATION_CONSENT_KEY = 'videobook.cloud-generation-consent'
 
 const SKELETON_PROMPT = 'Create a pose skeleton guide from this reference image. Preserve the visible body poses, joint positions and framing. Show only clearly connected colored skeleton joints and limbs on a black background, without clothing, faces, scenery or text.'
-
-const NO_ACTION_CHOICES: Record<string, readonly ActionChoice[]> = {}
 
 const ROUTED_PREVIEW_TOOLS: ReadonlySet<string> = new Set(['change_video_speed', 'splice_video'])
 
@@ -1057,7 +1044,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const [actionSheet, setActionSheet] = useState<WorkspaceActionSheetState | null>(null)
   const actionCatalogRequestRef = useRef(0)
   const actionReviewRequestRef = useRef(0)
-  const planEditorRequestRef = useRef(0)
   const transcribeEstimateRequestRef = useRef(0)
   const [actionDiscovery, setActionDiscovery] = useState<(ComposerActionDiscovery & { bookId: string; session: string }) | null>(null)
   const [actionComposer, setActionComposer] = useState<{ bookId: string; session: string; opener: HTMLElement | null } | null>(null)
@@ -1151,14 +1137,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const [bookMenuLoading, setBookMenuLoading] = useState(false)
   const [bookMenuError, setBookMenuError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  const [pendingCommandPlan, setPendingCommandPlan] = useState<PendingCommandPlan | null>(null)
   const [pendingChatAction, setPendingChatAction] = useState<PendingChatAction | null>(null)
   const actionSheetAction = workspaceActions.find((action) => action.id === actionSheet?.actionId) ?? null
   const currentActionSheet = actionSheet && (actionSheet.bookId === bookId || actionSheetAction?.scope === 'global') ? actionSheet : null
   const voiceOutcomeRef = useRef<((outcome: VoiceOutcome) => void) | null>(null)
   const voiceTypedTurnRef = useRef<((input: string, message: string) => void) | null>(null)
   const voiceActiveRef = useRef(false)
-  const [lastEditActionId, setLastEditActionId] = useState('')
   const [busy, setBusy] = useState(false)
   const [postClipDownloading, setPostClipDownloading] = useState(false)
   const { turns: chatTurns, begin: beginChatTurn, observe: observeChat, cancelReview: cancelChatReview, claimVoice: claimVoiceTurn } = useChatTurns(bookId, notebook?.id ?? null)
@@ -1649,7 +1633,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     call,
     musicRhythm,
     setSequence,
-    setLastEditActionId,
     watchSnapshotClockRef,
   })
   const timelinePreviewCell = timelinePreview?.bookId === bookId
@@ -1657,7 +1640,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     : undefined
   const timelinePreviewOpen = Boolean(timelinePreviewCell && sequence && screen === 'notebook')
   const composerClipPicker = timelinePreviewOpen || musicVideoSession ? null : timeline.picker
-  const composerReviewOpen = Boolean(pendingCommandPlan || pendingChatAction || currentActionSheet || composerClipPicker)
+  const composerReviewOpen = Boolean(pendingChatAction || currentActionSheet || composerClipPicker)
 
   const { preview: generationCellPreview, select: selectGenerationCellPreview } = useGenerationCellPreview({
     bookId, notebook, ready: mcp.state === 'ready', call,
@@ -2506,7 +2489,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         }
         noteCloudGenerationDisclosure(stage, setNotice)
         reviewChat(chat, false, () => setPendingChatAction(null))
-        reviewChat(chat, false, () => setPendingCommandPlan(null))
         const accepted = await startNotebookCellRun({
           start: () => call('run_notebook_cell', {
             book_id: bookId,
@@ -2810,7 +2792,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     ),
     [notebookMetrics, notebookZoom],
   )
-  const dismissPendingCommandPlan = useCallback(() => {
+  const dismissPendingChatAction = useCallback(() => {
     cancelChatReview()
     voiceOutcomeRef.current?.({ status: 'cancelled', message: 'Pending action cancelled on screen.' })
     // Declining one step declines the chain: later steps consume its output, so
@@ -2825,7 +2807,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (pendingChatAction?.kind === 'graphics') graphics.close()
     if (pendingChatAction?.kind === 'video-cleanup') videoCleanup.close()
     if (pendingChatAction?.kind === 'auto-edit') autoEdit.close()
-    setPendingCommandPlan(null)
     setPendingChatAction(null)
     focusCommandComposer()
   }, [autoEdit, bookId, call, cancelChatReview, focusCommandComposer, graphics, pendingChatAction, subtitles, videoCleanup])
@@ -4188,7 +4169,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const diarize = input.diarize ?? true
     const tagAudioEvents = input.tagAudioEvents ?? true
     actionCatalogRequestRef.current += 1
-    reviewChat(input.chat, false, () => setPendingCommandPlan(null))
     reviewChat(input.chat, false, () => setActionSheet(null))
     reviewChat(input.chat, false, () => setActionDiscovery(null))
     reviewChat(input.chat, true, () => setPendingChatAction({
@@ -4244,7 +4224,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const request = ++actionCatalogRequestRef.current
     if (actionId) {
       setActionDiscovery(null)
-      if (pendingChatAction || pendingCommandPlan) dismissPendingCommandPlan()
+      if (pendingChatAction) dismissPendingChatAction()
       timeline.closePicker()
       reviewChat(chat, true, () => setActionSheet({ key: request, bookId, actionId, values, query, opener }))
     } else {
@@ -5461,7 +5441,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       noteCloudGenerationDisclosure(stage, setNotice)
       reviewChat(chat, false, () => setPendingChatAction(null))
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       const accepted = await startNotebookCellRun({
         start: () => call('run_notebook_cell', {
           book_id: bookId,
@@ -5816,98 +5795,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
   }
 
-  const previewCommandPlan = async (
-    plan: CommandPlan,
-    chat?: ChatExecution,
-    editor?: CommandPlanEditor,
-  ): Promise<ComposerOutcome> => {
-    try {
-      const editStages = plan.stages.filter(
-        (stage): stage is EditCommandStage => stage.kind === 'edit',
-      )
-      const previewEntries = await Promise.all(editStages.map(async (stage) => [
-        stage.stageId,
-        await call('preview_edit_intent', {
-          book_id: bookId,
-          intent: stage.intent,
-        }, { chat }) as EditPreview,
-      ] as const))
-      const previews = Object.fromEntries(previewEntries)
-      reviewChat(chat, false, () => setPendingChatAction(null))
-      reviewChat(chat, true, () => setPendingCommandPlan({ plan, previews, editor }))
-      const conflictCount = Object.values(previews)
-        .reduce((count, preview) => count + preview.conflicts.length, 0)
-      return conflictCount > 0
-        ? { ok: false, message: `Plan requires review: ${conflictCount} conflicts` }
-        : applyReadyOutcome('Plan preview ready')
-    } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      }
-    }
-  }
-
-  const toggleCommandSuggestion = async (suggestionId: string) => {
-    if (!pendingCommandPlan?.plan.suggestions) return
-    const suggestions = pendingCommandPlan.plan.suggestions.map((suggestion) =>
-      suggestion.suggestionId === suggestionId
-        ? { ...suggestion, included: !suggestion.included }
-        : suggestion)
-    const operations = suggestions
-      .filter((suggestion) => suggestion.included)
-      .map((suggestion) => suggestion.operation)
-    const plan: CommandPlan = {
-      ...pendingCommandPlan.plan,
-      suggestions,
-      stages: pendingCommandPlan.plan.stages.map((stage) =>
-        stage.kind === 'edit'
-          ? { ...stage, intent: { ...stage.intent, operations } }
-          : stage),
-    }
-    if (operations.length === 0) {
-      setPendingCommandPlan({ plan, previews: {} })
-      return
-    }
-    const outcome = await previewCommandPlan(plan)
-    setNotice(outcome.message, outcome.ok ? 'info' : 'error')
-  }
-
-  const prepareSequenceEdit = async (
-    request: Record<string, unknown> | Record<string, unknown>[],
-    sourceSurface: 'ui' | 'slash' | 'chat',
-    chat?: ChatExecution,
-    editor?: CommandPlanEditor,
-  ): Promise<ComposerOutcome> => {
-    if (!bookId) return { ok: false, message: 'Load or create a book first.' }
-    try {
-      const plan = asCommandPlan(await call('plan_sequence_edit', {
-        book_id: bookId,
-        source_surface: sourceSurface,
-        actor: 'videobook-user',
-        edits: Array.isArray(request) ? request : [request],
-      }, { chat }))
-      return await previewCommandPlan(plan, chat, editor)
-    } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      }
-    }
-  }
-
-  const replanCommandPlan = async (name: string, value: unknown) => {
-    const editor = pendingCommandPlan?.editor
-    const schema = editor ? commandPlanEditorSchema(workspaceActions.find((entry) => entry.command === editor.command)) : null
-    if (!editor || !schema) return
-    const next: CommandPlanEditor = { ...editor, values: { ...editor.values, [name]: value }, error: undefined }
-    setPendingCommandPlan((current) => current && { ...current, editor: next })
-    const request = ++planEditorRequestRef.current
-    const outcome = await executeCommand(commandPlanEditorInput(next, schema))
-    if (request !== planEditorRequestRef.current || outcome.ok) return
-    setPendingCommandPlan((current) => current?.editor ? { ...current, editor: { ...current.editor, error: outcome.message } } : current)
-  }
-
   const previewEditStages = async (
     plan: CommandPlan,
     chat?: ChatExecution,
@@ -5948,7 +5835,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       actor: 'videobook-user',
       confirm_unpriced: true,
     }, { chat }))
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
+    endChatReview(chat)
     const refreshed = await refreshBookData(bookId, notebookId, undefined, chat).catch(() => undefined)
     const createdCellIds = notebookCreatedCellIds(notebook, refreshed)
     if (createdCellIds.length > 0) presentCreatedCells(createdCellIds, chat)
@@ -5963,16 +5850,15 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     stage: EditCommandStage,
     preview: EditPreview | undefined,
     chat?: ChatExecution,
-  ): Promise<string | null> => {
+  ): Promise<void> => {
     if (!preview?.valid) {
       throw new Error('The plan has conflicts and cannot be applied')
     }
-    const committed = recordValue(await call('commit_edit_intent', {
+    await call('commit_edit_intent', {
       book_id: bookId,
       intent: stage.intent,
       preview_hash: preview.previewHash,
-    }, { chat }))
-    return asString(committed?.actionId)
+    }, { chat })
   }
 
   const runExportStage = async (
@@ -6084,19 +5970,17 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const workbookStage = plan.stages.find((stage): stage is QueuedCommandStage =>
       stage.kind === 'queued' && stage.input.workbook_run === true)
     if (workbookStage) return await runWorkbookStage(plan, workbookStage, chat)
-    let latestActionId = ''
     let queuedCount = 0
     for (const stage of plan.stages) {
       if (stage.kind === 'edit') {
-        latestActionId = await commitEditStage(stage, previews[stage.stageId], chat) ?? latestActionId
+        await commitEditStage(stage, previews[stage.stageId], chat)
         continue
       }
       if (stage.kind !== 'queued') continue
       await runQueuedStage(plan, stage, chat)
       queuedCount += 1
     }
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
-    setLastEditActionId(latestActionId)
+    endChatReview(chat)
     await refreshBookData(bookId, notebook?.id, undefined, chat).catch(() => undefined)
     const message = queuedCount > 0
       ? `CommandPlan accepted · ${queuedCount} queued job`
@@ -6121,78 +6005,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       const message = error instanceof Error ? error.message : String(error)
       presentChat(chat, () => setNotice(message, 'error'))
       return { ok: false, message }
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const applyPendingCommandPlan = async (chat?: ChatExecution): Promise<ComposerOutcome> => {
-    if (!bookId || !pendingCommandPlan) {
-      return { ok: false, message: 'There is no pending command plan.' }
-    }
-    const pending = pendingCommandPlan
-    setBusy(true)
-    try {
-      return await executeCommandPlan(pending.plan, pending.previews, chat)
-    } catch (error) {
-      let message = error instanceof Error ? error.message : String(error)
-      presentChat(chat, () => setNotice(message, 'error'))
-      const hasGeneration = pending.plan.stages.some((stage) =>
-        stage.kind === 'queued' && stage.jobType === 'generation')
-      const hasExport = pending.plan.stages.some((stage) => stage.kind === 'export')
-      if (!hasGeneration && !hasExport) {
-        try {
-          const refreshed = await prepareSequenceEdit(
-            requestFromEditStage(pending.plan.stages),
-            pending.plan.sourceSurface === 'system'
-              ? 'ui'
-              : pending.plan.sourceSurface, chat,
-          )
-          if (!refreshed.ok) {
-            message = refreshed.message
-            presentChat(chat, () => setNotice(message, 'error'))
-          }
-        } catch {
-          reviewChat(chat, false, () => setPendingCommandPlan(null))
-          message = 'The sequence changed. Recreate this plan against the current cut.'
-          presentChat(chat, () => setNotice(message, 'error'))
-        }
-      }
-      return {
-        ok: false,
-        message,
-        ...(hasGeneration
-          ? { nextInput: '/apply', selectInput: true }
-          : {}),
-      }
-    } finally {
-      setBusy(false)
-      presentChat(chat, () => focusCommandComposer())
-    }
-  }
-
-  const restoreLastCommandPlan = async () => {
-    if (!bookId || !lastEditActionId) return
-    setBusy(true)
-    try {
-      const action = recordValue(await call('get_edit_action', {
-        book_id: bookId,
-        action_id: lastEditActionId,
-      }))
-      const targetRevision = asString(action?.baseRevision)
-      if (!targetRevision) throw new Error('The edit audit has no base revision')
-      const restored = recordValue(await call('restore_edit_action', {
-        book_id: bookId,
-        target_revision: targetRevision,
-        base_revision: sequence?.revision ?? asString(action?.committedRevision) ?? '',
-        actor: 'videobook-user',
-        source_surface: 'ui',
-      }))
-      setLastEditActionId(asString(restored?.actionId) ?? '')
-      await refreshBookData(bookId, notebook?.id)
-      setNotice('Restored the previous sequence state as a forward revision')
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error), 'error')
     } finally {
       setBusy(false)
     }
@@ -6243,7 +6055,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     presentChat(chat, () => setMediaFullscreen(null))
     setTimelinePreview(null)
     setMusicVideoSession(null)
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
     reviewChat(chat, true, () => setPendingChatAction(action))
     setComposerDockOpen(true)
   }
@@ -6672,7 +6483,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         currentNotebook,
         command.sourceReference,
       )
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       reviewChat(chat, false, () => setPendingChatAction(null))
       return await executeNotebookAudioCommand(command, currentNotebook, isCurrent, chat)
     } catch (error) {
@@ -6704,7 +6514,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         currentNotebook,
         command.sourceReference,
       )
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       reviewChat(chat, false, () => setPendingChatAction(null))
       return await executeNotebookFrameCommand(command, currentNotebook, isCurrent, chat)
     } catch (error) {
@@ -6739,7 +6548,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       const frameSummary = command.frameMode === 'time'
         ? `Extract the frame at ${command.timestampSeconds ?? 0}s from ${notebookGridTag(source.slot)}`
         : `Extract the ${command.frameMode} frame from ${notebookGridTag(source.slot)}`
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       reviewChat(chat, true, () => setPendingChatAction({
         kind: 'frame',
         command,
@@ -6836,7 +6644,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           `The notebook needs ${neededCells} empty cells to split a video`,
         )
       }
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       reviewChat(chat, true, () => setPendingChatAction({
         kind: 'split',
         command: preparedCommand,
@@ -6936,7 +6743,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             return cell ? [notebookGridTag(cell.slot)] : []
           }).join(', ')}`
         : ''
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       reviewChat(chat, true, () => setPendingChatAction({
         kind: 'generation',
         draft,
@@ -7083,7 +6889,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     chat?: ChatExecution,
   ): Promise<ComposerOutcome> => {
     if (!bookId) return { ok: false, message: 'Load or create a book first.' }
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
+    endChatReview(chat)
     setBusy(true)
     let applied = false
     try {
@@ -7370,7 +7176,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (!bookId || !notebook) return { ok: false, message: 'Open a connected notebook before posting.' }
     const bookName = activeBook?.name ?? 'book'
     const copy = copyWithCaption(post, caption)
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
     reviewChat(chat, true, () => setPendingChatAction({
       kind: 'post-delivery',
       review: {
@@ -7472,7 +7277,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         return { ok: false, message: 'Workspace changed. Repeat the command in the current workspace.' }
       }
       reviewChat(chat, false, () => setPendingChatAction(null))
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       openMediaFullscreen(target.cell, target.asset)
       return { ok: true, message: `Opened ${target.address} fullscreen` }
     }
@@ -7599,7 +7403,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         }
       : destinedPlan
     if (isCurrent?.() === false) return { ok: false, message: 'Workspace changed. Repeat the command in the current workspace.' }
-    reviewChat(chat, false, () => setPendingCommandPlan(null))
     reviewChat(chat, true, () => setPendingChatAction({ kind: 'routed', plan: reviewedPlan, xPostReview }))
     return applyReadyOutcome('Action preview ready')
   }
@@ -7661,7 +7464,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       if (!document || !cell) throw new Error('The generation cell is no longer in this notebook')
       const draft = existingNotebookCellGenerationDraft({ actions: generationActions, cell, document })
       const address = notebookGridTag(cell.slot)
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
       reviewChat(chat, true, () => setPendingChatAction({
         kind: 'generation',
         draft,
@@ -8579,20 +8381,18 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         if (pendingChatAction) {
           return await applyPendingChatAction(applyCommand.promptOverride, chat)
         }
-        if (pendingCommandPlan) return await applyPendingCommandPlan(chat)
         if (currentActionSheet) return await applyPendingWorkspaceAction(chat)
         if (composerClipPicker) return await applyTimelineClip()
         return { ok: false, message: 'There is no pending action to apply.' }
       }
       if (normalizedInput === '/cancel') {
-        if (!pendingChatAction && !pendingCommandPlan) {
+        if (!pendingChatAction) {
           if (!currentActionSheet && !composerClipPicker) return { ok: false, message: 'There is no pending action to cancel.' }
           if (currentActionSheet) actionCatalogRequestRef.current += 1
           reviewChat(chat, false, () => currentActionSheet ? setActionSheet(null) : timeline.closePicker())
           return { ok: true, message: 'Pending action cancelled' }
         }
         reviewChat(chat, false, () => setPendingChatAction(null))
-        reviewChat(chat, false, () => setPendingCommandPlan(null))
         return { ok: true, message: 'Pending action cancelled' }
       }
       if (!bookId && !input.startsWith('/')) return { ok: false, message: 'Load or create a book first.' }
@@ -8613,7 +8413,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             )
           }
           reviewChat(chat, false, () => setPendingChatAction(null))
-          reviewChat(chat, false, () => setPendingCommandPlan(null))
           if (isDownloadVideoResult(routed)) {
             return await completeVideoDownload(routed, urlFromText(input), undefined, chat)
           }
@@ -9170,7 +8969,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const beginComposerTurn = (input: string): ChatExecution => {
     const continuingReview = /^\/(?:apply|cancel)(?:\s|$)/iu.test(input) && composerReviewOpen
     if (!continuingReview) {
-      if (pendingChatAction || pendingCommandPlan) dismissPendingCommandPlan()
+      if (pendingChatAction) dismissPendingChatAction()
       selectCanvasCell(null)
       setSourceViewCellId(null)
       setHistoryViewCellId(null)
@@ -10025,80 +9824,20 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   // One confirm sheet for every pending action. The body varies; the shell,
   // the keyboard model and the footer status slot do not.
   const confirmSheet = (() => {
-    if (pendingCommandPlan) {
-      const plan = pendingCommandPlan.plan
-      const planEditorSchema = pendingCommandPlan.editor
-        ? commandPlanEditorSchema(workspaceActions.find((action) => action.command === pendingCommandPlan.editor?.command))
-        : null
-      const previews = Object.values(pendingCommandPlan.previews)
-      const warningCount = previews.reduce(
-        (count, preview) => count + preview.warnings.length,
-        0,
-      )
-      const stageCount = `${plan.stages.length} stage${plan.stages.length === 1 ? '' : 's'}`
-      const warningLabel = warningCount > 0
-        ? ` · ${warningCount} warning${warningCount === 1 ? '' : 's'}`
-        : ''
-      return (
-        <ConfirmSheet
-          kind="plan"
-          ariaLabel="Command plan review"
-          tag={`PLAN · ${plan.sourceSurface.toUpperCase()}`}
-          title={plan.summary}
-          effect={{
-            label: `${stageCount}${warningLabel}`,
-            tone: warningCount > 0 ? 'warning' : 'default',
-          }}
-          validation={commandPlanValidation({ suggestions: plan.suggestions, previews })}
-          busy={busy}
-          applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
-          secondaryActions={lastEditActionId
-            ? (
-                <button
-                  type="button"
-                  className="confirm-sheet-secondary"
-                  disabled={busy}
-                  onClick={() => void restoreLastCommandPlan()}
-                >
-                  <Undo2 size={13} aria-hidden="true" />Restore last edit
-                </button>
-              )
-            : null}
-        >
-          {planEditorSchema && pendingCommandPlan.editor && (
-            <CommandPlanEditorFields
-              schema={planEditorSchema}
-              busy={busy}
-              choices={NO_ACTION_CHOICES}
-              error={pendingCommandPlan.editor.error}
-              values={pendingCommandPlan.editor.values}
-              onChange={(name, value) => void replanCommandPlan(name, value)}
-            />
-          )}
-          <CommandPlanBody
-            busy={busy}
-            plan={plan}
-            previews={pendingCommandPlan.previews}
-            onToggleSuggestion={(suggestionId) => void toggleCommandSuggestion(suggestionId)}
-          />
-        </ConfirmSheet>
-      )
-    }
     if (!pendingChatAction) return null
     if (pendingChatAction.kind === 'subtitles') {
-      return <SubtitlesSheet editor={subtitles} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingCommandPlan} />
+      return <SubtitlesSheet editor={subtitles} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingChatAction} />
     }
     if (pendingChatAction.kind === 'graphics') {
-      return <GraphicsSheet editor={graphics} assets={assets} mentions={commandMentionAssets} books={books} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingCommandPlan} onOpenSource={openGraphicsFor} />
+      return <GraphicsSheet editor={graphics} assets={assets} mentions={commandMentionAssets} books={books} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingChatAction} onOpenSource={openGraphicsFor} />
     }
     if (pendingChatAction?.kind === 'video-cleanup') {
-      return <VideoCleanupSheet editor={videoCleanup} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingCommandPlan} />
+      return <VideoCleanupSheet editor={videoCleanup} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingChatAction} />
     }
     if (pendingChatAction?.kind === 'auto-edit') {
       return (
         <Suspense fallback={null}>
-          <AutoEditSheet editor={autoEdit} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingCommandPlan} />
+          <AutoEditSheet editor={autoEdit} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingChatAction} />
         </Suspense>
       )
     }
@@ -10124,7 +9863,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           })}
           busy={busy}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
+          onCancel={dismissPendingChatAction}
         >
           <TranscribeBody
             busy={busy}
@@ -10192,7 +9931,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           })}
           busy={busy}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
+          onCancel={dismissPendingChatAction}
         >
           <GenerationBody
             actions={pendingGenerationActionOptions}
@@ -10243,7 +9982,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           busyLabel={icloud && !postClipDownloading ? 'Saving to iPhone…' : 'Preparing download…'}
           applyLabel={icloud ? 'Save to iPhone' : 'Download'}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
+          onCancel={dismissPendingChatAction}
         >
           {post && (
             <PostDeliveryBody
@@ -10265,7 +10004,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               onLink={async args => {
                 await call('update_post', { book_id: review.bookId, post_cell_id: post.id, ...postReviewDraftArgs(post, review), ...args })
                 await refreshBookData(review.bookId, review.notebookId)
-                dismissPendingCommandPlan()
+                dismissPendingChatAction()
               }}
             />
           )}
@@ -10315,7 +10054,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                   <kbd>← →</kbd> 0.1s · <kbd>⇧← →</kbd> 1s · <kbd>⌥← →</kbd> 0.01s on the focused bound · <kbd>↵</kbd> apply · <kbd>Esc</kbd> cancel
                 </span>
               )}
-          onCancel={dismissPendingCommandPlan}
+          onCancel={dismissPendingChatAction}
         >
           <SplitBody
             cutPointsSeconds={split.cutPointsSeconds}
@@ -10351,7 +10090,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             busyLabel="Posting…"
             applyLabel="Post to X"
             applyFormId={COMMAND_COMPOSER_FORM_ID}
-            onCancel={dismissPendingCommandPlan}
+            onCancel={dismissPendingChatAction}
           >
             <PostToXBody
               asset={pendingXPostPreview.asset}
@@ -10392,7 +10131,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             validation={speedOutcome.error ? { blocking: speedOutcome.error, notice: null } : VALID_CONFIRMATION}
             busy={busy}
             applyFormId={COMMAND_COMPOSER_FORM_ID}
-            onCancel={dismissPendingCommandPlan}
+            onCancel={dismissPendingChatAction}
           >
             <SpeedChangeBody
               prompt={plan.prompt}
@@ -10417,7 +10156,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           validation={VALID_CONFIRMATION}
           busy={busy}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
+          onCancel={dismissPendingChatAction}
         >
           <RoutedBody
             prompt={plan.prompt}
@@ -10455,7 +10194,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           validation={VALID_CONFIRMATION}
           busy={busy}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
-          onCancel={dismissPendingCommandPlan}
+          onCancel={dismissPendingChatAction}
         >
           <RoutedBody
             prompt={stepReview.postText ?? ''}
@@ -10489,7 +10228,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         validation={VALID_CONFIRMATION}
         busy={busy}
         applyFormId={COMMAND_COMPOSER_FORM_ID}
-        onCancel={dismissPendingCommandPlan}
+        onCancel={dismissPendingChatAction}
       >
         <NotebookActionBody
           kindLabel={action.kind.toUpperCase()}
@@ -10609,7 +10348,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   }
   const openTimelinePicker = (trackId: string) => {
     if (!timelinePreviewOpen && !musicVideoSession) {
-      if (pendingChatAction || pendingCommandPlan) dismissPendingCommandPlan()
+      if (pendingChatAction) dismissPendingChatAction()
       else if (actionSheet) cancelChatReview()
       actionCatalogRequestRef.current += 1
       setActionSheet(null)
@@ -11571,7 +11310,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           : mediaFullscreen && currentActionComposer ? mediaFullscreenComposerTarget : null}
         pendingInput={pendingChatAction?.kind === 'generation' || pendingChatAction?.kind === 'transcribe'
             ? '/apply '
-            : pendingCommandPlan || pendingChatAction || currentActionSheet || composerClipPicker
+            : pendingChatAction || currentActionSheet || composerClipPicker
               ? '/apply'
               : undefined}
         replacePendingInput={pendingChatAction?.kind === 'transcribe'}
@@ -11581,8 +11320,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         outcomeSlot={confirmSheet || actionSheetElement || clipSheetElement ? 'sheet' : 'composer'}
         onEnsureCatalog={refreshComposerCatalog}
         onDismissNotice={() => setNoticeState(null)}
-        onDismissPanel={(pendingCommandPlan || pendingChatAction)
-          ? dismissPendingCommandPlan
+        onDismissPanel={pendingChatAction
+          ? dismissPendingChatAction
           : currentActionSheet ? dismissActionSheet : composerClipPicker ? timeline.closePicker : undefined}
         onExecute={executeComposerCommand}
         voiceCatalog={elevenLabsVoices}

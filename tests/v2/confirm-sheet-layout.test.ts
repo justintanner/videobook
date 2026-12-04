@@ -73,13 +73,13 @@ describe('confirm sheet layout', () => {
       secondaryActions: createElement(
         'button',
         { type: 'button', className: 'confirm-sheet-secondary' },
-        'Restore last edit' as ReactNode,
+        'Extra action' as ReactNode,
       ),
     })
-    expect(section(html, 'header')).not.toContain('Restore last edit')
+    expect(section(html, 'header')).not.toContain('Extra action')
     const foot = section(html, 'footer')
     expect(foot).toContain('confirm-sheet-aside')
-    expect(foot).toContain('Restore last edit')
+    expect(foot).toContain('Extra action')
     expect(foot).not.toContain('Queues 1 job')
     expect(section(html, 'header')).toContain('Queues 1 job')
   })

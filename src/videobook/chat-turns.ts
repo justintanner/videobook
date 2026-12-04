@@ -56,6 +56,10 @@ export function reviewChat(chat: ChatExecution | undefined, open: boolean, prese
   present()
 }
 
+export function endChatReview(chat: ChatExecution | undefined): void {
+  reviewChat(chat, false, () => undefined)
+}
+
 export function chatTurnActive(turn: ChatTurn): boolean {
   return ['sending', 'working', 'queued', 'review'].includes(turn.status)
 }

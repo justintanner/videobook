@@ -23,7 +23,6 @@ type MusicVideoEditingOptions = {
   ) => Promise<unknown>
   musicRhythm: ReturnType<typeof useMusicRhythm>
   setSequence: (sequence: Sequence) => void
-  setLastEditActionId: (actionId: string) => void
   watchSnapshotClockRef: RefObject<number>
 }
 
@@ -118,7 +117,6 @@ export function useMusicVideoEditing({
   call,
   musicRhythm,
   setSequence,
-  setLastEditActionId,
   watchSnapshotClockRef,
 }: MusicVideoEditingOptions) {
   const [musicVideoSession, setMusicVideoSession] = useState<MusicVideoSession | null>(null)
@@ -257,7 +255,6 @@ export function useMusicVideoEditing({
         throw new Error('The server returned an invalid soundtrack commit')
       }
       setSequence(nextSequence)
-      setLastEditActionId(actionId)
       const master = nextSequence.clips.find((clip) => clip.trackId === prepared.audioTrackId && clip.source.artifactId === musicVideoSession.audioArtifactId)
       if (master) await musicRhythm.save({ masterClipId: master.clipId, correction: null }, nextSequence)
       setMusicVideoSession((current) => current?.key === sessionKey
@@ -318,7 +315,6 @@ export function useMusicVideoEditing({
     }
     watchSnapshotClockRef.current = performance.now()
     setSequence(nextSequence)
-    setLastEditActionId(actionId)
     return {
       sequence: nextSequence,
       actionId,
@@ -342,7 +338,6 @@ export function useMusicVideoEditing({
     if (!next || !actionId) throw new Error('The server returned an invalid draft commit')
     watchSnapshotClockRef.current = performance.now()
     setSequence(next)
-    setLastEditActionId(actionId)
     return { sequence: next, actionId, beforeRevision: intent.baseRevision }
   }
 
@@ -365,7 +360,6 @@ export function useMusicVideoEditing({
     }
     watchSnapshotClockRef.current = performance.now()
     setSequence(nextSequence)
-    setLastEditActionId(actionId)
     return {
       sequence: nextSequence,
       actionId,

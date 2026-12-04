@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  commandPlanValidation,
   confirmSheetStatus,
   generationValidation,
   splitValidation,
@@ -84,33 +83,6 @@ describe('split validation', () => {
       outputMode: 'remove',
       sourceDurationSeconds: 26,
     }).blocking).toBe('Removing a piece needs at least two pieces. Add a cut first.')
-  })
-})
-
-describe('command plan validation', () => {
-  it('blocks when every suggestion is excluded or a preview conflicts', () => {
-    expect(commandPlanValidation({
-      suggestions: [{ included: false }, { included: false }],
-      previews: [],
-    }).blocking).toBe('Include at least one suggestion, or cancel.')
-    expect(commandPlanValidation({
-      suggestions: undefined,
-      previews: [{ valid: false, warnings: [], conflicts: [{ message: 'Clip moved' }] }],
-    }).blocking).toBe('Clip moved')
-    expect(commandPlanValidation({
-      suggestions: undefined,
-      previews: [{ valid: false, warnings: [], conflicts: [] }],
-    }).blocking).toContain('no longer fits')
-  })
-
-  it('surfaces warnings as a notice', () => {
-    expect(commandPlanValidation({
-      suggestions: [{ included: true }],
-      previews: [
-        { valid: true, warnings: [{ message: 'Removes dialogue' }], conflicts: [] },
-        { valid: true, warnings: [{ message: 'Long render' }], conflicts: [] },
-      ],
-    })).toEqual({ blocking: null, notice: 'Removes dialogue (+1 more)' })
   })
 })
 

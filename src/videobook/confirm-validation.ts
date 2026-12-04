@@ -87,33 +87,6 @@ export function splitValidation(input: SplitValidationInput): ConfirmValidation 
   return VALID_CONFIRMATION
 }
 
-// ---- command plan ----
-
-interface CommandPlanValidationInput {
-  suggestions: readonly { included: boolean }[] | undefined
-  previews: readonly {
-    valid: boolean
-    warnings: readonly { message: string }[]
-    conflicts: readonly { message: string }[]
-  }[]
-}
-
-export function commandPlanValidation(input: CommandPlanValidationInput): ConfirmValidation {
-  if (input.suggestions && input.suggestions.every((suggestion) => !suggestion.included)) {
-    return blocking('Include at least one suggestion, or cancel.')
-  }
-  const conflict = input.previews.flatMap((preview) => preview.conflicts)[0]
-  if (conflict) return blocking(conflict.message)
-  if (input.previews.some((preview) => !preview.valid)) {
-    return blocking('A planned edit no longer fits the current sequence. Prepare it again.')
-  }
-  const warnings = input.previews.flatMap((preview) => preview.warnings)
-  const [firstWarning, ...moreWarnings] = warnings
-  if (!firstWarning) return VALID_CONFIRMATION
-  const more = moreWarnings.length > 0 ? ` (+${moreWarnings.length} more)` : ''
-  return notice(`${firstWarning.message}${more}`)
-}
-
 // ---- post to X ----
 
 export function xPostValidation(

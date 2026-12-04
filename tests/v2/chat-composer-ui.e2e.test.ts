@@ -4494,7 +4494,6 @@ describe('chat composer browser flow', () => {
         && call.arguments.cell_id === cellId), {
         timeout: 20_000,
       }).toBe(true)
-      expect(await page!.getByLabel('Command plan review').count()).toBe(0)
       expect(await input.textContent()).toBe('')
       const runCall = observedCalls.find((call) =>
         call.name === 'run_notebook_cell'

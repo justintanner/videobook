@@ -8269,22 +8269,13 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-/* ---- command plan and notebook actions ---- */
+/* ---- notebook actions ---- */
 
 .confirm-plan {
   display: grid;
   grid-template-columns: minmax(220px, 0.72fr) minmax(340px, 1.28fr);
   gap: 14px;
   align-items: start;
-}
-
-.confirm-plan-editor {
-  margin-bottom: 8px;
-}
-
-.confirm-plan-editor-error {
-  margin: 0;
-  color: var(--danger, #e07a6b);
 }
 
 .confirm-plan-context {
@@ -8299,46 +8290,6 @@ textarea:focus-visible {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.5;
-}
-
-.confirm-plan-suggestions {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-}
-
-.confirm-plan-suggestions > legend {
-  padding: 0 4px;
-  color: #6fa184;
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.confirm-plan-suggestions label {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  gap: 9px;
-  cursor: pointer;
-}
-
-.confirm-plan-suggestions label > span {
-  display: grid;
-  gap: 3px;
-}
-
-.confirm-plan-suggestions strong {
-  color: #bde4cf;
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.confirm-plan-suggestions small {
-  color: var(--muted);
-  font-size: 10px;
 }
 
 .confirm-stages {
@@ -8367,27 +8318,6 @@ textarea:focus-visible {
   color: #bde4cf;
   font-size: 12px;
   font-weight: 500;
-}
-
-.confirm-stages li > small {
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.confirm-stages li > p {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 11px;
-}
-
-.confirm-stage-warning {
-  color: #e7c979;
-}
-
-.confirm-stage-conflict {
-  color: #ff8b8b;
 }
 
 /* ---- generation ---- */
