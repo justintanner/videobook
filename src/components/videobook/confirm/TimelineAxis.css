@@ -1,0 +1,37 @@
+.timeline-axis {
+  position: relative;
+  height: 16px;
+  color: #7fa992;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.timeline-axis > span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.timeline-axis > span[data-edge='start'] {
+  transform: none;
+}
+
+.timeline-axis > span[data-edge='end'] {
+  transform: translateX(-100%);
+}
+
+@media (pointer: coarse) {
+  .timeline-axis {
+    height: 18px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+}
+
+@media (max-width: 600px) {
+  .timeline-axis > span:nth-child(even) {
+    display: none;
+  }
+}

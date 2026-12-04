@@ -3364,14 +3364,14 @@ describe('chat composer browser flow', () => {
 
       const review = page.getByLabel('Chat action review')
       await review.waitFor({ state: 'visible', timeout: 30_000 })
-      await review.getByText('Change video speed').waitFor({ state: 'visible' })
+      await review.getByRole('heading', { name: 'Change video speed' }).waitFor({ state: 'visible' })
       await review.locator('section[aria-label="Speed"] strong', { hasText: /^1\.3×$/u })
         .waitFor({ state: 'visible' })
       await review.getByText('Source duration').waitFor({ state: 'visible' })
 
       // The proposed media preview plays live (controls, proposed playback
       // rate) against the cache-busted source URL without mutating it.
-      const preview = review.locator('.confirm-routed-preview video')
+      const preview = review.locator('.confirm-speed-stage video')
       await preview.waitFor({ state: 'visible', timeout: 30_000 })
       expect(await preview.getAttribute('controls')).not.toBeNull()
       expect(await preview.getAttribute('loop')).not.toBeNull()
@@ -3446,12 +3446,12 @@ describe('chat composer browser flow', () => {
 
       const review = page.getByLabel('Chat action review')
       await review.waitFor({ state: 'visible', timeout: 30_000 })
-      await review.getByText('Change video speed').waitFor({ state: 'visible' })
+      await review.getByRole('heading', { name: 'Change video speed' }).waitFor({ state: 'visible' })
       // The fixture source is 3s, so a 2s target yields an effective 1.5×.
       await review.locator('section[aria-label="Speed"] strong', { hasText: /^1\.5×$/u })
         .waitFor({ state: 'visible' })
 
-      const preview = review.locator('.confirm-routed-preview video')
+      const preview = review.locator('.confirm-speed-stage video')
       await preview.waitFor({ state: 'visible', timeout: 30_000 })
       await expect.poll(async () => await preview.evaluate((element) =>
         (element as HTMLVideoElement).playbackRate), { timeout: 30_000 })
@@ -4556,7 +4556,7 @@ describe('chat composer browser flow', () => {
     expect((await relaxedRole.textContent())?.trim()).toBe('Gen image')
   }, 60_000)
 
-  it('reviews and applies a multi-cut split without a draggable timeline', async () => {
+  it('reviews and applies a multi-cut split from its buttons, with no range inputs', async () => {
     if (!page) throw new Error('Browser page was not initialized')
     await openApp()
     const input = page.getByLabel('Videobook command input')
@@ -4569,11 +4569,11 @@ describe('chat composer browser flow', () => {
     await page.getByLabel('Send command').click()
     const review = page.getByLabel('Video split review')
     await review.waitFor({ state: 'visible', timeout: 30_000 })
-    expect(await review.locator('video').count()).toBe(3)
+    expect(await review.locator('video').count()).toBe(1)
     expect(await review.locator('input[type="range"]').count()).toBe(0)
-    expect(await review.getByRole('button', { name: 'KEEP segment' }).count()).toBe(1)
-    expect(await review.getByRole('button', { name: 'REMOVE segment' }).count()).toBe(1)
-    expect(await review.getByRole('button', { name: 'ALL pieces' }).count()).toBe(1)
+    expect(await review.getByRole('button', { name: 'Keep piece' }).count()).toBe(1)
+    expect(await review.getByRole('button', { name: 'Remove piece' }).count()).toBe(1)
+    expect(await review.getByRole('button', { name: 'All pieces' }).count()).toBe(1)
     const rangeResponse = await review.locator('video').first().evaluate(
       async (video) => {
         const response = await fetch((video as HTMLVideoElement).src, {
@@ -4600,7 +4600,7 @@ describe('chat composer browser flow', () => {
     await outRow.getByRole('button', { name: '+0.1s' }).press('ArrowRight')
     await expect.poll(async () => await outSeconds.inputValue()).toBe('1.700')
     await review.getByRole('button', { name: /Split piece in half/ }).click()
-    await expect.poll(async () => await review.locator('.confirm-chips [role="listitem"]').count())
+    await expect.poll(async () => await review.getByRole('list', { name: 'Pieces' }).getByRole('listitem').count())
       .toBe(3)
 
     const splitClient = new Client(

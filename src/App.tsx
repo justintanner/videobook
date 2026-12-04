@@ -89,6 +89,8 @@ import {
   BookOpen,
   Braces,
   Code,
+  Film,
+  Gauge,
   History,
   Library,
   Settings,
@@ -10023,9 +10025,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           kind="split"
           ariaLabel="Video split review"
           tag={split.scenes ? 'SPLIT INTO SCENES' : split.outputMode === 'all' ? 'SPLIT VIDEO' : 'TRIM VIDEO'}
+          icon={split.scenes ? Film : undefined}
+          tone={split.scenes ? 'review' : undefined}
           title={split.scenes
             ? `${split.cutPointsSeconds.length} cut${split.cutPointsSeconds.length === 1 ? '' : 's'} to review`
-            : splitSelectionTitle({ pieces, selectedIndex: split.selectedIndex })}
+            : split.outputMode === 'all'
+              ? `Split ${split.sourceLabel} into ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`
+              : splitSelectionTitle({ pieces, selectedIndex: split.selectedIndex })}
           address={split.sourceLabel}
           effect={split.outputMode !== 'all' && split.destination === 'in_place'
             ? { label: 'Edits the source in place', tone: 'warning' as const }
@@ -10044,15 +10050,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           busy={busy}
           applyLabel={split.outputMode === 'all' ? 'Apply split' : split.destination === 'in_place' ? 'Trim in place' : 'Create clip'}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
+          cost={<><strong>Free</strong><span>· local</span></>}
           hints={split.scenes
             ? (
                 <span>
-                  <kbd>K</kbd> keep · <kbd>X</kbd> remove · <kbd>J</kbd> previous · <kbd>← →</kbd> frame · <kbd>↵</kbd> apply · <kbd>Esc</kbd> cancel
+                  <kbd>K</kbd> keep · <kbd>X</kbd> remove · <kbd>J</kbd> previous · <kbd>⌘↵</kbd> apply · <kbd>Esc</kbd> cancel
                 </span>
               )
             : (
                 <span>
-                  <kbd>← →</kbd> 0.1s · <kbd>⇧← →</kbd> 1s · <kbd>⌥← →</kbd> 0.01s on the focused bound · <kbd>↵</kbd> apply · <kbd>Esc</kbd> cancel
+                  {split.outputMode === 'all' ? 'Click a frame to move the cut there · ' : null}<kbd>⌘↵</kbd> {split.outputMode === 'all' ? 'splits the video' : split.destination === 'in_place' ? 'trims in place' : 'creates the clip'} · <kbd>Esc</kbd> cancel
                 </span>
               )}
           onCancel={dismissPendingChatAction}
@@ -10126,12 +10133,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             kind="routed"
             ariaLabel="Chat action review"
             tag={tag}
+            icon={Gauge}
+            tone="video"
             title={review?.title ?? 'Change video speed'}
             address={pendingChangeSpeedPreview.address ?? (source?.startsWith('@') ? source : null)}
             effect={review?.effect ?? null}
             validation={speedOutcome.error ? { blocking: speedOutcome.error, notice: null } : VALID_CONFIRMATION}
             busy={busy}
             applyFormId={COMMAND_COMPOSER_FORM_ID}
+            cost={<><strong>Free</strong><span>· local</span></>}
+            hints={<span>Replaces {pendingChangeSpeedPreview.address ?? 'the clip'} in place; the previous version stays in its history</span>}
             onCancel={dismissPendingChatAction}
           >
             <SpeedChangeBody

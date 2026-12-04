@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import { Link2 } from 'lucide-react'
 import { formatSpeedMultiplier } from '@/videobook/chat-action-review'
 import { formatMediaTime } from '@/videobook/notebook-cell-presentation'
 import {
@@ -12,8 +13,10 @@ import {
   type SpeedChangeOutcome,
   type SpeedChangeSection,
 } from '@/videobook/speed-change-draft'
+import { SourceFilmstrip } from '../SourceFilmstrip'
 import { PromptEcho } from './RoutedSettings'
 import { SpeedChangePreview } from './SpeedChangePreview'
+import './SpeedChangeBody.css'
 
 export interface SpeedChangeSource {
   assetId: string
@@ -47,11 +50,25 @@ const QUICK_SECTIONS = [
   { label: 'Last 6s', seconds: 6 },
 ] as const
 
+const STRIP_TILES = 6
+
 function percent(value: number, total: number): string {
   return `${Math.max(0, Math.min(100, (value / total) * 100))}%`
 }
 
+function speedLabel(speed: number | null): string {
+  return speed === null ? '—' : `${formatSpeedMultiplier(speed)}×`
+}
+
+function durationDelta(outcome: SpeedChangeOutcome, durationSeconds: number | null): string | null {
+  if (outcome.outputSeconds === null || durationSeconds === null) return null
+  const delta = outcome.outputSeconds - durationSeconds
+  if (Math.abs(delta) < 0.005) return null
+  return `${Math.abs(delta).toFixed(2)}s ${delta < 0 ? 'shorter' : 'longer'}`
+}
+
 function NumberField({
+  className,
   label,
   value,
   min,
@@ -60,6 +77,7 @@ function NumberField({
   invalid = false,
   onCommit,
 }: {
+  className?: string
   label: string
   value: number | null
   min: number
@@ -70,7 +88,7 @@ function NumberField({
 }) {
   const [text, setText] = useState<string | null>(null)
   return (
-    <label className="confirm-speed-field">
+    <label className={`confirm-speed-field${className ? ` ${className}` : ''}`}>
       <span>{label}</span>
       <input
         type="number"
@@ -91,36 +109,35 @@ function NumberField({
   )
 }
 
-function SectionTimeline({
+function SectionTrack({
   durationSeconds,
+  mediaUrl,
   section,
-  onSection,
 }: {
   durationSeconds: number
-  section: SpeedChangeSection
-  onSection: (section: SpeedChangeSection) => void
+  mediaUrl: string | null
+  section: SpeedChangeSection | null
 }) {
-  const highlight: CSSProperties = {
-    left: percent(section.startSeconds, durationSeconds),
-    width: percent(section.endSeconds - section.startSeconds, durationSeconds),
-  }
+  const highlight: CSSProperties = section
+    ? {
+        left: percent(section.startSeconds, durationSeconds),
+        width: percent(section.endSeconds - section.startSeconds, durationSeconds),
+      }
+    : { left: '0%', width: '100%' }
+  const scope = section
+    ? `${formatMediaTime(section.startSeconds)}–${formatMediaTime(section.endSeconds)}`
+    : `all ${durationSeconds.toFixed(2)} s`
   return (
-    <div className="confirm-speed-timeline">
+    <div className="confirm-speed-strip">
       <div className="confirm-speed-track" aria-hidden="true">
+        {mediaUrl && <SourceFilmstrip count={STRIP_TILES} durationSeconds={durationSeconds} mediaUrl={mediaUrl} />}
         <div className="confirm-speed-track-section" style={highlight} />
       </div>
-      <input
-        type="range"
-        aria-label="Section start"
-        min={0}
-        max={durationSeconds}
-        step={0.01}
-        value={section.startSeconds}
-        onChange={(event) => onSection(clampSection(
-          { startSeconds: Number(event.target.value), endSeconds: section.endSeconds },
-          durationSeconds,
-        ))}
-      />
+      <div className="confirm-speed-strip-axis">
+        <span>0:00</span>
+        <span>{scope}</span>
+        <span>{formatMediaTime(durationSeconds)}</span>
+      </div>
     </div>
   )
 }
@@ -137,7 +154,19 @@ function SectionControls({
   const commit = (next: SpeedChangeSection) => onSection(clampSection(next, durationSeconds))
   return (
     <>
-      <SectionTimeline durationSeconds={durationSeconds} section={section} onSection={onSection} />
+      <input
+        className="confirm-speed-section-start"
+        type="range"
+        aria-label="Section start"
+        min={0}
+        max={durationSeconds}
+        step={0.01}
+        value={section.startSeconds}
+        onChange={(event) => onSection(clampSection(
+          { startSeconds: Number(event.target.value), endSeconds: section.endSeconds },
+          durationSeconds,
+        ))}
+      />
       <div className="confirm-speed-fields">
         <NumberField
           label="Start (s)"
@@ -160,57 +189,64 @@ function SectionControls({
           <output>{formatMediaTime(section.endSeconds - section.startSeconds)}</output>
         </div>
       </div>
-      <div className="confirm-chips">
-        {QUICK_SECTIONS.map((quick) => (
-          <button
-            key={quick.label}
-            type="button"
-            disabled={quick.seconds >= durationSeconds}
-            onClick={() => onSection(lastSecondsSection(quick.seconds, durationSeconds))}
-          >
-            {quick.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => onSection(lastSecondsSection(durationSeconds / 2, durationSeconds))}
-        >
-          Second half
-        </button>
-      </div>
     </>
+  )
+}
+
+function QuickSections({
+  durationSeconds,
+  onSection,
+}: {
+  durationSeconds: number
+  onSection: (section: SpeedChangeSection) => void
+}) {
+  return (
+    <div className="confirm-speed-quick" role="group" aria-label="Quick ranges">
+      {QUICK_SECTIONS.map((quick) => (
+        <button
+          key={quick.label}
+          type="button"
+          disabled={quick.seconds >= durationSeconds}
+          onClick={() => onSection(lastSecondsSection(quick.seconds, durationSeconds))}
+        >
+          {quick.label}
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => onSection(lastSecondsSection(durationSeconds / 2, durationSeconds))}
+      >
+        Second half
+      </button>
+    </div>
   )
 }
 
 function SpeedControls({
   draft,
+  durationSeconds,
   outcome,
+  prompt,
   onDraft,
 }: {
   draft: SpeedChangeDraft
+  durationSeconds: number | null
   outcome: SpeedChangeOutcome
+  prompt: string
   onDraft: (draft: SpeedChangeDraft) => void
 }) {
   const setSpeed = (speed: number) => onDraft({ ...draft, speed, targetSeconds: null })
   const speed = outcome.effectiveSpeed
+  const delta = durationDelta(outcome, durationSeconds)
+  const driving = draft.speed === null ? 'target' : 'speed'
   return (
-    <section className="confirm-section" aria-label="Speed">
-      <div className="confirm-section-heading">
-        <span>Speed</span>
-        <strong>{speed === null ? '—' : `${formatSpeedMultiplier(speed)}×`}</strong>
-      </div>
-      <div className="confirm-chips" role="group" aria-label="Speed presets">
-        {SPEED_PRESETS.map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            className={speed === preset ? 'active' : undefined}
-            aria-pressed={speed === preset}
-            onClick={() => setSpeed(preset)}
-          >
-            {`${preset}×`}
-          </button>
-        ))}
+    <section className="confirm-speed-controls" aria-label="Speed">
+      <PromptEcho prompt={prompt} />
+      <div className="confirm-speed-readout">
+        <span className="confirm-section-label">Speed</span>
+        <strong>{speedLabel(speed)}</strong>
+        <span className="confirm-speed-limits">{`${SPEED_MIN}× to ${SPEED_MAX}×`}</span>
+        {delta && <span className="confirm-speed-delta">{delta}</span>}
       </div>
       <input
         className="confirm-speed-slider"
@@ -222,8 +258,21 @@ function SpeedControls({
         value={speed ?? 1}
         onChange={(event) => setSpeed(Number(event.target.value))}
       />
-      <div className="confirm-speed-fields">
+      <div className="confirm-speed-presets" role="group" aria-label="Speed presets">
+        {SPEED_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            aria-pressed={speed === preset}
+            onClick={() => setSpeed(preset)}
+          >
+            {`${preset}×`}
+          </button>
+        ))}
+      </div>
+      <div className="confirm-speed-linked" data-driving={driving}>
         <NumberField
+          className="confirm-speed-field-speed"
           label="Speed (×)"
           value={speed}
           min={SPEED_MIN}
@@ -232,7 +281,9 @@ function SpeedControls({
           invalid={outcome.error !== null && draft.speed !== null}
           onCommit={setSpeed}
         />
+        <Link2 className="confirm-speed-link" size={18} aria-hidden="true" />
         <NumberField
+          className="confirm-speed-field-target"
           label="Target duration (s)"
           value={outcome.outputSeconds}
           min={0.1}
@@ -248,6 +299,28 @@ function SpeedControls({
   )
 }
 
+function DurationBar({
+  durationSeconds,
+  end,
+  sped,
+  start,
+  tone,
+}: {
+  durationSeconds: number
+  end: number
+  sped: number
+  start: number
+  tone: 'before' | 'after'
+}) {
+  return (
+    <div className="confirm-speed-bar" data-tone={tone}>
+      <i style={{ width: percent(start, durationSeconds) }} />
+      <i className="sped" style={{ width: percent(sped, durationSeconds) }} />
+      <i style={{ width: percent(durationSeconds - end, durationSeconds) }} />
+    </div>
+  )
+}
+
 function DurationComparison({
   durationSeconds,
   outcome,
@@ -259,29 +332,15 @@ function DurationComparison({
   const start = outcome.sectionStartSeconds
   const sped = outcome.effectiveSpeed ? (end - start) / outcome.effectiveSpeed : end - start
   const output = outcome.outputSeconds
-  const delta = output === null ? null : output - durationSeconds
   return (
-    <section className="confirm-section confirm-speed-compare" aria-label="Duration change">
+    <div className="confirm-speed-compare" role="group" aria-label="Duration change">
       <span>Before</span>
-      <div className="confirm-speed-bar">
-        <i style={{ width: percent(start, durationSeconds) }} />
-        <i className="sped" style={{ width: percent(end - start, durationSeconds) }} />
-        <i style={{ width: percent(durationSeconds - end, durationSeconds) }} />
-      </div>
+      <DurationBar durationSeconds={durationSeconds} end={end} sped={end - start} start={start} tone="before" />
       <output>{formatMediaTime(durationSeconds)}</output>
       <span>After</span>
-      <div className="confirm-speed-bar">
-        <i style={{ width: percent(start, durationSeconds) }} />
-        <i className="sped after" style={{ width: percent(sped, durationSeconds) }} />
-        <i style={{ width: percent(durationSeconds - end, durationSeconds) }} />
-      </div>
+      <DurationBar durationSeconds={durationSeconds} end={end} sped={sped} start={start} tone="after" />
       <output>{output === null ? '—' : formatMediaTime(output)}</output>
-      {delta !== null && (
-        <p className="confirm-help">
-          {`${Math.abs(delta).toFixed(2)}s ${delta <= 0 ? 'shorter' : 'longer'}`}
-        </p>
-      )}
-    </section>
+    </div>
   )
 }
 
@@ -297,7 +356,7 @@ function SpeedPreviewPane({
   sectioned: boolean
 }) {
   return (
-    <div className="confirm-routed-preview" aria-label="Speed change preview">
+    <section className="confirm-speed-preview" aria-label="Speed change preview">
       {media.unavailableReason === null && media.mediaUrl ? (
         <SpeedChangePreview
           key={media.mediaUrl}
@@ -308,12 +367,81 @@ function SpeedPreviewPane({
           sectionEndSeconds={sectioned ? outcome.sectionEndSeconds : null}
         />
       ) : (
-        <p className="confirm-routed-preview-fallback">
+        <p className="confirm-speed-fallback">
           {`Preview unavailable — ${media.unavailableReason ?? 'the source media is not loaded yet'}.`}
         </p>
       )}
       {durationSeconds !== null && <DurationComparison durationSeconds={durationSeconds} outcome={outcome} />}
-    </div>
+    </section>
+  )
+}
+
+function SpeedSource({
+  assetId,
+  durationSeconds,
+  sources,
+  onSource,
+}: {
+  assetId: string
+  durationSeconds: number | null
+  sources: readonly SpeedChangeSource[]
+  onSource: (assetId: string) => void
+}) {
+  return (
+    <section className="confirm-speed-source" aria-label="Source">
+      <label className="confirm-speed-field">
+        <span>Source</span>
+        <select value={assetId} onChange={(event) => onSource(event.target.value)}>
+          {sources.map((source) => (
+            <option key={source.assetId} value={source.assetId}>{source.address}</option>
+          ))}
+        </select>
+      </label>
+      <div className="confirm-speed-field">
+        <span>Source duration</span>
+        <output>{durationSeconds === null ? 'Unknown' : formatMediaTime(durationSeconds)}</output>
+      </div>
+    </section>
+  )
+}
+
+function SpeedScope({
+  durationSeconds,
+  mediaUrl,
+  section,
+  onSection,
+}: {
+  durationSeconds: number | null
+  mediaUrl: string | null
+  section: SpeedChangeSection | null
+  onSection: (section: SpeedChangeSection | null) => void
+}) {
+  return (
+    <section className="confirm-speed-scope" aria-label="Apply to">
+      <span className="confirm-section-label">Apply to</span>
+      <div className="confirm-segmented" role="group" aria-label="Apply to">
+        <button type="button" aria-pressed={section === null} onClick={() => onSection(null)}>
+          Whole clip
+        </button>
+        <button
+          type="button"
+          aria-pressed={section !== null}
+          disabled={durationSeconds === null}
+          onClick={() => onSection(lastSecondsSection(Math.min(6, durationSeconds! / 2), durationSeconds!))}
+        >
+          A section
+        </button>
+      </div>
+      {durationSeconds !== null && (
+        <>
+          <SectionTrack durationSeconds={durationSeconds} mediaUrl={mediaUrl} section={section} />
+          {section
+            ? <SectionControls durationSeconds={durationSeconds} section={section} onSection={onSection} />
+            : <p className="confirm-help">Pick “A section” to retime part of the clip, or use a quick range.</p>}
+          <QuickSections durationSeconds={durationSeconds} onSection={onSection} />
+        </>
+      )}
+    </section>
   )
 }
 
@@ -340,62 +468,32 @@ export function SpeedChangeBody({
       : null
     onChange({ assetId: nextAssetId, draft: { ...draft, section: nextSection } })
   }
-  const address = sources.find((source) => source.assetId === assetId)?.address ?? 'this clip'
   return (
-    <div className="confirm-routed confirm-routed-with-preview confirm-speed">
-      <div className="confirm-routed-main">
-        <PromptEcho prompt={prompt} />
-        <section className="confirm-section confirm-speed-source" aria-label="Source">
-          <label className="confirm-speed-field">
-            <span>Source</span>
-            <select value={assetId} onChange={(event) => onSource(event.target.value)}>
-              {sources.map((source) => (
-                <option key={source.assetId} value={source.assetId}>{source.address}</option>
-              ))}
-            </select>
-          </label>
-          <div className="confirm-speed-field">
-            <span>Source duration</span>
-            <output>{durationSeconds === null ? 'Unknown' : formatMediaTime(durationSeconds)}</output>
-          </div>
-        </section>
-        <section className="confirm-section" aria-label="Apply to">
-          <div className="confirm-section-heading">
-            <span>Apply to</span>
-            <div className="confirm-chips" role="group" aria-label="Apply to">
-              <button
-                type="button"
-                className={sectioned ? undefined : 'active'}
-                aria-pressed={!sectioned}
-                onClick={() => onSection(null)}
-              >
-                Whole clip
-              </button>
-              <button
-                type="button"
-                className={sectioned ? 'active' : undefined}
-                aria-pressed={sectioned}
-                disabled={durationSeconds === null}
-                onClick={() => onSection(lastSecondsSection(Math.min(6, durationSeconds! / 2), durationSeconds!))}
-              >
-                A section
-              </button>
-            </div>
-          </div>
-          {section && durationSeconds !== null && (
-            <SectionControls durationSeconds={durationSeconds} section={section} onSection={onSection} />
-          )}
-        </section>
-        <SpeedControls draft={draft} outcome={outcome} onDraft={onDraft} />
-        <p className="confirm-help confirm-speed-output">
-          {`Replaces ${address} in place. The previous version stays in its history.`}
-        </p>
-      </div>
+    <div className="confirm-speed">
       <SpeedPreviewPane
         media={media}
         outcome={outcome}
         durationSeconds={durationSeconds}
         sectioned={sectioned}
+      />
+      <SpeedSource
+        assetId={assetId}
+        durationSeconds={durationSeconds}
+        sources={sources}
+        onSource={onSource}
+      />
+      <SpeedControls
+        draft={draft}
+        durationSeconds={durationSeconds}
+        outcome={outcome}
+        prompt={prompt}
+        onDraft={onDraft}
+      />
+      <SpeedScope
+        durationSeconds={durationSeconds}
+        mediaUrl={media.unavailableReason === null ? media.mediaUrl : null}
+        section={section}
+        onSection={onSection}
       />
     </div>
   )

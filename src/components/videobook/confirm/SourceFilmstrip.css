@@ -1,0 +1,32 @@
+.source-filmstrip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--surface-deep);
+  pointer-events: none;
+}
+
+.source-filmstrip > img,
+.source-filmstrip > span {
+  display: block;
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 0;
+}
+
+.source-filmstrip > img {
+  object-fit: cover;
+}
+
+.source-filmstrip > span {
+  background: #0a1a12;
+}
+
+@media (max-width: 600px) {
+  .source-filmstrip > :nth-child(even) {
+    display: none;
+  }
+}
