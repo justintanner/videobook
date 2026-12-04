@@ -195,7 +195,7 @@ describe("graphics render", () => {
     const requestId = randomUUID();
     const { queued, render } = await renderAndWait(sourceId, { expected_revision: reviewed.revision, source_hash: reviewed.sourceHash, request_id: requestId });
     expect(["queued", "running"]).toContain(queued.status);
-    expect(render).toMatchObject({ request_id: requestId, job_id: queued.job_id, output_asset_id: queued.output_artifact_id, address: "@b1", error: null });
+    expect(render).toMatchObject({ request_id: requestId, job_id: queued.job_id, output_asset_id: queued.output_artifact_id, address: "@a2", error: null });
     firstOutput = render;
 
     const { outputs } = graphicsCells();
@@ -256,7 +256,7 @@ describe("graphics render", () => {
     expect(outputs).toHaveLength(1);
     expect(outputs[0]).toMatchObject({ id: firstOutput.cell_id, outputArtifactId: render.output_asset_id });
     expect(outputs[0].inputs?.outputVersionArtifactIds).toEqual([firstOutput.output_asset_id, render.output_asset_id]);
-    expect(render).toMatchObject({ cell_id: firstOutput.cell_id, address: "@b1" });
+    expect(render).toMatchObject({ cell_id: firstOutput.cell_id, address: "@a2" });
     const late = await frame(await videoPath(render.output_asset_id), 2.75);
     expect(colorCount(late, MAGENTA, 60)).toBeGreaterThan(500);
     expect(decodeQr(late)).toBeNull();

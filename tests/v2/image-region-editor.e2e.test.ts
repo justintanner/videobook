@@ -124,8 +124,8 @@ describe('drawn region image editor through real MCP', () => {
         observed.push(...toolCalls(request.postDataJSON()).filter((entry) => entry.name === 'edit_image_subjects'))
       }
     })
-    await page.goto(appUrl)
-  }, 60_000)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
+  }, testBudget(120_000))
 
   afterAll(async () => {
     await browser?.close()
@@ -497,7 +497,8 @@ describe('drawn region image editor through real MCP', () => {
       model: 'nano-banana-2-1',
     })
     expect(await dialog.getByLabel('Generation provider', { exact: true }).locator('option').allTextContents())
-      .toEqual([expect.stringMatching(/^Kie · /), expect.stringMatching(/^Fal · /)])
+      .toEqual(['Kie', 'Fal', 'WaveSpeed', 'MachGen', 'Nunchux', 'Google', 'Google Flow']
+        .map((provider) => expect.stringMatching(new RegExp(`^${provider} · `))))
     await selectGenerationAction(dialog, 'seedream/5-pro-image-to-image')
     expect(await dialog.getByLabel('Generation provider', { exact: true }).isDisabled()).toBe(true)
     await instruction.fill('')

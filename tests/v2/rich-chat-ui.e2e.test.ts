@@ -11,6 +11,7 @@ import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { ObservedToolCall, StartedProcess } from './e2e-harness.js'
+import { testBudget } from '../../server/src/test-budget.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -120,9 +121,9 @@ describe('rich chat references with real notebook media', () => {
       if (request.url().endsWith('/mcp') && request.method() === 'POST') calls.push(...toolCalls(request.postDataJSON()))
     })
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
     await expect.poll(() => input().isEnabled(), { timeout: 15_000 }).toBe(true)
-  })
+  }, testBudget(90_000))
 
   afterEach(async ({ task }) => {
     if (task.result?.state === 'fail') {

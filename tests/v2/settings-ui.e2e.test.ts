@@ -8,8 +8,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { testBudget } from '../../server/src/test-budget.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
+const REGISTERED_CREDENTIALS = 23
 
 describe('Settings through the real application', () => {
   let rootDir = ''
@@ -62,12 +64,12 @@ describe('Settings through the real application', () => {
   beforeEach(async () => {
     page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
     await expect.poll(() => page.getByLabel('Videobook command input', { exact: true }).isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
     await page.getByLabel('Open Settings', { exact: true }).click()
     await expect.poll(() => page.getByRole('button', { name: 'Refresh', exact: true }).isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
     await page.getByText('Up to date', { exact: true }).waitFor()
-  })
+  }, testBudget(90_000))
 
   afterEach(async () => { await page?.close() })
 
@@ -81,7 +83,7 @@ describe('Settings through the real application', () => {
 
   it('records the full-registry desktop layout', async () => {
     const status = record(await call('provider_key_status'))
-    expect(Array.isArray(status?.providers) ? status.providers.length : 0).toBe(19)
+    expect(Array.isArray(status?.providers) ? status.providers.length : 0).toBe(REGISTERED_CREDENTIALS)
     const evidenceDir = process.env.VIDEOBOOK_UI_EVIDENCE_DIR ?? join(rootDir, 'evidence')
     await mkdir(evidenceDir, { recursive: true })
     const measurements = []
@@ -160,7 +162,7 @@ describe('Settings through the real application', () => {
     await page.getByRole('button', { name: 'Edit X client secret', exact: true }).waitFor()
     const b2 = page.locator('.settings-details').filter({ has: page.locator('summary', { hasText: 'Backblaze configuration' }) })
     await b2.locator('summary').click()
-    expect(await page.locator('.settings-credential').count()).toBe(19)
+    expect(await page.locator('.settings-credential').count()).toBe(REGISTERED_CREDENTIALS)
     await b2.getByRole('button', { name: 'Edit Region', exact: true }).click()
     expect(await b2.getByLabel('Region', { exact: true }).getAttribute('type')).toBe('text')
     await b2.getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -327,7 +329,7 @@ describe('Settings through the real application', () => {
     await page.getByText('Select a project to inspect its storage.', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await page.getByText('Up to date', { exact: true }).waitFor()
-    expect(await page.locator('.settings-credential').count()).toBe(19)
+    expect(await page.locator('.settings-credential').count()).toBe(REGISTERED_CREDENTIALS)
     await page.getByRole('button', { name: 'Edit FAL', exact: true }).click()
     await page.getByRole('form', { name: 'Edit FAL', exact: true }).getByLabel('FAL', { exact: true }).fill('test-no-project')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()

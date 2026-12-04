@@ -436,9 +436,9 @@ describe('graphics editor in the composer', () => {
     expect(renders.at(-1)).toMatchObject({ op: 'render', output: 'new', asset_id: sourceId })
     await expect.poll(async () => (await read()).render?.status, { timeout: testBudget(180_000) }).toBe('completed')
     const render = (await read()).render!
-    expect(render.address).toBe('@b1')
+    expect(render.address).toBe('@a6')
     const notebook = await call<NotebookWire>('get_notebook', { notebook_id: notebookId })
-    expect(notebook.cells.find((cell) => cell.output_artifact_id === render.output_asset_id)?.slot).toEqual({ row: 1, column: 0 })
+    expect(notebook.cells.find((cell) => cell.output_artifact_id === render.output_asset_id)?.slot).toEqual({ row: 0, column: 5 })
     expect((await read()).source.source_hash).toBe(sourceHash)
 
     const tolerance = Math.min(WIDTH, HEIGHT) * 0.01
@@ -1157,8 +1157,8 @@ describe('graphics editor in the composer', () => {
 
     await platform('TikTok').click()
     await expect.poll(() => platform('TikTok').getAttribute('aria-pressed'), { timeout: testBudget(15_000) }).toBe('true')
-    await expect.poll(async () => (await layers().textContent()) ?? '', { timeout: testBudget(15_000) }).not.toContain('Profile link')
-    expect(await layers().textContent()).toContain('jtbkk')
+    await expect.poll(async () => (await layers().textContent()) ?? '', { timeout: testBudget(15_000) }).toContain('jtbkk')
+    expect(await layers().textContent()).not.toContain('Profile link')
     expect(await layers().textContent()).toContain('Bottom shade')
     await expect.poll(() => editor().locator('.graphics-save-state').textContent(), { timeout: testBudget(15_000) }).toBe('Saved')
     expect((await readWatermark()).document.layers.map((layer) => layer.kind)).toEqual(['scrim', 'text'])

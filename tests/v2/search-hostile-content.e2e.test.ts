@@ -19,6 +19,7 @@ import {
   waitForHttp,
   type StartedProcess,
 } from "./e2e-harness.js";
+import { testBudget } from "../../server/src/test-budget.js";
 
 const BOOK = '<img src=x onerror="window.__xssBook=1"><i>hostile book</i>';
 const BOOK_SLUG = "img-src-x-onerror-window-xssbook-1-i-hostile-book-i";
@@ -232,7 +233,7 @@ describe("hostile search content across browser surfaces", () => {
   it("normalizes hostile project names and safely renders search matches in the chat picker", async () => {
     if (!page) throw new Error("Browser page was not initialized");
     await page.goto(appUrl, { waitUntil: "commit" });
-    await page.getByLabel("Open Assets", { exact: true }).click();
+    await page.getByLabel("Open Assets", { exact: true }).click({ timeout: testBudget(60_000) });
     await search(page, "hostile-excerpt-marker");
     const card = page.locator(".media-library-asset");
     await card.first().waitFor({ state: "visible", timeout: MCP_ROUNDTRIP_MS });

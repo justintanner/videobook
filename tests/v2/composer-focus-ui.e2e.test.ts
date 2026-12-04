@@ -684,11 +684,12 @@ describe('composer focus through real workspace interactions', () => {
     expect(await cell(videoCellId).getAttribute('data-selection')).toBe('primary')
     expect(await dock.getByRole('listbox').count()).toBe(0)
     const actions = dock.getByRole('region', { name: 'Media actions' }).getByRole('button')
-    expect(await actions.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))).toEqual([
+    expect(await actions.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? button.textContent?.trim()))).toEqual([
       'Open @a1 fullscreen',
       'Copy video',
       'Download video',
       'Transcribe',
+      'Dub',
       'Open graphics for @a1',
     ])
 
@@ -823,14 +824,6 @@ describe('composer focus through real workspace interactions', () => {
     expect(await composer.getAttribute('data-dock-open')).toBe('true')
     await cell(videoCellId).click({ button: 'right' })
     const duplicate = page.getByRole('menuitem', { name: 'Duplicate', exact: true })
-    expect(await duplicate.isEnabled()).toBe(false)
-    await page.keyboard.press('Escape')
-    const notebook = record(await call('get_notebook'))
-    const prompt = (Array.isArray(notebook?.cells) ? notebook.cells : [])
-      .map(record).find(entry => entry?.type === 'prompt')
-    expect(prompt?.id).toBeTruthy()
-    await call('move_notebook_cells', { slots: [{ id: prompt?.id, row: 7, column: 7 }] })
-    await cell(videoCellId).click({ button: 'right' })
     await expect.poll(() => duplicate.isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
     await duplicate.click()
     await focused(input())

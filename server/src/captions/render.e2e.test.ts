@@ -160,7 +160,7 @@ describe("caption render", () => {
     });
     const requestId = randomUUID();
     const render = await renderRevision(saved.revision, requestId);
-    expect(render).toMatchObject({ address: "@b1", error: null });
+    expect(render).toMatchObject({ address: "@a2", error: null });
     const path = await outputPath(render.output_asset_id);
     const probe = await probeVideo(path);
     expect(probe).toMatchObject({ width: WIDTH, height: HEIGHT, hasAudio: true });

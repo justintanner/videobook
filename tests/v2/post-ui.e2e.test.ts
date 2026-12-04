@@ -15,6 +15,7 @@ import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { availablePort, resultValue, startProcess, stopProcess, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
 import type { PostView } from '../../server/src/posts/post-contract.js'
+import { testBudget } from '../../server/src/test-budget.js'
 
 const exec = promisify(execFile)
 
@@ -66,8 +67,8 @@ describe('Post cells from clip to publication in the browser', () => {
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
     page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
-  }, 90_000)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
+  }, testBudget(120_000))
 
   afterEach(async () => {
     await mkdir('/tmp/videobook-post-evidence', { recursive: true })

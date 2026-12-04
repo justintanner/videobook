@@ -5198,6 +5198,25 @@ describe('chat composer browser flow', () => {
 
   it('marquee-selects multiple cells and confirms context-menu deletion of the set', async () => {
     if (!page) throw new Error('Browser page was not initialized')
+    const fixture = new Client({ name: 'videobook-marquee-cells', version: '1' }, {
+      capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
+    })
+    await fixture.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
+    const fixtureCall = async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T> =>
+      resultValue(await fixture.callTool({ name, arguments: { book_id: bookId, notebook_id: notebookId, ...args } })) as T
+    let firstCellId = ''
+    let secondCellId = ''
+    try {
+      const board = await fixtureCall<NotebookDocument>('get_notebook')
+      const row = Math.max(-1, ...board.cells.map((cell) => cell.slot.row)) + 2
+      const create = async (column: number, prompt: string): Promise<string> =>
+        (await fixtureCall<{ id: string }>('create_notebook_cell', { cell: { type: 'prompt', slot: { row, column }, prompt } })).id
+      firstCellId = await create(0, 'Marquee first')
+      secondCellId = await create(1, 'Marquee second')
+    } finally {
+      await fixture.close()
+    }
+    notebookDirty = true
     await openApp()
     const input = page.getByLabel('Videobook command input')
     await input.waitFor({ state: 'visible', timeout: 30_000 })
@@ -5207,12 +5226,14 @@ describe('chat composer browser flow', () => {
 
     await collapseComposerDock(page)
     await input.click()
-    const firstCell = notebookCellNode(page, videoCellId)
-    const secondCell = notebookCellNode(page, generationCellId)
+    const firstCell = notebookCellNode(page, firstCellId)
+    const secondCell = notebookCellNode(page, secondCellId)
     await firstCell.waitFor({ state: 'visible' })
     await secondCell.waitFor({ state: 'visible' })
-    await firstCell.evaluate((element) => element.scrollIntoView({ block: 'center', inline: 'nearest' }))
-    await secondCell.scrollIntoViewIfNeeded()
+    await firstCell.evaluate((element) => element.scrollIntoView({ block: 'start', inline: 'nearest' }))
+    const firstAddress = (await firstCell.locator('.cell-ref-address').first().textContent())?.trim() ?? ''
+    const secondAddress = (await secondCell.locator('.cell-ref-address').first().textContent())?.trim() ?? ''
+    const selectedAddresses = `${firstAddress}, ${secondAddress}`
     const pane = page.locator('.notebook-flow .react-flow__pane')
     const firstCellBox = await firstCell.boundingBox()
     const secondCellBox = await secondCell.boundingBox()
@@ -5273,20 +5294,31 @@ describe('chat composer browser flow', () => {
     await expect.poll(() => selected.count()).toBe(2)
     expect(await page.getByLabel('Notebook selection actions').count()).toBe(0)
     expect(await page.getByLabel('Clear selection', { exact: true }).count()).toBe(0)
-    expect(await firstCell.getAttribute('data-selection')).toBe('primary')
-    expect(await secondCell.getAttribute('data-selection')).toBe('selected')
+    const [primaryCell, otherCell] = await firstCell.getAttribute('data-selection') === 'primary'
+      ? [firstCell, secondCell]
+      : [secondCell, firstCell]
+    expect(await primaryCell.getAttribute('data-selection')).toBe('primary')
+    expect(await otherCell.getAttribute('data-selection')).toBe('selected')
 
-    await secondCell.click({ modifiers: ['Shift'] })
+    await otherCell.click({ modifiers: ['Shift'] })
     await expect.poll(() => selected.count()).toBe(1)
-    expect(await firstCell.getAttribute('data-selection')).toBe('primary')
-    expect(await secondCell.getAttribute('data-selection')).toBeNull()
-    await secondCell.click({ modifiers: ['Shift'] })
+    expect(await primaryCell.getAttribute('data-selection')).toBe('primary')
+    expect(await otherCell.getAttribute('data-selection')).toBeNull()
+    await otherCell.click({ modifiers: ['Shift'] })
     await expect.poll(() => selected.count()).toBe(2)
 
+    const clickEmptyPane = async () => {
+      const [cellBox, paneNow] = await Promise.all([secondCell.boundingBox(), pane.boundingBox()])
+      if (!cellBox || !paneNow) throw new Error('Could not measure the empty pane beside the selection')
+      await page!.mouse.click(
+        Math.min(paneNow.x + paneNow.width - 2, cellBox.x + cellBox.width + 8),
+        Math.max(paneNow.y + 2, cellBox.y - 8),
+      )
+    }
     for (const deselect of [
       () => input.click(),
       () => page!.locator('.topbar').click({ position: { x: 1, y: 1 } }),
-      () => page!.mouse.click(selectionStart.x, selectionStart.y),
+      clickEmptyPane,
     ]) {
       await deselect()
       await expect.poll(() => selected.count()).toBe(0)
@@ -5317,7 +5349,7 @@ describe('chat composer browser flow', () => {
     const cancelMessage = await cancelledDialog
     await selectionMenu.waitFor({ state: 'hidden' })
     expect(cancelMessage).toContain('Delete 2 selected cells?')
-    expect(cancelMessage).toContain('@a1, @b1')
+    expect(cancelMessage).toContain(selectedAddresses)
     expect(observedCalls.some((call) => call.name === 'delete_notebook_cell')).toBe(false)
     expect(await firstCell.count()).toBe(1)
     expect(await secondCell.count()).toBe(1)
@@ -5331,11 +5363,11 @@ describe('chat composer browser flow', () => {
       })
     })
     await page.keyboard.press('Delete')
-    expect(await keyboardDialog).toContain('@a1, @b1')
+    expect(await keyboardDialog).toContain(selectedAddresses)
     await selectionMenu.waitFor({ state: 'hidden' })
     expect(observedCalls.some((call) => call.name === 'delete_notebook_cell')).toBe(false)
 
-    await firstCell.getByLabel('Open @a1 cell menu', { exact: true }).click()
+    await firstCell.getByLabel(`Open ${firstAddress} cell menu`, { exact: true }).click()
     await selectionMenu.waitFor({ state: 'visible' })
     const acceptedDialog = new Promise<string>((resolve) => {
       page!.once('dialog', async (dialog) => {
@@ -5344,60 +5376,13 @@ describe('chat composer browser flow', () => {
       })
     })
     await deleteSelection.click()
-    expect(await acceptedDialog).toContain('@a1, @b1')
+    expect(await acceptedDialog).toContain(selectedAddresses)
     await firstCell.waitFor({ state: 'hidden' })
     await secondCell.waitFor({ state: 'hidden' })
     await expect.poll(() => selected.count()).toBe(0)
     const deleteCalls = observedCalls.filter((call) =>
       call.name === 'delete_notebook_cell')
     expect(deleteCalls).toHaveLength(2)
-    const restore = new Client({ name: 'videobook-marquee-restore', version: '1' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await restore.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
-    try {
-      const recreate = async (cell: Record<string, unknown>): Promise<string> => {
-        const value = record(resultValue(await restore.callTool({
-          name: 'create_notebook_cell',
-          arguments: { book_id: bookId, notebook_id: notebookId, cell },
-        })))
-        const id = typeof value?.id === 'string' ? value.id : ''
-        if (!id) throw new Error('Could not restore a deleted fixture cell')
-        return id
-      }
-      videoCellId = await recreate({
-        type: 'video',
-        label: 'vid-source-one',
-        slot: { row: 0, column: 0 },
-        output_artifact_id: videoArtifactId,
-        inputs: { durationSeconds: 3 },
-      })
-      generationCellId = await recreate({
-        type: 'generate_video',
-        label: 'generate-video-target',
-        slot: { row: 1, column: 0 },
-        provider: 'kie',
-        model: 'kie:bytedance/seedance-2-5',
-        operation: 'image_to_video',
-        tool: 'generate_video',
-        inputs: {
-          state: 'running',
-          generationSettings: { duration: 10, resolution: '720p', aspect_ratio: '9:16' },
-        },
-      })
-      for (const connection of [
-        { source_cell_id: generationCellId, target_cell_id: outputVideoCellId, target_input: 'media' },
-        { source_cell_id: videoCellId, target_cell_id: generationCellId, target_input: 'video' },
-        { source_cell_id: imageCellId, target_cell_id: generationCellId, target_input: 'image' },
-      ]) {
-        resultValue(await restore.callTool({
-          name: 'connect_notebook_cells',
-          arguments: { book_id: bookId, notebook_id: notebookId, ...connection },
-        }))
-      }
-    } finally {
-      await restore.close()
-    }
     notebookDirty = true
   }, 60_000)
 

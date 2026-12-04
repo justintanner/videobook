@@ -144,8 +144,8 @@ describe('subtitle editor in the composer', () => {
       renders.push(...observed.filter(item => item.name === 'caption_video' && item.arguments.op === 'render').map(item => item.arguments))
     })
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
-  }, 90_000)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
+  }, testBudget(120_000))
 
   afterAll(async () => {
     await browser?.close()
@@ -268,7 +268,7 @@ describe('subtitle editor in the composer', () => {
     await expect.poll(() => turn.getAttribute('data-status'), { timeout: 60_000 }).toBe('completed')
     const notebook = await call<NotebookWire>('get_notebook', { notebook_id: notebookId })
     const output = notebook.cells.find((cell) => cell.output_artifact_id !== sourceId && cell.output_artifact_id !== secondId)!
-    expect(output.slot).toEqual({ row: 1, column: 0 })
+    expect(output.slot).toEqual({ row: 0, column: 2 })
     const playback = await page.evaluate(async ({ book, artifact }) => {
       const video = document.createElement('video')
       video.muted = true

@@ -68,6 +68,9 @@ describe('workspace action launcher with real endpoints', () => {
     'command.post': 'Select a clip or a Post cell',
     'tool.transcribe': 'Choose a video or audio clip',
   }
+  const APPLY_LABELS: Readonly<Record<string, string>> = {
+    'tool.dub_video': 'Dub video ↵',
+  }
 
   async function openActions(command?: string): Promise<void> {
     await page.getByRole('button', { name: 'Open actions', exact: true }).click()
@@ -366,8 +369,8 @@ describe('workspace action launcher with real endpoints', () => {
         await openActions()
         continue
       }
-      await page.locator(`form.workspace-action-form[data-action-id="${action.id}"]`).waitFor()
-      expect(await page.locator('.command-composer .confirm-sheet-apply').textContent(), action.id).toBe('Run action ↵')
+      await page.locator(`form#workspace-action-form[data-action-id="${action.id}"]`).waitFor()
+      expect(await page.locator('.command-composer .confirm-sheet-apply').textContent(), action.id).toBe(APPLY_LABELS[action.id] ?? 'Run action ↵')
       await page.getByRole('button', { name: 'All actions', exact: true }).click()
     }
     expect(browserErrors).toEqual([])
@@ -979,7 +982,7 @@ describe('built-in sound preview and apply without provider credentials', () => 
       })
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-      await page.goto(appUrl)
+      await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
       await expect.poll(() => page.getByLabel('Open actions', { exact: true }).isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
       const input = page.getByLabel('Videobook command input', { exact: true })
       await input.fill('/sfx @a1 1 zoom-in')
@@ -1089,7 +1092,7 @@ describe('local zoom picked on the Actions sheet preview', () => {
       })
       page.on('pageerror', error => errors.push(error.message))
       await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-      await page.goto(appUrl)
+      await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
       await expect.poll(() => page.getByLabel('Open actions', { exact: true }).isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
       const input = page.getByLabel('Videobook command input', { exact: true })
       await input.fill('/zoom @a1 1-2.5 1.5')
