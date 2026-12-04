@@ -77,9 +77,9 @@ export function DubVideoAction({ call, bookId, notebookId, cellId, busy, onRefre
 }) {
   const editor = useDubVideo(call, bookId, notebookId, cellId, onRefresh)
   return <>
-    <button type="button" className="inspector-media-file-action" disabled={busy || !editor.available || editor.running}
+    <button type="button" className="dock-button inspector-media-file-action" disabled={busy || !editor.available || editor.running}
       aria-haspopup="dialog" aria-busy={editor.running} onClick={() => void editor.open()}>
-      <Languages size={13} aria-hidden="true" />{editor.running ? 'Dubbing…' : 'Dub'}
+      <Languages size={15} aria-hidden="true" />{editor.running ? 'Dubbing…' : 'Dub'}
     </button>
     {editor.phase.step !== 'closed' && <DubVideoPicker editor={editor} busy={busy} />}
     {editor.notice && <span className="dub-notice" role="status">{editor.notice}</span>}

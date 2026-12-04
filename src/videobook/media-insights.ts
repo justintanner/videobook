@@ -233,17 +233,33 @@ export function resolveTranscriptCardView(
   return 'text'
 }
 
+/** How a card body reads: raw sidecar JSON, word-timed cue lines, or prose. */
+export type TranscriptBodyFormat = 'json' | 'cues' | 'prose'
+
+export function transcriptBodyFormat(input: {
+  source: TranscriptSidecarSource
+  transcript: MediaTranscript | null
+  view: TranscriptCardView
+}): TranscriptBodyFormat {
+  if (input.view === 'json') return 'json'
+  const transcript = input.transcript
+  if (
+    input.source === 'elevenlabs'
+    && transcript?.kind === 'timed'
+    && transcript.words.length > 0
+  ) {
+    return 'cues'
+  }
+  return 'prose'
+}
+
 function sourceText(input: {
   source: TranscriptSidecarSource
   transcript: MediaTranscript | null
 }): string {
   const transcript = input.transcript
   if (!transcript || transcript.kind === 'silence') return ''
-  if (
-    input.source === 'elevenlabs'
-    && transcript.kind === 'timed'
-    && transcript.words.length > 0
-  ) {
+  if (transcriptBodyFormat({ ...input, view: 'text' }) === 'cues') {
     return formatTranscriptCues(transcript.words)
   }
   return transcript.text

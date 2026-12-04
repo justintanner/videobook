@@ -52,6 +52,6 @@ describe('composer dock height at 900px-tall viewports', () => {
     expect(composerDockHeightPx(900)).toBe(504)
     expect(composerDockHeightPx(900)).toBeLessThanOrEqual(0.56 * 900)
     expect(composerDockHeightPx(1200)).toBe(560)
-    expect(composerMediaRowHeightPx(900)).toBe(432)
+    expect(composerMediaRowHeightPx(900)).toBe(424)
   })
 })

@@ -255,7 +255,7 @@ function MadeWithFooter({ generation, cost }: {
     <div className="inspector-made-with-footer">
       {seconds !== null && (
         <span className="inspector-made-with-duration">
-          Took {formatMediaTime(Math.round(seconds))}
+          Took <strong>{formatMediaTime(Math.round(seconds))}</strong>
         </span>
       )}
       {cost}
@@ -287,12 +287,14 @@ function MadeWithCard({
         <span className="inspector-media-field-label">Made with</span>
         <GenerationProducerLink producer={producer} onSelectSource={onSelectSource} />
       </header>
-      {!loading && <MadeWithIdentity facts={facts} generation={generation} />}
-      <MadeWithNote state={state} producer={producer} generation={generation} />
-      {!loading && <GeneratingPrompt written={facts.written} sent={facts.sent} />}
-      {!loading && generation && (
-        <MadeWithInputs inputs={generation.inputs} cells={cells} onSelectSource={onSelectSource} />
-      )}
+      <div className="inspector-made-with-body">
+        {!loading && <MadeWithIdentity facts={facts} generation={generation} />}
+        <MadeWithNote state={state} producer={producer} generation={generation} />
+        {!loading && <GeneratingPrompt written={facts.written} sent={facts.sent} />}
+        {!loading && generation && (
+          <MadeWithInputs inputs={generation.inputs} cells={cells} onSelectSource={onSelectSource} />
+        )}
+      </div>
       {!loading && <MadeWithFooter generation={generation} cost={cost} />}
     </section>
   )

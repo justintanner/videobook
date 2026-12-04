@@ -26,12 +26,12 @@ function FullscreenAction({ address, onOpen }: MediaDockFullscreenAction) {
   return (
     <button
       type="button"
-      className="inspector-media-file-action"
+      className="dock-button inspector-media-file-action"
       aria-label={label}
       title={label}
       onClick={onOpen}
     >
-      <Maximize2 size={13} aria-hidden="true" />
+      <Maximize2 size={15} aria-hidden="true" />
       <span>Fullscreen</span>
     </button>
   )
@@ -41,14 +41,14 @@ function TranscribeAction({ label, running, disabled, onRun }: MediaDockTranscri
   return (
     <button
       type="button"
-      className="inspector-media-file-action inspector-media-file-action-primary"
+      className="dock-button inspector-media-file-action"
       aria-label={label}
       title={label}
       aria-busy={running}
       disabled={disabled}
       onClick={onRun}
     >
-      <Captions size={13} aria-hidden="true" />
+      <Captions size={15} aria-hidden="true" />
       <span>{running ? 'Transcribing…' : label}</span>
     </button>
   )
@@ -57,8 +57,8 @@ function TranscribeAction({ label, running, disabled, onRun }: MediaDockTranscri
 function GraphicsAction({ address, disabled, onOpen }: MediaDockGraphicsAction) {
   const label = `Open graphics for @${address}`
   return (
-    <button type="button" className="inspector-media-file-action" aria-label={label} title={label} disabled={disabled} onClick={onOpen}>
-      <Layers size={13} aria-hidden="true" />
+    <button type="button" className="dock-button inspector-media-file-action" aria-label={label} title={label} disabled={disabled} onClick={onOpen}>
+      <Layers size={15} aria-hidden="true" />
       <span>Graphics</span>
     </button>
   )
@@ -95,35 +95,35 @@ export function MediaDockActions({
         {fullscreen && <FullscreenAction {...fullscreen} />}
         <button
           type="button"
-          className="inspector-media-file-action"
+          className="dock-button inspector-media-file-action"
           disabled={disabled}
           aria-label={`Copy ${kind}`}
           aria-busy={running && state.action === 'copy'}
           title="Copy the original media file to the clipboard"
           onClick={() => void run('copy')}
         >
-          <ClipboardCopy size={13} aria-hidden="true" />
-          <span>{running && state.action === 'copy' ? 'Copying…' : 'Copy'}</span>
+          <ClipboardCopy size={15} aria-hidden="true" />
+          <span>{running && state.action === 'copy' ? 'Copying…' : 'Copy file'}</span>
         </button>
         <button
           type="button"
-          className="inspector-media-file-action"
+          className="dock-button inspector-media-file-action"
           disabled={disabled}
           aria-label={`Download ${kind}`}
           aria-busy={running && state.action === 'download'}
           title="Save the original media file to Downloads"
           onClick={() => void run('download')}
         >
-          <Download size={13} aria-hidden="true" />
+          <Download size={15} aria-hidden="true" />
           <span>{running && state.action === 'download' ? 'Downloading…' : 'Download'}</span>
         </button>
         {transcribe && <TranscribeAction {...transcribe} />}
         {kind === 'video' && dub && <DubVideoAction {...dub} bookId={bookId} call={call} busy={busy} />}
         {graphics && <GraphicsAction {...graphics} />}
       </div>
-      {state.phase === 'done' && <p role="status">{state.message}</p>}
+      {state.phase === 'done' && <p className="inspector-media-file-status" role="status">{state.message}</p>}
       {state.phase === 'failed' && (
-        <p className="inspector-insight-error" role="alert">{state.message}</p>
+        <p className="inspector-media-file-status inspector-insight-error" role="alert">{state.message}</p>
       )}
     </section>
   )

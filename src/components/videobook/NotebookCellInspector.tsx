@@ -188,7 +188,9 @@ import {
 import { PromptHistoryControls } from './PromptHistoryControls'
 import { usePromptHistory } from '@/videobook/use-prompt-history'
 import { generationPromptSurface } from '../../../server/src/prompt-surfaces'
+import { dockCellStatus } from '@/videobook/dock-chrome'
 import './ExecutableCellInspector.css'
+import './MediaCellInspector.css'
 
 const actionCellTypes = new Set<NotebookCell['type']>([
   'extract_audio',
@@ -1312,13 +1314,13 @@ function DeleteCellButton({
   return (
     <button
       type="button"
-      className="danger-button inspector-delete-cell-button"
+      className="dock-button dock-button-danger inspector-delete-cell-button"
       aria-busy={deleting}
       title="Delete cell"
       onClick={() => void onDelete()}
       disabled={busy || deleting}
     >
-      <CircleX size={13} />
+      <Trash2 size={15} aria-hidden="true" />
       <span>
         {deleting ? 'Deleting…' : 'Delete cell'}
       </span>
@@ -1426,17 +1428,20 @@ function CellAssetTags({
     tags: asset.tags ?? null,
   })
   return (
-    <AssetTagEditor
-      tags={controller.tags}
-      busy={controller.busy}
-      error={controller.error}
-      canEdit={controller.canEdit}
-      suggestions={controller.suggestions}
-      onAdd={(edit: TagEdit) => void controller.addTag(edit)}
-      onRemove={(edit: TagEdit) => void controller.removeTag(edit)}
-      onRestore={(edit: TagEdit) => void controller.restoreTag(edit)}
-      onQueryChange={(prefix: string) => void controller.loadSuggestions(prefix)}
-    />
+    <div className="inspector-media-tags">
+      <span className="inspector-media-field-label" aria-hidden="true">Tags</span>
+      <AssetTagEditor
+        tags={controller.tags}
+        busy={controller.busy}
+        error={controller.error}
+        canEdit={controller.canEdit}
+        suggestions={controller.suggestions}
+        onAdd={(edit: TagEdit) => void controller.addTag(edit)}
+        onRemove={(edit: TagEdit) => void controller.removeTag(edit)}
+        onRestore={(edit: TagEdit) => void controller.restoreTag(edit)}
+        onQueryChange={(prefix: string) => void controller.loadSuggestions(prefix)}
+      />
+    </div>
   )
 }
 
@@ -1677,7 +1682,6 @@ function GenerationInputCards({
 
 function GeneratingStatusRow({
   state,
-  model,
   elapsed,
   busy,
   deleting,
@@ -1688,7 +1692,6 @@ function GeneratingStatusRow({
   onDelete,
 }: {
   state: Exclude<MediaCellGenerationState, { kind: 'ready' }>
-  model: string | null
   elapsed: number | null
   busy: boolean
   deleting: boolean
@@ -1699,51 +1702,55 @@ function GeneratingStatusRow({
   onDelete: () => Promise<void>
 }) {
   const failed = state.kind === 'failed'
+  const canCancel = typeof onCancelJob === 'function' && typeof cancelJobId === 'number'
+  const status = dockCellStatus({ runState: state.kind })
   return (
     <>
       <div className="inspector-media-generating-status">
-        <span className="inspector-media-generating-state">
-          {failed
-            ? 'FAILED'
-            : state.kind === 'queued'
-            ? 'QUEUED'
-            : 'GENERATING'}
-          {model && ` · ${model}`}
-          {elapsed !== null && ` · ${formatMediaTime(elapsed)} elapsed`}
-        </span>
+        {status && (
+          <span className={`dock-status dock-status-${status.tone} inspector-media-generating-pill`}>
+            <i aria-hidden="true" />
+            {status.label}
+          </span>
+        )}
+        {elapsed !== null && (
+          <span className="inspector-media-generating-state">
+            {`${formatMediaTime(elapsed)} elapsed`}
+          </span>
+        )}
         {failed
           ? (
             <span className="inspector-generating-actions">
               <button
                 type="button"
-                className="inspector-generation-action"
+                className="dock-button"
                 disabled={busy || !producerCellId}
                 onClick={() => {
                   if (producerCellId) void onRunProducer(producerCellId)
                 }}
               >
-                <RotateCcw size={13} aria-hidden="true" />
+                <RotateCcw size={15} aria-hidden="true" />
                 Retry
               </button>
               <button
                 type="button"
-                className="inspector-generation-action danger"
+                className="dock-button dock-button-danger"
                 disabled={deleting}
                 onClick={() => void onDelete()}
               >
-                <Trash2 size={13} aria-hidden="true" />
+                <Trash2 size={15} aria-hidden="true" />
                 Delete
               </button>
             </span>
           )
-          : (typeof onCancelJob === 'function' && typeof cancelJobId === 'number'
+          : (canCancel
             ? (
               <button
                 type="button"
-                className="inspector-generation-action danger"
+                className="dock-button dock-button-danger"
                 onClick={() => onCancelJob(cancelJobId)}
               >
-                <Ban size={13} aria-hidden="true" />
+                <Ban size={15} aria-hidden="true" />
                 Cancel run
               </button>
             )
@@ -1751,7 +1758,7 @@ function GeneratingStatusRow({
       </div>
       {state.kind === 'failed' && (
         <p className="inspector-media-generating-error" role="alert">
-          <CircleAlert size={13} aria-hidden="true" />
+          <CircleAlert size={15} aria-hidden="true" />
           <span>{state.message}</span>
         </p>
       )}
@@ -1852,7 +1859,6 @@ function GeneratingMediaLayout({
         header={(
           <GeneratingStatusRow
             state={state}
-            model={model}
             elapsed={elapsed}
             busy={busy}
             deleting={deleting}
@@ -4036,24 +4042,21 @@ function CellAssetHistoryPanel({
   error: string | null
 }) {
   return (
-    <section className="inspector-generations" aria-label="Asset history">
+    <section className="inspector-asset-history" aria-label="Asset history">
       <header className="inspector-source-meta">
-        <span>
-          <History size={14} aria-hidden="true" />
-          History
-        </span>
+        <span>History</span>
         <code>{revisions.length} revision{revisions.length === 1 ? '' : 's'}</code>
       </header>
       {loading && (
-        <p className="inspector-analysis-json-status" role="status">
+        <p className="inspector-source-status" role="status">
           Loading asset history…
         </p>
       )}
       {error && (
-        <p className="inspector-run-error" role="alert">{error}</p>
+        <p className="inspector-source-status inspector-source-error" role="alert">{error}</p>
       )}
       {!loading && !error && revisions.length === 0 && (
-        <p className="inspector-analysis-json-status">
+        <p className="inspector-source-status">
           No revisions recorded for this asset.
         </p>
       )}
@@ -4063,7 +4066,7 @@ function CellAssetHistoryPanel({
             <span className="inspector-history-index">
               {revisions.length - index}
             </span>
-            <div>
+            <div className="inspector-history-text">
               <header>
                 <strong>
                   {revision.operation?.replaceAll('_', ' ') ?? 'Asset revision'}
@@ -4272,6 +4275,29 @@ function CellGenerationsPanel({
   )
 }
 
+type SourcePane = 'history' | 'dolt'
+
+function SourcePaneSwitch({
+  pane,
+  revisionCount,
+  onChange,
+}: {
+  pane: SourcePane
+  revisionCount: number | null
+  onChange: (pane: SourcePane) => void
+}) {
+  return (
+    <div className="dock-segmented inspector-source-switch" role="group" aria-label="Source view">
+      <button type="button" aria-pressed={pane === 'history'} onClick={() => onChange('history')}>
+        {revisionCount === null ? 'History' : `History · ${revisionCount}`}
+      </button>
+      <button type="button" aria-pressed={pane === 'dolt'} onClick={() => onChange('dolt')}>
+        Dolt row
+      </button>
+    </div>
+  )
+}
+
 /** History beside the raw Dolt row; a cell without output shows the row alone. */
 function CellSourceView({
   notebookId,
@@ -4281,13 +4307,22 @@ function CellSourceView({
 }: Pick<NotebookCellInspectorProps, 'notebookId' | 'cell' | 'history'> & {
   artifactAssets: ReadonlyMap<string, NotebookCellInspectorAsset>
 }) {
+  const [pane, setPane] = useState<SourcePane>('dolt')
   const showHistory = Boolean(cell.outputArtifactId)
   return (
     <div
       className={showHistory
         ? 'inspector-body inspector-source-body inspector-source-split'
         : 'inspector-body inspector-source-body'}
+      data-pane={showHistory ? pane : undefined}
     >
+      {showHistory && (
+        <SourcePaneSwitch
+          pane={pane}
+          revisionCount={history && !history.loading ? history.revisions.length : null}
+          onChange={setPane}
+        />
+      )}
       {showHistory && (
         <div className="inspector-source-pane inspector-source-history-pane">
           <CellAssetHistoryPanel
@@ -4316,27 +4351,30 @@ function DownloadRecovery({ download, busy, onRetryDownload, onUseSavedVideo }: 
   const input = useRef<HTMLInputElement>(null)
   return (
     <section className="inspector-body inspector-download-recovery" aria-label="Download recovery">
-      <h3>Download failed</h3>
+      <h3>
+        <CircleAlert size={15} aria-hidden="true" />
+        Download failed
+      </h3>
       <p>{download.message}</p>
-      <div className="inspector-generating-actions">
+      <div className="dock-actions-row">
         {download.chromeRetryAvailable && onRetryDownload && (
-          <button type="button" className="inspector-generation-action" disabled={busy} onClick={() => onRetryDownload(download.jobId, true)}>
-            <RotateCcw size={13} aria-hidden="true" /> Retry with Chrome
+          <button type="button" className="dock-button" disabled={busy} onClick={() => onRetryDownload(download.jobId, true)}>
+            <RotateCcw size={15} aria-hidden="true" /> Retry with Chrome
           </button>
         )}
         {download.tiktokUrl && (
-          <a className="inspector-generation-action" href={download.tiktokUrl} target="_blank" rel="noreferrer">
-            <ExternalLink size={13} aria-hidden="true" /> Open TikTok post
+          <a className="dock-button" href={download.tiktokUrl} target="_blank" rel="noreferrer">
+            <ExternalLink size={15} aria-hidden="true" /> Open TikTok post
           </a>
         )}
         {onUseSavedVideo && (
-          <button type="button" className="inspector-generation-action" disabled={busy} onClick={() => input.current?.click()}>
+          <button type="button" className="dock-button" disabled={busy} onClick={() => input.current?.click()}>
             Choose video file
           </button>
         )}
         {onRetryDownload && (
-          <button type="button" className="inspector-generation-action" disabled={busy} onClick={() => onRetryDownload(download.jobId)}>
-            <RotateCcw size={13} aria-hidden="true" /> Retry download
+          <button type="button" className="dock-button" disabled={busy} onClick={() => onRetryDownload(download.jobId)}>
+            <RotateCcw size={15} aria-hidden="true" /> Retry download
           </button>
         )}
       </div>

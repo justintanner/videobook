@@ -55,7 +55,7 @@ export function GenerationHarActions({
           disabled={state.phase === 'running'}
           onClick={() => void download()}
         >
-          <Download size={12} aria-hidden="true" />
+          <Download size={14} aria-hidden="true" />
           <span>HAR</span>
         </button>
       )}

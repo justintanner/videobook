@@ -12,6 +12,7 @@ const wired = readFileSync(new URL('../../src/components/videobook/NotebookWired
 const generationCss = readFileSync(new URL('../../src/components/videobook/confirm/bodies/GenerationBody.css', import.meta.url), 'utf8')
 const dockStandardCss = readFileSync(new URL('../../src/components/videobook/dock/dock-standard.css', import.meta.url), 'utf8')
 const dockHeaderCss = readFileSync(new URL('../../src/components/videobook/dock/DockHeader.css', import.meta.url), 'utf8')
+const mediaCss = readFileSync(new URL('../../src/components/videobook/MediaCellInspector.css', import.meta.url), 'utf8')
 
 function braceBlock(source: string, openAt: number): string {
   const bodyStart = source.indexOf('{', openAt)
@@ -399,10 +400,12 @@ describe('notebook chrome tokens', () => {
     expect(composer).not.toContain('--dock-header-h')
     expect(declaration(rule(dockStandardCss, ':root'), '--dock-header-h')).toBe('48px')
     expect(declaration(rule(dockHeaderCss, '.dock-header'), 'min-height')).toBe('var(--dock-header-h, 48px)')
-    expect(css).toContain(
-      '--media-row-h: calc(var(--dock-h, 560px) - var(--dock-header-h, 40px) - 24px)',
+    expect(declaration(rule(mediaCss, '.inspector-media-row-content'), '--media-row-h')).toBe(
+      'calc(var(--dock-h, 560px) - var(--dock-header-h, 48px) - 2 * var(--dock-body-pad, 16px))',
     )
-    expect(declaration(rule(css, '.inspector-media-body'), 'padding-bottom')).toBe('0')
+    expect(declaration(rule(mediaCss, '.inspector-media-row-content'), 'padding')).toBe('var(--media-row-pad) 0')
+    expect(declaration(rule(mediaCss, '.inspector-media-body'), 'padding')).toBe('0 var(--dock-body-pad, 16px)')
+    expect(css).not.toContain('.inspector-media-row-content {')
     expect(app).not.toContain('<ComposerHistoryControls />')
     expect(fullscreen).not.toContain('<ComposerHistoryControls />')
   })
