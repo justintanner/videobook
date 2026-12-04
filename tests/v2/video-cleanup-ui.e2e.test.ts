@@ -100,7 +100,8 @@ describe('local video graphics remover', () => {
     await sheet().waitFor({ state: 'visible', timeout: testBudget(30_000) })
     await expect.poll(() => sheet().getByRole('button', { name: /^Region 1 / }).count(), { timeout: testBudget(60_000) }).toBe(1)
     await sheet().getByRole('button', { name: /^Region 1 / }).click()
-    await sheet().getByLabel('Removal method').selectOption('fill')
+    await sheet().getByRole('group', { name: 'Removal method', exact: true }).getByRole('button', { name: 'Fast fill', exact: true }).click()
+    expect(await sheet().getByRole('button', { name: 'Fast fill', exact: true }).getAttribute('aria-pressed')).toBe('true')
     for (const size of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }, { width: 320, height: 700 }]) {
       await page.setViewportSize(size)
       await expect.poll(async () => {
