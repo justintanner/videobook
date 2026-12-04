@@ -1,3 +1,11 @@
+.command-composer[data-resizable-review='true']:has(.confirm-sheet-split) {
+  height: var(--composer-review-height, min(880px, 84dvh));
+}
+
+.command-composer[data-resizable-review='true'] .command-composer-dock-body > .confirm-sheet.confirm-sheet-split {
+  flex-basis: var(--confirm-review-height, 85%);
+}
+
 .confirm-split {
   --cut-frame-height: clamp(140px, 22vh, 250px);
   display: grid;

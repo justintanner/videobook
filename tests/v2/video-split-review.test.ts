@@ -122,4 +122,8 @@ describe('video segment split', () => {
     const phone = splitCss.slice(splitCss.indexOf('@media (max-width: 600px)'))
     expect(phone).toMatch(/\.confirm-split-steppers \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
   })
+
+  it('opens the composer as tall as the other editing sheets', () => {
+    expect(splitCss).toMatch(/:has\(\.confirm-sheet-split\) \{\s*height: var\(--composer-review-height, min\(880px, 84dvh\)\);/)
+  })
 })
