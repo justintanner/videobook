@@ -19,7 +19,7 @@ const MENTIONS = [{ artifactId: 'video-1', cellAddress: 'b5' }]
 
 function look() {
   const filled = applyGraphicsEdits(GRAPHICS_STARTERS[0].build(FRAME), [{ op: 'set_slot_text', slot: 'headline', text: 'NIGHT DRIVE' }])
-  if (!filled.ok) throw new Error(filled.message)
+  if (!filled.ok) throw new Error(filled.error.message)
   return filled.document
 }
 
