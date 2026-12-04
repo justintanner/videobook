@@ -249,6 +249,14 @@ export function notebookChatGenerationParameterReferences(
   )).join(' '))
 }
 
+export function notebookChatGenerationMedium(
+  draft: Pick<NotebookChatGenerationDraft, 'cell'>,
+): NotebookChatGenerationCommand['mediaKind'] {
+  if (draft.cell.type === 'generate_image') return 'image'
+  if (draft.cell.type === 'generate_audio') return 'audio'
+  return 'video'
+}
+
 export function generationCellTypeForRoutedTool(
   tool: string,
   routedTool: string,

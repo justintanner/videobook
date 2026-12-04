@@ -1,0 +1,222 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type { NotebookCell, NotebookEdge } from 'videobook-engine'
+import { GenerationBody, type GenerationReviewSource } from '../../src/components/videobook/confirm/bodies/GenerationBody'
+import { NotebookCellInspector, type NotebookCellInspectorAsset } from '../../src/components/videobook/NotebookCellInspector'
+import { asNotebookGenerationActions } from '../../src/videobook/notebook-generation-actions'
+import { listNotebookActions } from '../../server/src/notebook-action-catalog'
+
+const stylesheets = [
+  'confirm/bodies/GenerationBody.css',
+  'GenerationInputSlots.css',
+  'InsertVideoEditor.css',
+  'ExecutableCellInspector.css',
+  'PromptHistoryControls.css',
+].map((path) => [path, readFileSync(new URL(`../../src/components/videobook/${path}`, import.meta.url), 'utf8')] as const)
+
+const palette = new Set(
+  [...readFileSync(new URL('../../docs/palette.md', import.meta.url), 'utf8').matchAll(/#[0-9a-f]{3,8}\b/giu)]
+    .map((match) => match[0].toLowerCase()),
+)
+
+const insertAction = asNotebookGenerationActions({ actions: listNotebookActions() })
+  .find((action) => action.model === 'fal:minimax/h3-max/insert-video')!
+
+const original: GenerationReviewSource = {
+  cellId: '01900000-0000-7000-8000-0000000000b2',
+  address: 'b2',
+  type: 'video',
+  targetInput: 'video',
+  asset: {
+    artifactId: '01900000-0000-7000-8000-0000000009b2',
+    type: 'video',
+    mediaUrl: '/files/01900000-0000-7000-8000-0000000009b2/original.mp4',
+    thumbnailUrl: '/files/01900000-0000-7000-8000-0000000009b2/original.jpg',
+    duration: 9.04,
+  },
+}
+
+function insertBody(resume: number): string {
+  return renderToStaticMarkup(createElement(GenerationBody, {
+    actions: [insertAction],
+    busy: false,
+    draft: {
+      action: insertAction,
+      cell: {
+        id: '01900000-0000-7000-8000-0000000000b7',
+        type: 'generate_video',
+        slot: { row: 1, column: 6 },
+        prompt: 'The hooded figure steps out of the alley',
+        inputs: { generationMode: 'default', generationSettings: { start_time: 2, resume_time: resume, duration: 5 } },
+      },
+      connections: [{ sourceCellId: original.cellId, targetInput: 'video' }],
+      sourceCellIds: [original.cellId],
+      sourceAddresses: ['b2'],
+    },
+    modes: insertAction.inputContract.modes,
+    preview: null,
+    previewError: null,
+    previewLoading: false,
+    previewStale: false,
+    sources: [original],
+    sourceOptions: [],
+    estimateInPayload: false,
+    onActionChange: () => undefined,
+    onAddSource: () => undefined,
+    onModeChange: () => undefined,
+    onPromptChange: () => undefined,
+    onRefreshPreview: () => undefined,
+    onRemoveSource: () => undefined,
+    onSelectSource: () => undefined,
+    onSettingChange: () => undefined,
+  }))
+}
+
+function inOrder(html: string, parts: string[]): void {
+  const positions = parts.map((part) => {
+    const at = html.indexOf(part)
+    expect(at, part).toBeGreaterThan(-1)
+    return at
+  })
+  expect(positions).toEqual([...positions].sort((left, right) => left - right))
+}
+
+const splitSource: NotebookCell = {
+  id: '01900000-0000-7000-8000-0000000000b3',
+  type: 'video',
+  label: 'windshield',
+  slot: { row: 1, column: 2 },
+  outputArtifactId: '01900000-0000-7000-8000-0000000009b3',
+}
+
+const splitAsset: NotebookCellInspectorAsset = {
+  artifactId: '01900000-0000-7000-8000-0000000009b3',
+  id: '01900000-0000-7000-8000-0000000009b3',
+  type: 'video',
+  mediaUrl: '/files/01900000-0000-7000-8000-0000000009b3/original.mp4',
+  thumbnailUrl: '/files/01900000-0000-7000-8000-0000000009b3/thumb.jpg',
+  width: 1920,
+  height: 1080,
+  duration: 8,
+  audioInfo: null,
+}
+
+function splitInspector(endSeconds: number, error: string | null): string {
+  const split: NotebookCell = {
+    id: '01900000-0000-7000-8000-0000000000a7',
+    type: 'split_video',
+    label: 'split-a7',
+    slot: { row: 0, column: 6 },
+    operation: 'split_range',
+    provider: 'local',
+    tool: 'ffmpeg',
+    inputs: { startSeconds: 2, endSeconds },
+  }
+  const edge: NotebookEdge = {
+    id: '01900000-0000-7000-8000-0000000000e1',
+    source: splitSource.id,
+    target: split.id,
+    targetInput: 'video',
+  }
+  return renderToStaticMarkup(createElement(NotebookCellInspector, {
+    bookId: '01900000-0000-7000-8000-000000000002',
+    notebookId: '01900000-0000-7000-8000-000000000003',
+    cell: split,
+    cells: [split, splitSource],
+    edges: [edge],
+    asset: undefined,
+    cellAssets: new Map([[splitSource.id, splitAsset]]),
+    status: error ? 'error' : 'completed',
+    error,
+    busy: false,
+    deleting: false,
+    sourceVisible: false,
+    onUpdate: async () => undefined,
+    onSetInput: async () => undefined,
+    onRun: async () => undefined,
+    onDelete: async () => undefined,
+    onOpenFullscreen: () => undefined,
+  }))
+}
+
+describe('generation sheet layout', () => {
+  it('shows the insert editor as a monitor, stepped times and a cut track with amber handles', () => {
+    const html = insertBody(4)
+    inOrder(html, [
+      'aria-label="Insert scene timing"',
+      'class="confirm-stage insert-video-stage"',
+      'aria-label="Original video for insert"',
+      '>Replace from here<',
+      'class="insert-video-fields"',
+      '<span>Replace from</span> <small>(seconds)</small>',
+      'aria-label="Replace from 0.1 s earlier"',
+      'aria-label="Replace from 0.1 s later"',
+      'aria-label="New scene length 1 s later"',
+      'class="insert-video-tracks"',
+      'aria-label="Original: keep 0 to 2s, replace 2 to 4s, keep 4 to 9.04s"',
+      'class="insert-video-handles"',
+      'aria-label="Replace from slider"',
+      'aria-label="Resume original at slider"',
+      'Result: 12.04s.',
+    ])
+    const track = html.slice(html.indexOf('role="img" aria-label="Original:'), html.indexOf('class="insert-video-handles"'))
+    expect(track).not.toContain('type="range"')
+    expect(html).not.toContain('New scene length slider')
+    expect(html).toMatch(/class="insert-video-handles" style="width:75\.08\d*%;--insert-min:1\.625;--insert-max:9\.04;--insert-total:9\.04"/u)
+  })
+
+  it('marks every time invalid and keeps the summary out when the resume point comes first', () => {
+    const html = insertBody(1.8)
+    expect(html).toContain('data-invalid="true"')
+    expect(html).toContain('role="alert"')
+    expect(html).not.toContain('class="insert-video-summary"')
+  })
+
+  it('lays an action cell out as inputs, timing and runs above a footer with Delete', () => {
+    const html = splitInspector(6, 'ffmpeg exited with code 1\nEnd time exceeds the source duration')
+    inOrder(html, [
+      'class="inspector-executable-inputs"',
+      '<h3>Inputs</h3>',
+      'class="inspector-cell-form"',
+      'Start seconds',
+      'aria-label="Start 0.1 s earlier"',
+      'End seconds',
+      'Keeps 2s to 6s · a 4s clip',
+      'class="inspector-executable-runs"',
+      'Split again',
+      'Run failed',
+      'class="inspector-executable-foot"',
+      'Delete cell',
+    ])
+  })
+
+  it('offers to pull the end back to the source length when it runs past the clip', () => {
+    const html = splitInspector(30, null)
+    expect(html).toContain('End is past the end of @b3 (8s).')
+    expect(html).toContain('Set end to 8s')
+    expect(html).not.toContain('Keeps 2s')
+  })
+
+  it('keeps the restyled sheets on the palette and at readable sizes', () => {
+    for (const [path, css] of stylesheets) {
+      for (const [hex] of css.matchAll(/#[0-9a-f]{3,8}\b/giu)) {
+        expect(palette.has(hex.toLowerCase()), `${path} ${hex}`).toBe(true)
+      }
+      for (const [, size] of css.matchAll(/font-size: (\d+(?:\.\d+)?)px/gu)) {
+        expect(Number(size), `${path} font-size ${size}px`).toBeGreaterThanOrEqual(11)
+      }
+    }
+  })
+
+  it('gives touch screens 44px targets and phones 16px inputs', () => {
+    const [, generation] = stylesheets[0]!
+    const touch = generation.slice(generation.indexOf('@media (pointer: coarse) {'))
+    expect(touch).toMatch(/\.confirm-generation \.generation-review-settings input\[type='number'\] \{\s*min-height: 44px;/u)
+    const phone = generation.slice(generation.indexOf('@media (max-width: 600px) {'))
+    expect(phone).toMatch(/input\[type='number'\] \{\s*min-height: 44px;\s*font-size: 16px;/u)
+    const [, insert] = stylesheets[2]!
+    expect(insert).toMatch(/\.insert-video-editor \.insert-video-stepper > input \{\s*height: 46px;\s*font-size: 16px;/u)
+  })
+})

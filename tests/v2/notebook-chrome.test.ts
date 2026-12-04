@@ -9,6 +9,7 @@ const fullscreen = readFileSync(new URL('../../src/components/videobook/Notebook
 const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
 const postsCss = readFileSync(new URL('../../src/components/videobook/Posts.css', import.meta.url), 'utf8')
 const wired = readFileSync(new URL('../../src/components/videobook/NotebookWired.css', import.meta.url), 'utf8')
+const generationCss = readFileSync(new URL('../../src/components/videobook/confirm/bodies/GenerationBody.css', import.meta.url), 'utf8')
 
 function braceBlock(source: string, openAt: number): string {
   const bodyStart = source.indexOf('{', openAt)
@@ -302,65 +303,69 @@ describe('notebook chrome tokens', () => {
   })
 
   it('keeps the generation body responsive arrangements', () => {
-    const editor = rule(css, '.confirm-generation')
+    const editor = rule(generationCss, '.confirm-generation')
     expect(declaration(editor, 'grid-template-areas').replace(/\s+/g, ' '))
       .toBe(`'inputs editor source'`)
-    const source = rule(css, ".confirm-generation[data-view='source']")
+    expect(declaration(editor, 'grid-template-columns').replace(/\s+/g, ' '))
+      .toBe('var(--generation-review-inputs-width) minmax(0, 1fr) var(--generation-review-payload-width)')
+    const source = rule(generationCss, ".confirm-generation[data-view='source']")
     expect(declaration(source, 'grid-template-areas').replace(/\s+/g, ' '))
       .toBe(`'inputs dolt mcp'`)
     expect(declaration(source, 'grid-template-columns'))
       .toBe('var(--generation-review-inputs-width) minmax(0, 1fr) minmax(0, 1fr)')
-    expect(declaration(editor, '--generation-review-inputs-width')).toBe('152px')
-    expect(declaration(rule(css, ".confirm-generation[data-inputs='slots']"), '--generation-review-inputs-width')).toBe('264px')
-    const tablet = braceBlock(css, css.indexOf('@media (max-width: 1180px) {'))
-    expect(declaration(rule(tablet, '.confirm-generation'), 'grid-template-columns'))
-      .toBe('var(--generation-review-inputs-width) minmax(0, 1.2fr) minmax(0, 1fr)')
-    expect(declaration(rule(tablet, ".confirm-generation[data-view='source']"), 'grid-template-areas').replace(/\s+/g, ' '))
-      .toBe(`'inputs dolt mcp'`)
-    const mobile = braceBlock(css, css.indexOf('@media (max-width: 900px) {'))
-    expect(declaration(rule(mobile, '.confirm-generation'), 'grid-template-columns'))
+    expect(declaration(editor, '--generation-review-inputs-width')).toBe('minmax(220px, min(22%, 300px))')
+    expect(declaration(rule(generationCss, ".confirm-generation[data-inputs='slots']"), '--generation-review-inputs-width'))
+      .toBe('minmax(240px, min(26%, 360px))')
+    expect(declaration(editor, '--generation-review-payload-width')).toBe('minmax(260px, min(28%, 380px))')
+    const touch = braceBlock(generationCss, generationCss.indexOf('@media (pointer: coarse) and (min-width: 901px) {'))
+    expect(declaration(rule(touch, ".confirm-generation[data-view='form']"), 'grid-template-areas').replace(/\s+/g, ' '))
+      .toBe(`'inputs editor' 'inputs source'`)
+    const folded = braceBlock(generationCss, generationCss.indexOf('@media (pointer: coarse), (max-width: 900px) {'))
+    expect(declaration(
+      rule(folded, ".confirm-generation[data-view='form'] > .generation-review-source-section:not([data-open='true']) > .generation-review-json"),
+      'display',
+    )).toBe('none')
+    const narrow = braceBlock(generationCss, generationCss.indexOf('@media (max-width: 900px) {'))
+    expect(declaration(rule(narrow, '.confirm-generation'), 'grid-template-columns'))
       .toBe('minmax(0, 1fr)')
-    expect(declaration(rule(mobile, ".confirm-generation[data-view='source']"), 'grid-template-areas').replace(/\s+/g, ' '))
+    expect(declaration(rule(narrow, '.confirm-generation'), 'align-self')).toBe('start')
+    expect(declaration(rule(narrow, ".confirm-generation[data-view='source']"), 'grid-template-areas').replace(/\s+/g, ' '))
       .toBe(`'inputs' 'dolt' 'mcp'`)
+    expect(css).not.toContain('.confirm-generation')
   })
 
-  it('sizes compact generation review source cards from a shared token', () => {
-    const review = rule(css, '.confirm-generation')
+  it('sizes generation review source cards from a shared token', () => {
+    const review = rule(generationCss, '.confirm-generation')
     expect(pixelCount(
       declaration(review, '--generation-review-source-preview-size'),
-    )).toBe(56)
-    const preview = rule(css, '.generation-review-source-preview')
+    )).toBe(48)
+    const preview = rule(generationCss, '.generation-review-source-preview')
     expect(declaration(preview, 'min-height'))
       .toBe('var(--generation-review-source-preview-size)')
     const media = rule(
-      css,
+      generationCss,
       '.generation-review-source-preview > .media-library-asset-placeholder',
     )
     expect(declaration(media, 'height'))
       .toBe('var(--generation-review-source-preview-size)')
-    expect(declaration(media, 'object-fit')).toBe('contain')
-    const cardCap = 'calc(var(--generation-review-source-preview-size) + 33px)'
-    expect(declaration(rule(css, '.generation-review-text-input'), 'min-height'))
-      .toBe(cardCap)
-    expect(declaration(rule(css, '.generation-review-source-add'), 'min-height'))
+    expect(declaration(media, 'object-fit')).toBe('cover')
+    expect(declaration(rule(generationCss, '.generation-review-text-input'), 'min-height'))
+      .toBe('64px')
+    expect(declaration(rule(generationCss, '.generation-review-source-add'), 'min-height'))
       .toBe('40px')
   })
 
-  it('lets the generation settings box grow or scroll instead of clipping', () => {
-    expect(declaration(rule(css, '.confirm-generation'), 'grid-template-rows'))
+  it('lets the generation settings grow instead of clipping', () => {
+    expect(declaration(rule(generationCss, '.confirm-generation'), 'grid-template-rows'))
       .toBe('auto')
-    const settings = rule(css, '.generation-review-settings')
-    // 132px fits a whole provider default, so 'Default · adaptive' and
-    // 'Output format' stop truncating in a 328px column.
+    const settings = rule(generationCss, '.generation-review-settings')
     expect(declaration(settings, 'grid-template-columns'))
-      .toBe('repeat(auto-fit, minmax(min(100%, 132px), 1fr))')
+      .toBe('repeat(auto-fit, minmax(min(100%, 150px), 1fr))')
     expect(declaration(settings, 'min-height')).toBe('0')
-    expect(declaration(settings, 'overflow')).toBe('auto')
-    const section = rule(css, '.generation-review-settings-section')
+    expect(settings).not.toContain('overflow')
+    const section = rule(generationCss, '.generation-review-settings-section')
     expect(declaration(section, 'grid-template-rows')).toBe('minmax(0, 1fr)')
-    const primary = rule(css, '.inspector-generation-primary')
-    expect(declaration(primary, 'grid-template-columns'))
-      .toBe('repeat(auto-fit, minmax(112px, 1fr))')
+    expect(css).not.toContain('.inspector-generation-primary')
   })
 
   it('drops the UA outline on the notebook canvas without a global * focus wipe', () => {

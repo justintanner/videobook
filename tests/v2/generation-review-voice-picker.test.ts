@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ConfirmSheet } from '../../src/components/videobook/confirm/ConfirmSheet'
 import { GenerationBody, type GenerationReviewSource } from '../../src/components/videobook/confirm/bodies/GenerationBody'
+import { GenerationEstimate } from '../../src/components/videobook/confirm/bodies/GenerationEstimate'
 import { applyPreviewPlaceholderUrls } from '../../server/src/preview-payload.js'
 import { generationValidation } from '../../src/videobook/confirm-validation'
 import {
@@ -103,7 +104,7 @@ function renderReview(
   previewStale = false,
 ): string {
   // The body renders inside the shared confirm sheet, exactly as App does,
-  // so the Apply button and the status slot come from the shell.
+  // so the Apply button, the status slot and the estimate come from the shell.
   const body = createElement(GenerationBody, {
     actions: [ttsAction],
     busy: false,
@@ -115,6 +116,7 @@ function renderReview(
     previewStale,
     sources: [],
     sourceOptions: [],
+    estimateInPayload: false,
     ...(catalog ? { voiceCatalog: catalog } : {}),
     onActionChange: () => undefined,
     onAddSource: () => undefined,
@@ -130,6 +132,13 @@ function renderReview(
     ariaLabel: 'Generation action review',
     busy: false,
     children: body,
+    cost: createElement(GenerationEstimate, {
+      preview,
+      loading: false,
+      stale: previewStale,
+      error: null,
+      placement: 'footer',
+    }),
     kind: 'generation',
     tag: 'GENERATION',
     title: 'Generate audio as @a1',
@@ -228,7 +237,11 @@ describe('GenerationBody voice picker', () => {
     expect(html).not.toContain('class="confirm-sheet-apply" disabled=""')
   })
 
-  it('states that a fal historical quote is a per-call average in the payload header', () => {
+  function footerOf(html: string): string {
+    return html.slice(html.indexOf('<footer class="confirm-sheet-foot'), html.indexOf('</footer>'))
+  }
+
+  it('states that a fal historical quote is a per-call average in the sheet footer', () => {
     const html = renderReview(speechDraft(), undefined, {
       estimate: {
         usd: 0.32,
@@ -236,15 +249,17 @@ describe('GenerationBody voice picker', () => {
         warnings: ["fal pricing estimate for 'minimax/h3-max/extend-video' is fal's historical average per call x 1; it ignores this request's payload"],
       },
     })
+    const footer = footerOf(html)
 
-    expect(html).toContain('aria-label="Estimate"')
-    expect(html).toContain('<strong>$0.32</strong>')
-    expect(html).toContain('<em>Per-call average, not this request&#x27;s price</em>')
+    expect(footer).toContain('class="confirm-sheet-cost"')
+    expect(footer).toContain('aria-label="Estimate" title="Per-call average, not this request&#x27;s price"')
+    expect(footer).toContain('<small>avg</small><strong>$0.32</strong><small class="generation-review-estimate-unit">per call</small>')
+    expect(html.match(/aria-label="Estimate"/g)).toHaveLength(1)
     expect(html).not.toContain('at least')
     expect(html).not.toContain('Updating')
   })
 
-  it('shows an H3 Max per-second floor as at least the quote, with the reason fal can bill more, in the payload header', () => {
+  it('shows an H3 Max per-second floor as at least the quote, with the reason fal can bill more, in the sheet footer', () => {
     const html = renderReview(speechDraft(), undefined, {
       estimate: {
         usd: 1.6,
@@ -252,10 +267,45 @@ describe('GenerationBody voice picker', () => {
         warnings: ["fal 'minimax/h3-max/extend-video': prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted, so this estimate is a lower bound"],
       },
     })
+    const footer = footerOf(html)
 
-    expect(html).toContain('<small>at least</small><strong>$1.60</strong><small>USD</small>')
-    expect(html).toContain('<em>Prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted</em>')
-    expect(html).toContain('title="Prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted"')
+    expect(footer).toContain('<small>at least</small><strong>$1.60</strong><small class="generation-review-estimate-unit">USD</small>')
+    expect(footer).toContain('title="Prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted"')
+  })
+
+  it('keeps the quote and its caption in the payload heading when no sheet footer shows it', () => {
+    const html = renderToStaticMarkup(createElement(GenerationBody, {
+      actions: [ttsAction],
+      busy: false,
+      draft: speechDraft(),
+      modes: ttsAction.inputContract.modes,
+      preview: {
+        estimate: {
+          usd: 1.6,
+          currency: 'USD',
+          warnings: ["fal 'minimax/h3-max/extend-video': prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted, so this estimate is a lower bound"],
+        },
+      },
+      previewError: null,
+      previewLoading: false,
+      previewStale: false,
+      sources: [],
+      sourceOptions: [],
+      onActionChange: () => undefined,
+      onAddSource: () => undefined,
+      onModeChange: () => undefined,
+      onPromptChange: () => undefined,
+      onRefreshPreview: () => undefined,
+      onRemoveSource: () => undefined,
+      onSelectSource: () => undefined,
+      onSettingChange: () => undefined,
+    }))
+    const heading = html.slice(html.indexOf('aria-label="Payload"'), html.indexOf('class="generation-review-json"'))
+
+    expect(heading).toContain('data-placement="payload"')
+    expect(heading).toContain('<small>at least</small><strong>$1.60</strong><small class="generation-review-estimate-unit">USD</small>')
+    expect(heading).toContain('<em>Prices the requested seconds only; reference tokens beyond the included 4,096 ($0.02 per 1,000) are not counted</em>')
+    expect(heading).toContain('class="generation-review-payload-toggle" aria-expanded="false"')
   })
 })
 
