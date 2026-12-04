@@ -18,10 +18,14 @@ interface MediaProcessOptions {
 }
 
 export const H264_MEDIUM = ["-c:v", "libx264", "-preset", "medium", "-crf", "23", "-profile:v", "high", "-level:v", "4.0", "-pix_fmt", "yuv420p"];
-export const H264_VISUALLY_LOSSLESS = [
-  "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-pix_fmt", "yuv420p",
-  "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",
-];
+export function h264VisuallyLossless(source: ProbeResult): string[] {
+  const timeBase = source.videoStream?.timeBase;
+  return [
+    "-c:v", "libx264", "-preset", "slow", "-crf", "12", "-pix_fmt", "yuv420p",
+    "-fps_mode:v", "passthrough",
+    ...(timeBase ? ["-enc_time_base:v", `${timeBase.numerator}:${timeBase.denominator}`] : []),
+  ];
+}
 // `-ac 2` downmixes any source to stereo. The native `aac` encoder rejects
 // >2-channel layouts (e.g. 5.1 sources fail with "Unsupported channel layout
 // '6 channels'"), and stereo is the right delivery format for videocity's

@@ -6,7 +6,7 @@ import { BOOK_AUTOMATION_PAUSED_KEY, findPrimaryMediaFile, type Engine, type Not
 import { getApiKey } from "../api-key.js";
 import type { BookManager } from "../book-manager.js";
 import { appendDiagnostic } from "../diagnostics.js";
-import { AUDIO_OPTS, H264_VISUALLY_LOSSLESS, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { AUDIO_OPTS, h264VisuallyLossless, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { sourceCredit } from "../graphics/credit.js";
 import { bookWatermarkProfile } from "../graphics/service.js";
 import { describeFalError, falResponseError } from "../jobs/_fal-shared.js";
@@ -308,13 +308,14 @@ async function ensureTrimmedClip(input: {
   if (!sourcePath) throw new Error(`Source video bytes missing for ${sourceArtifactId}`);
 
   const trimmedArtifactId = input.trimmedArtifactId;
+  const sourceProbe = await probeVideo(sourcePath, { signal });
 
   const scratch = await mkdtemp(join(tmpdir(), "videobook-remake-trim-"));
   try {
     const trimmedPath = join(scratch, "trimmed.mp4");
     await runFfmpeg([
       "-y", "-ss", String(start), "-i", sourcePath, "-t", String(durationSec),
-      "-map", "0:v:0", "-map", "0:a:0?", ...H264_VISUALLY_LOSSLESS, ...AUDIO_OPTS,
+      "-map", "0:v:0", "-map", "0:a:0?", ...h264VisuallyLossless(sourceProbe), ...AUDIO_OPTS,
       "-movflags", "+faststart", trimmedPath,
     ], { signal });
     const written = await dayEngine.files.writeFromPath(trimmedArtifactId, "original.mp4", trimmedPath);

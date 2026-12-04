@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import sharp from "sharp";
 import { displayDimensions } from "../captions/geometry.js";
-import { AUDIO_OPTS, H264_MEDIUM, H264_VISUALLY_LOSSLESS, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { AUDIO_OPTS, H264_MEDIUM, h264VisuallyLossless, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import type { ProbeResult } from "../ffmpeg.js";
 import type { GraphicsTransitionFrames } from "./render-stills.js";
 import type { ResolvedGraphicsTiming } from "./timing.js";
@@ -225,7 +225,7 @@ export async function burnGraphics(input: GraphicsBurnInput): Promise<void> {
       "-filter_complex", burnFilter(placed, input.probe, frame, framing),
       "-map", "[vout]",
       "-map", "0:a?",
-      ...(input.quality === "visually-lossless" ? H264_VISUALLY_LOSSLESS : H264_MEDIUM),
+      ...(input.quality === "visually-lossless" ? h264VisuallyLossless(input.probe) : H264_MEDIUM),
       ...AUDIO_OPTS,
       input.outputPath,
     ], { signal: input.signal });

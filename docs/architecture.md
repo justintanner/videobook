@@ -46,7 +46,7 @@ An image layer with `role: "logo"` is the video's logo: `video_graphics` `set_lo
 
 The `video_graphics` tool (one `op` argument, including `apply_template` for up to 50 videos) backs the editor (`src/videobook/useGraphicsEditor.ts`, `src/components/videobook/graphics/`); chat opens the editor through the `show_graphics` view action, and `apply_watermark` and goal finishing (with a short's burned title) burn their watermark through the same renderer.
 
-The nightly remake selects the graphics renderer's visually lossless H.264 setting (CRF 12, slow preset). Its reference trim uses the same encoder settings and passes through source frame timestamps. Other graphics renders use CRF 23 and the medium preset.
+The nightly remake selects the graphics renderer's visually lossless H.264 setting (CRF 12, slow preset). Its reference trim uses the same encoder settings and passes through source frame timestamps. Both encode in the source stream's own time base, given as a ratio (`-enc_time_base:v 1:15360`): the bundled ffmpeg 6.0 rejects `demux`, and ffmpeg 9 rejects `-1`. Other graphics renders use CRF 23 and the medium preset.
 
 ## Generation memory
 
