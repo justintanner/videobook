@@ -1,4 +1,4 @@
-import { asString, recordValue } from './value-decoders'
+import { asString, recordValue } from './value-decoders.js'
 
 const EXPORT_SEQUENCE_USAGE = 'Usage: /export --aspect 16:9|9:16|1:1 --captions burned|sidecar|omit'
 
