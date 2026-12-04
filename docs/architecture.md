@@ -16,6 +16,8 @@ The client compiles with `tsconfig.app.json`, the Vite config with `tsconfig.nod
 
 ## Notebook layout: causal stages
 
+When an existing book opens or an archive is imported, the server first deletes both retired goal stores. If either deletion fails, the book stays closed. The server then removes goal cells and their edges, goal lineage, remix preferences, assembly and reference caches, quality attempts, goal analysis components and their entries in shared indexes. It also deletes saved music analysis, section and sequence rhythm metadata. Surviving cells keep their slots, ordinary inputs, media files and provenance files. If a later operation fails, the server logs the failure and opens the book. The next open retries until the last deletion succeeds and the server sets `application.cleanups.goals-music.v1`. New books start with that setting. Listing the library does not scan books for cleanup.
+
 The layout model lives in `server/src/notebook-rounds.ts`, with `server/src/notebook-rounds-arrange.ts` for Clean/`relayout_notebook` and `server/src/notebook-rounds-placement.ts` for incremental placement of new cells.
 
 `notebookRoundsModel()` builds the causal lineage graph from explicit `NotebookEdge`s, take ownership (`producerCellId` / `media` edges), derived lineage (`sourceCellId`, `sourceArtifactId`, `post.source`), and historical per-take `inputs.runInputs`. It derives the generator dependency DAG across stages, takes, and intermediate derived cells, then topologically orders upstream generator stages strictly before downstream consumers (breaking ties chronologically by earliest take ID, with unrun generators placed after run stages).

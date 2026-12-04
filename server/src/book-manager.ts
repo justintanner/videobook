@@ -14,6 +14,7 @@ import {
   type BookIndexEntry,
 } from "./book-probe.js";
 import { logger } from "./logger.js";
+import { cleanRetiredGoalAndMusicData, markGoalMusicCleanupComplete } from "./retired-goal-music-cleanup.js";
 import {
   createEngine,
   BOOK_AUTOMATION_PAUSED_KEY,
@@ -385,6 +386,7 @@ export class BookManager {
       }
       const paused = engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, true);
       if (!paused.ok) throw new Error(paused.error.message);
+      await cleanRetiredGoalAndMusicData(engine);
       markBookImported(engine);
       engine.close();
       engine = undefined;
@@ -460,6 +462,7 @@ export class BookManager {
       await mkdir(temporaryRoot, { recursive: false });
       temporaryEngine = this.createEngine(temporaryRoot, slug);
       await temporaryEngine.ready;
+      markGoalMusicCleanupComplete(temporaryEngine);
       const audioTracks = temporaryEngine.sequences.getPrimary().tracks.filter((track) => track.kind === "audio");
       for (const track of audioTracks.slice(1)) {
         const removed = await temporaryEngine.sequences.removeTrack(track.trackId);
@@ -842,6 +845,7 @@ export class BookManager {
       if (managed.bookId !== bookId) {
         throw new Error(`Directory ${bookId} holds the catalog of book ${managed.bookId} (${managed.name}); move it to ${this.bookRoot(managed.bookId)}`);
       }
+      await cleanRetiredGoalAndMusicData(engine);
       this.books.set(managed.bookId, managed);
       this.index.delete(bookId);
       this.incompatibleSchemas.delete(bookId);

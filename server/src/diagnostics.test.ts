@@ -87,6 +87,13 @@ describe("private runtime diagnostics", () => {
     expect(diagnosticRecord("mcp", { tool: "invalid_name\n" })).toEqual({ event: "mcp" });
   });
 
+  it("identifies a failed cleanup key without logging free text from book data", () => {
+    const cleanupKey = `analysis.index.${ID}`;
+    expect(diagnosticRecord("book-cleanup-failed", { bookId: ID, cleanupKey })).toEqual({ event: "book-cleanup-failed", bookId: ID, cleanupKey });
+    expect(diagnosticRecord("book-cleanup-failed", { cleanupKey: `music.rhythm.${PRIVATE}` }).cleanupKey).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(diagnosticRecord("mcp", { cleanupKey })).toEqual({ event: "mcp" });
+  });
+
   it.each(["diagnostic_failure", "semantic_index"])("preserves full %s job errors while persisting only safe diagnostics", async (type) => {
     const current = await open();
     const artifact = value(await current.artifacts.create("image", "Private asset title"));

@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { ENGINE_ERROR_CODES, type Engine } from "videobook-engine";
 
 const EVENTS = [
   "mcp", "server-listening", "shutdown-complete", "shutdown-failed", "startup-failed",
-  "book-open", "book-open-slow", "book-open-failed", "book-catalog-gc", "provider-poll-failed", "machgen-billing-failed",
+  "book-open", "book-open-slow", "book-open-failed", "book-cleanup-failed", "book-catalog-gc", "provider-poll-failed", "machgen-billing-failed",
   "ace-server-exited", "scheduled-post-failed", "scheduled-post-rearm-failed",
   "generation-record-failed", "generation-update-failed", "generation-list-failed",
   "provider-task-record-failed", "har-capture-failed",
@@ -43,6 +44,7 @@ export function registerDiagnosticName(kind: keyof typeof names, name: string): 
 }
 
 export interface DiagnosticFields {
+  cleanupKey?: string;
   error?: unknown;
   errorCode?: string;
   bookId?: string;
@@ -96,6 +98,24 @@ export function diagnosticErrorCode(error: unknown): string {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CLEANUP_KEYS = new Set([
+  "notebooks", "artifact_metadata", "book_metadata", "runtime_settings", "goal-generation-lineage",
+  "application.goal.remix-preferences.v1", "application.cleanups.goals-music.v1",
+]);
+const CLEANUP_FAMILIES = new Set([
+  "goal.assembly", "goal.reference", "goal.quality.attempt", "analysis.goal-source-evidence",
+  "analysis.goal-output-quality", "analysis.index", "music.analysis", "music.sections", "music.rhythm",
+]);
+
+function diagnosticCleanupKey(key: string): string {
+  if (CLEANUP_KEYS.has(key)) return key;
+  const dot = key.lastIndexOf(".");
+  const suffix = key.slice(dot + 1);
+  const isId = (suffix.length === 36 && UUID.test(suffix)) || /^[0-9a-f]{64}$/.test(suffix);
+  if (CLEANUP_FAMILIES.has(key.slice(0, dot)) && isId) return key;
+  return `sha256:${createHash("sha256").update(key).digest("hex")}`;
+}
+
 const UUID_FIELDS = ["bookId", "assetId", "artifactId", "notebookId", "cellId", "outputCellId",
   "generationId", "scheduleId", "operationId", "runId"] as const;
 const NUMBER_FIELDS = ["durationMs", "bytesBefore", "bytesAfter", "count", "limit", "warningCount", "targetFps", "inputTokens", "outputTokens"] as const;
@@ -111,6 +131,8 @@ const ENUM_FIELDS = {
 
 export function diagnosticRecord(event: DiagnosticEvent, fields: DiagnosticFields = {}): Record<string, unknown> {
   const result: Record<string, unknown> = { event: events.has(event) ? event : "unknown-event" };
+  const cleanupKey = ownValue(fields, "cleanupKey");
+  if (event === "book-cleanup-failed" && typeof cleanupKey === "string") result.cleanupKey = diagnosticCleanupKey(cleanupKey);
   for (const key of UUID_FIELDS) {
     const value = ownValue(fields, key);
     if (typeof value === "string" && value.length === 36 && UUID.test(value)) result[key] = value;
