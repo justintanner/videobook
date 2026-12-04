@@ -8,6 +8,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { MVP_CONTRACT_VERSION, type EditIntent, type EditOperation, type Sequence, type SequenceClip } from 'videobook-engine'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
+import { parseExportSequenceCommand } from '../../src/videobook/export-sequence-command.js'
 import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
@@ -211,11 +212,15 @@ describe('timeline endpoints over HTTP MCP', () => {
     expect(amplitude(tail, 880)).toBeLessThan(0.001)
   })
 
-  it('exports the trimmed duration after editing audio fades', async () => {
+  it('exports a trimmed captionless timeline with audio fades using the default export settings', async () => {
     const { audioId } = await setup()
     await edit([trim(primaryClips(await sequence())[0]!)])
-    await edit([{ kind: 'set-clip-audio', clipId: audioId, audio: { gainDb: 20 * Math.log10(0.4), muted: false, fadeInFrames: 6, fadeOutFrames: 6 } }])
-    const settings = { sequence_revision: 'current', orientation: 'landscape', captions: 'omit' }
+    const current = await edit([{ kind: 'set-clip-audio', clipId: audioId, audio: { gainDb: 20 * Math.log10(0.4), muted: false, fadeInFrames: 6, fadeOutFrames: 6 } }])
+    expect(current.captions).toHaveLength(0)
+    const defaults = parseExportSequenceCommand([], current.sequenceId)
+    if (!defaults.ok) throw new Error(defaults.message)
+    expect(defaults.captions).toBe('burn-in')
+    const settings = { sequence_revision: 'current', orientation: defaults.orientation, captions: defaults.captions }
     const validation = await call<{ revision: string }>('validate_sequence_export', settings)
     await call('enqueue_sequence_export', { ...settings, sequence_revision: validation.revision, confirm: true })
     await idle()

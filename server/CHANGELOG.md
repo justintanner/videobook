@@ -19,6 +19,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Timeline Export now renders video and audio when the sequence has no caption cues and burn-in is selected.
 - Overlapping `restore_archive_clips` calls into the same book restore each clip once instead of twice.
 - Replacing a failed research download with a substitute removes the failed rank's leftover `#N notes` cell and repacks the remaining notes below the clips, while keeping the replacement lines and table rows in the Trending summary.
 - Nightly remakes check the fal key before paid analysis and stop immediately when HeyGen refuses a submission. Final provider errors release the day book for retention. Status breaks out remake analysis and generation costs, and on-demand remakes report the local spend night. `trending_research op=remake_history` checks a saved receipt for free, and `videobook doctor` shows the latest lookup result.

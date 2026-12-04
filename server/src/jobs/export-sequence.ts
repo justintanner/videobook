@@ -356,9 +356,10 @@ export function registerExportSequenceJob(engine: Engine): void {
     const outputFilename = "original.mp4";
     const outputPath = join(workspace, outputFilename);
     const captionPath = join(workspace, "captions.vtt");
+    const burnCaptions = request.captions === "burn-in" && sequence.captions.length > 0;
     try {
       const resolved = await resolveClips(engine, sequence, workspace, context.signal);
-      if (request.captions !== "omit") {
+      if (burnCaptions || request.captions === "sidecar") {
         await writeFile(captionPath, webVtt(sequence), "utf8");
       }
       await runFfmpeg(buildSequenceFfmpegArgs(
@@ -367,7 +368,7 @@ export function registerExportSequenceJob(engine: Engine): void {
         width,
         height,
         outputPath,
-        request.captions === "burn-in" ? captionPath : undefined,
+        burnCaptions ? captionPath : undefined,
       ), { signal: context.signal });
       const label = `final-${request.orientation}-${request.captions}-${request.sequenceRevision.slice(0, 8)}`;
       const existing = engine.artifacts.list().find((artifact) =>
