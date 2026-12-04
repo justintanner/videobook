@@ -315,7 +315,7 @@ describe("chat routing catalog", () => {
     expect(prompt).toContain("chain generate_audio with audio_mix");
     expect(prompt).toContain("an exploratory read will end the turn");
     expect(prompt).toContain("additional_asset_ids");
-    expect(prompt).toContain("media_context is an optional single object");
+    expect(prompt).not.toContain("plan_chat_command");
     expect(prompt).not.toContain("\n- chat:");
   });
 
@@ -417,16 +417,16 @@ describe("video join routing", () => {
     })),
   };
 
-  it("reroutes a four-clip splice away from plan_chat_command media_context arrays", () => {
+  it("reroutes a four-clip splice away from media_context arrays", () => {
     const routed = applyVideoJoinRoute({
       query: "splice together these 4 video clips",
-      tool: "plan_chat_command",
+      tool: "generate_video",
       params: {
         actor: "user",
         prompt: "splice together these 4 video clips",
         media_context: clipIds.map((artifact_id) => ({ artifact_id })),
       },
-      message: "Planning chat command.",
+      message: "Generating video.",
       assetContext: [],
     });
     expect(routed.tool).toBe("splice_video");
@@ -442,7 +442,7 @@ describe("video join routing", () => {
   it("uses notebook mention order for a concat request", () => {
     const routed = applyVideoJoinRoute({
       query: "concat @a1 @a2 @a3 @a4",
-      tool: "plan_chat_command",
+      tool: "generate_video",
       params: { prompt: "concat @a1 @a2 @a3 @a4" },
       message: "",
       assetContext: [],

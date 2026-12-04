@@ -331,7 +331,6 @@ import { useNotebookViewport } from '@/videobook/useNotebookViewport'
 import { resolveMusicVideoCommandAsset } from '@/videobook/music-video-command'
 import { composerGoal, goalGenerationMarks } from '@/videobook/goals'
 import { useVideoGoals } from '@/videobook/use-video-goals'
-import { parseSequenceSlashCommand } from '@/videobook/sequence-slash-command'
 import { exportValidationMessage, parseExportSequenceCommand } from '@/videobook/export-sequence-command'
 import { parseTrackAddCommand } from '@/videobook/track-add-command'
 import { resolvePlaySlot } from '@/videobook/play-command'
@@ -5915,7 +5914,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
   const replanCommandPlan = async (name: string, value: unknown) => {
     const editor = pendingCommandPlan?.editor
-    const schema = editor ? commandPlanEditorSchema(editor, workspaceActions.find((entry) => entry.command === editor.command)) : null
+    const schema = editor ? commandPlanEditorSchema(workspaceActions.find((entry) => entry.command === editor.command)) : null
     if (!editor || !schema) return
     const next: CommandPlanEditor = { ...editor, values: { ...editor.values, [name]: value }, error: undefined }
     setPendingCommandPlan((current) => current && { ...current, editor: next })
@@ -8714,16 +8713,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         await openWorkspaceActions(advertisedAction?.id ?? advertisedCommand?.workspaceActionId, values, undefined, undefined, chat)
         return { ok: true, message: 'Action options opened' }
       }
-      const sequenceSlash = parseSequenceSlashCommand(commandToken, restParts, {
-        sequence,
-        assets,
-        mentionAssets: commandMentionAssets,
-      })
-      if (sequenceSlash.handled) {
-        if (!sequenceSlash.ok) return sequenceSlash
-        const params = selectCommandForInput(commands, commandToken, rest)?.params ?? []
-        return await prepareSequenceEdit(sequenceSlash.request, 'slash', chat, commandPlanEditor(commandToken, params, restParts))
-      }
       if (commandToken === '/extract-audio') {
         if (!notebook || restParts.length !== 1) {
           return { ok: false, message: 'Usage: /extract-audio @video' }
@@ -10084,7 +10073,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (pendingCommandPlan) {
       const plan = pendingCommandPlan.plan
       const planEditorSchema = pendingCommandPlan.editor
-        ? commandPlanEditorSchema(pendingCommandPlan.editor, workspaceActions.find((action) => action.command === pendingCommandPlan.editor?.command))
+        ? commandPlanEditorSchema(workspaceActions.find((action) => action.command === pendingCommandPlan.editor?.command))
         : null
       const previews = Object.values(pendingCommandPlan.previews)
       const warningCount = previews.reduce(

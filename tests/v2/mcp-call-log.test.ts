@@ -27,15 +27,15 @@ function render(log: McpCallLog): string {
 
 describe('mcp call log', () => {
   it('keeps every call as its own row instead of replacing the newest', () => {
-    const log = started(started(emptyMcpCallLog, 1, 'plan_chat_command'), 2, 'chain')
-    expect(log.calls.map((call) => call.tool)).toEqual(['plan_chat_command', 'chain'])
+    const log = started(started(emptyMcpCallLog, 1, 'splice_video'), 2, 'chain')
+    expect(log.calls.map((call) => call.tool)).toEqual(['splice_video', 'chain'])
     expect(mcpCallsRunning(log)).toBe(2)
     expect(log.calls.every((call) => call.phase === 'running' && !call.expanded)).toBe(true)
   })
 
   it('settles one call without disturbing the other in flight', () => {
     const log = settleMcpCall(
-      started(started(emptyMcpCallLog, 1, 'plan_chat_command'), 2, 'chain'),
+      started(started(emptyMcpCallLog, 1, 'splice_video'), 2, 'chain'),
       1,
       { phase: 'done', elapsedMs: 842, detail: '' },
     )
@@ -139,9 +139,9 @@ describe('mcp call rows', () => {
   })
 
   it('shows a readable action with details in a native popover', () => {
-    const html = render(started(emptyMcpCallLog, 1, 'plan_chat_command', { prompt: 'pan @a3' }))
+    const html = render(started(emptyMcpCallLog, 1, 'chat', { prompt: 'pan @a3' }))
     expect(html).toContain('class="mcp-call mcp-call-running"')
-    expect(html).toContain('>Planning chat command<')
+    expect(html).toContain('>Routing chat<')
     expect(html).toContain('aria-expanded="false"')
     expect(html).toContain('>working<')
     expect(html).toContain('popover="auto"')

@@ -196,10 +196,6 @@ function formatHistoryForPrompt(lines: ChatLogEntry[]): string {
   return `Recent conversation:\n${formatted.join("\n")}`;
 }
 
-function isMediaContextObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function stripAssetToken(value: string): string {
   return value.replace(/^@/u, "").trim();
 }
@@ -226,17 +222,6 @@ export function normalizeChatRoutedParams(
 ): Record<string, unknown> {
   const params: Record<string, unknown> = { ...source };
   if (tool === "download_video") return { url: source.url };
-  if (tool === "plan_chat_command") {
-    const context = params.media_context;
-    if (Array.isArray(context)) {
-      if (context.length === 1 && isMediaContextObject(context[0])) {
-        params.media_context = context[0];
-      } else {
-        delete params.media_context;
-      }
-    }
-    return params;
-  }
   if (tool === "chain") {
     if ("steps" in params) params.steps = ensureChainStepIds(params.steps);
     return params;

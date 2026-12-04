@@ -50,6 +50,13 @@ describe('workspace action launcher with real endpoints', () => {
     return resultValue(await client.callTool({ name, arguments: { book_id: bookId, ...args } }))
   }
 
+  async function commitClipEdit(edit: Record<string, unknown>): Promise<void> {
+    const plan = record(await call('plan_sequence_edit', { source_surface: 'ui', actor: 'actions-e2e', edits: [edit] }))!
+    const intent = record((plan.stages as Record<string, unknown>[])[0])!.intent
+    const preview = record(await call('preview_edit_intent', { intent }))!
+    await call('commit_edit_intent', { intent, preview_hash: preview.previewHash })
+  }
+
   async function originalImageFile(): Promise<string> {
     const manifest = record(await call('asset_manifest', { asset_id: imageId }))!
     const filename = (manifest.files as Record<string, unknown>[]).find(file => /^original\.(?:png|jpe?g)$/u.test(String(file.name)))?.name
@@ -331,9 +338,9 @@ describe('workspace action launcher with real endpoints', () => {
     })).toBe(true)
     await search.fill('')
     await page.screenshot({ path: '/tmp/videobook-actions-desktop.png' })
-    await search.fill('/unassign')
+    await search.fill('/copy-video')
     expect(await options.count()).toBe(1)
-    expect(await options.first().getAttribute('data-command')).toBe('/delete')
+    expect(await options.first().getAttribute('data-command')).toBe('/copy')
     await search.fill('/status')
     expect(await page.locator('[data-command="/activity"]').count()).toBe(1)
   })
@@ -417,8 +424,8 @@ describe('workspace action launcher with real endpoints', () => {
       const parent = element.parentElement!.getBoundingClientRect()
       return rect.top >= parent.top && rect.bottom <= parent.bottom
     })).toBe(true)
-    await input.fill('/unassign')
-    expect(await page.locator('.command-suggestions strong').allTextContents()).toContain('/delete')
+    await input.fill('/copy-video')
+    expect(await page.locator('.command-suggestions strong').allTextContents()).toContain('/copy')
     await input.fill('/status')
     expect(await page.locator('.command-suggestions strong').allTextContents()).toContain('/activity')
     await input.press('Enter')
@@ -428,12 +435,6 @@ describe('workspace action launcher with real endpoints', () => {
       await input.press('Escape')
       return await activity.isVisible()
     }, { timeout: MCP_ROUNDTRIP_MS }).toBe(false)
-    await input.fill('/insert')
-    await expect.poll(() => page.locator('.command-suggestions [role="option"][aria-selected="true"] strong').textContent(), { timeout: MCP_ROUNDTRIP_MS }).toBe('/insert')
-    await input.press('Enter')
-    await page.getByRole('heading', { level: 2, name: 'Insert', exact: true }).waitFor()
-    expect(await page.getByLabel('Start frame', { exact: false }).getAttribute('type')).toBe('number')
-    await page.keyboard.press('Escape')
     await sendCommand('/track-add audio Action soundtrack')
     await expect.poll(async () => JSON.stringify(await call('get_primary_sequence')), { timeout: MCP_ROUNDTRIP_MS }).toContain('Action soundtrack')
   })
@@ -722,8 +723,7 @@ describe('workspace action launcher with real endpoints', () => {
     await page.reload()
     const sequence = record(await call('get_primary_sequence'))!
     const clip = (sequence.clips as Record<string, unknown>[])[0]!
-    await sendCommand(`/clip-reverse @${String(clip.clipId)}`)
-    await sendCommand('/apply')
+    await commitClipEdit({ kind: 'speed', clip_id: clip.clipId, numerator: 1, denominator: 1, reverse: true, audio_policy: 'preserve-pitch' })
     let actionId = ''
     await expect.poll(async () => {
       const history = record(await call('list_book_actions'))!
@@ -794,12 +794,8 @@ describe('workspace action launcher with real endpoints', () => {
   })
 
   it('keeps chat and Escape usable alongside a review reply', async () => {
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: videoId }] })
-    await page.reload()
-    const sequence = record(await call('get_primary_sequence'))!
-    const clip = (sequence.clips as Record<string, unknown>[])[0]!
-    await sendCommand(`/clip-reverse @${String(clip.clipId)}`)
-    const sheet = page.getByLabel('Command plan review', { exact: true })
+    await sendCommand('/split @a1')
+    const sheet = page.getByLabel('Video split review', { exact: true })
     await sheet.waitFor()
     await page.locator('.chat-turn[data-status="review"] .chat-bubble-assistant').waitFor()
     const input = page.getByLabel('Videobook command input', { exact: true })
@@ -822,8 +818,7 @@ describe('workspace action launcher with real endpoints', () => {
     expect(stops.map(stop => stop.label)).not.toContain('Start voice conversation')
     await page.keyboard.press('Escape')
     await expect.poll(() => sheet.count()).toBe(0)
-    expect((record(await call('get_primary_sequence'))?.clips as Record<string, unknown>[])[0]?.reverse).toBe(false)
-    await sendCommand(`/clip-reverse @${String(clip.clipId)}`)
+    await sendCommand('/split @a1')
     await sheet.waitFor()
     await openActions()
     await page.getByRole('combobox', { name: 'Action category', exact: true }).focus()
@@ -860,13 +855,12 @@ describe('workspace action launcher with real endpoints', () => {
     expect(browserErrors).toEqual([])
   }, 120_000)
 
-  it('keeps media edits separate from clip edits and exports the reviewed sequence', async () => {
+  it('keeps media edits off the timeline and exports the sequence', async () => {
     const timeline = record(await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: videoId }] }))!
     expect(timeline).toBeTruthy()
     await page.reload()
     const sequenceBefore = record(await call('get_primary_sequence'))!
     const clipsBefore = sequenceBefore.clips as Record<string, unknown>[]
-    const clipId = String(clipsBefore[0]!.clipId)
     await sendCommand('/export-sequence --captions omit')
     await expect.poll(async () => {
       const payload = record(await call('list_assets'))
@@ -879,9 +873,6 @@ describe('workspace action launcher with real endpoints', () => {
       return bytes.equals(original)
     }, { timeout: 30_000 }).toBe(false)
     expect(record(await call('get_primary_sequence'))?.clips).toEqual(clipsBefore)
-    await sendCommand(`/clip-reverse @${clipId}`)
-    await sendCommand('/apply')
-    await expect.poll(async () => ((record(await call('get_primary_sequence'))?.clips as Record<string, unknown>[])[0]?.reverse), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
     await sendCommand('/trim @a1 0 1')
     await applySheet('Run action')
     await expect.poll(async () => {
@@ -890,15 +881,7 @@ describe('workspace action launcher with real endpoints', () => {
       return Number(asset?.duration)
     }, { timeout: 30_000 }).toBeLessThan(1.1)
     await page.keyboard.press('Escape')
-    const mediaAfterTrim = Buffer.from(await (await fetch(`${origin}/files/${bookId}/${videoId}/original.mp4`)).arrayBuffer())
-    await sendCommand(`/clip-trim @${clipId} 0 15`)
-    await sendCommand('/apply')
-    await expect.poll(async () => ((record(await call('get_primary_sequence'))?.clips as Record<string, unknown>[])[0]?.durationFrames), { timeout: MCP_ROUNDTRIP_MS }).toBe(15)
-    expect(Buffer.from(await (await fetch(`${origin}/files/${bookId}/${videoId}/original.mp4`)).arrayBuffer()).equals(mediaAfterTrim)).toBe(true)
     page.on('dialog', async dialog => { await dialog.accept() })
-    await sendCommand(`/clip-delete @${clipId}`)
-    await sendCommand('/apply')
-    await expect.poll(async () => (record(await call('get_primary_sequence'))?.clips as unknown[]).length, { timeout: MCP_ROUNDTRIP_MS }).toBe(0)
     const duplicate = record(await call('upload_file', { filename: 'delete-me.png', data: (await readFile(join(rootDir, 'image.png'))).toString('base64') }))!
     expect(duplicate.assetId).not.toBe(imageId)
     await page.reload()

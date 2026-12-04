@@ -55,7 +55,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   ],
   Sequence: [
     "get_timeline", "set_timeline",
-    "plan_sequence_edit", "plan_chat_command", "plan_generation_insert",
+    "plan_sequence_edit", "plan_generation_insert",
     "continue_queued_insert", "preview_edit_intent", "commit_edit_intent",
     "get_edit_action", "restore_edit_action", "validate_sequence_export",
     "enqueue_sequence_export", "get_primary_sequence",

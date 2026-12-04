@@ -77,7 +77,7 @@ export const VIDEO_EDITING_COMMANDS: Command[] = [
     ],
     mcpTool: { tool: "trim_video", adapter: "trim", autoInject: ["book_id"] },
     exposure: "direct",
-    aliases: ["/trim-video", "/clip-trim"],
+    aliases: ["/trim-video"],
   },
   {
     command: "/trim-audio",

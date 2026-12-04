@@ -3738,7 +3738,6 @@ describe('chat composer browser flow', () => {
     expect(chatCall?.arguments.model).toBe('gpt-6-astra')
     expect(chatCall?.arguments.notebook_id).toEqual(expect.any(String))
     expect(chatCall?.arguments.prompt).toBe(routedPrompt)
-    expect(observedCalls.some((call) => call.name === 'plan_chat_command')).toBe(false)
     const errorResult = page.locator('.chat-turn[data-status="failed"] .chat-bubble-assistant').last()
     await errorResult.waitFor({ state: 'visible' })
     expect(await errorResult.textContent()).toContain('OPENAI_API_KEY')

@@ -697,7 +697,6 @@ const CANONICAL_COMMANDS: Command[] = [
       { name: "asset_id", type: "string", required: true, description: "Asset to delete" },
     ],
     mcpTool: { tool: "delete_asset", autoInject: ["book_id"] },
-    aliases: ["/clip-delete", "/remove-slot", "/unassign", "/audio-remove"],
   },
   {
     command: "/rename",
@@ -1158,7 +1157,6 @@ const CANONICAL_COMMANDS: Command[] = [
       { name: "asset_id", type: "string", required: true, description: "Video asset to reverse" },
     ],
     mcpTool: { tool: "reverse_video", autoInject: ["book_id"] },
-    aliases: ["/clip-reverse"],
   },
   {
     command: "/speed",

@@ -2,13 +2,13 @@
 
 Every current MCP endpoint and discoverable action is listed once. Use the Actions button on any screen, press Ctrl+Shift+K / Cmd+Shift+K, or type a slash in chat to browse the complete catalog. Search includes aliases and descriptions. A command with missing arguments opens its form; media, notebook, entity, track and clip selectors provide targets. Image and video generation choose a model and a provider separately. Shared fields stay in the form, and a cost review appears before generation.
 
-Media commands `/export`, `/delete`, `/reverse` and `/trim` target media. Sequence operations use `/export-sequence`, `/clip-delete`, `/clip-reverse`, `/clip-trim`, and `/clip-audio`; clip timing uses frames and media trimming uses seconds. `/clip-audio` edits gain, mute, and fades on an audio-track clip. Explicit legacy clip IDs and `/export @sequence-main` remain accepted. Use grid addresses such as `/crop @a1`, `/trim @a1 0 2` or `/insert @a1 0 60`.
+Media commands `/delete`, `/reverse` and `/trim` target media, and media trimming uses seconds. `/export` (also `/export-sequence`) queues an export of the current sequence; `/export @sequence-main` remains accepted. Timeline clips are edited in the timeline and music video editors. Use grid addresses such as `/crop @a1` or `/trim @a1 0 2`.
 
 Image, video and audio generation runs through `generate_image`, `generate_video` and `generate_audio` with a model id from `list_generation_models`; see [generation-models.md](generation-models.md). Slash aliases match their canonical action in search. The legacy `/skeleton` shortcut opens a reviewed AI pose-guide request. Import owns upload transport and duplicate-byte checks; it uses a native file picker. Set `VIDEOBOOK_DOWNLOADS_DIR` to override the server's default Downloads directory.
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (216)
+## MCP endpoints (215)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -133,7 +133,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `move_notebook_cells` — Persist notebook cell grid slots
 - `pad_video` — Append black video frames at the end to make a whole-second video tail. Retains original audio and makes the appended tail silent.
 - `pin_search_moment` — Pin a revision-stable search moment into a notebook media selection cell
-- `plan_chat_command` — Parse a natural-language sequence edit into a typed CommandPlan without executing tools
 - `plan_generation_insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion
 - `plan_music_video` — Draft a beat-aligned music video from selected sources without saving it. Review the returned sequence, then apply it with commit_music_video using the returned intent, preview hash and revisions.
 - `plan_notebook_generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution
@@ -227,7 +226,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (268; 108 dedicated command routes)
+## Slash actions (259; 100 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -253,7 +252,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/backfill-asset-tags` — Tag the assets already in a book. 'start' adopts cached analysis; allow_analysis permits provider calls. Pause and cancel stop new work; already queued analysis may finish. Resume continues saved progress.; MCP: `backfill_asset_tags`
 - `/books` — Open the book selector dropdown; UI: `open_projects`
 - `/cancel-job` — Cancel a queued or running persistent job by job_id. For a leftover provider task after local jobs have finished, pass asset_id and its expected_task_id to cancel local tracking and retain media; this does not cancel the request at the provider.; MCP: `cancel_job`
-- `/caption` — Preview a sequence caption with timing and style; preview or workspace operation
 - `/caption-video` — Subtitles for a video in the TikTok style: read the editable draft and its preparation status, prepare word-timed transcription with vocal timing and face/text placement, save word, timing, phrase, position and style edits against the draft revision, or render the reviewed revision in the background into a new subtitled copy or into the source video in place. Up to two translated lines can sit under each phrase without highlighting (set_translations, e.g. Thai karaoke with English below); prepare translates them, translations in get lists missing lines, and set_phrase_translation writes one by hand. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.; MCP: `caption_video`
 - `/chain` — Run several existing book actions in order, passing earlier outputs to later steps with {$ref:{step_id,output}}. Steps are {id, tool, params}; ids are unique and start with a letter. Paid steps pause for review. action: run, status, cancel, or approve with chain_id and step_id to let a paused step continue.; MCP: `chain`
 - `/character` (aliases: `/character-new`) — Create a reusable character entity from a name and prompt, or a character folder from one or more images; MCP: `create_entity`
@@ -261,7 +259,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/check-kimi-coding-api` — Check whether the Kimi Coding API is reachable and its configured API key is valid; MCP: `check_kimi_coding_api`
 - `/clean-audio` — Clean a video's audio in place with ElevenLabs while preserving vocals and key sound effects; MCP: `clean_video_audio`
 - `/clean-failed-assets` — Clean up assets with a persisted generation error: delete unmaterialized generation husks (returned as 'cleared'), but keep assets that already hold media and only clear their error row (returned as 'error_cleared').; MCP: `clean_failed_assets`
-- `/clip-audio` (aliases: `/volume`, `/audio-set`) — Edit a sequence audio clip's gain, mute, or fades; preview or workspace operation
 - `/close` — Close the active viewer, panel, or browser and return to the idle screen; UI: `close_viewer`
 - `/collapse` — Close the project selector (left), chat controls (right), or both; UI: `sidebar_collapse`
 - `/commit-edit-intent` — Commit an unchanged previewed CommandPlan edit stage atomically; MCP: `commit_edit_intent`
@@ -280,7 +277,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/create-watermark-card` — Make a transparent QR plus X or TikTok handle badge as an image asset, with optional platform icon, border, padding and rounding. Burn it in with apply_watermark.; MCP: `create_watermark_card`
 - `/crop` (aliases: `/reframe`) — Crop video or image to a 16:9, 9:16, or 1:1 region (visually place the box, then re-render); UI: `open_crop`
 - `/crop-asset` — Crop an image or video in place to a 16:9, 9:16 or 1:1 region given as 0-1 fractions (x, y, w, h), resized to 1920x1080, 1080x1920 or 1080x1080.; MCP: `crop_asset`
-- `/delete` (aliases: `/clip-delete`, `/remove-slot`, `/unassign`, `/audio-remove`) — Delete an asset; MCP: `delete_asset`
+- `/delete` — Delete an asset; MCP: `delete_asset`
 - `/delete-book` — Permanently delete a book after typed name confirmation; MCP: `delete_book`
 - `/delete-entity` — Delete a reusable prompt, scene or character; MCP: `delete_entity`
 - `/delete-notebook` — Delete a notebook and its cells, edges, and runs; MCP: `delete_notebook`
@@ -292,7 +289,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/doctor` (aliases: `/recover`, `/clear-failed`) — Diagnose project health across all asset types (broken + stuck assets). Add an asset and 'fix' to restore it to its last usable state, or 'clean' to clear failed generations.; MCP: `doctor`
 - `/download` — Download an asset in the browser on a hosted page, or copy it to Downloads locally; MCP: `export_asset_file`
 - `/dub` (aliases: `/translate-video`) — Dub a video into up to 5 other languages with HeyGen Translate: each language becomes a new video beside the source, which stays unchanged. End with precision for better lip sync, or voice-only to leave the lips as they are; MCP: `dub_video`
-- `/duck` — Lower background audio beneath a narration clip; preview or workspace operation
 - `/duplicate` (aliases: `/export-to`) — Duplicate an asset into an optional notebook destination, or into another project with --project; MCP: `duplicate_asset`
 - `/edit` (aliases: `/auto-edit`, `/edit-cold-open`) — Edit a video with a preset: preview the cold open, replays, push-in and slow-motion crash (or a preset learned in this book) on the source, adjust any section, then render a new copy; UI: `open_edit`
 - `/edit-asset-tag` — Add, remove or restore one tag on an asset. add makes a manual tag that survives re-analysis; removing an automatic tag records a dismissal so re-analysis cannot bring it back; restore clears that dismissal.; MCP: `edit_asset_tag`
@@ -314,9 +310,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/extract-notebook-audio` — Extract audio from a video cell into a new audio cell wired to its source, recording the source cell and optional time range; MCP: `extract_notebook_audio`
 - `/extract-notebook-frame` — Extract a frame from a video cell into a new image cell wired to its source, recording the source cell and timestamp; MCP: `extract_notebook_frame`
 - `/files` — Focus file by position; UI: `viewer_focus_file`
-- `/fit` — Fit, fill or crop a visual sequence clip; preview or workspace operation
 - `/folder` — Show asset folder; MCP: `export_asset_file`
-- `/gap` — Preview inserting a gap that shifts later clips forward; preview or workspace operation
 - `/generate-audio` — Generate audio (speech, dialogue, music, sound effects) with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_audio`
 - `/generate-image` — Generate an image with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_image`
 - `/generate-video` — Generate a video with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_video`
@@ -345,7 +339,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/import` — Import a video from a URL (YouTube, X, Instagram, TikTok and more); MCP: `download_video`
 - `/inbox` — View generations inbox; UI: `open_inbox`
 - `/info` — Show asset metadata; UI: `viewer_toggle_info`
-- `/insert` (aliases: `/assign`, `/audio-add`) — Preview inserting media into the sequence; preview or workspace operation
 - `/inspect-generation-request` — Read the persisted provider request payload, task details, status-page information, failure info and HAR capture status for a single asset. Used by the generating-cell inspector to show what was sent to the provider.; MCP: `inspect_generation_request`
 - `/invert` — In-place inverts an image asset (negates colors); MCP: `invert_image`
 - `/jobs` — Open persistent jobs for the current project; UI: `open_jobs`
@@ -371,7 +364,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/list-sequence-replace-targets` — List clips that a search moment can explicitly replace; MCP: `list_sequence_replace_targets`
 - `/make-cover-song` (aliases: `/replicate-song`) — Generate a rhythm-and-style-guided drums-and-strings cover with the source media's exact duration; MCP: `make_cover_song`
 - `/mark-asset-seen` — Mark an asset as seen so the sidebar's NEW badge clears. Idempotent: re-marking an already-seen asset is a no-op.; MCP: `mark_asset_seen`
-- `/move` (aliases: `/audio-move`) — Preview moving a sequence clip to a track and frame; preview or workspace operation
 - `/move-notebook-cells` — Persist notebook cell grid slots; MCP: `move_notebook_cells`
 - `/music-video` — Open the full-screen music-video editor with a required master soundtrack; UI: `open_music_video`
 - `/notebook` — Open a project Notebook — a workflow of prompt, image, and video steps. Opens the existing notebook when present; creates 'scratch' by default.; UI: `open_notebook`
@@ -379,10 +371,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/open` — Open asset in viewer; UI: `open_asset`
 - `/original` — Show original uncropped image; UI: `viewer_set_original`
 - `/overlay` (aliases: `/osg`, `/graphics`) — Edit a video's on-screen graphics: headline, second line, credit, logo and QR layers with a live preview, then render them in; UI: `open_osg`
-- `/overwrite` — Preview overwriting sequence content with media; preview or workspace operation
 - `/pad` — Add a whole-second video tail with black frames and silence; MCP: `pad_video`
 - `/pin-search-moment` — Pin a revision-stable search moment into a notebook media selection cell; MCP: `pin_search_moment`
-- `/plan-chat-command` — Parse a natural-language sequence edit into a typed CommandPlan without executing tools; MCP: `plan_chat_command`
 - `/plan-generation-insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion; MCP: `plan_generation_insert`
 - `/plan-music-video` — Draft a beat-aligned music video from selected sources without saving it. Review the returned sequence, then apply it with commit_music_video using the returned intent, preview hash and revisions.; MCP: `plan_music_video`
 - `/plan-notebook-generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution; MCP: `plan_notebook_generation`
@@ -434,7 +424,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/retry-generation` — Re-run a failed generation with its original request payload and inputs, clearing the asset's error first.; MCP: `retry_generation`
 - `/retry-ingest` — Retry derivation jobs without uploading source bytes again; MCP: `retry_ingest`
 - `/retry-job` — Re-enqueue a failed or cancelled persistent job with the same durable payload; MCP: `retry_job`
-- `/reverse` (aliases: `/clip-reverse`) — Reverse video playback (play backwards); MCP: `reverse_video`
+- `/reverse` — Reverse video playback (play backwards); MCP: `reverse_video`
 - `/revise-notebook-generation-plan` — Retry, switch the allowed generation model, or omit a preserved notebook generation plan; MCP: `revise_notebook_generation_plan`
 - `/rewind` — Rewind the project to a previous commit (no hash opens the activity log to pick one); UI: `rewind_activity`
 - `/rewrite` (aliases: `/rewrite-script`, `/tldr`) — Optimize a prompt, or rewrite a script asset in place (add 'tldr' for a 1–2 sentence version); MCP: `rewrite_prompt`
@@ -482,7 +472,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/transcribe` (aliases: `/transcript`) — Show a clip's transcript, or open a chat review to transcribe it when it has none; add 'again' to transcribe anew; MCP: `transcribe`
 - `/translate-subs` — Translate video subtitles to a target language; MCP: `translate_subtitles`
 - `/trending` — Schedule or sample TikTok research. Defaults to Thailand. /trending schedule creates a schedule with authentic ranking by fit to the brief and earned engagement. /trending and /trending TH sample it, and a YYYY-MM-DD date cuts that local day. list, run, and status use the only schedule when there is exactly one. Omkar is optional and is included only when OMKAR_API_KEY is set; status shows omkar as not configured when the key is unset.; MCP: `trending_research`
-- `/trim` (aliases: `/trim-video`, `/clip-trim`) — Trim video clip; MCP: `trim_video`
+- `/trim` (aliases: `/trim-video`) — Trim video clip; MCP: `trim_video`
 - `/trim-audio` — Trim audio clip; MCP: `trim_audio`
 - `/update-entity` — Replace a reusable prompt, scene or character with an edited copy from get_entity; MCP: `update_entity`
 - `/update-notebook-cell` — Update one notebook cell; MCP: `update_notebook_cell`

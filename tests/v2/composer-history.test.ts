@@ -85,7 +85,7 @@ describe('composerHistory', () => {
 
   it('shows the last two exchanges plus every call that fired inside them', () => {
     const log = started(
-      started(emptyMcpCallLog, 3, 'plan_chat_command'),
+      started(emptyMcpCallLog, 3, 'splice_video'),
       6,
       'chain',
     )
@@ -101,7 +101,7 @@ describe('composerHistory', () => {
     expect(rows.map((row) => row.kind === 'caption' ? row.caption.id : `call:${historyCall(row).tool}`))
       .toEqual(['u2', 'a2', 'call:chain', 'u3', 'a3'])
     expect(rows.some((row) => row.kind === 'caption' && row.caption.id === 'u1')).toBe(false)
-    expect(rows.some((row) => row.kind === 'call' && row.call.tool === 'plan_chat_command')).toBe(false)
+    expect(rows.some((row) => row.kind === 'call' && row.call.tool === 'splice_video')).toBe(false)
   })
 
   it('keeps a streaming assistant row in place while it grows and when it turns final', () => {

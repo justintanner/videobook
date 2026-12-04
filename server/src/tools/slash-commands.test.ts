@@ -143,7 +143,6 @@ describe("slash_commands tool", () => {
     expect(commandNames).toContain("/speed");
     expect(commandNames).toContain("/sync-audio");
     expect(commandNames).toContain("/split");
-    expect(commandNames).toContain("/clip-audio");
     expect(commandNames).toContain("/skeleton");
     expect(commandNames).toContain("/archive-restore");
     expect(commandNames).toContain("/rewind");
@@ -167,9 +166,10 @@ describe("slash_commands tool", () => {
       ["asset_id", "string", true], ["range", "string", true], ["scale", "string", false], ["sound", "boolean", false],
     ]);
 
-    expect(commands.find((c) => c.command === "/delete")?.aliases).toEqual(["/clip-delete", "/remove-slot", "/unassign", "/audio-remove"]);
-    expect(commands.find((c) => c.command === "/insert")?.aliases).toEqual(["/assign", "/audio-add"]);
-    expect(commands.find((c) => c.command === "/clip-audio")?.aliases).toEqual(["/volume", "/audio-set"]);
+    expect(commands.find((c) => c.command === "/delete")?.aliases ?? []).toEqual([]);
+    for (const retired of ["/caption", "/duck", "/fit", "/gap", "/insert", "/move", "/overwrite", "/clip-audio"]) {
+      expect(commandNames).not.toContain(retired);
+    }
     expect(commands.find((c) => c.command === "/export")?.aliases).toEqual(["/export-sequence", "/final"]);
 
     const syncAudio = commands.find((c) => c.command === "/sync-audio")!;
@@ -330,7 +330,7 @@ describe("slash_commands tool", () => {
     expect(summaries.find((entry) => entry.command === "/trim")).toEqual({
       command: "/trim",
       description: "Trim video clip",
-      aliases: ["/trim-video", "/clip-trim"],
+      aliases: ["/trim-video"],
       runs: "tool:trim_video",
     });
     expect(summaries.find((entry) => entry.command === "/play")).toMatchObject({ runs: "ui:open_slot_player" });

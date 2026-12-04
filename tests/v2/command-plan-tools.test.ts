@@ -9,7 +9,6 @@ import {
 } from 'videobook-engine'
 import { afterEach, describe, expect, it } from 'vitest'
 import { v7 as uuidv7 } from 'uuid'
-import { z } from 'zod'
 import { commandPlanDefs } from '../../server/src/tools/command-plan.js'
 
 function resultJson(result: {
@@ -335,39 +334,6 @@ describe('CommandPlan edit tools', () => {
         audio: expect.objectContaining({ gainDb: -12 }),
       }),
     ])
-    const chatPlan = resultJson(
-      await tools.get('plan_chat_command')!.handler({
-        book_id: engine.book.get().bookId,
-        actor: 'parity-fixture',
-        prompt: `trim clip ${imageClipId.slice(0, 10)} from frame 15 for 60 frames then set volume clip ${audioClipId.slice(0, 10)} to -6 dB`,
-      }),
-    ) as {
-      sourceSurface: string
-      confirmation: { required: boolean }
-      stages: Array<{ intent: EditIntent }>
-    }
-    expect(chatPlan.sourceSurface).toBe('chat')
-    expect(chatPlan.confirmation.required).toBe(true)
-    expect(chatPlan.stages[0]!.intent.operations).toEqual([
-      trimPlans[0]!.stages[0]!.intent.operations[0],
-      expect.objectContaining({
-        kind: 'set-clip-audio',
-        clipId: audioClipId,
-        audio: expect.objectContaining({ gainDb: -6 }),
-      }),
-    ])
-    const clarification = resultJson(
-      await tools.get('plan_chat_command')!.handler({
-        book_id: engine.book.get().bookId,
-        actor: 'parity-fixture',
-        prompt: 'make this amazing',
-      }),
-    ) as { kind: string; message: string }
-    expect(clarification).toMatchObject({
-      kind: 'clarification',
-      reason: 'unsupported',
-      message: expect.stringContaining('ducking, captions'),
-    })
     const generationPlan = resultJson(
       await tools.get('plan_generation_insert')!.handler({
         book_id: engine.book.get().bookId,
@@ -667,149 +633,6 @@ describe('CommandPlan edit tools', () => {
       ) as { valid: boolean }
       expect(preview.valid).toBe(true)
     }
-    const chatCases = [
-      {
-        prompt: `move clip ${imageClips[1]!.clipId} to track ${secondVideoTrack.trackId} at frame 0`,
-        operation: 'move-clip',
-      },
-      {
-        prompt: `split clip ${imageClips[0]!.clipId.slice(0, 10)} at frame 45`,
-        operation: 'split-clip',
-      },
-      {
-        prompt: `ripple delete clip ${imageClips[0]!.clipId.slice(0, 10)}`,
-        operation: 'remove-range',
-      },
-      {
-        prompt: 'insert a gap at frame 0 for 30 frames',
-        operation: 'move-clip',
-      },
-      {
-        prompt: `fit clip ${imageClips[0]!.clipId.slice(0, 10)}`,
-        operation: 'set-clip-transform',
-      },
-      {
-        prompt: `reframe clip ${imageClips[0]!.clipId.slice(0, 10)}`,
-        operation: 'set-clip-transform',
-      },
-      {
-        prompt: `reverse clip ${audioClipId.slice(0, 10)}`,
-        operation: 'set-clip-speed',
-      },
-      {
-        prompt: `dissolve ${imageClips[0]!.clipId.slice(0, 10)} into ${imageClips[1]!.clipId.slice(0, 10)} for 12 frames`,
-        operation: 'set-transition',
-      },
-      {
-        prompt: 'caption from frame 15 for 60 frames bold "A shared caption"',
-        operation: 'upsert-caption-cue',
-      },
-      {
-        prompt: `duck clip ${audioClipId.slice(0, 10)} by -12 dB`,
-        operation: 'set-clip-audio',
-      },
-    ] as const
-    for (const chatCase of chatCases) {
-      const plan = resultJson(
-        await tools.get('plan_chat_command')!.handler({
-          book_id: engine.book.get().bookId,
-          actor: 'parity-fixture',
-          prompt: chatCase.prompt,
-        }),
-      ) as { stages: Array<{ intent: EditIntent }> }
-      expect(plan, chatCase.prompt).toHaveProperty('stages')
-      expect(plan.stages[0]!.intent.operations[0]?.kind).toBe(chatCase.operation)
-    }
-    engine.close()
-  })
-
-  it('uses validated fullscreen media context for implicit chat inserts', async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-media-context-'))
-    const engine = createEngine({ durableWrites: false, rootDir,
-    initialBookName: 'media-context', })
-    const artifact = await engine.artifacts.create('image', 'boat')
-    expect(artifact.ok).toBe(true)
-    if (!artifact.ok) return
-    expect((await engine.files.write(
-      artifact.value.artifactId,
-      'original.png',
-      Buffer.from('boat-image'),
-    )).ok).toBe(true)
-    const notebook = await engine.notebooks.create('Main')
-    expect(notebook.ok).toBe(true)
-    if (!notebook.ok) return
-    const cell = engine.notebooks.createCell({
-      type: 'image',
-      label: 'boat',
-      slot: { row: 0, column: 0 },
-      outputArtifactId: artifact.value.artifactId,
-    })
-    const written = await engine.notebooks.write({
-      ...notebook.value,
-      cells: [cell],
-      edges: [],
-    })
-    expect(written.ok).toBe(true)
-    const tools = new Map(commandPlanDefs(engine).map((tool) => [tool.name, tool]))
-    const plan = resultJson(await tools.get('plan_chat_command')!.handler({
-      book_id: engine.book.get().bookId,
-      actor: 'fullscreen-user',
-      prompt: 'insert this at frame 120 for 48 frames',
-      media_context: {
-        notebook_id: notebook.value.id,
-        cell_id: cell.id,
-        artifact_id: artifact.value.artifactId,
-      },
-    })) as { stages: Array<{ intent: EditIntent }> }
-
-    expect(plan.stages[0]!.intent.operations).toEqual([
-      expect.objectContaining({
-        kind: 'insert-clip',
-        placement: expect.objectContaining({
-          timelineStartFrame: 120,
-          durationFrames: 48,
-          source: expect.objectContaining({
-            artifactId: artifact.value.artifactId,
-          }),
-        }),
-      }),
-    ])
-
-    const mismatch = await tools.get('plan_chat_command')!.handler({
-      book_id: engine.book.get().bookId,
-      actor: 'fullscreen-user',
-      prompt: 'insert this at frame 120',
-      media_context: {
-        notebook_id: notebook.value.id,
-        cell_id: cell.id,
-        artifact_id: uuidv7(),
-      },
-    })
-    expect(mismatch.isError).toBe(true)
-    expect(mismatch.content[0]?.text).toContain(
-      'Fullscreen media context does not match the cell output',
-    )
-
-    const schema = z.object(tools.get('plan_chat_command')!.schema)
-    const many = schema.safeParse({
-      book_id: engine.book.get().bookId,
-      actor: 'fullscreen-user',
-      prompt: 'splice together these 4 video clips',
-      media_context: [
-        {
-          notebook_id: notebook.value.id,
-          cell_id: cell.id,
-          artifact_id: artifact.value.artifactId,
-        },
-        {
-          notebook_id: notebook.value.id,
-          cell_id: cell.id,
-          artifact_id: artifact.value.artifactId,
-        },
-      ],
-    })
-    expect(many.success).toBe(true)
-    if (many.success) expect(many.data.media_context).toBeUndefined()
     engine.close()
   })
 

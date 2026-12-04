@@ -268,32 +268,14 @@ describe('composer focus through real workspace interactions', () => {
   })
 
   it('does not restore an automatic review command after reload', async () => {
-    const notebook = record(await call('get_notebook'))
-    const video = (Array.isArray(notebook?.cells) ? notebook.cells : [])
-      .map(record).find(entry => entry?.id === videoCellId)
-    await call('set_timeline', {
-      render: 'landscape', slots: [{ artifact_id: video?.output_artifact_id }],
-    })
-    try {
-      await page.reload()
-      await ready()
-      const sequence = record(await call('get_primary_sequence'))
-      const clip = record(Array.isArray(sequence?.clips) ? sequence.clips[0] : null)
-      expect(clip?.clipId).toBeTypeOf('string')
-      await input().fill(`/clip-reverse @${String(clip?.clipId)}`)
-      await page.getByLabel('Send command', { exact: true }).click()
-      await page.getByLabel('Command plan review', { exact: true }).waitFor()
-      await expect.poll(() => input().textContent()).toBe('/apply')
-      await page.reload()
-      await ready()
-      expect(await input().textContent()).toBe('')
-      expect(await page.getByLabel('Command plan review', { exact: true }).count()).toBe(0)
-      const current = record(await call('get_primary_sequence'))
-      const currentClip = record(Array.isArray(current?.clips) ? current.clips[0] : null)
-      expect(currentClip?.reverse).toBe(false)
-    } finally {
-      await call('set_timeline', { render: 'landscape', slots: [] })
-    }
+    await input().fill('/split @a1')
+    await page.getByLabel('Send command', { exact: true }).click()
+    await page.getByLabel('Video split review', { exact: true }).waitFor()
+    await expect.poll(() => input().textContent()).toBe('/apply')
+    await page.reload()
+    await ready()
+    expect(await input().textContent()).toBe('')
+    expect(await page.getByLabel('Video split review', { exact: true }).count()).toBe(0)
   })
 
   it('keeps drafts editable when browser session storage is full', async () => {

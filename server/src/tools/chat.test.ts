@@ -38,33 +38,6 @@ describe("duplicateDestinationReference", () => {
 });
 
 describe("normalizeChatRoutedParams", () => {
-  it("unwraps a single media_context object from an array", () => {
-    const context = {
-      notebook_id: "019fcc00-0000-7000-8000-000000000011",
-      cell_id: "019fcc00-0000-7000-8000-000000000012",
-      artifact_id: "019fcc00-0000-7000-8000-000000000013",
-    };
-    expect(normalizeChatRoutedParams("plan_chat_command", {
-      prompt: "insert this at frame 120",
-      media_context: [context],
-    })).toEqual({
-      prompt: "insert this at frame 120",
-      media_context: context,
-    });
-  });
-
-  it("drops a multi-clip media_context array on plan_chat_command", () => {
-    expect(normalizeChatRoutedParams("plan_chat_command", {
-      prompt: "splice together these clips",
-      media_context: [
-        { artifact_id: "019fcc00-0000-7000-8000-000000000001" },
-        { artifact_id: "019fcc00-0000-7000-8000-000000000002" },
-      ],
-    })).toEqual({
-      prompt: "splice together these clips",
-    });
-  });
-
   it("assigns chain step ids the router left undefined", () => {
     expect(normalizeChatRoutedParams("chain", {
       action: "run",

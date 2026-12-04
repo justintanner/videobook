@@ -63,7 +63,7 @@ describe('chat model catalog', () => {
 
 describe('MCP activity', () => {
   it('uses task-oriented labels and readable unknown tool names', () => {
-    expect(mcpToolLabel('plan_chat_command')).toBe('Planning chat command')
+    expect(mcpToolLabel('chain')).toBe('Running chained actions')
     expect(mcpToolLabel('get_primary_sequence')).toBe('Get Primary Sequence')
   })
 

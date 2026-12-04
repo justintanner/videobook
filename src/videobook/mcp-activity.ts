@@ -51,7 +51,6 @@ const toolLabels: Readonly<Record<string, string>> = {
   chain: 'Running chained actions',
   list_chat_models: 'Loading chat models',
   list_prompt_history: 'Loading prompt history',
-  plan_chat_command: 'Planning chat command',
   record_prompt: 'Saving prompt',
   slash_commands: 'Loading commands',
 }
