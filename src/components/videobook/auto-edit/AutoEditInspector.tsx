@@ -9,11 +9,14 @@ import {
   autoEditSegmentFacts,
   type AutoEditAnchorKey,
   type AutoEditLaneItem,
+  type AutoEditTrimEdge,
 } from '@/videobook/auto-edit-review'
+import { AutoEditTrimField } from './AutoEditTrimField'
 
 interface AutoEditInspectorProps {
   selectedMarker: AutoEditAnchorKey | null
   item?: AutoEditLaneItem
+  edges: readonly AutoEditTrimEdge[]
   anchors: AutoEditAnchors
   items: readonly AutoEditLaneItem[]
   fps: number
@@ -21,6 +24,8 @@ interface AutoEditInspectorProps {
   disabled: boolean
   onNudgeAnchor: (key: AutoEditAnchorKey, deltaFrames: number) => void
   onSetToPlayhead: (key: AutoEditAnchorKey) => void
+  onTrim: (edge: AutoEditTrimEdge, seconds: number) => void
+  onSetEdgeToPlayhead: (edge: AutoEditTrimEdge) => void
   onRemoveCut: (cutIndex: number) => void
   onRemoveItem: (item: AutoEditLaneItem) => void
 }
@@ -29,6 +34,10 @@ const REMOVABLE_ROLES: ReadonlySet<string> = new Set(['cold_open', 'replay', 'pu
 
 type AnchorControlsProps = Pick<AutoEditInspectorProps, 'disabled' | 'onNudgeAnchor' | 'onSetToPlayhead'> & {
   anchorKey: AutoEditAnchorKey
+}
+
+type TrimFieldsProps = Pick<AutoEditInspectorProps, 'edges' | 'fps' | 'disabled' | 'onTrim' | 'onSetEdgeToPlayhead'> & {
+  item: AutoEditLaneItem
 }
 
 function percent(value: number): string {
@@ -51,7 +60,7 @@ function AnchorControls({ anchorKey, disabled, onNudgeAnchor, onSetToPlayhead }:
   )
 }
 
-function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'changes' | 'item' | 'onRemoveCut' | 'onRemoveItem'> & { anchorKey: AutoEditAnchorKey }) {
+function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'changes' | 'item' | 'edges' | 'onTrim' | 'onSetEdgeToPlayhead' | 'onRemoveCut' | 'onRemoveItem'> & { anchorKey: AutoEditAnchorKey }) {
   const { anchorKey, anchors, items, fps } = props
   const info = AUTO_EDIT_ANCHOR_INFO[anchorKey]
   const secs = autoEditAnchorSeconds(anchors, anchorKey)
@@ -60,6 +69,7 @@ function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'c
   return (
     <div className="auto-edit-inspector-body" role="group" aria-label={info.label}>
       <div className="auto-edit-inspector-head">
+        <h3 className="auto-edit-panel-title">Selected</h3>
         <span className="auto-edit-inspector-swatch" data-anchor={anchorKey} aria-hidden="true" />
         <strong>{info.label}</strong>
         <span className="auto-edit-inspector-time">{`${secs.toFixed(2)}s · frame ${secondsToFrame(secs, fps)}`}</span>
@@ -78,7 +88,27 @@ function AnchorDetails(props: Omit<AutoEditInspectorProps, 'selectedMarker' | 'c
   )
 }
 
-function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disabled' | 'onRemoveCut' | 'onRemoveItem'> & { item: AutoEditLaneItem }) {
+function TrimFields({ item, edges, fps, disabled, onTrim, onSetEdgeToPlayhead }: TrimFieldsProps) {
+  if (edges.length === 0) return null
+  return (
+    <div className="auto-edit-trim-controls" role="group" aria-label={`Trim ${item.label}`}>
+      {edges.map((edge) => (
+        <AutoEditTrimField
+          key={`${item.key}-${edge.key}`}
+          edge={edge}
+          clip={item.label}
+          fps={fps}
+          disabled={disabled}
+          onTrim={onTrim}
+          onSetToPlayhead={onSetEdgeToPlayhead}
+        />
+      ))}
+      <p className="auto-edit-muted auto-edit-trim-help">Drag a handle on the source strip or enter a source time.</p>
+    </div>
+  )
+}
+
+function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'edges' | 'fps' | 'disabled' | 'onTrim' | 'onSetEdgeToPlayhead' | 'onRemoveCut' | 'onRemoveItem'> & { item: AutoEditLaneItem }) {
   const { item, anchors, disabled, onRemoveCut, onRemoveItem } = props
   const removable = REMOVABLE_ROLES.has(item.ranges[0]?.segment.role ?? '')
   const cutIndexes = autoEditCutsInItem(item, anchors)
@@ -88,6 +118,7 @@ function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disable
   return (
     <div className="auto-edit-inspector-body" role="group" aria-label={`${item.label} segment`}>
       <div className="auto-edit-inspector-head">
+        <h3 className="auto-edit-panel-title">Selected</h3>
         <span className="auto-edit-inspector-swatch" data-tone={item.tone} aria-hidden="true" />
         <strong>{item.label}</strong>
         <span className="auto-edit-inspector-time">{item.lengthText}</span>
@@ -104,8 +135,8 @@ function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disable
         <dd>{sourceText}</dd>
         <dt>Treatment</dt>
         {item.ranges.length > 1 && item.ranges[0]!.segment.role === 'replay'
-          ? <dd>{item.ranges.map((range, pass) => <span key={range.segment.id} className="auto-edit-pass-fact">{`Pass ${pass + 1}: ${autoEditSegmentFacts(range.segment)}`}</span>)}</dd>
-          : <dd>{autoEditSegmentFacts(item.ranges[0]!.segment)}</dd>}
+          ? <dd className="auto-edit-treatment">{item.ranges.map((range, pass) => <span key={range.segment.id} className="auto-edit-pass-fact">{`Pass ${pass + 1}: ${autoEditSegmentFacts(range.segment)}`}</span>)}</dd>
+          : <dd className="auto-edit-treatment">{autoEditSegmentFacts(item.ranges[0]!.segment)}</dd>}
       </dl>
       {cutIndexes.map((cutIndex) => {
         const cut = anchors.cuts[cutIndex]!
@@ -119,6 +150,7 @@ function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disable
       {cutIndexes.length > 0 && (
         <p className="auto-edit-muted">The edit jumps over each cut. Keep a part to put it back.</p>
       )}
+      <TrimFields {...props} />
     </div>
   )
 }
@@ -126,12 +158,19 @@ function SegmentDetails(props: Pick<AutoEditInspectorProps, 'anchors' | 'disable
 export function AutoEditInspector(props: AutoEditInspectorProps) {
   const { selectedMarker, item, changes } = props
   return (
-    <section className="auto-edit-panel auto-edit-inspector" aria-label="Selected">
-      <h3 className="auto-edit-panel-title">Selected</h3>
+    <section
+      className="auto-edit-panel auto-edit-inspector"
+      aria-label="Selected"
+      data-tone={selectedMarker ? undefined : item?.tone}
+      data-anchor={selectedMarker ?? undefined}
+    >
       {selectedMarker && <AnchorDetails {...props} anchorKey={selectedMarker} />}
       {!selectedMarker && item && <SegmentDetails {...props} item={item} />}
       {!selectedMarker && !item && (
-        <p className="auto-edit-muted">Pick a segment or a marker on the timeline.</p>
+        <>
+          <h3 className="auto-edit-panel-title">Selected</h3>
+          <p className="auto-edit-muted">Pick a segment or a marker on the timeline.</p>
+        </>
       )}
       {changes.length > 0 && (
         <ul className="auto-edit-notices" role="status" aria-label="Anchor notices">

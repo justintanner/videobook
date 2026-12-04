@@ -13,6 +13,7 @@ interface AutoEditTrimFieldProps {
 export function AutoEditTrimField({ edge, clip, fps, disabled, onTrim, onSetToPlayhead }: AutoEditTrimFieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const hintId = useId()
+  const inputId = useId()
   const label = edge.side === 'start' ? 'Start' : 'End'
   const precision = Math.max(2, Math.ceil(Math.log10(fps)))
   const bounds = `${edge.min.toFixed(precision)}–${edge.max.toFixed(precision)} s`
@@ -44,28 +45,27 @@ export function AutoEditTrimField({ edge, clip, fps, disabled, onTrim, onSetToPl
 
   return (
     <div className="auto-edit-trim-field" data-side={edge.side}>
+      <label className="auto-edit-trim-label" htmlFor={inputId}>{`${label} (source)`}</label>
       <div className="auto-edit-trim-field-row">
-        <label>
-          {label}
-          <span className="auto-edit-trim-time">
-            <input
-              type="number"
-              inputMode="decimal"
-              aria-label={`${clip} ${edge.side} in seconds`}
-              aria-describedby={hintId}
-              min={edge.min.toFixed(precision)}
-              max={edge.max.toFixed(precision)}
-              step="any"
-              value={draft ?? edge.seconds.toFixed(precision)}
-              disabled={disabled}
-              onFocus={(event) => event.currentTarget.select()}
-              onChange={(event) => setDraft(event.currentTarget.value)}
-              onBlur={commit}
-              onKeyDown={onKeyDown}
-            />
-            <span aria-hidden="true">s</span>
-          </span>
-        </label>
+        <span className="auto-edit-trim-time">
+          <input
+            id={inputId}
+            type="number"
+            inputMode="decimal"
+            aria-label={`${clip} ${edge.side} in seconds`}
+            aria-describedby={hintId}
+            min={edge.min.toFixed(precision)}
+            max={edge.max.toFixed(precision)}
+            step="any"
+            value={draft ?? edge.seconds.toFixed(precision)}
+            disabled={disabled}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+            onBlur={commit}
+            onKeyDown={onKeyDown}
+          />
+          <span aria-hidden="true">s</span>
+        </span>
         <button
           type="button"
           aria-label={`Set ${clip} ${edge.side} to playhead`}
