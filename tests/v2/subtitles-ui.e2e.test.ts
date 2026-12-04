@@ -73,6 +73,15 @@ describe('subtitle editor in the composer', () => {
   const draft = (assetId = sourceId) => call<Read>('caption_video', { asset_id: assetId, detail: 'full' })
   const saved = () => expect.poll(() => sheet().locator('.subtitles-save-state').textContent(), { timeout: 15_000 }).toBe('Saved')
   const word = (text: string) => sheet().locator('.subtitles-word', { hasText: new RegExp(`^${text}$`) })
+  const effect = (text: string) => sheet().locator('header').getByText(text, { exact: true })
+  const resize = async (width: number, height: number, layout: 'columns' | 'compact') => {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => sheet().locator('.confirm-subtitles').getAttribute('data-layout')).toBe(layout)
+  }
+  const openGroup = async (name: string) => {
+    const toggle = sheet().getByRole('button', { name: new RegExp(`^${name}`, 'i') })
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+  }
   const shot = async (name: string) => {
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) })
   }
@@ -178,6 +187,7 @@ describe('subtitle editor in the composer', () => {
     await expect.poll(() => stage.evaluate((element) => [...element.querySelectorAll('span')].find((span) => span.textContent === 'ride')?.style.color ?? null), { timeout: 10_000 }).toBe('rgb(255, 225, 77)')
 
     await shot('subtitles-word-selected')
+    expect(await sheet().locator('.subtitles-phrase[data-selected="true"] .subtitles-word-editor').count()).toBe(1)
     const editor = sheet().getByLabel('Word text', { exact: true })
     await editor.fill('rode')
     await editor.press('Enter')
@@ -191,6 +201,7 @@ describe('subtitle editor in the composer', () => {
     await saved()
     expect((await draft()).document.words.find((item) => item.text === 'rode')).toMatchObject({ start: 0.7, timingCorrected: true })
 
+    await openGroup('Position')
     const slider = sheet().getByLabel('Subtitle vertical position, percent from top', { exact: true })
     await slider.focus()
     for (let step = 0; step < 5; step += 1) await slider.press('ArrowUp')
@@ -246,16 +257,17 @@ describe('subtitle editor in the composer', () => {
     await command('/subs @a1')
     await expect.poll(() => word('rode').isVisible(), { timeout: 30_000 }).toBe(true)
 
-    await page.setViewportSize({ width: 390, height: 844 })
+    await resize(390, 844, 'compact')
     await expect.poll(() => sheet().getByRole('button', { name: /^Render/ }).isVisible()).toBe(true)
     expect(await sheet().evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
     await expect.poll(async () => ((await stage.boundingBox())?.width ?? 0) > 120).toBe(true)
+    expect(await sheet().getByRole('tab', { name: 'Words', exact: true }).getAttribute('aria-selected')).toBe('true')
     await shot('subtitles-phone')
-    await page.setViewportSize({ width: 1440, height: 1000 })
+    await resize(1440, 1000, 'columns')
 
     const outputChoice = sheet().getByRole('group', { name: 'Render output', exact: true })
     expect(await outputChoice.getByRole('button', { name: 'New video', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(await sheet().getByText('New video cell · source kept').isVisible()).toBe(true)
+    await expect.poll(() => effect('New video cell · source kept').isVisible()).toBe(true)
     await sheet().getByRole('button', { name: /^Render/ }).click()
     await sheet().waitFor({ state: 'hidden', timeout: 15_000 })
     expect(renders.at(-1)).toMatchObject({ op: 'render', output: 'new', asset_id: sourceId })
@@ -291,7 +303,7 @@ describe('subtitle editor in the composer', () => {
     await command('/subs @a1')
     await expect.poll(() => word('rode').isVisible(), { timeout: 30_000 }).toBe(true)
     await sheet().getByRole('group', { name: 'Render output', exact: true }).getByRole('button', { name: 'Replace video', exact: true }).click()
-    expect(await sheet().getByText('Replaces the video · earlier version kept').isVisible()).toBe(true)
+    expect(await effect('Replaces the video · earlier version kept').isVisible()).toBe(true)
     await sheet().getByRole('button', { name: /^Render/ }).click()
     await sheet().waitFor({ state: 'hidden', timeout: 15_000 })
     expect(renders.at(-1)).toMatchObject({ op: 'render', output: 'replace', asset_id: sourceId })
@@ -320,6 +332,7 @@ describe('subtitle editor in the composer', () => {
   it('shows an English line under the Thai karaoke, edits it by hand and removes it', async () => {
     await command('/subs @a2')
     await expect.poll(() => word('เก่า').isVisible(), { timeout: testBudget(30_000) }).toBe(true)
+    await openGroup('Languages')
     await sheet().getByRole('button', { name: 'Add a translated line', exact: true }).click()
     await saved()
     const line = () => sheet().getByLabel('English line', { exact: true })
@@ -330,11 +343,11 @@ describe('subtitle editor in the composer', () => {
     await expect.poll(() => stageLine.textContent(), { timeout: testBudget(35_000) }).toBe(MACHINE_LINE)
     expect(await sheet().getByRole('button', { name: /^Render/ }).isDisabled()).toBe(false)
     await shot('subtitles-translated-line')
-    await page.setViewportSize({ width: 390, height: 844 })
+    await resize(390, 844, 'compact')
     await expect.poll(() => line().isVisible()).toBe(true)
     expect(await sheet().evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
     await shot('subtitles-translated-line-phone')
-    await page.setViewportSize({ width: 1440, height: 1000 })
+    await resize(1440, 1000, 'columns')
 
     await line().fill(OWN_LINE)
     await line().press('Enter')
@@ -353,7 +366,7 @@ describe('subtitle editor in the composer', () => {
 
     await sheet().getByLabel('Language of translated line 1', { exact: true }).selectOption('es')
     await saved()
-    await expect.poll(() => sheet().getByText(/OPENAI_API_KEY/).first().isVisible(), { timeout: testBudget(15_000) }).toBe(true)
+    await expect.poll(() => sheet().getByText(/^Translation lines need OPENAI_API_KEY/).first().isVisible(), { timeout: testBudget(15_000) }).toBe(true)
     expect(await sheet().getByRole('button', { name: /^Render/ }).isDisabled()).toBe(true)
     expect(await sheet().getByRole('button', { name: /^Translate/ }).count()).toBe(0)
     await shot('subtitles-translated-line-missing')

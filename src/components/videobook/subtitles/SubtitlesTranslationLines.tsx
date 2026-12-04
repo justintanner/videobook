@@ -9,6 +9,7 @@ import {
 } from '../../../../server/src/captions/model'
 import { SUBTITLE_LANGUAGE_NAMES, subtitleLanguageName } from '../../../../server/src/subtitle-languages'
 import type { SubtitleLineProgress } from '@/videobook/subtitles-model'
+import { SettingRow, Swatch } from './SubtitlesFields'
 
 type Edit = (edits: CaptionEdit[], coalesce?: string | null) => boolean
 
@@ -64,25 +65,24 @@ export function SubtitlesTranslationLines({ document, progress, disabled, busy, 
   const translating = progress.some((line) => line.status === 'queued' || line.status === 'running')
 
   return (
-    <section className="subtitles-group" aria-label="Translated lines">
+    <div className="subtitles-lines" role="group" aria-label="Translated lines">
       <span className="confirm-section-label">Translated lines</span>
-      {lines.length === 0 && <p className="subtitles-muted">Show a translation under each phrase, without word highlighting.</p>}
+      {lines.length === 0 && <p className="confirm-help">Show a translation under each phrase, without word highlighting.</p>}
       {lines.map((line, index) => {
         const name = subtitleLanguageName(line.language)
         const status = lineStatus(progress.find((candidate) => candidate.language === line.language))
         return (
-          <div className="subtitles-translation-line" key={line.language}>
-            <div className="subtitles-translation-row">
+          <div className="subtitles-line" key={line.language}>
+            <div className="subtitles-line-head">
               <select value={line.language} disabled={disabled} aria-label={`Language of translated line ${index + 1}`} onChange={(event) => update(index, { language: event.target.value })}>
                 {choosableLanguages(document, line.language).map((code) => <option key={code} value={code}>{subtitleLanguageName(code)}</option>)}
               </select>
-              <input type="color" value={line.color.toLowerCase()} disabled={disabled} aria-label={`${name} line color`} onChange={(event) => update(index, { color: event.target.value.toUpperCase() }, `translation-color:${index}`)} />
+              <Swatch label="Color" ariaLabel={`${name} line color`} value={line.color} disabled={disabled} onChange={(color) => update(index, { color }, `translation-color:${index}`)} />
               <button type="button" className="subtitles-icon-button" disabled={disabled} aria-label={`Remove the ${name} line`} title={`Remove the ${name} line`} onClick={() => setLines(lineInputs(lines).filter((_, at) => at !== index))}>
-                <X size={14} aria-hidden="true" />
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
-            <label className="subtitles-field">
-              <span>{`Size ${Math.round(line.scale * 100)}%`}</span>
+            <SettingRow label="Size" value={`${Math.round(line.scale * 100)}%`}>
               <input
                 type="range"
                 min={CAPTION_TRANSLATION_SCALE_RANGE.min}
@@ -93,12 +93,12 @@ export function SubtitlesTranslationLines({ document, progress, disabled, busy, 
                 aria-label={`${name} line size`}
                 onChange={(event) => update(index, { scale: Number(event.target.value) }, `translation-scale:${index}`)}
               />
-            </label>
-            {status && <p className={status.tone === 'error' ? 'subtitles-error' : 'subtitles-muted'} role={translating ? 'status' : undefined}>{status.text}</p>}
+            </SettingRow>
+            {status && <p className={status.tone === 'error' ? 'confirm-field-error' : 'confirm-help'} role={translating ? 'status' : undefined}>{status.text}</p>}
           </div>
         )
       })}
-      <div className="subtitles-translation-actions">
+      <div className="confirm-actions-row">
         {lines.length < MAX_CAPTION_TRANSLATIONS && addable.length > 0 && (
           <button type="button" disabled={disabled} onClick={add}>Add a translated line</button>
         )}
@@ -111,6 +111,6 @@ export function SubtitlesTranslationLines({ document, progress, disabled, busy, 
           <button type="button" disabled={disabled || busy} onClick={() => onTranslate(true)}>Translate all again (OpenAI)</button>
         )}
       </div>
-    </section>
+    </div>
   )
 }
