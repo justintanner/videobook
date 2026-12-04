@@ -18,6 +18,7 @@ import {
   latestPostForSource,
   postDeliveryArgs,
   postDeliveryReceipt,
+  postDeliveryTitle,
   postDeliveryValidation,
   postFrozen,
   postReviewDraftArgs,
@@ -230,7 +231,7 @@ import { BookUsageCounter } from '@/components/videobook/BookUsageCounter'
 import { useBookUsage } from '@/videobook/useBookUsage'
 import { isNotebookCellAddType } from '@/videobook/notebook-cell-add-menu'
 import { SplitBody } from '@/components/videobook/confirm/bodies/SplitBody'
-import { PostToXBody } from '@/components/videobook/confirm/bodies/PostToXBody'
+import { PostToXBody, PostToXSummary } from '@/components/videobook/confirm/bodies/PostToXBody'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
 import { parseSettingsProviders, parseSettingsStorage, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
 import {
@@ -9975,7 +9976,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           kind="post-delivery"
           ariaLabel="Post delivery"
           tag="POST"
-          title={icloud ? 'Save to iPhone' : 'Download for manual upload'}
+          title={postDeliveryTitle(post, review)}
           address={post?.address ?? null}
           headerActions={post ? <PostDeliveryProgress post={post} /> : null}
           validation={postDeliveryValidation(post, review)}
@@ -10091,6 +10092,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             busyLabel="Posting…"
             applyLabel="Post to X"
             applyFormId={COMMAND_COMPOSER_FORM_ID}
+            secondaryActions={<PostToXSummary asset={pendingXPostPreview.asset} threadReview={pendingChatAction.xPostReview} />}
             onCancel={dismissPendingChatAction}
           >
             <PostToXBody
@@ -10098,7 +10100,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               busy={busy}
               draft={pendingXPostPreview.draft}
               prompt={plan.prompt}
-              settings={review?.settings ?? []}
               sourceLabel={pendingXPostPreview.sourceLabel}
               threadReview={pendingChatAction.xPostReview}
               connection={xConnection}

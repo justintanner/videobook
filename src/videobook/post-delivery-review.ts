@@ -229,6 +229,15 @@ export function postLinkPrompt(post: PostView): string {
   return platform === 'other' ? 'Posted it? Paste the link' : `Posted on ${PLATFORM_NAMES[platform]}? Paste the link`
 }
 
+export function postDeliveryTitle(post: PostView | null, review: PostDeliveryReview): string {
+  const icloud = review.destination === 'icloud'
+  if (!post) return icloud ? 'Save to iPhone' : 'Download for manual upload'
+  const platform = deliveryCaptionLocked(post) ? post.definition.platform : review.copy.platform
+  const name = platform === 'other' ? null : PLATFORM_NAMES[platform]
+  if (icloud) return `Get ${post.address} onto your phone${name ? ` for ${name}` : ''}`
+  return `Download ${post.address} to upload${name ? ` to ${name}` : ' by hand'}`
+}
+
 export type PostTileMetric = { label: 'views' | 'impressions' | 'likes'; value: string }
 
 export function postPlatformName(post: PostView): string {

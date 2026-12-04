@@ -3042,11 +3042,17 @@ describe('chat composer browser flow', () => {
       await review.waitFor({ state: 'visible', timeout: 30_000 })
       await review.getByRole('heading', { name: 'Post to X' })
         .waitFor({ state: 'visible' })
-      const settings = review.getByLabel('Action settings')
-      expect(await settings.textContent()).toContain('DestinationX')
-      expect(await settings.textContent()).toContain('Source@a1')
-      expect(await settings.textContent()).toContain('Scheduled · 2099-08-25T03:00:00.000Z')
-      expect(await settings.textContent()).toContain('OrientationPortrait')
+      const pressed = (group: string, option: string) => review
+        .getByRole('group', { name: group, exact: true })
+        .getByRole('button', { name: option, exact: true })
+        .getAttribute('aria-pressed')
+      const choose = (group: string, option: string) => review
+        .getByRole('group', { name: group, exact: true })
+        .getByRole('button', { name: option, exact: true })
+        .click()
+      expect(await pressed('Destination', 'X')).toBe('true')
+      expect(await review.locator('.confirm-sheet-address').textContent()).toBe('@a1')
+      expect(await review.getByLabel('Action settings').count()).toBe(0)
 
       const postPreview = review.getByLabel('X post preview')
       const previewVideo = postPreview.locator('video')
@@ -3054,14 +3060,12 @@ describe('chat composer browser flow', () => {
       expect(await previewVideo.getAttribute('src')).toContain('/files/')
       expect(await previewVideo.getAttribute('controls')).not.toBeNull()
       const message = postPreview.getByLabel('Title')
-      const publish = postPreview.getByLabel('Publish timing')
-      const orientation = postPreview.getByLabel('Video orientation')
       expect(await message.inputValue()).toBe(postText)
-      expect(await publish.inputValue()).toBe('schedule')
-      expect(await orientation.inputValue()).toBe('portrait')
-      const schedule = postPreview.getByLabel('Schedule date and time')
+      expect(await pressed('Publish timing', 'Schedule')).toBe('true')
+      expect(await pressed('Video orientation', 'Portrait')).toBe('true')
+      const schedule = review.getByLabel('Schedule date and time')
       expect(await schedule.inputValue()).not.toBe('')
-      expect(await postPreview.getByText(`${postText.length}/280 characters`).count()).toBe(1)
+      expect(await postPreview.getByText(`${postText.length} / 280 characters`).count()).toBe(1)
       expect(await appliedCalls()).toHaveLength(0)
 
       await schedule.fill('')
@@ -3069,13 +3073,13 @@ describe('chat composer browser flow', () => {
         .waitFor({ state: 'visible' })
       expect(await review.getByRole('button', { name: 'Post to X' }).isDisabled()).toBe(true)
       await message.fill('This cancelled edit must not be posted.')
-      await publish.selectOption('now')
-      await orientation.selectOption('source')
+      await choose('Publish timing', 'Now')
+      await choose('Video orientation', 'Keep source')
       const threadToggle = review.getByLabel('Add how-it-was-made thread')
       if (await threadToggle.count() && await threadToggle.isChecked()) {
         await threadToggle.uncheck()
       }
-      await expect.poll(async () => await postPreview.getByLabel('Schedule date and time').count(), {
+      await expect.poll(async () => await review.getByLabel('Schedule date and time').count(), {
         timeout: MCP_ROUNDTRIP_MS,
       }).toBe(0)
       await expect.poll(async () => {
@@ -3090,8 +3094,8 @@ describe('chat composer browser flow', () => {
       }, {
         timeout: MCP_ROUNDTRIP_MS,
       }).toBe(true)
-      expect(await settings.textContent()).toContain('PublishNow')
-      expect(await settings.textContent()).toContain('OrientationKeep source')
+      expect(await pressed('Publish timing', 'Now')).toBe('true')
+      expect(await pressed('Video orientation', 'Keep source')).toBe('true')
       await review.getByRole('button', { name: /Cancel/ }).click()
       await expect.poll(async () => await review.count()).toBe(0)
       expect(appliedCalls()).toHaveLength(0)
@@ -3108,16 +3112,16 @@ describe('chat composer browser flow', () => {
         exact: true,
       })
       expect(await reopenedMessage.inputValue()).toBe(postText)
-      expect(await review.getByLabel('Publish timing').inputValue()).toBe('schedule')
-      expect(await review.getByLabel('Video orientation').inputValue()).toBe('portrait')
+      expect(await pressed('Publish timing', 'Schedule')).toBe('true')
+      expect(await pressed('Video orientation', 'Portrait')).toBe('true')
       const editedPostText = 'Edited in the confirmation screen.\nReady for the scheduled launch.'
       const editedLocalSchedule = '2099-09-01T11:30'
       const editedSchedule = new Date(editedLocalSchedule).toISOString()
       await reopenedMessage.fill(editedPostText)
-      await review.getByLabel('Video orientation').selectOption('landscape')
+      await choose('Video orientation', 'Landscape')
       await review.getByLabel('Schedule date and time').fill(editedLocalSchedule)
-      expect(await settings.textContent()).toContain(`Scheduled · ${editedSchedule}`)
-      expect(await settings.textContent()).toContain('OrientationLandscape')
+      expect(await review.getByLabel('Schedule date and time').inputValue()).toBe(editedLocalSchedule)
+      expect(await pressed('Video orientation', 'Landscape')).toBe('true')
       await review.getByRole('button', { name: 'Post to X' }).click()
       await expect.poll(() => appliedCalls().length, { timeout: MCP_ROUNDTRIP_MS }).toBe(1)
       await expect.poll(async () => await review.count(), { timeout: MCP_ROUNDTRIP_MS }).toBe(0)
@@ -3137,8 +3141,8 @@ describe('chat composer browser flow', () => {
         .waitFor({ state: 'visible' })
       expect(await review.getByRole('button', { name: 'Post to X' }).isDisabled()).toBe(true)
       await clearedTitle.fill('Titled again')
-      await review.getByLabel('Publish timing').selectOption('now')
-      await review.getByLabel('Video orientation').selectOption('source')
+      await choose('Publish timing', 'Now')
+      await choose('Video orientation', 'Keep source')
       const reopenThreadToggle = review.getByLabel('Add how-it-was-made thread')
       if (await reopenThreadToggle.count() && await reopenThreadToggle.isChecked()) {
         await reopenThreadToggle.uncheck()
@@ -3220,7 +3224,8 @@ describe('chat composer browser flow', () => {
       await expect.poll(async () => await promptField.count()).toBe(0)
       await master.check()
       await promptField.waitFor({ state: 'visible' })
-      expect(await thread.getByText('Model', { exact: true }).count()).toBe(1)
+      expect(await thread.getByText('Reply 1 ·', { exact: true }).count()).toBe(1)
+      expect(await thread.locator('.confirm-post-reply-model').count()).toBe(1)
       expect(await thread.locator('img[alt="@c3"]').count()).toBe(1)
       expect(await appliedCalls()).toHaveLength(0)
 

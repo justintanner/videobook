@@ -1,0 +1,803 @@
+.command-composer[data-resizable-review='true']:has(.confirm-sheet-post) {
+  height: var(--composer-review-height, min(860px, 86dvh));
+}
+
+.command-composer .command-composer-dock-body:has(> .confirm-sheet-post) > .composer-history-panel,
+.command-composer .confirm-sheet-post > .pane-resize-handle-bottom {
+  display: none;
+}
+
+.command-composer[data-resizable-review='true'] .command-composer-dock-body > .confirm-sheet.confirm-sheet-post {
+  flex: 1 1 auto;
+  max-height: none;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.confirm-post {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  container: confirm-post / inline-size;
+}
+
+.confirm-post-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'destinations'
+    'echo'
+    'card'
+    'account'
+    'options'
+    'thread';
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.confirm-post-layout > .confirm-prompt-echo {
+  grid-area: echo;
+}
+
+.confirm-post fieldset {
+  min-width: 0;
+  margin: 0;
+}
+
+.confirm-post input:disabled:not([type='checkbox']),
+.confirm-post textarea:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ---- destination ---- */
+
+.confirm-post-destinations {
+  display: grid;
+  grid-area: destinations;
+  gap: 6px;
+  min-width: 0;
+}
+
+.confirm-post-destination-list {
+  display: flex;
+  min-width: 0;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.confirm-post-destination-list > button {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  background: transparent;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.confirm-post-destination-list > button[aria-pressed='true'] {
+  color: #e1ffed;
+  background: var(--control-bg-active);
+  cursor: default;
+}
+
+.confirm-post-destination-list > button[aria-pressed='false']:hover:not(:disabled),
+.confirm-post-destination-list > button[aria-pressed='false']:focus-visible:not(:disabled) {
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
+}
+
+.confirm-post-destination-list > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.confirm-post-destinations > .confirm-section-label,
+.confirm-post-destination-mark,
+.confirm-post-destination-list > button > small,
+.confirm-post-destination-list > button > svg {
+  display: none;
+}
+
+/* ---- publish and orientation ---- */
+
+.confirm-post-options {
+  display: grid;
+  grid-area: options;
+  gap: 16px;
+  min-width: 0;
+}
+
+.confirm-post-option {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.confirm-post-option > .confirm-segmented {
+  display: flex;
+  width: 100%;
+}
+
+.confirm-post-account {
+  grid-area: account;
+  margin: 0;
+  color: #7fa992;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---- post preview ---- */
+
+.confirm-post-card {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  grid-area: card;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-deep);
+}
+
+.confirm-post-author {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.confirm-post-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #b5f5d2;
+  background: #1d3a2b;
+  font-size: 14px;
+}
+
+.confirm-post-author > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.confirm-post-author strong {
+  overflow: hidden;
+  color: #e1ffed;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-post-author small {
+  overflow: hidden;
+  color: #7fa992;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-post-connection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(240, 126, 126, 0.45);
+  border-radius: 6px;
+  background: rgba(240, 126, 126, 0.08);
+}
+
+.confirm-post-connection > div {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 4px;
+}
+
+.confirm-post-connection strong {
+  color: #f5a3a3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.confirm-post-connection span {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.confirm-post-connection a {
+  color: var(--green);
+  font-size: 12px;
+}
+
+.confirm-post-connection-disconnected,
+.confirm-post-connection-unknown {
+  border-color: rgba(244, 183, 64, 0.45);
+  background: rgba(244, 183, 64, 0.06);
+}
+
+.confirm-post-connection-disconnected strong,
+.confirm-post-connection-unknown strong {
+  color: #f7cb6e;
+}
+
+.confirm-post-connection-pending {
+  border-color: rgba(99, 199, 216, 0.42);
+  background: rgba(99, 199, 216, 0.08);
+}
+
+.confirm-post-connection-pending strong {
+  color: #a3e3ee;
+}
+
+.confirm-post-connection button {
+  display: inline-flex;
+  min-height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid var(--green);
+  border-radius: 5px;
+  color: #b5f5d2;
+  background: rgba(50, 147, 91, 0.16);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.confirm-post-connection button:hover:not(:disabled),
+.confirm-post-connection button:focus-visible:not(:disabled) {
+  color: #e1ffed;
+  background: var(--control-bg-hover);
+}
+
+.confirm-post-connection button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.confirm-post-text {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.confirm-sheet .confirm-post-text textarea {
+  min-height: 88px;
+  border-radius: 6px;
+  background: #06120c;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.confirm-post-count {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.confirm-post-count > small {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.confirm-post-meter {
+  position: relative;
+  height: 4px;
+  flex: 1 1 auto;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #1d3a2b;
+}
+
+.confirm-post-meter > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--confirm-post-meter, 1%);
+  border-radius: 2px;
+  background: var(--green);
+}
+
+.confirm-post-count-error .confirm-post-meter > span {
+  background: var(--danger);
+}
+
+.confirm-post-media {
+  position: relative;
+  display: grid;
+  min-height: 200px;
+  flex: 1 1 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #000;
+}
+
+.confirm-post-media > video,
+.confirm-post-media > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.confirm-post-media-empty {
+  align-content: center;
+  gap: 8px;
+  color: #7fa992;
+  font-size: 12px;
+}
+
+/* ---- thread ---- */
+
+.confirm-post-thread {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-area: thread;
+  align-content: start;
+  gap: 12px;
+}
+
+.confirm-post-thread-toggle {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.confirm-post-thread-toggle > span {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 3px;
+}
+
+.confirm-post-thread-toggle strong {
+  color: #e1ffed;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.confirm-post-thread-toggle small {
+  color: #7fa992;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.confirm-post .confirm-post-thread-toggle input[type='checkbox'] {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex: 0 0 auto;
+  margin: 0;
+  border-radius: 13px;
+  background: #1d3a2b;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.confirm-post .confirm-post-thread-toggle input[type='checkbox']::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #7fa992;
+  content: '';
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.confirm-post .confirm-post-thread-toggle input[type='checkbox']:checked {
+  background: var(--green);
+}
+
+.confirm-post .confirm-post-thread-toggle input[type='checkbox']:checked::after {
+  background: var(--surface-deep);
+  transform: translateX(18px);
+}
+
+.confirm-post .confirm-post-thread-toggle input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.confirm-post .confirm-post-thread-toggle input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.confirm-post-replies {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding-left: 22px;
+}
+
+.confirm-post-replies::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 7px;
+  width: 2px;
+  background: #1f4a33;
+  content: '';
+}
+
+.confirm-post-reply {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(4, 18, 12, 0.72);
+}
+
+.confirm-post-reply-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.confirm-post-reply-head > span,
+.confirm-post-reply-head > label,
+.confirm-post-reply-images > span {
+  color: #6f9a82;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.confirm-post-reply-model {
+  min-width: 0;
+  margin: 0 0 0 4px;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.confirm-post-reply-model small {
+  margin-left: 6px;
+  color: #7fa992;
+  font-size: 12px;
+}
+
+.confirm-post-reply-step {
+  margin-left: auto;
+  color: #7fa992;
+  font-size: 12px;
+}
+
+.confirm-sheet .confirm-post-reply textarea {
+  min-height: 64px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.confirm-post-reply-meta {
+  color: #7fa992;
+  font-size: 12px;
+}
+
+.confirm-post-reply-images {
+  display: grid;
+  gap: 6px;
+}
+
+.confirm-post-reply-images > div {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.confirm-post-reply-images figure {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  margin: 0;
+}
+
+.confirm-post-reply-images img {
+  width: 100%;
+  height: 56px;
+  border-radius: 4px;
+  background: #000;
+  object-fit: cover;
+}
+
+.confirm-post-reply-images figcaption {
+  overflow: hidden;
+  color: #7fa992;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-post-summary {
+  color: #7fa992;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* ---- phone rows ---- */
+
+.confirm-post-compact .confirm-post-options,
+.confirm-post-compact .confirm-post-thread {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #06110b;
+}
+
+.confirm-post-row + .confirm-post-row {
+  border-top: 1px solid var(--line);
+}
+
+.confirm-post-row > summary {
+  display: flex;
+  min-height: 50px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 14px;
+  color: var(--ink);
+  font-size: 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.confirm-post-row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.confirm-post-row > summary > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-post-row > summary > strong {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: #e1ffed;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-post-row > summary > svg {
+  flex: 0 0 auto;
+  color: #6f9a82;
+  transition: transform 0.15s ease;
+}
+
+.confirm-post-row[open] > summary > svg {
+  transform: rotate(90deg);
+}
+
+.confirm-post-row-body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 14px 14px;
+}
+
+/* ---- two columns ---- */
+
+@container confirm-post (min-width: 700px) {
+  .confirm-post-layout {
+    min-height: 100%;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 470px);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'card echo'
+      'card destinations'
+      'card options'
+      'card account'
+      'card thread';
+    align-content: stretch;
+    gap: 14px 26px;
+  }
+
+  .confirm-post-thread {
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  .confirm-post-destination-list > button {
+    min-height: 40px;
+    font-size: 14px;
+  }
+}
+
+/* ---- three columns ---- */
+
+@container confirm-post (min-width: 1400px) {
+  .confirm-post-layout {
+    grid-template-columns: 300px minmax(0, 1fr) 460px;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'echo card thread'
+      'destinations card thread'
+      'options card thread'
+      'account card thread';
+    gap: 16px 28px;
+  }
+
+  .confirm-post-layout-solo {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas:
+      'echo card'
+      'destinations card'
+      'options card'
+      'account card';
+  }
+
+  .confirm-post-account {
+    align-self: end;
+  }
+
+  .confirm-post-destinations > .confirm-section-label {
+    display: block;
+  }
+
+  .confirm-post-destination-list {
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+  }
+
+  .confirm-post-destination-list > button {
+    min-height: 44px;
+    justify-content: flex-start;
+    border: 1px solid var(--control-border);
+    border-radius: 6px;
+    color: var(--control-fg);
+    font-size: 14px;
+  }
+
+  .confirm-post-destination-list > button[aria-pressed='true'] {
+    border-color: var(--green);
+  }
+
+  .confirm-post-destination-list > button > small,
+  .confirm-post-destination-list > button > svg {
+    display: block;
+    margin-left: auto;
+  }
+
+  .confirm-post-destination-list > button > small {
+    color: #b5f5d2;
+    font-size: 12px;
+  }
+
+  .confirm-post-destination-list > button > svg {
+    color: #6f9a82;
+  }
+
+  .confirm-post-destination-mark {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--surface-deep);
+    background: #e1ffed;
+    font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+  }
+}
+
+@media (pointer: coarse) {
+  .confirm-post-destination-list > button {
+    min-height: 44px;
+  }
+
+  .confirm-post-reply-head > span,
+  .confirm-post-reply-head > label,
+  .confirm-post-reply-images > span {
+    font-size: 12px;
+  }
+
+  .confirm-post-author small,
+  .confirm-post-count > small,
+  .confirm-post-account,
+  .confirm-post-reply-meta,
+  .confirm-post-thread-toggle small {
+    font-size: 13px;
+  }
+
+  .confirm-post-thread-toggle strong {
+    font-size: 15px;
+  }
+
+  .confirm-sheet .confirm-post-text textarea {
+    font-size: 18px;
+  }
+
+  .confirm-sheet .confirm-post-reply textarea {
+    font-size: 15px;
+  }
+
+  .confirm-post .confirm-post-thread-toggle input[type='checkbox'] {
+    width: 52px;
+    height: 32px;
+    border-radius: 16px;
+  }
+
+  .confirm-post .confirm-post-thread-toggle input[type='checkbox']::after {
+    width: 26px;
+    height: 26px;
+  }
+
+  .confirm-post .confirm-post-thread-toggle input[type='checkbox']:checked::after {
+    transform: translateX(20px);
+  }
+}
+
+@media (max-width: 600px) {
+  .confirm-post-card {
+    padding: 12px;
+  }
+
+  .confirm-post-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 13px;
+  }
+
+  .confirm-sheet .confirm-post-text textarea,
+  .confirm-sheet .confirm-post-reply textarea {
+    min-height: 72px;
+    font-size: 16px;
+  }
+
+  .confirm-post-media {
+    min-height: 180px;
+  }
+
+  .confirm-post-reply {
+    padding: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-post .confirm-post-thread-toggle input[type='checkbox'],
+  .confirm-post .confirm-post-thread-toggle input[type='checkbox']::after,
+  .confirm-post-row > summary > svg {
+    transition: none;
+  }
+}

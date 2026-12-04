@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Cloud, Copy, Download, Film, Lock, Pause, Play, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Cloud, Copy, Download, Film, Lock, Pause, Play, Sparkles, TriangleAlert, X } from 'lucide-react'
 import type { PostView } from '../../../../../server/src/posts/post-contract'
 import type { AssetRecord } from '@/videobook/workspace-responses'
 import { formatMediaTime } from '@/videobook/notebook-cell-presentation'
@@ -17,6 +17,7 @@ import type { PostDownload } from '../../../../../server/src/posts/post-folder'
 import { icloudFolderError } from '../../../../../server/src/posts/post-folder'
 import {
   PLATFORM_NAMES,
+  PLATFORM_TAG_LIMITS,
   POST_COPY_LANGUAGE_NAMES,
   POST_COPY_LANGUAGES,
   type PostCopyLanguage,
@@ -69,22 +70,22 @@ function mediaFacts(asset: AssetRecord | null): string {
   return facts.length ? facts.join(' · ') : asset.type
 }
 
-function HudPanel({ kicker, meta, label, tone = 'default', className, children }: {
-  kicker: ReactNode
-  meta?: ReactNode
-  label: string
-  tone?: 'default' | 'next'
-  className: string
-  children: ReactNode
-}) {
+function clipFrame(asset: AssetRecord | null): CSSProperties {
+  const ratio = asset?.width && asset.height ? `${asset.width} / ${asset.height}` : '9 / 16'
+  return { '--post-delivery-clip-ratio': ratio } as CSSProperties
+}
+
+function meterFill(length: number, limit: number): CSSProperties {
+  const percent = Math.max(2, Math.min(100, (length / Math.max(1, limit)) * 100))
+  return { '--post-delivery-meter': `${percent}%` } as CSSProperties
+}
+
+function SectionHeading({ label, meta }: { label: ReactNode; meta?: ReactNode }) {
   return (
-    <section className={`post-hud-panel post-hud-${tone} ${className}`} aria-label={label}>
-      <header className="post-hud-head">
-        <span className="post-hud-kicker">{kicker}</span>
-        {meta && <span className="post-hud-meta">{meta}</span>}
-      </header>
-      <div className="post-hud-body">{children}</div>
-    </section>
+    <div className="confirm-section-heading post-delivery-heading">
+      <span>{label}</span>
+      {meta && <strong>{meta}</strong>}
+    </div>
   )
 }
 
@@ -113,68 +114,61 @@ function ClipMedia({ post, asset }: Pick<PostDeliveryBodyProps, 'post' | 'asset'
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
       />
-      <button type="button" className={`post-clip-play${playing ? ' post-clip-playing' : ''}`} aria-label={`${playing ? 'Pause' : 'Play'} the ${post.address} clip`} onClick={toggle}>
-        {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+      <button type="button" className={`post-delivery-play${playing ? ' post-delivery-playing' : ''}`} aria-label={`${playing ? 'Pause' : 'Play'} the ${post.address} clip`} onClick={toggle}>
+        {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
       </button>
     </>
   )
 }
 
-function ClipPanel({ post, asset, busy, downloadingClip, downloadBlocked, onDownloadClip, onOpenPost }: Pick<PostDeliveryBodyProps, 'post' | 'asset' | 'busy' | 'downloadingClip' | 'downloadBlocked' | 'onDownloadClip' | 'onOpenPost'>) {
+function ClipSection({ post, asset, busy, downloadingClip, downloadBlocked, onDownloadClip, onOpenPost }: Pick<PostDeliveryBodyProps, 'post' | 'asset' | 'busy' | 'downloadingClip' | 'downloadBlocked' | 'onDownloadClip' | 'onOpenPost'>) {
   const frozen = Boolean(post.definition.source?.snapshotArtifactId)
   return (
-    <HudPanel kicker="01 · Clip" meta={post.address} label={`Clip ${post.address}`} className={`post-delivery-clip${frozen ? '' : ' post-delivery-clip-blocked'}`}>
-      <div className="post-clip-preview">
+    <section className={`post-delivery-section post-delivery-clip${frozen ? '' : ' post-delivery-clip-blocked'}`} aria-label={`Clip ${post.address}`}>
+      <SectionHeading label="01 · Clip" meta={post.address} />
+      <div className="post-delivery-clip-frame" style={clipFrame(asset)}>
         <ClipMedia post={post} asset={asset} />
-        <div className="post-clip-plate">
+      </div>
+      <div className="post-delivery-clip-side">
+        <p className="post-delivery-clip-facts">
           <strong>{asset?.label ?? post.label}</strong>
           <span>{mediaFacts(asset)}</span>
+        </p>
+        {frozen
+          ? <p className="post-delivery-note">Saved {new Date(post.definition.createdAt).toLocaleString()}</p>
+          : <p className="post-delivery-warning"><TriangleAlert size={14} aria-hidden="true" />No saved source clip</p>}
+        {post.runtime.download?.completedAt && <p className="post-delivery-done"><Check size={14} aria-hidden="true" />Downloaded before; downloading again gives the same files</p>}
+        <div className="confirm-actions-row">
+          {!frozen && <button type="button" onClick={onOpenPost}>Choose a clip in the Post panel</button>}
+          <button
+            type="button"
+            disabled={busy || Boolean(downloadBlocked)}
+            title={downloadBlocked ?? 'Download the clip and caption.txt'}
+            onClick={onDownloadClip}
+          >
+            <Download size={15} aria-hidden="true" />
+            {downloadingClip ? 'Preparing…' : 'Download clip'}
+          </button>
         </div>
       </div>
-      <div className="post-clip-side">
-        <dl className="post-clip-facts">
-          <dt>Saved</dt>
-          {frozen
-            ? <dd>{new Date(post.definition.createdAt).toLocaleString()}</dd>
-            : <dd className="post-delivery-warning"><TriangleAlert size={12} aria-hidden="true" />No saved source clip</dd>}
-        </dl>
-        {post.runtime.download?.completedAt && <p className="post-delivery-done"><Check size={12} aria-hidden="true" />Downloaded before; downloading again gives the same files</p>}
-        {!frozen && <button type="button" className="post-delivery-secondary" onClick={onOpenPost}>Choose a clip in the Post panel</button>}
-        <button
-          type="button"
-          className="post-delivery-action"
-          disabled={busy || Boolean(downloadBlocked)}
-          title={downloadBlocked ?? 'Download the clip and caption.txt'}
-          onClick={onDownloadClip}
-        >
-          <Download size={15} aria-hidden="true" />
-          {downloadingClip ? 'Preparing…' : 'Download clip'}
-        </button>
-      </div>
-    </HudPanel>
+    </section>
   )
 }
 
 function CopyToolbar({ review, disabled, onCopyChange, onLanguage }: Pick<PostDeliveryBodyProps, 'review' | 'onCopyChange' | 'onLanguage'> & { disabled: boolean }) {
   const copy = review.copy
   return (
-    <div className="post-copy-toolbar">
-      <div className="post-copy-group">
-        <span className="post-delivery-heading">Platform</span>
-        <div className="post-delivery-switch" role="group" aria-label="Platform">
-          {COPY_PLATFORMS.map(item => (
-            <button key={item.id} type="button" aria-pressed={copy.platform === item.id} disabled={disabled} onClick={() => onCopyChange({ ...copy, platform: item.id })}>{item.label}</button>
-          ))}
-        </div>
-      </div>
-      <div className="post-copy-group">
-        <span className="post-delivery-heading">Language</span>
-        <div className="post-delivery-switch" role="group" aria-label="Caption language">
-          {POST_COPY_LANGUAGES.map(language => (
-            <button key={language} type="button" aria-pressed={copy.language === language} disabled={disabled} onClick={() => onLanguage(language)}>{LANGUAGE_LABELS[language]}</button>
-          ))}
-        </div>
-      </div>
+    <div className="post-delivery-toolbar">
+      <fieldset className="confirm-segmented post-delivery-platforms" aria-label="Platform" disabled={disabled}>
+        {COPY_PLATFORMS.map(item => (
+          <button key={item.id} type="button" aria-pressed={copy.platform === item.id} onClick={() => onCopyChange({ ...copy, platform: item.id })}>{item.label}</button>
+        ))}
+      </fieldset>
+      <fieldset className="confirm-segmented post-delivery-languages" aria-label="Caption language" disabled={disabled}>
+        {POST_COPY_LANGUAGES.map(language => (
+          <button key={language} type="button" aria-pressed={copy.language === language} onClick={() => onLanguage(language)}>{LANGUAGE_LABELS[language]}</button>
+        ))}
+      </fieldset>
     </div>
   )
 }
@@ -183,20 +177,19 @@ function VersionStepper({ copy, disabled, onCopyChange }: { copy: PostCopyState;
   const track = copy.tracks[copy.language]
   if (!track || track.versions.length < 2) return null
   return (
-    <span className="post-copy-versions">
-      <button type="button" aria-label="Previous caption version" disabled={disabled || track.index === 0} onClick={() => onCopyChange(stepCopyVersion(copy, -1))}><ChevronLeft size={12} aria-hidden="true" /></button>
-      <small>v{track.index + 1}/{track.versions.length}</small>
-      <button type="button" aria-label="Next caption version" disabled={disabled || track.index === track.versions.length - 1} onClick={() => onCopyChange(stepCopyVersion(copy, 1))}><ChevronRight size={12} aria-hidden="true" /></button>
+    <span className="post-delivery-versions">
+      <button type="button" aria-label="Previous caption version" disabled={disabled || track.index === 0} onClick={() => onCopyChange(stepCopyVersion(copy, -1))}><ChevronLeft size={16} aria-hidden="true" /></button>
+      <small>v{track.index + 1} / {track.versions.length}</small>
+      <button type="button" aria-label="Next caption version" disabled={disabled || track.index === track.versions.length - 1} onClick={() => onCopyChange(stepCopyVersion(copy, 1))}><ChevronRight size={16} aria-hidden="true" /></button>
     </span>
   )
 }
 
 function LengthMeter({ length, limit, over }: { length: number; limit: number; over: boolean }) {
-  const fill = { '--post-meter-fill': `${Math.max(4, Math.min(100, (length / Math.max(1, limit)) * 100))}%` } as CSSProperties
   return (
-    <span className={`post-copy-length${over ? ' confirm-field-error' : ''}`}>
-      <small>{length.toLocaleString()} / {limit.toLocaleString()}</small>
-      <span className="post-copy-meter" style={fill} aria-hidden="true"><span /></span>
+    <span className={`post-delivery-length${over ? ' post-delivery-length-over' : ''}`}>
+      <small className={over ? 'confirm-field-error' : undefined}>{length.toLocaleString()} / {limit.toLocaleString()}</small>
+      <span className="post-delivery-meter" style={meterFill(length, limit)} aria-hidden="true"><span /></span>
     </span>
   )
 }
@@ -218,30 +211,29 @@ function TagEditor({ copy, disabled, onCopyChange }: { copy: PostCopyState; disa
     }
   }
   return (
-    <div className="post-copy-tags">
-      <div className="post-delivery-label-row">
+    <div className="post-delivery-tags" lang={copy.language}>
+      <span className="post-delivery-tags-label">
         <label htmlFor="post-delivery-tag">Tags</label>
-        <small>{tags.length} · added after the caption</small>
-      </div>
-      <div className="post-copy-tag-field" lang={copy.language}>
-        {tags.map(tag => (
-          <span key={tag} className="post-copy-tag">
-            #{tag}
-            <button type="button" aria-label={`Remove tag ${tag}`} disabled={disabled} onClick={() => onCopyChange(removeCopyTag(copy, tag))}><X size={11} aria-hidden="true" /></button>
-          </span>
-        ))}
-        <input
-          id="post-delivery-tag"
-          type="text"
-          value={draft}
-          disabled={disabled}
-          spellCheck={false}
-          placeholder={tags.length ? '+ tag' : 'Add a tag, then Enter'}
-          onChange={event => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          onBlur={commit}
-        />
-      </div>
+        <small>· after the caption</small>
+      </span>
+      {tags.map(tag => (
+        <span key={tag} className="post-delivery-tag">
+          #{tag}
+          <button type="button" aria-label={`Remove tag ${tag}`} disabled={disabled} onClick={() => onCopyChange(removeCopyTag(copy, tag))}><X size={14} aria-hidden="true" /></button>
+        </span>
+      ))}
+      <input
+        id="post-delivery-tag"
+        type="text"
+        value={draft}
+        disabled={disabled}
+        spellCheck={false}
+        placeholder={tags.length ? '+ tag' : 'Add a tag, then Enter'}
+        onChange={event => setDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+        onBlur={commit}
+      />
+      <small>{tags.length} of {PLATFORM_TAG_LIMITS[copy.platform]} recommended</small>
     </div>
   )
 }
@@ -254,9 +246,9 @@ function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyS
     if (!disabled) onRegen()
   }
   return (
-    <div className="post-copy-regen">
-      <div className="post-copy-regen-row">
-        <label htmlFor="post-delivery-astra"><Sparkles size={11} aria-hidden="true" />Regen with Astra</label>
+    <div className="post-delivery-regen">
+      <div className="confirm-actions-row post-delivery-regen-row">
+        <label className="sr-only" htmlFor="post-delivery-astra">Regen with Astra</label>
         <input
           id="post-delivery-astra"
           type="text"
@@ -268,16 +260,16 @@ function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyS
           onChange={event => onCopyChange({ ...copy, prompt: event.target.value })}
           onKeyDown={onKeyDown}
         />
-        <button type="button" className="post-copy-regen-button" disabled={disabled} onClick={onRegen}>
-          <Sparkles size={12} aria-hidden="true" />Regen post
+        <button type="button" className="post-delivery-button-primary" disabled={disabled} onClick={onRegen}>
+          <Sparkles size={14} aria-hidden="true" />Regen with Astra
         </button>
       </div>
-      <div className="post-copy-presets">
+      <div className="confirm-chips post-delivery-presets">
         {COPY_PROMPT_PRESETS.map(preset => (
           <button key={preset} type="button" disabled={disabled} onClick={() => addPreset(preset)}>+ {preset}</button>
         ))}
-        <small id="post-delivery-astra-context">video analysis + your note · {PLATFORM_NAMES[copy.platform]} · {POST_COPY_LANGUAGE_NAMES[copy.language]}</small>
       </div>
+      <small id="post-delivery-astra-context">video analysis + your note · {PLATFORM_NAMES[copy.platform]} · {POST_COPY_LANGUAGE_NAMES[copy.language]}</small>
     </div>
   )
 }
@@ -294,7 +286,7 @@ function CopyCaptionButton({ caption, disabled, onCopyCaption }: { caption: stri
   return (
     <button
       type="button"
-      className={`post-delivery-action${copied ? ' post-delivery-action-done' : ''}`}
+      className={copied ? 'post-delivery-button-done' : undefined}
       disabled={disabled || !caption.trim()}
       onClick={() => void copy()}
     >
@@ -304,7 +296,24 @@ function CopyCaptionButton({ caption, disabled, onCopyCaption }: { caption: stri
   )
 }
 
-function CaptionPanel({ post, review, busy, onCopyChange, onLanguage, onRegen, onCopyCaption }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onCopyChange' | 'onLanguage' | 'onRegen' | 'onCopyCaption'>) {
+function CaptionMeta({ post, copy, locked }: { post: PostView; copy: PostCopyState; locked: boolean }) {
+  const target = `${PLATFORM_NAMES[locked ? post.definition.platform : copy.platform]} · ${POST_COPY_LANGUAGE_NAMES[copy.language]}`
+  if (!locked) return target
+  return <>{target} · <span className="post-delivery-locked"><Lock size={12} aria-hidden="true" />Locked</span></>
+}
+
+function CaptionProvenance({ post, copy, locked }: { post: PostView; copy: PostCopyState; locked: boolean }) {
+  return (
+    <p className="post-delivery-note post-delivery-provenance">
+      {locked && <Lock size={12} aria-hidden="true" />}
+      {locked
+        ? 'Frozen at the first delivery. Create a new Post to change it.'
+        : `${copyProvenance(copy)} · Saved to ${post.address} and written to caption.txt${post.definition.credits ? ' with its credits' : ''}.`}
+    </p>
+  )
+}
+
+function CaptionSection({ post, review, busy, onCopyChange, onLanguage, onRegen, onCopyCaption }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onCopyChange' | 'onLanguage' | 'onRegen' | 'onCopyCaption'>) {
   const locked = deliveryCaptionLocked(post)
   const copy = review.copy
   const drafting = copy.drafting?.language === copy.language
@@ -313,26 +322,20 @@ function CaptionPanel({ post, review, busy, onCopyChange, onLanguage, onRegen, o
   const version = currentCopyVersion(copy)
   const auto = version && version.origin !== 'saved' && version.origin !== 'edited'
   const caption = locked ? post.definition.caption : copyCaption(copy)
-  const target = `${PLATFORM_NAMES[locked ? post.definition.platform : copy.platform]} · ${POST_COPY_LANGUAGE_NAMES[copy.language]}`
-  const meta = locked
-    ? <>{target} · <span className="post-hud-locked"><Lock size={11} aria-hidden="true" />Locked</span></>
-    : target
   return (
-    <HudPanel kicker="02 · Copy" meta={meta} label="Post copy" className="post-delivery-caption">
+    <section className="post-delivery-section post-delivery-caption" aria-label="Post copy">
+      <SectionHeading
+        label={<>02 · <label htmlFor="post-delivery-caption">Caption</label></>}
+        meta={<CaptionMeta post={post} copy={copy} locked={locked} />}
+      />
       {!locked && <CopyToolbar review={review} disabled={disabled || Boolean(copy.drafting)} onCopyChange={onCopyChange} onLanguage={onLanguage} />}
-      <div className="post-delivery-caption-field">
-        <div className="post-delivery-label-row">
-          <span className="post-copy-caption-label">
-            <label htmlFor="post-delivery-caption">Caption</label>
-            {auto && <span className="post-copy-badge"><Sparkles size={10} aria-hidden="true" />Auto · from video analysis</span>}
-          </span>
-          <span className="post-copy-caption-meta">
-            <VersionStepper copy={copy} disabled={disabled || Boolean(copy.drafting)} onCopyChange={onCopyChange} />
-            <LengthMeter length={status.length} limit={status.limit} over={status.over || status.length > POST_CAPTION_LIMIT} />
-          </span>
+      <div className={`post-delivery-caption-card${locked ? ' post-delivery-caption-locked' : ''}`}>
+        <div className="post-delivery-caption-head">
+          {auto && <span className="post-delivery-badge"><Sparkles size={12} aria-hidden="true" />Auto · from video analysis</span>}
+          <VersionStepper copy={copy} disabled={disabled || Boolean(copy.drafting)} onCopyChange={onCopyChange} />
         </div>
         {drafting
-          ? <div className="post-copy-drafting" role="status">Astra is writing the {POST_COPY_LANGUAGE_NAMES[copy.language]} caption for {PLATFORM_NAMES[copy.platform]}…</div>
+          ? <div className="post-delivery-drafting" role="status">Astra is writing the {POST_COPY_LANGUAGE_NAMES[copy.language]} caption for {PLATFORM_NAMES[copy.platform]}…</div>
           : (
             <textarea
               id="post-delivery-caption"
@@ -345,36 +348,23 @@ function CaptionPanel({ post, review, busy, onCopyChange, onLanguage, onRegen, o
             />
           )}
         {copy.error && <small className="confirm-field-error">{copy.error}</small>}
+        <div className="confirm-actions-row post-delivery-caption-foot">
+          <LengthMeter length={status.length} limit={status.limit} over={status.over || status.length > POST_CAPTION_LIMIT} />
+          <CopyCaptionButton caption={caption} disabled={busy || drafting} onCopyCaption={onCopyCaption} />
+        </div>
       </div>
+      <CaptionProvenance post={post} copy={copy} locked={locked} />
       {!locked && <TagEditor copy={copy} disabled={disabled || drafting} onCopyChange={onCopyChange} />}
-      <div className="post-copy-actions">
-        <CopyCaptionButton caption={caption} disabled={busy || drafting} onCopyCaption={onCopyCaption} />
-        <small>
-          {locked && <Lock size={11} aria-hidden="true" />}
-          {locked
-            ? 'Frozen at the first delivery. Create a new Post to change it.'
-            : `${copyProvenance(copy)} · Saved to ${post.address} and written to caption.txt${post.definition.credits ? ' with its credits' : ''}.`}
-        </small>
-      </div>
       {!locked && <RegenPanel copy={copy} disabled={busy || Boolean(copy.drafting)} onCopyChange={onCopyChange} onRegen={onRegen} />}
-    </HudPanel>
-  )
-}
-
-function LinkPanel({ post, review, busy, onLink }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onLink'>) {
-  const kicker = <><span className="post-hud-pulse" aria-hidden="true" />Next</>
-  return (
-    <HudPanel kicker={kicker} meta="04 · Link" label="Published link" tone="next" className="post-delivery-next">
-      <PostLinkField post={post} disabled={busy || Boolean(review.copy.drafting)} className="post-delivery-link post-delivery-link-wide" onLink={onLink} />
-    </HudPanel>
+    </section>
   )
 }
 
 function DownloadLinks({ download }: { download: PostDownload }) {
   return (
     <div className="post-delivery-downloads">
-      <a href={download.clip_url} download={download.filename}><Download size={12} aria-hidden="true" />{download.filename}</a>
-      <a href={download.caption_url} download><Download size={12} aria-hidden="true" />caption.txt</a>
+      <a href={download.clip_url} download={download.filename}><Download size={14} aria-hidden="true" />{download.filename}</a>
+      <a href={download.caption_url} download><Download size={14} aria-hidden="true" />caption.txt</a>
     </div>
   )
 }
@@ -388,68 +378,92 @@ function IcloudDestination({ review, busy, onFolderChange }: Pick<PostDeliveryBo
   const folder = review.icloudFolder
   const folderError = icloudFolderError(folder)
   const share = icloudShareHint(review.icloud)
+  const unshared = review.icloud?.shared === false
   return (
     <>
-      {share && <p className={review.icloud?.shared === false ? 'post-delivery-warning' : 'post-delivery-done'}>{review.icloud?.shared !== false && <Check size={12} aria-hidden="true" />}{share}</p>}
-      <label className="confirm-field" htmlFor="post-delivery-folder">Folder</label>
-      <input
-        id="post-delivery-folder"
-        type="text"
-        value={folder}
-        disabled={busy}
-        spellCheck={false}
-        aria-invalid={folderError ? true : undefined}
-        onChange={event => onFolderChange(event.target.value)}
-      />
-      <small className="post-delivery-path">Appears on iPhone in Files › Shared › Videobook › {icloudFolderLabel(folder)}</small>
+      {share && <p className={unshared ? 'post-delivery-warning' : 'post-delivery-done'}>{unshared ? <TriangleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}{share}</p>}
+      <div className="post-delivery-folder">
+        <label htmlFor="post-delivery-folder">Folder</label>
+        <input
+          id="post-delivery-folder"
+          type="text"
+          value={folder}
+          disabled={busy}
+          spellCheck={false}
+          aria-invalid={folderError ? true : undefined}
+          onChange={event => onFolderChange(event.target.value)}
+        />
+        <small className="post-delivery-note">Appears on iPhone in Files › Shared › Videobook › {icloudFolderLabel(folder)}</small>
+      </div>
     </>
   )
 }
 
-function DeliverPanel(props: PostDeliveryBodyProps) {
+function DestinationSwitch({ icloud, busy, onDestination, onPostToX }: { icloud: boolean; busy: boolean; onDestination: (destination: DeliveryDestination) => void; onPostToX: () => void }) {
+  return (
+    <div className="post-delivery-destinations" role="group" aria-label="Destination">
+      <button type="button" aria-pressed={icloud} disabled={busy} onClick={() => onDestination('icloud')}><Cloud size={16} aria-hidden="true" />iCloud · iPhone</button>
+      <button type="button" aria-pressed={!icloud} disabled={busy} onClick={() => onDestination('download')}><Download size={16} aria-hidden="true" />Download</button>
+      <button type="button" className="post-delivery-destination-x" aria-pressed={false} disabled={busy} onClick={onPostToX}>Post to X<ChevronRight size={16} aria-hidden="true" /></button>
+    </div>
+  )
+}
+
+function LinkPanel({ post, review, busy, onLink }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onLink'>) {
+  return (
+    <section className="post-delivery-link-panel" aria-label="Published link">
+      <SectionHeading label="04 · Link" meta="Next" />
+      <PostLinkField post={post} disabled={busy || Boolean(review.copy.drafting)} className="post-delivery-link" onLink={onLink} />
+    </section>
+  )
+}
+
+function LinkDisclosure({ post, review, busy, onLink }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onLink'>) {
+  return (
+    <details className="post-delivery-link-details">
+      <summary><span>04 · {postLinkPrompt(post)}</span><ChevronRight size={16} aria-hidden="true" /></summary>
+      <PostLinkField post={post} disabled={busy || Boolean(review.copy.drafting)} className="post-delivery-link" onLink={onLink} />
+    </details>
+  )
+}
+
+function DeliverSection(props: PostDeliveryBodyProps) {
   const icloud = props.review.destination === 'icloud'
   const status = icloud ? deliveryStatusView(props.review, props.busy, Boolean(props.post.runtime.icloud?.completedAt)) : null
   const unavailable = icloud && props.review.icloud && !props.review.icloud.available ? (props.review.icloud.reason ?? "iCloud Drive isn't available on this Mac.") : null
-  const linkPending = !props.post.runtime.url && !postAwaitingLink(props.post)
+  const awaitingLink = postAwaitingLink(props.post)
+  const linkPending = !props.post.runtime.url && !awaitingLink
   return (
-    <HudPanel kicker="03 · Deliver" meta={icloud ? 'iCloud · shared folder' : 'This computer · Downloads'} label="Delivery" className="post-delivery-destination">
-      <span className="post-delivery-heading">Destination</span>
-      <div className="post-delivery-switch post-delivery-destinations" role="group" aria-label="Destination">
-        <button type="button" aria-pressed={icloud} disabled={props.busy} onClick={() => props.onDestination('icloud')}><Cloud size={16} aria-hidden="true" />iCloud · iPhone</button>
-        <button type="button" aria-pressed={!icloud} disabled={props.busy} onClick={() => props.onDestination('download')}><Download size={16} aria-hidden="true" />Download</button>
-        <button type="button" aria-pressed={false} disabled={props.busy} onClick={props.onPostToX}><ArrowUpRight size={16} aria-hidden="true" />X</button>
-      </div>
-      {unavailable && <p className="post-delivery-warning"><TriangleAlert size={12} aria-hidden="true" />{unavailable}</p>}
+    <section className="post-delivery-section post-delivery-deliver" aria-label="Delivery">
+      <SectionHeading label="03 · Deliver" meta={icloud ? 'iCloud · shared folder' : 'This computer · Downloads'} />
+      <DestinationSwitch icloud={icloud} busy={props.busy} onDestination={props.onDestination} onPostToX={props.onPostToX} />
+      {unavailable && <p className="post-delivery-warning"><TriangleAlert size={14} aria-hidden="true" />{unavailable}</p>}
       {icloud
         ? <IcloudDestination review={props.review} busy={props.busy} onFolderChange={props.onFolderChange} />
-        : <small className="post-delivery-path">Downloads the clip and caption.txt to this computer for a manual upload.</small>}
+        : <p className="post-delivery-note">Downloads the clip and caption.txt to this computer for a manual upload.</p>}
       {status && <DeliveryStatus view={status} />}
-      {!icloud && props.review.receipt && <p className="post-delivery-receipt">{props.review.receipt}</p>}
+      {!icloud && props.review.receipt && <p className="post-delivery-done">{props.review.receipt}</p>}
       {!icloud && props.review.download && <DownloadLinks download={props.review.download} />}
-      {linkPending && (
-        <details className="post-delivery-link-details">
-          <summary><ChevronRight size={13} aria-hidden="true" className="post-delivery-caret" />{postLinkPrompt(props.post)}</summary>
-          <PostLinkField post={props.post} disabled={props.busy || Boolean(props.review.copy.drafting)} className="post-delivery-link" onLink={props.onLink} />
-        </details>
-      )}
-    </HudPanel>
+      {linkPending && <LinkDisclosure post={props.post} review={props.review} busy={props.busy} onLink={props.onLink} />}
+      {awaitingLink && <LinkPanel post={props.post} review={props.review} busy={props.busy} onLink={props.onLink} />}
+    </section>
   )
 }
 
 export function PostDeliveryBody(props: PostDeliveryBodyProps) {
   return (
     <div className="post-delivery-body">
-      <ClipPanel
-        post={props.post}
-        asset={props.asset}
-        busy={props.busy}
-        downloadingClip={props.downloadingClip}
-        downloadBlocked={props.downloadBlocked}
-        onDownloadClip={props.onDownloadClip}
-        onOpenPost={props.onOpenPost}
-      />
-      <div className="post-delivery-main">
-        <CaptionPanel
+      <div className="post-delivery-layout">
+        <ClipSection
+          post={props.post}
+          asset={props.asset}
+          busy={props.busy}
+          downloadingClip={props.downloadingClip}
+          downloadBlocked={props.downloadBlocked}
+          onDownloadClip={props.onDownloadClip}
+          onOpenPost={props.onOpenPost}
+        />
+        <CaptionSection
           post={props.post}
           review={props.review}
           busy={props.busy}
@@ -458,9 +472,8 @@ export function PostDeliveryBody(props: PostDeliveryBodyProps) {
           onRegen={props.onRegen}
           onCopyCaption={props.onCopyCaption}
         />
-        {postAwaitingLink(props.post) && <LinkPanel post={props.post} review={props.review} busy={props.busy} onLink={props.onLink} />}
+        <DeliverSection {...props} />
       </div>
-      <DeliverPanel {...props} />
     </div>
   )
 }
