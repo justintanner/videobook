@@ -25,11 +25,14 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 - `VIDEOBOOK_RESEARCH_PROXY` (unset by default; an `http://host:port` proxy)
   gives a ranked research clip whose download TikTok refuses with status code
-  10231 one more try through that proxy. The server first sends one request
-  through it to Cloudflare's trace page (`http://www.cloudflare.com/cdn-cgi/trace`,
-  10 s limit) and uses the proxy only if the answer's country is the schedule's
-  country. The extra try is the same yt-dlp request plus `--proxy`, at least
-  5 s after the direct try, stopped after 3 minutes. A delivered clip completes
+  10231 one more try through that proxy. The server first asks Cloudflare's
+  trace page (`https://www.cloudflare.com/cdn-cgi/trace`) through an HTTPS
+  tunnel in that proxy (`CONNECT www.cloudflare.com:443`, certificate checked,
+  10 s limit for the whole check, nothing sent to port 80) and uses the proxy
+  only if the answer's country is the schedule's country. A tunnel the proxy
+  refuses fails the check as `the proxy refused the tunnel: HTTP <code>`. The
+  extra try is the same yt-dlp request plus `--proxy`, at least 5 s after the
+  direct try, stopped after 3 minutes. A delivered clip completes
   its pick and no runner-up replaces it; otherwise the download fails with the
   same `geo-blocked` text and substitution as before. Links you add, remake
   candidates, other failures and the cut itself never use the proxy. Each
@@ -43,7 +46,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
   `nightlyBudgetUsd`, validated image `character: { bookId, artifactId,
   description }`, optional `ownHandle`), and `op: "remake"` (`/trending remake`)
   runs or resumes a remake for an existing research cut under the same guards.
-  After a day book's downloads settle, `trending_remake` checks up to three
+  After a day book's downloads settle, `trending_remake` checks up to eight
   candidates in rank order (delivered clips first, then runners-up downloaded on
   demand, skipping personless cover verdicts for free), trims clips over 15 s,
   copies the character sheet once without `describe_image`, submits at most one

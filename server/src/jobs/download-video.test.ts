@@ -26,7 +26,8 @@ import { createTestClient } from "../test-client.js";
 import { testBudget } from "../test-budget.js";
 import { materializeVideoFixture } from "../test-media-fixtures.js";
 import { ytdlpRunOptions } from "../ytdlp-binary.js";
-import { RESEARCH_EXIT_CHECK_URL, RESEARCH_ROUTE_METADATA_KEY } from "../research-exit.js";
+import { RESEARCH_ROUTE_METADATA_KEY } from "../research-exit.js";
+import { createTestCertificates, startExitStandIn, type ExitStandIn, type TestCertificates } from "../test-exit-proxy.js";
 
 type FakeStep = "probe" | "info" | "download";
 
@@ -730,17 +731,13 @@ describe("research downloads TikTok refuses with status code 10231", () => {
   let engine: Engine;
   let sleeps: number[];
   let clock: number;
-  let servers: Server[];
-
-  interface ProxyRequest {
-    method?: string;
-    url?: string;
-    host?: string;
-  }
+  let certificates: TestCertificates;
+  let standIns: ExitStandIn[];
 
   beforeAll(async () => {
     await queue.start();
-  });
+    certificates = await createTestCertificates("www.cloudflare.com");
+  }, testBudget(30_000));
 
   afterAll(async () => {
     await queue.stop();
@@ -752,16 +749,10 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     client = await createTestClient(dir);
     engine = createEngineForTest(dir);
     registerJobHandler("process_video", async () => ({ stubbed: true }));
-    servers = [];
+    standIns = [];
     sleeps = [];
     clock = 1_000_000;
-    configureDownloadClockForTests({
-      now: () => clock,
-      sleep: async (ms) => {
-        sleeps.push(ms);
-        clock += ms;
-      },
-    });
+    configureClock();
     delete process.env.VIDEOBOOK_RESEARCH_PROXY;
   });
 
@@ -769,10 +760,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     configureDownloadClockForTests(null);
     restoreEnv("VIDEOBOOK_YTDLP_PATH", previousPath);
     restoreEnv("VIDEOBOOK_RESEARCH_PROXY", previousProxy);
-    for (const server of servers) {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    await Promise.all(standIns.map((standIn) => standIn.close()));
     await client?.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 3 });
     await rm(fakeDir, { recursive: true, force: true });
@@ -783,16 +771,22 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  async function standInProxy(answer: string | null): Promise<{ url: string; requests: ProxyRequest[] }> {
-    const requests: ProxyRequest[] = [];
-    const server = createServer((request, response) => {
-      requests.push({ method: request.method, url: request.url, host: request.headers.host });
-      if (answer === null) return;
-      response.writeHead(200, { "content-type": "text/plain" });
-      response.end(`fl=1\nh=www.cloudflare.com\nip=203.0.113.7\nts=0\nvisit_scheme=http\ncolo=BKK\nloc=${answer}\ntls=off\n`);
+  function configureClock(limits: { exitCheckTimeoutMs?: number; exitTryLimitMs?: number } = {}): void {
+    configureDownloadClockForTests({
+      now: () => clock,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      exitCheckCa: certificates.ca,
+      ...limits,
     });
-    servers.push(server);
-    return { url: await listen(server), requests };
+  }
+
+  async function standInProxy(answer: string | null): Promise<ExitStandIn> {
+    const standIn = await startExitStandIn(certificates, answer === null ? { answer: "never" } : { answer: { country: answer } });
+    standIns.push(standIn);
+    return standIn;
   }
 
   async function closedPort(): Promise<string> {
@@ -855,7 +849,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
 
     expect((await fakeCalls(fakeDir)).map((call) => call.step)).toEqual(["info"]);
     expect(await proxiedCalls()).toEqual([]);
-    expect(proxy.requests).toEqual([]);
+    expect(proxy.heads).toEqual([]);
     expect(await route(artifactId)).toBeNull();
     expect(await failure(artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
     expect(sleeps).toEqual([]);
@@ -863,7 +857,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
     const configured = await startDownload();
     await expect(waitForJob(configured.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${configured.jobId} failed: ${REFUSED}`));
-    expect(proxy.requests).toHaveLength(1);
+    expect(proxy.heads).toHaveLength(1);
     expect((await proxiedCalls()).map((call) => call.step)).toEqual(["info"]);
   }, testBudget(90_000));
 
@@ -875,7 +869,8 @@ describe("research downloads TikTok refuses with status code 10231", () => {
 
     await waitForJob(jobId, testBudget(60_000));
 
-    expect(proxy.requests).toEqual([{ method: "GET", url: RESEARCH_EXIT_CHECK_URL, host: "www.cloudflare.com" }]);
+    expect(proxy.heads.map((head) => head.split("\r\n")[0])).toEqual(["CONNECT www.cloudflare.com:443 HTTP/1.1"]);
+    expect(proxy.traces.map((trace) => [trace.method, trace.url, trace.headers.host])).toEqual([["GET", "/cdn-cgi/trace", "www.cloudflare.com"]]);
     const calls = await fakeCalls(fakeDir);
     expect(calls.map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true], ["download", true]]);
     expect(await route(artifactId)).toEqual({
@@ -906,16 +901,16 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     expect(await failure(refusedPort.artifactId)).toEqual({ class: "geo-blocked", reason: REFUSED, transient: false, attempts: 1, url: POST_URL });
     expect(sleeps).toEqual([]);
 
-    configureDownloadClockForTests({ now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; }, exitCheckTimeoutMs: 200 });
+    configureClock({ exitCheckTimeoutMs: 1_000 });
     const silent = await standInProxy(null);
     process.env.VIDEOBOOK_RESEARCH_PROXY = silent.url;
     const unanswered = await startDownload();
 
     await expect(waitForJob(unanswered.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${unanswered.jobId} failed: ${REFUSED}`));
 
-    expect(silent.requests).toHaveLength(1);
+    expect(silent.traces).toHaveLength(1);
     expect(await proxiedCalls()).toEqual([]);
-    expect(await route(unanswered.artifactId)).toMatchObject({ via: "direct", exit: { ok: false, tried: false, reason: "no answer in 0.2 s" } });
+    expect(await route(unanswered.artifactId)).toMatchObject({ via: "direct", exit: { ok: false, tried: false, reason: "no answer in 1 s" } });
     expect(sleeps).toEqual([]);
   }, testBudget(90_000));
 
@@ -927,7 +922,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
 
     await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${REFUSED}`));
 
-    expect(proxy.requests).toHaveLength(1);
+    expect(proxy.heads).toHaveLength(1);
     expect(await proxiedCalls()).toEqual([]);
     expect(await route(artifactId)).toEqual({
       jobId: queueJobId(artifactId),
@@ -973,7 +968,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     const delivered = await startDownload();
     await waitForJob(delivered.jobId, testBudget(60_000));
 
-    expect(proxy.requests).toEqual([]);
+    expect(proxy.heads).toEqual([]);
     expect(await proxiedCalls()).toEqual([]);
     expect(await route(userLink.artifactId)).toBeNull();
     expect(await route(remakeCandidate.artifactId)).toBeNull();
@@ -1002,7 +997,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
   }, testBudget(120_000));
 
   it("stops the try through the exit at its time limit and keeps today's failure", async () => {
-    configureDownloadClockForTests({ now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; }, exitTryLimitMs: 500 });
+    configureClock({ exitTryLimitMs: 500 });
     const proxy = await standInProxy("TH");
     process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
     await useFake({ refuse: "direct", hangThroughProxy: true });

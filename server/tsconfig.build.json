@@ -13,6 +13,7 @@
     "src/test-budget.ts",
     "src/test-client.ts",
     "src/test-content-store.ts",
+    "src/test-exit-proxy.ts",
     "src/test-fetch-guard.ts",
     "src/test-goals.ts",
     "src/test-legacy-goals.ts",
