@@ -512,10 +512,11 @@ describe('composer focus through real workspace interactions', () => {
           const rowStyle = getComputedStyle(row)
           const rowHeight = row.clientHeight - parseFloat(rowStyle.paddingTop)
             - parseFloat(rowStyle.paddingBottom)
+          const stacked = rowStyle.gridTemplateColumns.trim().split(/\s+/).length === 1
           return {
             clipped: wrapper.scrollHeight > wrapper.clientHeight + 1,
             oversized: box.height > 360.5,
-            previewFits: audio ? previewBox.height <= rowHeight + 1
+            previewFits: audio || stacked ? previewBox.height <= rowHeight + 1
               : Math.abs(previewBox.height - rowHeight) <= 1,
             audioFits: !audioBox || Boolean(waveformBox
               && waveformBox.top >= previewBox.top
@@ -524,7 +525,7 @@ describe('composer focus through real workspace interactions', () => {
               && audioBox.right <= previewBox.right
               && audioBox.bottom <= previewBox.bottom),
             actionsOutsidePreview: actionBox.left >= previewBox.right
-              || Boolean(audio && actionBox.top >= previewBox.bottom),
+              || Boolean((audio || stacked) && actionBox.top >= previewBox.bottom),
             actionsReachable: (actionBox.top >= box.top && actionBox.bottom <= box.bottom)
               || isScrolledWithinDock(actions, element),
             headerHeight: Math.round(header.getBoundingClientRect().height),
@@ -538,15 +539,15 @@ describe('composer focus through real workspace interactions', () => {
           audioFits: true,
           actionsOutsidePreview: true,
           actionsReachable: true,
-          headerHeight: 40,
-          headerToken: 40,
+          headerHeight: viewport.width <= 600 ? 68 : 48,
+          headerToken: viewport.width <= 600 ? 68 : 48,
           horizontalOverflow: false,
         })
         expect(await dock.locator('.inspector-media-row-preview > button').count()).toBe(0)
         const remove = dock.getByRole('button', { name: 'Delete cell', exact: true })
         expect(await remove.isEnabled()).toBe(true)
         const bounds = await remove.boundingBox()
-        expect(bounds?.height).toBeCloseTo(28, 1)
+        expect(bounds?.height).toBeCloseTo(32, 1)
         if (id === imageCellId) {
           const tags = await dock.getByRole('region', { name: 'Asset tags' }).boundingBox()
           const sources = await dock.locator('.inspector-input-sources').boundingBox()
@@ -596,6 +597,7 @@ describe('composer focus through real workspace interactions', () => {
         }
       }
       if (id === imageCellId) {
+        await page.setViewportSize({ width: 1440, height: 1000 })
         const preview = dock.locator('.inspector-cell-preview')
         const previewBounds = await preview.boundingBox()
         const dockBounds = await dock.boundingBox()
@@ -657,7 +659,7 @@ describe('composer focus through real workspace interactions', () => {
     await cell(imageCellId).waitFor({ timeout: 15_000 })
     await cell(imageCellId).click({ position: { x: 20, y: 20 } })
     const dock = page.locator('.composer-notebook-dock.inspector')
-    const address = dock.locator('.inspector-cell-address')
+    const address = dock.locator('.dock-address')
     const imageAddress = String(await address.textContent())
     expect(await dock.getByRole('button', { name: /^Back to / }).count()).toBe(0)
 

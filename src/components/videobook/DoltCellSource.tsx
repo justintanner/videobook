@@ -9,6 +9,7 @@ import { ArtifactThumb } from './ArtifactThumb'
 import type { NotebookCellInspectorAsset } from './NotebookCellInspector'
 import { NotebookMediaMetadata } from './NotebookMediaMetadata'
 import { RichJson } from './RichJson'
+import './DoltCellSource.css'
 
 export type DoltArtifactAssets = ReadonlyMap<string, NotebookCellInspectorAsset>
 
@@ -118,7 +119,7 @@ function DoltCellTable({
                       onClick={() => toggleColumn(row.column)}
                     >
                       <code>{artifactAsset.artifactId}</code>
-                      <ChevronDown size={12} aria-hidden="true" />
+                      <ChevronDown size={14} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>

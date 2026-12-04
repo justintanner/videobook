@@ -7,6 +7,7 @@ import {
   formatCueTimestamp,
   formatTranscriptCues,
   resolveTranscriptCardView,
+  transcriptBodyFormat,
   transcriptSourceBody,
   transcriptSourceCopyText,
   transcriptSourceEmptyMessage,
@@ -266,6 +267,15 @@ describe('per-source transcript cards', () => {
       view: 'text',
       jsonFile: '.analysis.gpt4otrans.json',
     })).toBe('Word-timed · 4 words · eng')
+  })
+
+  it('reads timed ElevenLabs text as cue lines and everything else as prose or JSON', () => {
+    expect(transcriptBodyFormat({ source: 'elevenlabs', transcript: sources!.elevenlabs, view: 'text' })).toBe('cues')
+    expect(transcriptBodyFormat({ source: 'plain', transcript: sources!.plain, view: 'text' })).toBe('prose')
+    expect(transcriptBodyFormat({ source: 'elevenlabs', transcript: plainOnly.plain, view: 'text' })).toBe('prose')
+    expect(transcriptBodyFormat({ source: 'elevenlabs', transcript: silence, view: 'text' })).toBe('prose')
+    expect(transcriptBodyFormat({ source: 'elevenlabs', transcript: sources!.elevenlabs, view: 'json' })).toBe('json')
+    expect(transcriptBodyFormat({ source: 'plain', transcript: null, view: 'json' })).toBe('json')
   })
 
   it('uses each source sidecar for JSON copy and meta', () => {

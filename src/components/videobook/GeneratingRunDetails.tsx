@@ -94,8 +94,8 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       }}
     >
       {copied
-        ? <Check size={12} aria-hidden="true" />
-        : <Copy size={12} aria-hidden="true" />}
+        ? <Check size={14} aria-hidden="true" />
+        : <Copy size={14} aria-hidden="true" />}
     </button>
   )
 }
@@ -268,7 +268,7 @@ export function GeneratingPrompt({
       <div className="inspector-generating-prompt-head">
         <span className="inspector-media-field-label">Prompt</span>
         {canCompare && (
-          <div className="inspector-generating-toggle" role="group" aria-label="Prompt version">
+          <div className="dock-segmented dock-segmented-compact inspector-generating-toggle" role="group" aria-label="Prompt version">
             <button type="button" aria-pressed={!showSent} onClick={() => setShowSent(false)}>
               As written
             </button>
@@ -340,7 +340,7 @@ function GeneratingPayloadPanel({
             disabled={loading}
             onClick={onRefresh}
           >
-            <RotateCcw size={12} aria-hidden="true" />
+            <RotateCcw size={14} aria-hidden="true" />
           </button>
         )}
         {payload !== null && (

@@ -110,7 +110,7 @@ export function AssetTagEditor({
                     aria-label={`Remove tag ${tag.label} (${tagOriginLabel(tag)})`}
                     title={tagOriginLabel(tag)}
                   >
-                    <X size={11} />
+                    <X size={12} aria-hidden="true" />
                   </button>
                 )
                 : null}
@@ -133,7 +133,7 @@ export function AssetTagEditor({
                 className="asset-tag-input"
                 value={draft}
                 list={listId}
-                placeholder="Add a tag"
+                placeholder="+ Add tag"
                 aria-label="Add a tag"
                 autoComplete="off"
                 onChange={(event) => {
@@ -159,7 +159,7 @@ export function AssetTagEditor({
                 disabled={!draft.trim()}
                 aria-label="Add tag"
               >
-                <Plus size={12} />
+                <Plus size={14} aria-hidden="true" />
               </button>
             </div>
           )
@@ -188,7 +188,7 @@ export function AssetTagEditor({
                         aria-label={`Restore tag ${tag.label}`}
                         title="Restore this tag"
                       >
-                        <RotateCcw size={11} />
+                        <RotateCcw size={12} aria-hidden="true" />
                       </button>
                     )
                     : null}
