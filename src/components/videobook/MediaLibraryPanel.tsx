@@ -1,9 +1,10 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { AudioWaveform, Film, Image, Library, Play, Plus, Search, Upload, X } from 'lucide-react'
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { AudioWaveform, CircleAlert, Image, Library, Play, Search, Tags, TriangleAlert, Upload, X } from 'lucide-react'
 import { AssetTagSummary } from '@/components/videobook/AssetTagSummary'
 import { BusyIndicator } from '@/components/videobook/BusyIndicator'
 import { MediaLibraryAssetPreview } from '@/components/videobook/MediaLibraryAssetPreview'
 import { ReverseSearchReference } from '@/components/videobook/ReverseSearchReference'
+import { useConfirmSheetCompact } from '@/components/videobook/confirm/useConfirmSheetChrome'
 import type { TagFilterTerm, TagSuggestion } from '@/videobook/asset-tag-editing'
 import type { SearchReferenceDescriptor } from '@/videobook/search-reference'
 import type { SearchReferenceMode } from '@/videobook/search-reference-lifecycle'
@@ -17,6 +18,7 @@ import {
   type MediaLibraryTileBadge,
   type MediaSize,
 } from '@/videobook/media-library-tile'
+import './MediaLibraryPanel.css'
 
 export type MediaLibraryKind = 'all' | 'audio' | 'image' | 'video'
 
@@ -67,10 +69,10 @@ type MediaLibraryPanelProps = {
   onTagQuery: (prefix: string) => void
 }
 
-const searchModes: Array<{ id: SearchReferenceMode; label: string; icon: typeof Search }> = [
-  { id: 'text', label: 'Text', icon: Search },
-  { id: 'image-reverse', label: 'Image reverse', icon: Image },
-  { id: 'video-reverse', label: 'Vid reverse', icon: Film },
+const searchModes: Array<{ id: SearchReferenceMode; label: string }> = [
+  { id: 'text', label: 'Text' },
+  { id: 'image-reverse', label: 'Like an image' },
+  { id: 'video-reverse', label: 'Like a video' },
 ]
 
 function kindNoun(kind: MediaLibraryKind): string {
@@ -97,6 +99,15 @@ function sortLabel(state: MediaLibraryPanelState): string {
 
 function canSearchSimilar(asset: LibraryAssetRecord): boolean {
   return asset.type === 'image' || asset.type === 'video' || asset.type === 'final'
+}
+
+function searchPlaceholder(kind: MediaLibraryKind, compact: boolean): string {
+  return compact ? 'Search every book' : `Search ${kindNoun(kind)} in every book`
+}
+
+function loadMoreLabel(state: MediaLibraryPanelState): string {
+  if (state.preparingIndex) return 'Preparing search…'
+  return state.loadingMore ? 'Loading…' : 'Load more'
 }
 
 function MediaLibraryTileBadgeIcon({ kind }: { kind: MediaLibraryTileBadge['kind'] }) {
@@ -145,18 +156,21 @@ function MediaLibraryCard({
           asset={asset}
           onMeasure={(width, height) => setMeasured({ width, height })}
         />
-        {used && <span className="media-library-asset-used">Used {used}</span>}
+        <span className="media-library-asset-chips">
+          {badge.text !== null && (
+            <span className={`media-library-asset-badge media-library-asset-badge-${badge.kind}`}>
+              <MediaLibraryTileBadgeIcon kind={badge.kind} />
+              <span>{badge.text}</span>
+            </span>
+          )}
+          {used && <span className="media-library-asset-used">Used {used}</span>}
+        </span>
         <AssetTagSummary
           tags={asset.tags}
           limit={3}
           onFilter={onToggleTagFilter}
           activeTerms={state.tagFilters}
         />
-        {badge.text !== null && (
-          <span className="media-library-asset-badge">
-            <MediaLibraryTileBadgeIcon kind={badge.kind} />{badge.text}
-          </span>
-        )}
         {aspect && <span className="media-library-asset-aspect">{aspect}</span>}
         <span className="media-library-asset-actions">
           {canSearchSimilar(asset) && (
@@ -167,7 +181,8 @@ function MediaLibraryCard({
               title="Find similar media"
               onClick={() => onSimilar(asset)}
             >
-              <Search size={12} />Similar
+              <Search size={15} aria-hidden="true" />
+              <span className="media-library-asset-similar-label">Similar</span>
             </button>
           )}
           <span className="media-library-asset-use-hint" aria-hidden="true">Use</span>
@@ -194,58 +209,246 @@ function MediaLibraryCard({
   )
 }
 
+function MediaLibrarySearchField({
+  state,
+  kind,
+  busy,
+  onDraftQuery,
+  onSearch,
+}: Pick<MediaLibraryPanelProps, 'state' | 'kind' | 'onDraftQuery' | 'onSearch'> & { busy: boolean }) {
+  const compact = useConfirmSheetCompact()
+  if (state.mode !== 'text') {
+    return (
+      <span className="media-library-search media-library-search-reverse">
+        <Search aria-hidden="true" />
+        <span>Reverse search across every book</span>
+      </span>
+    )
+  }
+  return (
+    <form
+      className="media-library-search"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!busy) onSearch()
+      }}
+    >
+      <Search aria-hidden="true" />
+      <input
+        type="search"
+        value={state.draftQuery}
+        aria-label="Search library"
+        placeholder={searchPlaceholder(kind, compact)}
+        autoFocus
+        disabled={busy}
+        onChange={(event) => onDraftQuery(event.target.value)}
+      />
+    </form>
+  )
+}
+
+function MediaLibraryModes({
+  state,
+  kind,
+  busy,
+  onMode,
+}: Pick<MediaLibraryPanelProps, 'state' | 'kind' | 'onMode'> & { busy: boolean }) {
+  if (kind === 'audio') return null
+  return (
+    <div className="dock-segmented media-library-modes" role="tablist" aria-label="Search mode">
+      {searchModes.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          aria-selected={state.mode === item.id}
+          disabled={busy}
+          onClick={() => onMode(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function MediaLibraryTagsToggle({
+  open,
+  controls,
+  count,
+  onToggle,
+}: {
+  open: boolean
+  controls: string
+  count: number
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="dock-button media-library-tags-toggle"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      <Tags aria-hidden="true" />
+      <span className="media-library-button-label">Tags</span>
+      {count > 0 && <span className="media-library-tags-count">{count}</span>}
+    </button>
+  )
+}
+
 function MediaLibraryTagFilters({
+  id,
+  open,
   state,
   onToggleTagFilter,
   onClearTagFilters,
   onTagQuery,
-}: Pick<MediaLibraryPanelProps, 'state' | 'onToggleTagFilter' | 'onClearTagFilters' | 'onTagQuery'>) {
+}: Pick<MediaLibraryPanelProps, 'state' | 'onToggleTagFilter' | 'onClearTagFilters' | 'onTagQuery'> & {
+  id: string
+  open: boolean
+}) {
   return (
-    <div className="media-library-tag-filters">
-      <label className="media-library-tag-input-label">
-        <span className="sr-only">Filter by tag</span>
-        <input
-          className="media-library-tag-input"
-          list="media-library-tag-suggestions"
-          placeholder="Filter by tag"
-          aria-label="Filter by tag"
-          autoComplete="off"
-          onChange={(event) => onTagQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return
-            event.preventDefault()
-            const typed = event.currentTarget.value.trim()
-            if (!typed) return
-            const match = state.tagSuggestions.find((suggestion) =>
-              suggestion.label.toLowerCase() === typed.toLowerCase())
-            if (!match) return
-            onToggleTagFilter({ facet: match.facet, key: match.key, label: match.label })
-            event.currentTarget.value = ''
-          }}
-        />
-      </label>
-      <datalist id="media-library-tag-suggestions">
-        {state.tagSuggestions.map((suggestion) => (
-          <option key={`${suggestion.facet}/${suggestion.key}`} value={suggestion.label}>
-            {`${suggestion.facet} · ${suggestion.assets}`}
-          </option>
+    <div id={id} className="media-library-tag-row" data-open={open ? '' : undefined}>
+      <div className="media-library-tag-filters">
+        {state.tagFilters.map((term) => (
+          <button
+            type="button"
+            key={`${term.facet}/${term.key}`}
+            className="dock-chip media-library-tag-filter"
+            aria-label={`Remove tag filter ${term.label}`}
+            onClick={() => onToggleTagFilter(term)}
+          >
+            {term.label}
+            <X size={11} aria-hidden="true" />
+          </button>
         ))}
-      </datalist>
-      {state.tagFilters.map((term) => (
+        <label className="media-library-tag-input-label">
+          <span className="sr-only">Filter by tag</span>
+          <input
+            className="media-library-tag-input"
+            list="media-library-tag-suggestions"
+            placeholder="Filter by tag"
+            aria-label="Filter by tag"
+            autoComplete="off"
+            onChange={(event) => onTagQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              const typed = event.currentTarget.value.trim()
+              if (!typed) return
+              const match = state.tagSuggestions.find((suggestion) =>
+                suggestion.label.toLowerCase() === typed.toLowerCase())
+              if (!match) return
+              onToggleTagFilter({ facet: match.facet, key: match.key, label: match.label })
+              event.currentTarget.value = ''
+            }}
+          />
+        </label>
+        <datalist id="media-library-tag-suggestions">
+          {state.tagSuggestions.map((suggestion) => (
+            <option key={`${suggestion.facet}/${suggestion.key}`} value={suggestion.label}>
+              {`${suggestion.facet} · ${suggestion.assets}`}
+            </option>
+          ))}
+        </datalist>
+      </div>
+      {state.tagFilters.length > 0 && (
+        <button type="button" className="dock-button-quiet media-library-tag-clear" onClick={onClearTagFilters}>
+          Clear tags
+        </button>
+      )}
+    </div>
+  )
+}
+
+function MediaLibraryUpload({
+  accept,
+  busy,
+  uploading,
+  onUpload,
+}: Pick<MediaLibraryPanelProps, 'accept' | 'onUpload'> & { busy: boolean; uploading: boolean }) {
+  const uploadRef = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <button
+        type="button"
+        className="dock-button media-library-upload"
+        disabled={busy}
+        onClick={() => uploadRef.current?.click()}
+      >
+        {uploading ? <BusyIndicator size={15} /> : <Upload aria-hidden="true" />}
+        <span className="media-library-button-label">{uploading ? 'Uploading…' : 'Upload'}</span>
+      </button>
+      <input
+        ref={uploadRef}
+        className="media-library-upload-input"
+        type="file"
+        accept={accept}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) onUpload(file)
+        }}
+      />
+    </>
+  )
+}
+
+function MediaLibraryToolbar(props: MediaLibraryPanelProps & { busy: boolean }) {
+  const { state, busy } = props
+  const tagRowId = useId()
+  const [tagsOpen, setTagsOpen] = useState(false)
+  return (
+    <div className="media-library-toolbar">
+      <MediaLibrarySearchField {...props} />
+      <MediaLibraryModes {...props} />
+      <span className="media-library-toolbar-divider" aria-hidden="true" />
+      <MediaLibraryTagsToggle
+        open={tagsOpen}
+        controls={tagRowId}
+        count={state.tagFilters.length}
+        onToggle={() => setTagsOpen((open) => !open)}
+      />
+      <MediaLibraryTagFilters {...props} id={tagRowId} open={tagsOpen} />
+      <MediaLibraryUpload accept={props.accept} busy={busy} uploading={state.uploading} onUpload={props.onUpload} />
+    </div>
+  )
+}
+
+function MediaLibraryReversePanel(props: MediaLibraryPanelProps & { busy: boolean }) {
+  const { state, busy } = props
+  if (state.mode === 'text') return null
+  return (
+    <div className="media-library-search-panel">
+      <ReverseSearchReference
+        mode={state.mode}
+        reference={state.reference}
+        preparing={state.preparingReference}
+        disabled={state.activeArtifactId !== null}
+        startSeconds={state.referenceStartSeconds}
+        durationSeconds={state.referenceDurationSeconds}
+        onFile={props.onReferenceFile}
+        onClear={props.onClearReference}
+        onStartSeconds={props.onReferenceStart}
+        onDurationSeconds={props.onReferenceDuration}
+      >
+        <p className="dock-help media-library-similar-hint">
+          Or choose Similar on any result below.
+        </p>
+      </ReverseSearchReference>
+      {state.reference && (
         <button
           type="button"
-          key={`${term.facet}/${term.key}`}
-          className="media-library-tag-filter"
-          aria-label={`Remove tag filter ${term.label}`}
-          onClick={() => onToggleTagFilter(term)}
+          className="dock-button media-library-reverse-submit"
+          disabled={busy || state.loading}
+          onClick={props.onSearch}
         >
-          {term.label}
-          <X size={11} />
-        </button>
-      ))}
-      {state.tagFilters.length > 0 && (
-        <button type="button" className="media-library-tag-clear" onClick={onClearTagFilters}>
-          Clear tags
+          <Search aria-hidden="true" />Search similar media
         </button>
       )}
     </div>
@@ -259,20 +462,36 @@ function MediaLibraryNotices({
 }: Pick<MediaLibraryPanelProps, 'state' | 'onRepairIndexes'> & { busy: boolean }) {
   return (
     <>
-      {state.error && <p className="media-library-error" role="alert">{state.error}</p>}
+      {state.error && (
+        <p className="media-library-notice media-library-error" role="alert">
+          <CircleAlert aria-hidden="true" />
+          <span>{state.error}</span>
+        </p>
+      )}
       {state.unindexedVisualAssets > 0 && (
-        <div className="media-library-warning" role="status">
-          {state.unindexedVisualAssets} media {state.unindexedVisualAssets === 1 ? 'asset is' : 'assets are'} missing from Similar search.
+        <div className="media-library-notice media-library-warning" role="status">
+          <TriangleAlert aria-hidden="true" />
+          <span>
+            {state.unindexedVisualAssets} media {state.unindexedVisualAssets === 1 ? 'asset is' : 'assets are'} missing from Similar search.
+          </span>
           {' '}
-          <button type="button" disabled={busy || state.loading || state.preparingIndex} onClick={onRepairIndexes}>
+          <button
+            type="button"
+            className="dock-button-quiet"
+            disabled={busy || state.loading || state.preparingIndex}
+            onClick={onRepairIndexes}
+          >
             {state.preparingIndex ? 'Indexing…' : 'Index missing media'}
           </button>
         </div>
       )}
       {state.booksWithErrors.length > 0 && (
-        <p className="media-library-warning" role="status">
-          {state.booksWithErrors.length} book
-          {state.booksWithErrors.length === 1 ? '' : 's'} could not be searched.
+        <p className="media-library-notice media-library-warning" role="status">
+          <TriangleAlert aria-hidden="true" />
+          <span>
+            {state.booksWithErrors.length} book
+            {state.booksWithErrors.length === 1 ? '' : 's'} could not be searched.
+          </span>
         </p>
       )}
     </>
@@ -282,7 +501,7 @@ function MediaLibraryNotices({
 function MediaLibraryEmpty({ state, kind }: { state: MediaLibraryPanelState; kind: MediaLibraryKind }) {
   return (
     <div className="media-library-empty">
-      <Library size={22} />
+      <Library size={22} aria-hidden="true" />
       <strong>No {kindNoun(kind)} found</strong>
       <span>
         {state.tagFilters.length > 0
@@ -293,23 +512,65 @@ function MediaLibraryEmpty({ state, kind }: { state: MediaLibraryPanelState; kin
   )
 }
 
+function MediaLibraryResults(props: MediaLibraryPanelProps & { busy: boolean; now: number }) {
+  const { state, kind, busy, now } = props
+  if (state.loading && state.assets.length === 0) {
+    return (
+      <div className="media-library-loading">
+        <BusyIndicator size={22} />{state.preparingIndex ? 'Preparing search…' : 'Loading recent media…'}
+      </div>
+    )
+  }
+  if (state.assets.length === 0) return <MediaLibraryEmpty state={state} kind={kind} />
+  return (
+    <div className="media-library-grid">
+      {state.assets.map((asset) => (
+        <MediaLibraryCard
+          key={`${asset.owningBookId}:${asset.artifactId}`}
+          asset={asset}
+          state={state}
+          targetBookId={props.targetBookId}
+          busy={busy}
+          now={now}
+          onAttach={props.onAttach}
+          onSimilar={props.onSimilar}
+          onToggleTagFilter={props.onToggleTagFilter}
+        />
+      ))}
+    </div>
+  )
+}
+
+function MediaLibraryFooter({
+  state,
+  kind,
+  busy,
+  onLoadMore,
+}: Pick<MediaLibraryPanelProps, 'state' | 'kind' | 'onLoadMore'> & { busy: boolean }) {
+  return (
+    <footer className="dock-footer media-library-footer">
+      <span className="dock-footer-status media-library-footer-status">
+        <strong>{sortLabel(state)}</strong>
+        {' '}
+        <span>· {state.assets.length} of {state.page.total} {kindNoun(kind)}</span>
+      </span>
+      {state.page.hasMore && (
+        <button
+          type="button"
+          className="dock-button-quiet media-library-load-more"
+          disabled={busy || state.loadingMore}
+          onClick={onLoadMore}
+        >
+          {state.loadingMore && <BusyIndicator size={13} />}
+          {loadMoreLabel(state)}
+        </button>
+      )}
+    </footer>
+  )
+}
+
 export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
-  const {
-    state,
-    kind,
-    accept,
-    targetBookId,
-    onClose,
-    onMode,
-    onDraftQuery,
-    onSearch,
-    onLoadMore,
-    onAttach,
-    onUpload,
-    onSimilar,
-    onToggleTagFilter,
-  } = props
-  const uploadRef = useRef<HTMLInputElement>(null)
+  const { state, kind, onClose } = props
   const busy = props.disabled || state.activeArtifactId !== null || state.preparingReference || state.uploading
   const [now] = useState(() => Date.now())
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -325,144 +586,13 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
       aria-label={kind === 'all' ? 'Choose library media' : `Choose ${kind} media`}
       onKeyDown={handleKeyDown}
     >
-      <div className="media-library-toolbar">
-        {state.mode === 'text' ? (
-          <form
-            className="media-library-search"
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!busy) onSearch()
-            }}
-          >
-            <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
-              value={state.draftQuery}
-              aria-label="Search library"
-              placeholder={`Search ${kindNoun(kind)} in every book`}
-              autoFocus
-              disabled={busy}
-              onChange={(event) => onDraftQuery(event.target.value)}
-            />
-          </form>
-        ) : (
-          <span className="media-library-search media-library-search-reverse">
-            <Search size={14} aria-hidden="true" />Reverse search across every book
-          </span>
-        )}
-        {kind !== 'audio' && (
-          <div className="media-library-modes" role="tablist" aria-label="Search mode">
-            {searchModes.map((item) => {
-              const Icon = item.icon
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={state.mode === item.id}
-                  className={state.mode === item.id ? 'active' : ''}
-                  disabled={busy}
-                  onClick={() => onMode(item.id)}
-                >
-                  <Icon size={13} />{item.label}
-                </button>
-              )
-            })}
-          </div>
-        )}
-        <MediaLibraryTagFilters {...props} />
-        <button
-          type="button"
-          className="media-library-upload"
-          disabled={busy}
-          onClick={() => uploadRef.current?.click()}
-        >
-          {state.uploading ? <BusyIndicator size={13} /> : <Upload size={13} />}
-          {state.uploading ? 'Uploading…' : 'Upload'}
-        </button>
-        <input
-          ref={uploadRef}
-          className="media-library-upload-input"
-          type="file"
-          accept={accept}
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) onUpload(file)
-          }}
-        />
-      </div>
-      {state.mode !== 'text' && (
-        <div className="media-library-search-panel">
-          <ReverseSearchReference
-            mode={state.mode}
-            reference={state.reference}
-            preparing={state.preparingReference}
-            disabled={state.activeArtifactId !== null}
-            startSeconds={state.referenceStartSeconds}
-            durationSeconds={state.referenceDurationSeconds}
-            onFile={props.onReferenceFile}
-            onClear={props.onClearReference}
-            onStartSeconds={props.onReferenceStart}
-            onDurationSeconds={props.onReferenceDuration}
-          >
-            <p className="media-library-similar-hint">
-              Or choose Similar on any result below.
-            </p>
-          </ReverseSearchReference>
-          {state.reference && (
-            <button
-              type="button"
-              className="media-library-reverse-submit"
-              disabled={busy || state.loading}
-              onClick={onSearch}
-            >
-              <Search size={14} />Search similar media
-            </button>
-          )}
-        </div>
-      )}
+      <MediaLibraryToolbar {...props} busy={busy} />
       <div className="media-library-results" aria-busy={state.loading || state.loadingMore}>
+        <MediaLibraryReversePanel {...props} busy={busy} />
         <MediaLibraryNotices state={state} busy={busy} onRepairIndexes={props.onRepairIndexes} />
-        {state.loading && state.assets.length === 0 ? (
-          <div className="media-library-loading">
-            <BusyIndicator size={22} />{state.preparingIndex ? 'Preparing search…' : 'Loading recent media…'}
-          </div>
-        ) : state.assets.length === 0 ? (
-          <MediaLibraryEmpty state={state} kind={kind} />
-        ) : (
-          <div className="media-library-grid">
-            {state.assets.map((asset) => (
-              <MediaLibraryCard
-                key={`${asset.owningBookId}:${asset.artifactId}`}
-                asset={asset}
-                state={state}
-                targetBookId={targetBookId}
-                busy={busy}
-                now={now}
-                onAttach={onAttach}
-                onSimilar={onSimilar}
-                onToggleTagFilter={onToggleTagFilter}
-              />
-            ))}
-          </div>
-        )}
+        <MediaLibraryResults {...props} busy={busy} now={now} />
       </div>
-      <footer className="media-library-footer">
-        <span>
-          <strong>{sortLabel(state)}</strong>
-          {' · '}{state.assets.length} of {state.page.total} {kindNoun(kind)}
-        </span>
-        {state.page.hasMore && (
-          <button type="button" disabled={busy || state.loadingMore} onClick={onLoadMore}>
-            {state.loadingMore ? <BusyIndicator size={13} /> : <Plus size={13} />}
-            {state.preparingIndex ? 'Preparing search…' : state.loadingMore ? 'Loading…' : 'Load more'}
-          </button>
-        )}
-      </footer>
+      <MediaLibraryFooter state={state} kind={kind} busy={busy} onLoadMore={props.onLoadMore} />
     </section>
   )
 }
