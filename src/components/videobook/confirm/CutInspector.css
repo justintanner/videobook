@@ -1,116 +1,122 @@
 .cut-inspector {
   display: grid;
-  gap: 8px;
   min-width: 0;
+  align-content: start;
+  gap: 12px;
+}
+
+.cut-inspector-empty {
+  padding: 14px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+}
+
+.cut-inspector-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
 }
 
 .cut-inspector-switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
 }
 
 .cut-inspector-switch > strong {
-  color: var(--green);
+  color: #e1ffed;
+  font-size: 22px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .cut-inspector-switch > button {
-  display: inline-grid;
+  display: grid;
+  width: 34px;
+  height: 34px;
   place-items: center;
-  width: 22px;
-  height: 22px;
   padding: 0;
   border: 1px solid var(--control-border);
-  border-radius: 3px;
-  background: var(--control-bg);
+  border-radius: 5px;
   color: var(--control-fg);
+  background: transparent;
   cursor: pointer;
+}
+
+.cut-inspector-switch > button:hover:not(:disabled),
+.cut-inspector-switch > button:focus-visible:not(:disabled) {
+  border-color: var(--control-border-hover);
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
 }
 
 .cut-inspector-switch > button:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
   cursor: default;
 }
 
-.cut-inspector-pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.cut-inspector-pair figure {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  margin: 0;
-}
-
-.cut-inspector-pair img,
-.cut-inspector-pair .cut-inspector-pending {
-  width: 100%;
-  height: clamp(120px, 22vh, 220px);
-  border: 1px solid var(--line);
-  background: #000;
-  object-fit: contain;
-}
-
-.cut-inspector-pair figure:last-child img {
-  border-color: var(--green);
-}
-
-.cut-inspector-pair figcaption {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.04em;
+.cut-inspector-meta {
+  color: #7fa992;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.cut-inspector-pending {
-  display: block;
-  background: linear-gradient(90deg, rgba(114, 231, 170, 0.04), rgba(114, 231, 170, 0.1), rgba(114, 231, 170, 0.04));
+@media (pointer: coarse) {
+  .cut-inspector-switch > button {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+  }
+
+  .cut-inspector-meta {
+    font-size: 13px;
+  }
 }
 
-.cut-inspector-strip {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 3px;
-}
+@media (max-width: 600px) {
+  .cut-inspector-head {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-areas:
+      'prev time next'
+      'prev label next'
+      'prev meta next';
+    align-items: center;
+    justify-items: center;
+    gap: 2px 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
 
-.cut-inspector-strip > button {
-  position: relative;
-  padding: 0;
-  border: 1px solid var(--line);
-  background: #000;
-  cursor: pointer;
-  aspect-ratio: 9 / 16;
-  max-height: 96px;
-  overflow: hidden;
-}
+  .cut-inspector-switch {
+    display: contents;
+  }
 
-.cut-inspector-strip > button img,
-.cut-inspector-strip > button .cut-inspector-pending {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+  .cut-inspector-switch > button:first-child {
+    grid-area: prev;
+  }
 
-.cut-inspector-strip > button.before {
-  opacity: 0.55;
-}
+  .cut-inspector-switch > button:last-child {
+    grid-area: next;
+  }
 
-.cut-inspector-strip > button.first {
-  border-color: var(--green);
-  box-shadow: -3px 0 0 var(--green);
-}
+  .cut-inspector-switch > strong {
+    grid-area: time;
+    font-size: 18px;
+  }
 
-.cut-inspector-strip > button:hover,
-.cut-inspector-strip > button:focus-visible {
-  opacity: 1;
-  border-color: var(--control-border-hover);
-}
+  .cut-inspector-head > .confirm-section-label {
+    grid-area: label;
+  }
 
-.cut-inspector-nudges {
-  flex-wrap: wrap;
+  .cut-inspector-switch > button {
+    border-radius: 10px;
+  }
+
+  .cut-inspector-meta {
+    grid-area: meta;
+    font-size: 12px;
+  }
 }

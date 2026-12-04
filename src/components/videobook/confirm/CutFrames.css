@@ -1,0 +1,249 @@
+.cut-frames {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.cut-frames-pair {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  gap: 10px;
+}
+
+.cut-frames-pair figure {
+  display: grid;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+}
+
+.cut-frames-pair img,
+.cut-frames-pair .cut-frames-pending {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: var(--cut-frame-height, clamp(140px, 22vh, 300px));
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: #000;
+  object-fit: contain;
+}
+
+.cut-frames-pair .cut-frames-pending {
+  aspect-ratio: 16 / 9;
+}
+
+.cut-frames-after img,
+.cut-frames-after .cut-frames-pending {
+  border: 2px solid var(--green);
+}
+
+.cut-frames-pair figcaption {
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cut-frames-pair figcaption b {
+  color: #6f9a82;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.cut-frames-after figcaption b {
+  color: #b5f5d2;
+}
+
+.cut-frames-divider {
+  flex: 0 0 4px;
+  border-radius: 2px;
+  background: var(--green);
+}
+
+.cut-frames-pending {
+  display: block;
+  background: linear-gradient(90deg, rgba(114, 231, 170, 0.04), rgba(114, 231, 170, 0.1), rgba(114, 231, 170, 0.04));
+}
+
+.cut-frames-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cut-frames-strip > button {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  color: #7fa992;
+  background: none;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.cut-frames-strip > button img,
+.cut-frames-strip > button .cut-frames-pending {
+  display: block;
+  width: 100%;
+  height: 62px;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: #000;
+  object-fit: cover;
+}
+
+.cut-frames-strip > button.before img,
+.cut-frames-strip > button.before .cut-frames-pending {
+  opacity: 0.6;
+}
+
+.cut-frames-strip > button[aria-pressed='true'] {
+  color: #b5f5d2;
+}
+
+.cut-frames-strip > button[aria-pressed='true'] img,
+.cut-frames-strip > button[aria-pressed='true'] .cut-frames-pending {
+  border-color: var(--green);
+  opacity: 1;
+}
+
+.cut-frames-strip > button:hover img,
+.cut-frames-strip > button:focus-visible img {
+  border-color: var(--control-border-hover);
+  opacity: 1;
+}
+
+.cut-frames-strip > button:focus-visible {
+  outline: 0;
+  color: #e1ffed;
+}
+
+.cut-frames-time {
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cut-frames-nudges {
+  display: flex;
+  gap: 6px;
+}
+
+.cut-frames-nudges > button {
+  min-width: 0;
+  min-height: 36px;
+  flex: 1 1 0;
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  color: var(--control-fg);
+  background: var(--control-bg);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cut-frames-nudges > button:hover,
+.cut-frames-nudges > button:focus-visible {
+  border-color: var(--control-border-hover);
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
+}
+
+@media (pointer: coarse) {
+  .cut-frames-pair img,
+  .cut-frames-pair .cut-frames-pending {
+    border-radius: 8px;
+  }
+
+  .cut-frames-pair figcaption,
+  .cut-frames-strip > button {
+    font-size: 12px;
+  }
+
+  .cut-frames-strip > button img,
+  .cut-frames-strip > button .cut-frames-pending {
+    height: 60px;
+    border-radius: 5px;
+  }
+
+  .cut-frames-nudges > button {
+    min-height: 44px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+}
+
+@media (pointer: coarse) and (min-width: 601px) {
+  .cut-frames-time {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .cut-frames-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cut-frames-divider {
+    display: none;
+  }
+
+  .cut-frames-pair img,
+  .cut-frames-pair .cut-frames-pending {
+    width: 100%;
+    height: var(--cut-frame-height, 104px);
+  }
+
+  .cut-frames-pair figcaption {
+    font-size: 11px;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  .cut-frames-strip {
+    display: flex;
+    margin-right: -12px;
+    padding-right: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .cut-frames-strip > button {
+    flex: 0 0 80px;
+    scroll-snap-align: start;
+  }
+
+  .cut-frames-strip > button img,
+  .cut-frames-strip > button .cut-frames-pending {
+    height: 46px;
+    border-radius: 6px;
+  }
+
+  .cut-frames-nudges {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cut-frames-nudges > button {
+    border-radius: 10px;
+    font-size: 13px;
+  }
+}

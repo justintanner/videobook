@@ -1,0 +1,472 @@
+.confirm-speed {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr) minmax(0, 400px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'preview speed scope'
+    'source speed scope';
+  align-items: start;
+  gap: 16px 28px;
+}
+
+.confirm-speed-preview {
+  grid-area: preview;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.confirm-speed-stage {
+  position: relative;
+  height: clamp(180px, 28vh, 300px);
+  overflow: hidden;
+  border-radius: 6px;
+  background: #000;
+}
+
+.confirm-speed-stage > video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.confirm-speed-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  color: var(--surface-deep);
+  background: var(--green);
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.confirm-speed-caption {
+  color: #7fa992;
+  font-size: 12px;
+}
+
+.confirm-speed-fallback {
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  color: #7fa992;
+  font-size: 12px;
+  text-align: center;
+}
+
+.confirm-speed-compare {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 70px;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.confirm-speed-compare > span {
+  color: #6f9a82;
+}
+
+.confirm-speed-compare > output {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm-speed-compare > output:last-child {
+  color: #e1ffed;
+}
+
+.confirm-speed-bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #1d3a2b;
+}
+
+.confirm-speed-bar > i {
+  display: block;
+  height: 100%;
+  background: rgba(114, 231, 170, 0.18);
+}
+
+.confirm-speed-bar[data-tone='before'] > i.sped {
+  background: rgba(114, 231, 170, 0.32);
+}
+
+.confirm-speed-bar[data-tone='after'] > i.sped {
+  background: var(--green);
+}
+
+.confirm-speed-controls {
+  grid-area: speed;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.confirm-speed-readout {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+
+.confirm-speed-readout > strong {
+  color: #e1ffed;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: 44px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.confirm-speed-limits,
+.confirm-speed-delta {
+  color: #7fa992;
+  font-size: 13px;
+}
+
+.confirm-speed-delta {
+  margin-left: auto;
+}
+
+.confirm-sheet .confirm-speed-slider {
+  width: 100%;
+  height: 32px;
+}
+
+.confirm-speed-presets {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+}
+
+.confirm-speed-presets > button,
+.confirm-speed-quick > button {
+  min-width: 0;
+  min-height: 38px;
+  flex: 1 1 0;
+  padding: 0 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 5px;
+  color: var(--control-fg);
+  background: var(--control-bg);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.confirm-speed-quick > button {
+  min-height: 34px;
+  background: transparent;
+  font-size: 12px;
+}
+
+.confirm-speed-presets > button:hover,
+.confirm-speed-presets > button:focus-visible,
+.confirm-speed-quick > button:hover:not(:disabled),
+.confirm-speed-quick > button:focus-visible:not(:disabled) {
+  border-color: var(--control-border-hover);
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
+}
+
+.confirm-speed-presets > button[aria-pressed='true'] {
+  border-color: var(--green);
+  color: #e1ffed;
+  background: var(--control-bg-active);
+}
+
+.confirm-speed-quick > button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.confirm-speed-linked {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.confirm-speed-link {
+  justify-self: center;
+  margin-bottom: 11px;
+  color: #6f9a82;
+}
+
+.confirm-speed-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.confirm-speed-field > span {
+  color: #6f9a82;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.confirm-speed-field > output {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  color: #e1ffed;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm-sheet .confirm-speed-linked input[type='number'] {
+  min-height: 40px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm-sheet .confirm-speed-linked[data-driving='speed'] .confirm-speed-field-speed > input:not([aria-invalid='true']),
+.confirm-sheet .confirm-speed-linked[data-driving='target'] .confirm-speed-field-target > input:not([aria-invalid='true']) {
+  border-color: var(--green);
+}
+
+.confirm-speed-scope {
+  grid-area: scope;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 12px;
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+
+.confirm-speed-source {
+  grid-area: source;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.confirm-speed-scope > .confirm-segmented {
+  display: flex;
+  width: 100%;
+}
+
+.confirm-speed-scope > .confirm-segmented > button {
+  min-height: 36px;
+  flex: 1 1 0;
+  font-size: 13px;
+}
+
+.confirm-speed-strip {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.confirm-speed-track {
+  position: relative;
+  height: 60px;
+  border-radius: 6px;
+  background: var(--surface-deep);
+}
+
+.confirm-speed-track-section {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  box-sizing: border-box;
+  border: 2px solid var(--green);
+  border-radius: 7px;
+  background: rgba(114, 231, 170, 0.08);
+}
+
+.confirm-speed-strip-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: #7fa992;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm-sheet .confirm-speed-section-start {
+  width: 100%;
+}
+
+.confirm-speed-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.confirm-speed-scope > .confirm-help {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.confirm-speed-quick {
+  display: flex;
+  gap: 6px;
+}
+
+@media (pointer: coarse) {
+  .confirm-speed-stage,
+  .confirm-speed-fallback,
+  .confirm-speed-track {
+    border-radius: 8px;
+  }
+
+  .confirm-speed-badge {
+    border-radius: 5px;
+    font-size: 15px;
+  }
+
+  .confirm-speed-caption {
+    font-size: 13px;
+  }
+
+  .confirm-speed-compare {
+    grid-template-columns: 64px minmax(0, 1fr) 76px;
+    gap: 8px 12px;
+    font-size: 14px;
+  }
+
+  .confirm-speed-bar {
+    height: 12px;
+    border-radius: 6px;
+  }
+
+  .confirm-sheet .confirm-speed-slider {
+    height: 44px;
+  }
+
+  .confirm-speed-presets > button,
+  .confirm-speed-quick > button {
+    min-height: 44px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .confirm-speed-scope > .confirm-segmented > button {
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .confirm-sheet .confirm-speed-linked input[type='number'] {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .confirm-speed-link {
+    margin-bottom: 15px;
+  }
+
+  .confirm-speed-field > span {
+    font-size: 12px;
+  }
+
+  .confirm-speed-limits,
+  .confirm-speed-delta,
+  .confirm-speed-strip-axis {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 1500px) {
+  .confirm-speed {
+    grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+    grid-template-areas:
+      'preview speed'
+      'source scope';
+  }
+
+  .confirm-speed-scope {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .confirm-speed-stage {
+    height: clamp(180px, 28vh, 281px);
+  }
+}
+
+@media (max-width: 900px) {
+  .confirm-speed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'preview'
+      'source'
+      'speed'
+      'scope';
+    gap: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .confirm-speed {
+    gap: 14px;
+  }
+
+  .confirm-speed-stage,
+  .confirm-speed-fallback {
+    height: 196px;
+    min-height: 0;
+    border-radius: 10px;
+  }
+
+  .confirm-speed-badge {
+    top: 10px;
+    left: 10px;
+    padding: 3px 9px;
+    font-size: 14px;
+  }
+
+  .confirm-speed-controls {
+    gap: 14px;
+  }
+
+  .confirm-speed-readout > strong {
+    font-size: 40px;
+  }
+
+  .confirm-speed-limits {
+    display: none;
+  }
+
+  .confirm-speed-presets {
+    gap: 6px;
+  }
+
+  .confirm-speed-presets > button,
+  .confirm-speed-quick > button {
+    padding: 0 2px;
+    border-radius: 10px;
+  }
+
+  .confirm-speed-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .confirm-sheet .confirm-speed-linked input[type='number'] {
+    font-size: 16px;
+  }
+}

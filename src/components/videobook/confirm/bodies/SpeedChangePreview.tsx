@@ -86,17 +86,22 @@ export function SpeedChangePreview({
 
   return (
     <>
-      <video
-        ref={videoRef}
-        src={mediaUrl}
-        poster={thumbnailUrl ?? undefined}
-        controls
-        loop
-        muted
-        playsInline
-        preload="auto"
-      />
-      <small>
+      <div className="confirm-speed-stage">
+        <video
+          ref={videoRef}
+          src={mediaUrl}
+          poster={thumbnailUrl ?? undefined}
+          controls
+          loop
+          muted
+          playsInline
+          preload="auto"
+        />
+        {effectiveSpeed !== null && (
+          <span className="confirm-speed-badge" aria-hidden="true">{`${formatSpeedMultiplier(effectiveSpeed)}×`}</span>
+        )}
+      </div>
+      <small className="confirm-speed-caption">
         {playing
           ? `Live ${description} — source not yet changed`
           : `Press Play for ${description} — source not yet changed`}
