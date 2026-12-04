@@ -252,7 +252,7 @@ export interface ChainRunValue {
 
 function formatEstimatedCost(usd: number | null): string {
   if (usd === null) return 'Unknown'
-  return usd < 0.01 ? `${Math.round(usd * 100)}¢` : `$${usd.toFixed(2)}`
+  return `$${usd.toFixed(usd > 0 && usd < 0.01 ? 4 : 2)}`
 }
 
 /**

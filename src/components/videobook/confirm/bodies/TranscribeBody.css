@@ -1,0 +1,444 @@
+.confirm-transcribe {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr) minmax(0, 380px);
+  grid-template-areas: 'clip settings outcome';
+  align-items: start;
+  gap: 18px 28px;
+}
+
+.confirm-transcribe-clip,
+.confirm-transcribe-settings,
+.confirm-transcribe-outcome {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.confirm-transcribe-clip {
+  grid-area: clip;
+  gap: 10px;
+}
+
+.confirm-transcribe-clip-head {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  gap: 10px;
+}
+
+.confirm-transcribe-clip-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #7fa992;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-transcribe-pick {
+  position: relative;
+  display: inline-flex;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.confirm-transcribe-pick:hover,
+.confirm-transcribe-pick:focus-within {
+  border-color: var(--control-border-hover);
+  color: #e1ffed;
+}
+
+.confirm-sheet .confirm-transcribe-pick > select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.confirm-sheet .confirm-transcribe-pick > select:disabled {
+  cursor: default;
+}
+
+.confirm-transcribe-pick:has(select:disabled) {
+  opacity: 0.55;
+}
+
+.confirm-transcribe-stage {
+  height: 258px;
+}
+
+.confirm-transcribe-stage > figcaption {
+  display: none;
+}
+
+.confirm-stage.confirm-transcribe-empty {
+  align-content: center;
+  gap: 6px;
+  border-style: dashed;
+  color: #6f9a82;
+  background: transparent;
+  text-align: center;
+}
+
+.confirm-transcribe-empty > strong {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.confirm-transcribe-empty > small {
+  font-size: 12px;
+}
+
+.confirm-transcribe-settings {
+  grid-area: settings;
+  gap: 18px;
+}
+
+.confirm-transcribe-language {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confirm-transcribe-language-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.confirm-transcribe-code {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: #7fa992;
+  background: #06110b;
+  font-size: 13px;
+}
+
+.confirm-transcribe-code:focus-within {
+  border-color: var(--green);
+}
+
+.confirm-transcribe-code:has(input[aria-invalid='true']) {
+  border-color: rgba(240, 126, 126, 0.6);
+}
+
+.confirm-sheet .confirm-transcribe-code > input[type='text'] {
+  width: 104px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 10px 0 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+}
+
+.confirm-transcribe-options {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.confirm-transcribe-options > .confirm-section-label {
+  margin-bottom: 8px;
+}
+
+.confirm-transcribe-options-note {
+  display: none;
+}
+
+.confirm-transcribe-option {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.confirm-transcribe-option:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.confirm-transcribe-option:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.confirm-transcribe-option-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.confirm-transcribe-option-copy > span {
+  color: #e1ffed;
+  font-size: 14px;
+}
+
+.confirm-transcribe-option-copy > small {
+  color: #7fa992;
+  font-size: 13px;
+}
+
+.confirm-transcribe-only {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid rgba(183, 148, 255, 0.4);
+  border-radius: 10px;
+  color: #d2bcff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.confirm-transcribe-provider {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.confirm-transcribe-outcome {
+  grid-area: outcome;
+  align-self: stretch;
+  gap: 12px;
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+
+.confirm-transcribe-outcome > ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  color: #e1ffed;
+  font-size: 14px;
+  list-style: none;
+}
+
+.confirm-transcribe-outcome li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.confirm-transcribe-outcome li > svg {
+  flex: 0 0 auto;
+  color: var(--green);
+}
+
+.confirm-transcribe-attach {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.confirm-transcribe-attach > span {
+  color: var(--cyan);
+}
+
+.confirm-transcribe-estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 10px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.confirm-transcribe-estimate > strong {
+  color: #e1ffed;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.confirm-transcribe-estimate > small {
+  color: #7fa992;
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .confirm-transcribe-pick {
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .confirm-transcribe-clip-meta,
+  .confirm-transcribe-option-copy > small {
+    font-size: 13px;
+  }
+
+  .confirm-transcribe-code {
+    height: 44px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .confirm-sheet .confirm-transcribe-code > input[type='text'] {
+    width: 136px;
+    font-size: 15px;
+  }
+
+  .confirm-transcribe-option {
+    min-height: 64px;
+  }
+
+  .confirm-transcribe-option-copy > span {
+    font-size: 15px;
+  }
+
+  .confirm-transcribe-only {
+    display: none;
+  }
+
+  .confirm-transcribe-options-note {
+    display: inline;
+  }
+
+  .confirm-transcribe-provider,
+  .confirm-transcribe-attach {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 1500px) {
+  .confirm-transcribe {
+    grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'clip settings'
+      'outcome settings';
+  }
+
+  .confirm-transcribe-stage {
+    height: 252px;
+  }
+
+  .confirm-transcribe-outcome {
+    align-self: start;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+
+  .confirm-transcribe-estimate > strong {
+    font-size: 26px;
+  }
+}
+
+@media (max-width: 900px) {
+  .confirm-transcribe {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .confirm-transcribe-clip {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    grid-template-areas: 'stage meta pick';
+    align-items: center;
+    gap: 12px;
+  }
+
+  .confirm-transcribe-clip-head {
+    display: contents;
+  }
+
+  .confirm-transcribe-clip-head > .confirm-section-label,
+  .confirm-transcribe-pick-rest,
+  .confirm-transcribe-empty > small,
+  .confirm-transcribe-preset-rest,
+  .confirm-transcribe-outcome {
+    display: none;
+  }
+
+  .confirm-transcribe-clip-meta {
+    grid-area: meta;
+    white-space: normal;
+  }
+
+  .confirm-transcribe-pick {
+    grid-area: pick;
+    border-radius: 10px;
+  }
+
+  .confirm-stage.confirm-transcribe-stage {
+    grid-area: stage;
+    width: 112px;
+    height: 63px;
+    border-radius: 8px;
+  }
+
+  .confirm-transcribe-empty > strong {
+    font-size: 12px;
+  }
+
+  .confirm-transcribe-language-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .confirm-sheet .confirm-transcribe-code > input[type='text'] {
+    flex: 1 1 auto;
+    font-size: 16px;
+  }
+
+  .confirm-transcribe-options {
+    gap: 0;
+  }
+
+  .confirm-transcribe-option {
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    background: #06110b;
+  }
+
+  .confirm-transcribe-options > .confirm-section-label + .confirm-transcribe-option {
+    border-radius: 10px 10px 0 0;
+  }
+
+  .confirm-transcribe-option:last-child {
+    border-bottom: 1px solid var(--line);
+    border-radius: 0 0 10px 10px;
+  }
+}

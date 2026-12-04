@@ -175,7 +175,7 @@ import {
   GenerationBody,
   type GenerationReviewSource,
 } from '@/components/videobook/confirm/bodies/GenerationBody'
-import { TranscribeBody } from '@/components/videobook/confirm/bodies/TranscribeBody'
+import { TranscribeBody, TranscribeCost } from '@/components/videobook/confirm/bodies/TranscribeBody'
 import { usePromptHistory } from '@/videobook/use-prompt-history'
 import { generationPromptSurface } from '../server/src/prompt-surfaces'
 import {
@@ -247,7 +247,10 @@ import { RoutedBody } from '@/components/videobook/confirm/bodies/RoutedBody'
 import { SpeedChangeBody, type SpeedChangeEdit } from '@/components/videobook/confirm/bodies/SpeedChangeBody'
 import { speedChangeDraftFromParams, speedChangeOutcome, speedChangeParams } from '@/videobook/speed-change-draft'
 import { SpliceReviewPreview } from '@/components/videobook/confirm/bodies/SpliceReviewPreview'
-import { NotebookActionBody } from '@/components/videobook/confirm/bodies/NotebookActionBody'
+import { NotebookActionBody, NotebookActionReadyHints } from '@/components/videobook/confirm/bodies/NotebookActionBody'
+import { ChainStepReadyHints, LocalCost, RoutedCost, RoutedReadyHints } from '@/components/videobook/confirm/bodies/RoutedSettings'
+import { routedSourceMedia, routedSpendSetting, routedToolBadge } from '@/videobook/routed-review-layout'
+import { notebookFrameSeconds } from '@/videobook/notebook-action-preview'
 import { ConfirmSheet } from '@/components/videobook/confirm/ConfirmSheet'
 import {
   generationValidation,
@@ -9857,12 +9860,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           tag="TRANSCRIBE"
           title={clip ? `Transcribe ${clip.label}` : 'Transcribe a clip'}
           address={clip?.label ?? null}
-          effect={{ label: 'Queues 1 transcription', tone: 'default' }}
+          effect={{ label: clip ? `Queues 1 transcription · attaches to ${clip.label}` : 'Queues 1 transcription', tone: 'default' }}
           validation={transcribeValidation({
             assetId: action.assetId,
             languageCode: action.languageCode,
           })}
           busy={busy}
+          cost={(
+            <TranscribeCost
+              estimateUsd={action.estimateUsd}
+              estimateLoading={action.estimateLoading}
+              estimateUnavailable={action.estimateUnavailable}
+            />
+          )}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
           onCancel={dismissPendingChatAction}
         >
@@ -10146,6 +10156,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           </ConfirmSheet>
         )
       }
+      const routedSpend = routedSpendSetting(review?.settings ?? [])
+      const routedBadge = routedToolBadge(plan.routedTool)
       return (
         <ConfirmSheet
           kind="routed"
@@ -10156,12 +10168,17 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           effect={review?.effect ?? null}
           validation={VALID_CONFIRMATION}
           busy={busy}
+          cost={pendingSplicePreview ? <LocalCost /> : routedSpend ? <RoutedCost spend={routedSpend} /> : null}
+          hints={pendingSplicePreview ? null : <RoutedReadyHints />}
+          icon={routedBadge?.icon}
+          tone={routedBadge?.tone}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
           onCancel={dismissPendingChatAction}
         >
           <RoutedBody
             prompt={plan.prompt}
             settings={review?.settings ?? []}
+            source={routedSourceMedia(plan.params.asset_id, commandMentionAssets)}
             preview={pendingSplicePreview ? (
               <SpliceReviewPreview
                 key={`${pendingSplicePreview.first.artifactId}/${pendingSplicePreview.second.artifactId}`}
@@ -10184,6 +10201,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         pendingChatAction.review,
         pendingChatAction.remaining,
       )
+      const stepSpend = routedSpendSetting(stepReview.settings)
       return (
         <ConfirmSheet
           kind="routed"
@@ -10194,12 +10212,18 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           effect={stepReview.effect}
           validation={VALID_CONFIRMATION}
           busy={busy}
+          cost={stepSpend ? <RoutedCost spend={stepSpend} /> : null}
+          hints={<ChainStepReadyHints />}
+          icon={routedToolBadge('chain')?.icon}
           applyFormId={COMMAND_COMPOSER_FORM_ID}
           onCancel={dismissPendingChatAction}
         >
           <RoutedBody
+            chatHint={null}
             prompt={stepReview.postText ?? ''}
+            promptLabel="Prompt"
             settings={stepReview.settings}
+            source={routedSourceMedia(pendingChatAction.review.address ?? pendingChatAction.review.params.asset_id, commandMentionAssets)}
           />
         </ConfirmSheet>
       )
@@ -10207,8 +10231,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const action = pendingChatAction
     const summary = action.kind === 'notebook' ? action.plan.summary : action.summary
     const reason = action.kind === 'notebook' ? action.plan.reason : action.reason
+    const notebookSource = action.kind === 'notebook' ? null : routedSourceMedia(action.command.sourceReference, commandMentionAssets)
     const stageTitle = action.kind === 'notebook'
-      ? `${action.plan.action.kind} notebook cell`
+      ? `${action.plan.action.kind.charAt(0).toUpperCase()}${action.plan.action.kind.slice(1)} notebook cell`
       : action.kind === 'split'
         ? 'Split video'
         : action.command.frameMode === 'time'
@@ -10225,15 +10250,22 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         ariaLabel="Chat action review"
         tag="NOTEBOOK"
         title={summary}
+        address={notebookSource?.address ?? null}
         effect={{ label: effectLabel, tone: 'default' }}
         validation={VALID_CONFIRMATION}
         busy={busy}
+        cost={action.kind === 'notebook' ? null : <LocalCost />}
+        hints={<NotebookActionReadyHints />}
         applyFormId={COMMAND_COMPOSER_FORM_ID}
         onCancel={dismissPendingChatAction}
       >
         <NotebookActionBody
+          frameSeconds={action.kind === 'frame' ? notebookFrameSeconds(action.command, notebookSource?.duration ?? null) : null}
           kindLabel={action.kind.toUpperCase()}
+          local={action.kind !== 'notebook'}
           reason={reason}
+          result={action.kind === 'notebook' ? null : effectLabel}
+          source={notebookSource}
           stageTitle={stageTitle}
         />
       </ConfirmSheet>

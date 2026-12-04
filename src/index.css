@@ -8314,13 +8314,6 @@ textarea:focus-visible {
 
 /* ---- routed actions (trim, extract, speed, generic) and post to X ---- */
 
-.confirm-routed {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-}
-
-.confirm-routed-with-preview,
 .confirm-post {
   grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr);
   gap: 14px;
@@ -8329,48 +8322,6 @@ textarea:focus-visible {
 
 .confirm-post {
   grid-template-columns: 320px minmax(0, 1fr);
-}
-
-.confirm-routed-main {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-  min-width: 0;
-}
-
-.confirm-routed-preview {
-  display: grid;
-  min-width: 0;
-  justify-items: center;
-  gap: 6px;
-}
-
-.confirm-routed-preview video {
-  width: 100%;
-  max-height: 260px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #000;
-}
-
-.confirm-routed-preview small {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-.confirm-routed-preview-fallback {
-  display: grid;
-  width: 100%;
-  min-height: 120px;
-  place-items: center;
-  margin: 0;
-  padding: 12px;
-  border: 1px dashed var(--line);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
 }
 
 .confirm-speed .confirm-routed-preview {
@@ -8713,57 +8664,6 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-/* ---- notebook actions ---- */
-
-.confirm-plan {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.72fr) minmax(340px, 1.28fr);
-  gap: 14px;
-  align-items: start;
-}
-
-.confirm-plan-context {
-  display: grid;
-  gap: 12px;
-  align-content: start;
-  min-width: 0;
-}
-
-.confirm-plan-context > p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.confirm-stages {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.confirm-stages li {
-  display: grid;
-  gap: 5px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  background: rgba(2, 11, 7, 0.44);
-}
-
-.confirm-stages li > span {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-}
-
-.confirm-stages li > strong {
-  color: #bde4cf;
-  font-size: 12px;
-  font-weight: 500;
-}
-
 /* ---- generation ---- */
 
 .confirm-generation {
@@ -8779,24 +8679,6 @@ textarea:focus-visible {
   grid-template-rows: auto;
   gap: 10px;
   align-items: stretch;
-}
-
-.confirm-transcribe {
-  --generation-review-source-preview-size: 56px;
-  display: grid;
-  min-height: 0;
-  grid-template-columns: 152px minmax(0, 1fr) 144px;
-  grid-template-areas: 'inputs editor estimate';
-  gap: 10px;
-  align-items: stretch;
-}
-
-.confirm-transcribe .generation-review-source {
-  cursor: default;
-}
-
-.confirm-transcribe .generation-review-editor {
-  grid-area: editor;
 }
 
 .generation-review-prompt-section {
@@ -9088,20 +8970,11 @@ textarea:focus-visible {
     grid-template-areas: 'inputs dolt mcp';
     grid-template-rows: minmax(0, 1fr);
   }
-
-  .confirm-transcribe {
-    grid-template-columns: minmax(0, 1fr) 144px;
-    grid-template-areas:
-      'inputs estimate'
-      'editor estimate';
-  }
 }
 
 @media (max-width: 900px) {
   .confirm-split,
   .confirm-split-decision,
-  .confirm-plan,
-  .confirm-routed-with-preview,
   .confirm-post {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -9131,14 +9004,6 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'inputs' 'dolt' 'mcp';
     grid-template-rows: auto;
-  }
-
-  .confirm-transcribe {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'inputs'
-      'editor'
-      'estimate';
   }
 }
 

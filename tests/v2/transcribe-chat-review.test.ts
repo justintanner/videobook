@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ConfirmSheet } from '../../src/components/videobook/confirm/ConfirmSheet'
-import { TranscribeBody } from '../../src/components/videobook/confirm/bodies/TranscribeBody'
+import { TranscribeBody, TranscribeCost } from '../../src/components/videobook/confirm/bodies/TranscribeBody'
 import { transcribeValidation, type TranscribeClipChoice } from '../../src/videobook/transcribe-review'
 
 const clip: TranscribeClipChoice = {
@@ -89,5 +89,30 @@ describe('transcribe chat review', () => {
     const html = renderTranscribe({ languageCode: 'english' })
     expect(html).toContain('Language must be a code such as en or pt-br')
     expect(html).toContain('disabled=""')
+    expect(html).toContain('aria-invalid="true"')
+  })
+
+  it('shows the clip once, offers language presets and says which options need ElevenLabs', () => {
+    const html = renderTranscribe({ languageCode: 'th', diarize: true, tagAudioEvents: false })
+    expect(html).toContain('<span class="confirm-transcribe-clip-meta">@a1 · video · 0:12</span>')
+    expect(html).toContain('aria-label="Clip"')
+    expect(html).not.toContain('generation-review-')
+    expect(html).not.toContain('<textarea')
+    expect(html).toContain('aria-label="Auto-detect" aria-pressed="false"')
+    expect(html).toContain('aria-label="Thai (th)" aria-pressed="true"')
+    expect(html).toMatch(/<input type="text" aria-label="Language" placeholder="Auto-detect" aria-invalid="false"[^>]* value="th"\/>/u)
+    expect(html.match(/ElevenLabs only/gu)).toHaveLength(3)
+    expect(html).toContain('<li><svg')
+    expect(html).toContain('Speakers labelled')
+    expect(html).not.toContain('Audio events tagged')
+    expect(html).toContain('The transcript attaches to <span>@a1</span>.')
+  })
+
+  it('puts the estimate in the footer cost slot', () => {
+    const cost = (props: { estimateUsd: number | null; estimateLoading: boolean; estimateUnavailable: boolean }) =>
+      renderToStaticMarkup(createElement(TranscribeCost, props))
+    expect(cost({ estimateUsd: 0.012, estimateLoading: false, estimateUnavailable: false })).toBe('<span>est.</span> <strong>$0.01</strong>')
+    expect(cost({ estimateUsd: null, estimateLoading: true, estimateUnavailable: false })).toBe('<span>est.</span> <strong>…</strong>')
+    expect(cost({ estimateUsd: null, estimateLoading: false, estimateUnavailable: true })).toBe('<span>est.</span> <strong>—</strong>')
   })
 })

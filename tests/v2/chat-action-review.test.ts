@@ -9,6 +9,16 @@ import {
 } from '../../src/videobook/chat-action-review'
 import { asChatActionPlan, dubStartedMessage } from '../../src/videobook/workspace-responses'
 
+function textContent(html: string): string {
+  return html.replace(/<[^>]+>/g, '')
+}
+
+function between(html: string, start: string, end: string): string {
+  const from = html.indexOf(start)
+  expect(from).toBeGreaterThanOrEqual(0)
+  return html.slice(from, html.indexOf(end, from))
+}
+
 function values(
   tool: string,
   params: Record<string, unknown>,
@@ -253,6 +263,29 @@ describe('chainStepReview', () => {
     })
   })
 
+  it('prices a step under a cent in dollars instead of rounding it to 0¢', () => {
+    const review = chainStepReview(stepReview({ estimateUsd: 0.004 }), 0)
+    expect(review.settings.find((setting) => setting.label === 'Estimated cost')?.value).toBe('$0.0040')
+    expect(review.effect?.label).toBe('Spends about $0.0040')
+  })
+
+  it('lays a step out as its prompt and source, the settings, and the spend', () => {
+    const review = chainStepReview(stepReview(), 1)
+    const html = renderToStaticMarkup(createElement(RoutedBody, {
+      chatHint: null,
+      prompt: review.postText ?? '',
+      promptLabel: 'Prompt',
+      settings: review.settings,
+      source: { address: '@b2', type: 'video', mediaUrl: '/files/b2.mp4', thumbnailUrl: '/files/b2.jpg', duration: 5 },
+    }))
+    expect(html).toContain('data-columns="ask run spend"')
+    expect(html).toContain('<span class="confirm-section-label">Prompt</span>')
+    expect(html).toContain('confirm-stage confirm-source-stage confirm-routed-source')
+    expect(html).toContain('<span class="confirm-source-stage-address">@b2</span> · video · 0:05')
+    expect(between(html, 'aria-label="Spend"', '</section>')).toContain('<strong>$0.38</strong>')
+    expect(html).not.toContain('confirm-routed-hint')
+  })
+
   it('says a cost is unknown rather than showing it as free', () => {
     const review = chainStepReview(
       stepReview({ estimateUsd: null, estimateUnavailable: true }),
@@ -299,8 +332,21 @@ describe('dub review', () => {
 
     const html = renderToStaticMarkup(createElement(RoutedBody, { prompt: 'make a Thai and Japanese version of @a1', settings: review.settings }))
     for (const text of ['Thai (Thailand), Japanese', 'Precision · better lip sync', 'On · lips follow the new speech', 'At least $1.00']) {
-      expect(html).toContain(text)
+      expect(textContent(html)).toContain(text)
     }
+    expect(html).toContain('data-columns="ask run spend"')
+    expect(html).toContain('<span class="confirm-section-label">You asked</span>')
+    expect(html).toContain('<span class="confirm-routed-mention">@a1</span>')
+    expect(html).toContain('Precision<span class="confirm-routed-aside"> · better lip sync</span>')
+    const settings = between(html, 'aria-label="Action settings"', '</dl>')
+    expect(settings).toContain('Languages')
+    expect(settings).not.toContain('Estimated cost')
+    expect(settings).not.toContain('Pricing')
+    const spend = between(html, 'aria-label="Spend"', '</section>')
+    expect(spend).toContain('data-tone="warning"')
+    expect(spend).toContain('<span>At least</span> <strong>$1.00</strong>')
+    expect(spend).toContain('HeyGen bills whole seconds of output video')
+    expect(html).toContain('Nothing here is a field. To change a setting, say so in chat.')
   })
 
   it('names a single voice-only speed dub and an unknown price plainly', () => {

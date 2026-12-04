@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { Crosshair, Pause, Play, RefreshCw, Repeat, SkipForward } from 'lucide-react'
+import { Crosshair, Minus, Pause, Play, Plus, RefreshCw, Repeat, SkipForward } from 'lucide-react'
 import {
   SPLICE_QUALITY_LABELS,
   formatSpliceSeconds,
@@ -8,6 +8,7 @@ import {
   spliceBestOverlap,
   spliceScorePath,
   splicePlan,
+  spliceTimelineSource,
   spliceWindowFraction,
   spliceWindowStart,
   type SplicePlan,
@@ -45,10 +46,6 @@ const CURVE_HEIGHT = 40
 const FALLBACK_FPS = 30
 const CUT_LEAD_IN_SECONDS = 2
 
-function clipAspect(clip: SplicePreviewClip): number {
-  return clip.width && clip.height ? clip.width / clip.height : 16 / 9
-}
-
 function parsedOverlap(value: string): number {
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
@@ -61,6 +58,27 @@ function matchOverlapMaximum(match: SplicePreviewMatch): number {
 function overlapMaximum(match: SplicePreviewMatch | null, first: SplicePreviewClip): number {
   if (match) return matchOverlapMaximum(match)
   return Math.min(SPLICE_PREVIEW_WINDOW_SECONDS, first.duration ?? SPLICE_PREVIEW_WINDOW_SECONDS)
+}
+
+function stageBadge(
+  timeline: SpliceTimeline | null,
+  position: number,
+  first: SplicePreviewClip,
+  second: SplicePreviewClip,
+): string {
+  if (!timeline) return first.address
+  const source = spliceTimelineSource(timeline, position)
+  const clip = source.phase === 'first' ? first : second
+  return `${clip.address} · ${formatSpliceSeconds(source.time)}`
+}
+
+function cutSummary(plan: SplicePlan, second: SplicePreviewClip): string {
+  const total = plan.total !== null ? ` · ${formatSpliceSeconds(plan.total)} total` : ''
+  const difference = plan.score !== null ? ` · difference ${plan.score.toFixed(1)} of 255` : ''
+  const lead = plan.trimmed > 0
+    ? `trims ${formatSpliceSeconds(plan.trimmed)}`
+    : `then ${second.address}`
+  return `${lead}${total}${difference}`
 }
 
 function SpliceCutHeadline({
@@ -79,21 +97,16 @@ function SpliceCutHeadline({
       </div>
     )
   }
-  const total = plan.total !== null ? ` · ${formatSpliceSeconds(plan.total)} total` : ''
   return (
     <div className="splice-preview-headline">
-      <span className="splice-preview-label">
-        {plan.trimmed > 0 ? `Cut in ${first.address}` : `${first.address} plays whole`}
-      </span>
       <div className="splice-preview-headline-row">
-        <strong className="splice-preview-cut-time">{formatSpliceSeconds(plan.cut)}</strong>
-        <span className="splice-preview-summary">
-          {plan.trimmed > 0
-            ? `trims ${formatSpliceSeconds(plan.trimmed)}${total}`
-            : `then ${second.address}${total}`}
+        <span className="splice-preview-label">
+          {plan.trimmed > 0 ? `Cut in ${first.address}` : `${first.address} plays whole`}
         </span>
+        <strong className="splice-preview-cut-time">{formatSpliceSeconds(plan.cut)}</strong>
         <SpliceQualityChip plan={plan} />
       </div>
+      <p className="splice-preview-summary">{cutSummary(plan, second)}</p>
     </div>
   )
 }
@@ -168,6 +181,7 @@ function SpliceCurve({
   overlap,
   loading,
   error,
+  firstAddress,
   onRetry,
   slider,
 }: {
@@ -176,6 +190,7 @@ function SpliceCurve({
   overlap: number
   loading: boolean
   error: string | null
+  firstAddress: string
   onRetry: () => void
   slider: (style?: CSSProperties) => ReactNode
 }) {
@@ -185,7 +200,7 @@ function SpliceCurve({
         <div className="splice-preview-curve splice-preview-curve-message" role="alert">
           <span>{error}</span>
           <button type="button" onClick={onRetry}>
-            <RefreshCw size={12} aria-hidden="true" />
+            <RefreshCw size={14} aria-hidden="true" />
             Retry
           </button>
         </div>
@@ -230,14 +245,15 @@ function SpliceCurve({
           />
         </svg>
         <span className="splice-preview-curve-edge" aria-hidden="true" />
-        <span className="splice-preview-curve-grip" aria-hidden="true" />
         {cutLeft !== null && (
           <span className="splice-preview-curve-cut" style={{ left: `${cutLeft}%` }} aria-hidden="true" />
         )}
+        <span className="splice-preview-curve-grip" aria-hidden="true" />
         {slider({ left: `${sliderLeft}%`, width: `${100 - sliderLeft}%` })}
       </div>
       <div className="splice-preview-curve-axis" aria-hidden="true">
         <span>{formatSpliceSeconds(spliceWindowStart(match))}</span>
+        <span>last {formatSpliceSeconds(match.firstDuration - spliceWindowStart(match))} of {firstAddress}</span>
         <span>{formatSpliceSeconds(match.firstDuration)} end</span>
       </div>
     </div>
@@ -263,6 +279,10 @@ function SpliceBestHint({
   )
 }
 
+function timelineSegmentLabel(clip: SplicePreviewClip, seconds: number | null): string {
+  return seconds === null ? clip.address : `${clip.address} · ${formatSpliceSeconds(seconds)}`
+}
+
 function SpliceTimelineBar({
   timeline,
   position,
@@ -283,8 +303,12 @@ function SpliceTimelineBar({
   return (
     <div className="splice-timeline" style={segments}>
       <div className="splice-timeline-track" aria-hidden="true">
-        <span className="splice-timeline-segment splice-timeline-first">{first.address}</span>
-        <span className="splice-timeline-segment splice-timeline-second">{second.address}</span>
+        <span className="splice-timeline-segment splice-timeline-first">
+          {timelineSegmentLabel(first, timeline ? timeline.cut : null)}
+        </span>
+        <span className="splice-timeline-segment splice-timeline-second">
+          {timelineSegmentLabel(second, timeline ? timeline.total - timeline.cut : null)}
+        </span>
         <span className="splice-timeline-cut" />
         <span className="splice-timeline-head" />
       </div>
@@ -301,7 +325,7 @@ function SpliceTimelineBar({
         onChange={(event) => onSeek(event.target.valueAsNumber)}
       />
       <div className="splice-timeline-axis" aria-hidden="true">
-        <span>{formatSpliceSeconds(position)}</span>
+        <span>{formatSpliceSeconds(0)}</span>
         {timeline && <span>cut {formatSpliceSeconds(timeline.cut)}</span>}
         <span>{formatSpliceSeconds(total)}</span>
       </div>
@@ -330,7 +354,6 @@ export function SplicePreview({
   const maximum = overlapMaximum(match, first)
   const bestOverlap = match ? spliceBestOverlap(match) : null
   const bestPlan = bestOverlap !== null ? splicePlan(bestOverlap, match, first.duration, secondDuration) : null
-  const aspect = clipAspect(first)
   const sliderLabelId = useId()
   const cut = plan?.cut ?? null
   const total = plan?.total ?? (cut !== null && secondDuration !== null ? cut + secondDuration : null)
@@ -359,6 +382,10 @@ export function SplicePreview({
     const target = Math.max(0, next.cut - CUT_LEAD_IN_SECONDS)
     if (playing) play(next, target, loop)
     else seekTo(next, target)
+  }
+  const stepOverlap = (direction: 1 | -1) => {
+    const next = Math.min(maximum, Math.max(0, overlapSeconds + direction * frameSeconds))
+    changeOverlap(overlapDraftValue(next))
   }
   const togglePlay = () => {
     if (playing) {
@@ -401,12 +428,8 @@ export function SplicePreview({
   )
 
   return (
-    <section
-      className={`splice-preview${aspect < 1 ? ' is-portrait' : ''}`}
-      style={{ '--splice-aspect': String(aspect) } as CSSProperties}
-      aria-label="Splice preview"
-    >
-      <div className="splice-preview-stage">
+    <section className="splice-preview" aria-label="Splice preview">
+      <div className={`splice-preview-stage splice-preview-stage-${phase}`}>
         <video
           ref={firstRef}
           src={first.mediaUrl}
@@ -427,54 +450,7 @@ export function SplicePreview({
             restorePosition()
           }}
         />
-        <span className="splice-preview-badge">
-          {phase === 'first' ? first.address : second.address}
-        </span>
-      </div>
-      <div className="splice-preview-side">
-        <div className="splice-preview-cut">
-          <SpliceCutHeadline plan={plan} first={first} second={second} />
-          <SpliceFramePair plan={plan} first={first} second={second} frameSeconds={frameSeconds} />
-        </div>
-        <div className="splice-preview-tune">
-          <div className="splice-preview-overlap-header">
-            <span id={sliderLabelId} className="splice-preview-label">Overlap</span>
-            {match && <span className="splice-preview-label-hint">drag the window · higher is closer</span>}
-          </div>
-          <SpliceCurve
-            match={match}
-            plan={plan}
-            overlap={overlapSeconds}
-            loading={loading}
-            error={error}
-            onRetry={onRetry}
-            slider={slider}
-          />
-          <div className="splice-preview-overlap">
-            <label className="splice-preview-overlap-value">
-              <input
-                type="number"
-                aria-label="Overlap seconds"
-                min="0"
-                step="0.01"
-                value={overlap}
-                disabled={busy}
-                onChange={(event) => changeOverlap(event.target.value)}
-              />
-              <span aria-hidden="true">s</span>
-            </label>
-            <button
-              type="button"
-              onClick={() => bestOverlap !== null && changeOverlap(overlapDraftValue(bestOverlap))}
-              disabled={busy || bestOverlap === null}
-              title="Widen the overlap to reach the closest-matching frame"
-            >
-              <Crosshair size={14} aria-hidden="true" />
-              <span>Best match</span>
-            </button>
-          </div>
-          <SpliceBestHint plan={plan} bestPlan={bestPlan} bestOverlap={bestOverlap} />
-        </div>
+        <span className="splice-preview-badge">{stageBadge(timeline, position, first, second)}</span>
       </div>
       <div className="splice-preview-transport">
         <button
@@ -488,6 +464,7 @@ export function SplicePreview({
         </button>
         <button
           type="button"
+          className="splice-preview-from-cut"
           onClick={playFromCut}
           disabled={!timeline}
           title={`Play from ${CUT_LEAD_IN_SECONDS}s before the cut`}
@@ -505,13 +482,80 @@ export function SplicePreview({
         >
           <Repeat size={14} aria-hidden="true" />
         </button>
-        <SpliceTimelineBar
-          timeline={timeline}
-          position={position}
-          first={first}
-          second={second}
-          onSeek={seek}
-        />
+        <span className="splice-preview-readout" aria-hidden="true">
+          <strong>{formatSpliceSeconds(position)}</strong>
+          {timeline && <span> / {formatSpliceSeconds(timeline.total)}</span>}
+        </span>
+      </div>
+      <SpliceTimelineBar
+        timeline={timeline}
+        position={position}
+        first={first}
+        second={second}
+        onSeek={seek}
+      />
+      <div className="splice-preview-side">
+        <div className="splice-preview-cut">
+          <SpliceCutHeadline plan={plan} first={first} second={second} />
+          <SpliceFramePair plan={plan} first={first} second={second} frameSeconds={frameSeconds} />
+        </div>
+        <div className="splice-preview-tune">
+          <div className="splice-preview-overlap-header">
+            <span id={sliderLabelId} className="splice-preview-label">Overlap</span>
+            {match && <span className="splice-preview-label-hint">drag the window · higher is closer</span>}
+          </div>
+          <SpliceCurve
+            match={match}
+            plan={plan}
+            overlap={overlapSeconds}
+            loading={loading}
+            error={error}
+            firstAddress={first.address}
+            onRetry={onRetry}
+            slider={slider}
+          />
+          <div className="splice-preview-overlap">
+            <span className="confirm-stepper splice-preview-stepper">
+              <button
+                type="button"
+                aria-label="Less overlap"
+                disabled={busy || overlapSeconds <= 0}
+                onClick={() => stepOverlap(-1)}
+              >
+                <Minus size={16} aria-hidden="true" />
+              </button>
+              <input
+                type="number"
+                aria-label="Overlap seconds"
+                min="0"
+                step="0.01"
+                value={overlap}
+                disabled={busy}
+                onChange={(event) => changeOverlap(event.target.value)}
+              />
+              <span className="splice-preview-unit" aria-hidden="true">s</span>
+              <button
+                type="button"
+                aria-label="More overlap"
+                disabled={busy || overlapSeconds >= maximum}
+                onClick={() => stepOverlap(1)}
+              >
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            </span>
+            <button
+              type="button"
+              className="splice-preview-best"
+              onClick={() => bestOverlap !== null && changeOverlap(overlapDraftValue(bestOverlap))}
+              disabled={busy || bestOverlap === null}
+              title="Widen the overlap to reach the closest-matching frame"
+            >
+              <Crosshair size={15} aria-hidden="true" />
+              <span>Best match</span>
+            </button>
+          </div>
+          <SpliceBestHint plan={plan} bestPlan={bestPlan} bestOverlap={bestOverlap} />
+        </div>
       </div>
     </section>
   )
