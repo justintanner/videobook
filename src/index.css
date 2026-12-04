@@ -6937,10 +6937,6 @@ textarea:focus-visible {
   margin-left: auto;
 }
 
-.generation-review-estimate-section {
-  grid-area: estimate;
-}
-
 /* ---- Confirm sheet: the one shell every pending action renders through.
    Identity strip · body · footer with a single status slot next to the
    buttons it gates. Bodies below share the section / field / toggle / range /
@@ -7588,8 +7584,7 @@ textarea:focus-visible {
 }
 
 .confirm-section-heading > button,
-.confirm-actions-row > button,
-.generation-review-estimate-section > button {
+.confirm-actions-row > button {
   display: inline-flex;
   min-height: 32px;
   align-items: center;
@@ -7608,9 +7603,7 @@ textarea:focus-visible {
 .confirm-section-heading > button:hover:not(:disabled),
 .confirm-section-heading > button:focus-visible:not(:disabled),
 .confirm-actions-row > button:hover:not(:disabled),
-.confirm-actions-row > button:focus-visible:not(:disabled),
-.generation-review-estimate-section > button:hover:not(:disabled),
-.generation-review-estimate-section > button:focus-visible:not(:disabled) {
+.confirm-actions-row > button:focus-visible:not(:disabled) {
   border-color: var(--control-border-hover);
   color: var(--control-fg-hover);
   background: var(--control-bg-hover);
@@ -7981,7 +7974,6 @@ textarea:focus-visible {
 
   .confirm-section-heading > button,
   .confirm-actions-row > button,
-  .generation-review-estimate-section > button,
   .confirm-chips > button,
   .confirm-chip,
   .confirm-segmented > button {
@@ -8057,7 +8049,7 @@ textarea:focus-visible {
   .inspector > header .inspector-generation-header-actions > button {
     gap: 5px;
     padding: 0 8px;
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 
@@ -8119,42 +8111,6 @@ textarea:focus-visible {
 .json-media-popover img,
 .json-media-popover video {
   height: min(320px, calc(100dvh - 40px));
-}
-
-.generation-review-estimate-section {
-  place-content: center;
-  justify-items: center;
-  text-align: center;
-}
-
-.generation-review-estimate-section > strong {
-  color: #bdf2d4;
-  font-size: clamp(28px, 2.6vw, 40px);
-  font-weight: 400;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.generation-review-estimate-section > span:not(.generation-review-label) {
-  color: #6c987e;
-  font-size: 9px;
-  letter-spacing: 0.16em;
-}
-
-.generation-review-estimate-section > small {
-  max-width: 180px;
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.45;
-}
-
-.generation-review-estimate-section > button {
-  min-height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  color: #91bea4;
-  background: rgba(33, 88, 56, 0.14);
-  font-size: 9px;
 }
 
 .record-card pre {
