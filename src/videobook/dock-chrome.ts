@@ -40,7 +40,13 @@ export interface DockCellSource {
   targetInput: string
 }
 
+export interface DockAnalysisSummary {
+  clipAddress: string | null
+  shotCount: number
+}
+
 export interface DockCellTitleSource {
+  analysis?: DockAnalysisSummary | null
   assetLabel?: string | null
   inputs?: Readonly<Record<string, unknown>> | null
   label?: string | null
@@ -137,9 +143,18 @@ const RUN_CELL_TITLES: Readonly<Partial<Record<NotebookCellType, (source: DockCe
   split_video: splitTitle,
 }
 
+function analysisTitle(analysis: DockAnalysisSummary): string | null {
+  if (analysis.shotCount <= 0) return null
+  const shots = `${analysis.shotCount} ${analysis.shotCount === 1 ? 'shot' : 'shots'}`
+  return analysis.clipAddress ? `${shots} in ${analysis.clipAddress}` : shots
+}
+
 export function dockCellTitle(source: DockCellTitleSource): string | null {
   if (source.type === 'post') {
     return firstLine(source.post?.definition.caption ?? '') ?? source.post?.label ?? null
+  }
+  if (source.type === 'analysis' && source.analysis) {
+    return analysisTitle(source.analysis) ?? source.label ?? null
   }
   if (source.type.startsWith('generate_')) return generatorTitle(source)
   if (source.type === 'video' || source.type === 'image' || source.type === 'audio') {

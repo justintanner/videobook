@@ -2,6 +2,7 @@ import { editPreviewError } from '@/videobook/command-plan-edit'
 import { useMusicVideoEditing } from '@/videobook/useMusicVideoEditing'
 import { isCompatibleLibraryAsset, useMediaLibrarySearch } from '@/videobook/useMediaLibrarySearch'
 import { PostInspector } from '@/components/videobook/PostInspector'
+import { analysisDockSummary } from '@/videobook/analysis-dock'
 import { insertVideoReviewError } from '@/videobook/insert-video-review'
 import type { PostView } from '../server/src/posts/post-contract'
 import type { GraphicsBlockText } from '../server/src/graphics/starters'
@@ -10594,6 +10595,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           post: selectedPost ?? null,
           inputs: selectedNotebookCell.inputs ?? null,
           sources: dockCellSources(selectedNotebookCell.id, notebook?.cells ?? [], notebook?.edges ?? []),
+          analysis: analysisDockSummary(selectedNotebookCell, notebook?.cells ?? [], notebook?.edges ?? [], selectedCell.data.asset?.analysisInfo),
         })}
         address={notebookGridTag(selectedNotebookCell.slot)}
         back={inputFocusTrail && inputFocusBackCell ? (
@@ -10624,27 +10626,25 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                 }}
               />
             )}
-            {!selectedPost && (
-              <DockToggle
-                icon={Braces}
-                label={sourceViewCellId === selectedCell.id ? 'View cell' : 'View source'}
-                pressed={sourceViewCellId === selectedCell.id}
-                onClick={() => {
-                  if (sourceViewCellId === selectedCell.id) {
-                    setSourceViewCellId(null)
-                    return
-                  }
-                  openCellSource(selectedCell.id)
-                }}
-              />
-            )}
+            <DockToggle
+              icon={Braces}
+              label={sourceViewCellId === selectedCell.id ? 'View cell' : 'View source'}
+              pressed={sourceViewCellId === selectedCell.id}
+              onClick={() => {
+                if (sourceViewCellId === selectedCell.id) {
+                  setSourceViewCellId(null)
+                  return
+                }
+                openCellSource(selectedCell.id)
+              }}
+            />
           </>
         )}
         primaryHostRef={setInspectorActionHost}
         close={<ComposerDockClose />}
       />
-      {mediaLibraryContent ?? (selectedPost ? (
-        <PostInspector key={selectedPost.id} post={selectedPost} cells={notebook?.cells ?? []}
+      {mediaLibraryContent ?? (selectedPost && sourceViewCellId !== selectedNotebookCell.id ? (
+        <PostInspector key={selectedPost.id} post={selectedPost} cells={notebook?.cells ?? []} headerActionHost={inspectorActionHost}
           asset={selectedCell.data.asset} bookId={bookId} bookName={activeBook?.name ?? 'book'} call={mcp.state === 'ready' ? call : undefined}
           onRefresh={() => refreshBookData(bookId, notebook?.id)} onSelectCell={openCellInspector}
           onDeliver={destination => {
