@@ -221,7 +221,7 @@ import type { WorkspaceActionResources } from '@/videobook/workspace-action-reso
 import { WORKSPACE_UI_ROUTES, normalizePanelSide, parseFilePosition, workspaceUiFormValues } from '@/videobook/workspace-ui-routes'
 import { commandOpensPreviewForm, commandRunsAsPreview, fillDirectTarget } from '@/videobook/command-interaction'
 import { rewriteRetiredCommand, routeMergedCommand, transcribeRequestsFreshRun, type MergedCommandRoute } from '@/videobook/command-merges'
-import { commandPlanEditor, commandPlanEditorInput, commandPlanEditorSchema, roughCutOptions, type CommandPlanEditor } from '@/videobook/command-plan-editor'
+import { commandPlanEditorInput, commandPlanEditorSchema, type CommandPlanEditor } from '@/videobook/command-plan-editor'
 import { CommandPlanEditorFields } from '@/components/videobook/confirm/bodies/CommandPlanEditorFields'
 import { WorkspacePreviewDialog } from '@/components/videobook/WorkspacePreviewDialog'
 import type { WorkspaceMediaPreview } from '@/components/videobook/WorkspacePreviewDialog'
@@ -6148,97 +6148,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
   }
 
-  const prepareRoughCut = async (
-    sourceSurface: 'ui' | 'slash' | 'chat',
-    chat?: ChatExecution,
-    editor?: CommandPlanEditor,
-  ): Promise<ComposerOutcome> => {
-    if (!bookId || !notebook || !sequence) {
-      return { ok: false, message: 'Open a notebook sequence first.' }
-    }
-    const beats = sequence.captions.slice(0, 20).map((cue) => ({
-      beat_id: cue.cueId,
-      text: cue.text,
-      timeline_start_frame: cue.timelineStartFrame,
-      duration_frames: cue.durationFrames,
-    }))
-    if (beats.length === 0) {
-      return {
-        ok: false,
-        message: 'Add captions first so narration beats have exact timing.',
-      }
-    }
-    try {
-      const value = await call('plan_notebook_rough_cut', {
-        book_id: bookId,
-        notebook_id: notebook.id,
-        source_surface: sourceSurface,
-        actor: 'videobook-user',
-        beats,
-        ...roughCutOptions(editor?.values ?? {}),
-      }, { chat })
-      const result = recordValue(value)
-      if (result?.kind === 'rough-cut-uncovered') {
-        const uncovered = Array.isArray(result.uncoveredBeats)
-          ? result.uncoveredBeats.length
-          : beats.length
-        return {
-          ok: false,
-          message: `No existing indexed coverage for ${uncovered} narration beats.`,
-        }
-      }
-      return await previewCommandPlan(asCommandPlan(value), chat, editor)
-    } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      }
-    }
-  }
-
-  const prepareSoundEffects = async (
-    sourceSurface: 'ui' | 'slash' | 'chat',
-    chat?: ChatExecution,
-  ): Promise<ComposerOutcome> => {
-    if (!bookId || !sequence) {
-      return { ok: false, message: 'Open a sequence first.' }
-    }
-    const moments = sequence.captions.slice(0, 20).map((cue) => ({
-      beat_id: cue.cueId,
-      text: cue.text,
-      timeline_start_frame: cue.timelineStartFrame,
-      duration_frames: cue.durationFrames,
-    }))
-    if (moments.length === 0) {
-      return {
-        ok: false,
-        message: 'Add captions first so sound suggestions have exact timing.',
-      }
-    }
-    try {
-      const value = await call('plan_sequence_sound_effects', {
-        book_id: bookId,
-        source_surface: sourceSurface,
-        actor: 'videobook-user',
-        moments,
-        max_repeats_per_artifact: 1,
-      }, { chat })
-      const result = recordValue(value)
-      if (result?.kind === 'sound-effects-uncovered') {
-        return {
-          ok: false,
-          message: 'No existing indexed sound effects cover these beats. Generation is available as a fallback.',
-        }
-      }
-      return await previewCommandPlan(asCommandPlan(value), chat)
-    } catch (error) {
-      return {
-        ok: false,
-        message: error instanceof Error ? error.message : String(error),
-      }
-    }
-  }
-
   const addSequenceTrack = async (
     kind: 'video' | 'audio' | 'caption',
     name?: string,
@@ -8583,7 +8492,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   }
 
   const runMergedCommand = async (route: MergedCommandRoute, action: WorkspaceAction | undefined, command: string, chat?: ChatExecution): Promise<ComposerOutcome> => {
-    if (route.kind === 'sound-effects') return await prepareSoundEffects('slash', chat)
     if (route.kind === 'settings') {
       if (!action) return { ok: false, message: `Unknown command: ${command}` }
       const outcome = await executeWorkspaceUiRoute({ ...action, handler: { kind: 'ui', action: route.uiAction } }, route.values, chat)
@@ -8743,9 +8651,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           sourceReference: normalizeNotebookReference(sourceValue!),
           cutPointsSeconds: durationTargetsToCutPoints(targets),
         }, undefined, chat)
-      }
-      if (commandToken === '/rough-cut') {
-        return await prepareRoughCut('slash', chat, commandPlanEditor('/rough-cut', selectCommandForInput(commands, '/rough-cut', rest)?.params ?? [], restParts))
       }
       if (commandToken === '/run' && restParts.length > 0) {
         if (!notebook || restParts.length !== 1) {

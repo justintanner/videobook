@@ -22,7 +22,7 @@ describe('merged slash commands', () => {
   })
 
   it('routes each merged verb to the tool its arguments ask for', () => {
-    expect(route('/sound-effects').route).toEqual({ kind: 'sound-effects' })
+    expect(route('/sound-effects').route).toBeNull()
     expect(route('/sfx @a1').route).toBeNull()
     expect(route('/sfx @a1 2.5 zoom-in').route).toEqual({
       kind: 'tool', tool: 'apply_builtin_sfx', preview: true,

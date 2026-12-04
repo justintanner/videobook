@@ -17,7 +17,7 @@ export type UiActionId = typeof UI_ACTION_IDS[number];
 
 export const APPLICATION_COMMAND_IDS = [
   "/arrange-videos-column", "/arrange-videos-row", "/group-images", "/split",
-  "/rough-cut", "/track-add", "/track-remove", "/export",
+  "/track-add", "/track-remove", "/export",
 ] as const;
 
 export type ApplicationCommandId = typeof APPLICATION_COMMAND_IDS[number];

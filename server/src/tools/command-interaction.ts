@@ -8,7 +8,7 @@ export const PREVIEW_COMMANDS: readonly string[] = [
   "/edit", "/watermark", "/rewrite", "/make-cover-song", "/archive",
   "/extend-audio", "/remove-sound", "/clean-audio", "/dub", "/vocals", "/transcribe", "/subs", "/settings",
   "/speed", "/zoom",
-  "/sync-audio", "/splice", "/split", "/skeleton", "/speak", "/rough-cut", "/export",
+  "/sync-audio", "/splice", "/split", "/skeleton", "/speak", "/export",
 ];
 
 export function commandInteraction(command: string, uiAction?: string): CommandInteraction {

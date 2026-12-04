@@ -20,8 +20,8 @@ describe("Videobook MCP parity", () => {
     const names = getAllToolDefs(fs).map((definition) => definition.name);
     fs.close();
 
-    expect(names).toHaveLength(215);
-    expect(new Set(names).size).toBe(215);
+    expect(names).toHaveLength(213);
+    expect(new Set(names).size).toBe(213);
     expect(names).toEqual(
       expect.arrayContaining([
         "edit_video",

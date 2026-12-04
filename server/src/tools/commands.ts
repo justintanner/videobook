@@ -263,7 +263,7 @@ const CANONICAL_COMMANDS: Command[] = [
   },
   {
     command: "/sfx",
-    description: "Sound effects: add a free built-in sound (/sfx @a1 2.5 zoom-in), generate a custom sound with a type and description (/sfx @a1 2.5 whoosh fast transition), suggest placements (/sfx @a1), or review the sequence when run bare",
+    description: "Sound effects: add a free built-in sound (/sfx @a1 2.5 zoom-in), generate a custom sound with a type and description (/sfx @a1 2.5 whoosh fast transition), or suggest placements (/sfx @a1)",
     example: "/sfx @a1 2.5 zoom-in",
     category: "context_menu",
     icon: "Volume2",

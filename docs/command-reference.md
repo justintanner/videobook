@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (215)
+## MCP endpoints (213)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -136,11 +136,9 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `plan_generation_insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion
 - `plan_music_video` — Draft a beat-aligned music video from selected sources without saving it. Review the returned sequence, then apply it with commit_music_video using the returned intent, preview hash and revisions.
 - `plan_notebook_generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution
-- `plan_notebook_rough_cut` — Map narration beats to non-repeating indexed visuals as a reviewable CommandPlan
 - `plan_notebook_run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure
 - `plan_notebook_subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation
 - `plan_sequence_edit` — Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan
-- `plan_sequence_sound_effects` — Suggest existing indexed audio moments for timed story beats as a selectable CommandPlan
 - `post` — Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.
 - `prepare_search_reference` — Prepare an existing image or video asset for temporary reverse search
 - `preview_edit_intent` — Preview one CommandPlan edit stage through the canonical engine diff
@@ -226,7 +224,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (259; 100 dedicated command routes)
+## Slash actions (256; 99 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -376,11 +374,9 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/plan-generation-insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion; MCP: `plan_generation_insert`
 - `/plan-music-video` — Draft a beat-aligned music video from selected sources without saving it. Review the returned sequence, then apply it with commit_music_video using the returned intent, preview hash and revisions.; MCP: `plan_music_video`
 - `/plan-notebook-generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution; MCP: `plan_notebook_generation`
-- `/plan-notebook-rough-cut` — Map narration beats to non-repeating indexed visuals as a reviewable CommandPlan; MCP: `plan_notebook_rough_cut`
 - `/plan-notebook-run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure; MCP: `plan_notebook_run`
 - `/plan-notebook-subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation; MCP: `plan_notebook_subgraph`
 - `/plan-sequence-edit` — Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan; MCP: `plan_sequence_edit`
-- `/plan-sequence-sound-effects` — Suggest existing indexed audio moments for timed story beats as a selectable CommandPlan; MCP: `plan_sequence_sound_effects`
 - `/play` — Open the timeline player at a slot (default: first filled slot); UI: `open_slot_player`
 - `/portrait` — Show portrait crop (1080x1920); UI: `viewer_set_portrait`
 - `/post` — Post a clip in one step: save it to iPhone through iCloud, download it for a manual upload, or publish it to X now or scheduled; UI: `open_post_composer`
@@ -428,7 +424,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/revise-notebook-generation-plan` — Retry, switch the allowed generation model, or omit a preserved notebook generation plan; MCP: `revise_notebook_generation_plan`
 - `/rewind` — Rewind the project to a previous commit (no hash opens the activity log to pick one); UI: `rewind_activity`
 - `/rewrite` (aliases: `/rewrite-script`, `/tldr`) — Optimize a prompt, or rewrite a script asset in place (add 'tldr' for a 1–2 sentence version); MCP: `rewrite_prompt`
-- `/rough-cut` — Review a rough cut built from notebook media; preview or workspace operation
 - `/run` (aliases: `/generate-cell`) — Save and run the active notebook; UI: `run_notebook`
 - `/run-notebook` — Run missing, stale, or explicitly selected notebook cells topologically; MCP: `run_notebook`
 - `/run-notebook-cell` — Run one selected notebook cell using saved upstream media. retry_failed_cell_id replaces an output that failed only because provider credits ran out.; MCP: `run_notebook_cell`
@@ -447,7 +442,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/set-notebook-media-slot` — Attach or clear a passive notebook media slot; MCP: `set_notebook_media_slot`
 - `/set-timeline` — Replace a book's typed v2 timeline using stable artifact UUIDs; MCP: `set_timeline`
 - `/settings` (aliases: `/settings-landscape`, `/settings-portrait`, `/settings-square`, `/bg`, `/audio-settings`) — Render settings for the open media: orientation (landscape, portrait, square), background (bg blur|black) and audio (volume, fade-in, fade-out); UI: `viewer_show_settings`
-- `/sfx` (aliases: `/suggest-sfx`, `/apply-sfx`, `/sound-effects`) — Sound effects: add a free built-in sound (/sfx @a1 2.5 zoom-in), generate a custom sound with a type and description (/sfx @a1 2.5 whoosh fast transition), suggest placements (/sfx @a1), or review the sequence when run bare; MCP: `suggest_sfx`
+- `/sfx` (aliases: `/suggest-sfx`, `/apply-sfx`, `/sound-effects`) — Sound effects: add a free built-in sound (/sfx @a1 2.5 zoom-in), generate a custom sound with a type and description (/sfx @a1 2.5 whoosh fast transition), or suggest placements (/sfx @a1); MCP: `suggest_sfx`
 - `/skeleton` — Review an AI pose skeleton guide generated from a reference image; UI: `extract_skeleton`
 - `/smooth-scene-concat` — Join two video scenes into a new video, aligning overlapping boundary audio to avoid repeated speech and dissolving across it, otherwise crossfading briefly.; MCP: `smooth_scene_concat`
 - `/sort` — Browse project media by creation date; UI: `sidebar_sort`

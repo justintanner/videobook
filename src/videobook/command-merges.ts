@@ -6,7 +6,6 @@ type Params = Parameters<typeof parseCommandArgs>[1]
 
 export type MergedCommandRoute =
   | { kind: 'tool'; tool: string; args: CommandToolArgs; preview: boolean }
-  | { kind: 'sound-effects' }
   | { kind: 'settings'; uiAction: UiActionId; values: Record<string, unknown> }
 
 const APPLY_SFX_PARAMS: Params = [
@@ -91,8 +90,7 @@ function characterRoute(parts: readonly string[]): MergedCommandRoute | null {
 }
 
 function sfxRoute(parts: readonly string[]): MergedCommandRoute | null {
-  if (parts.length === 0) return { kind: 'sound-effects' }
-  if (parts.length === 1) return null
+  if (parts.length <= 1) return null
   if (parts.length === 3) {
     const ordered = builtinSoundId(parts[1] ?? '') !== null && builtinSoundId(parts[2] ?? '') === null
       ? [parts[0], parts[2], parts[1]]
