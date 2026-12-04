@@ -15,7 +15,7 @@ Rules for coding agents working in the Videobook repository.
 | `npm run lint` | ESLint over every `*.ts` and `*.tsx` file; warnings fail |
 | `npm run test` | All Vitest integration tests |
 | `npx vitest run <file>` | One test file; add `-t "<test name>"` to select tests by name |
-| `npm run test:ci` | The suite as CI runs it: everything but the two smooth-scene-concat files, then those two serially |
+| `npm run test:ci` | The suite as CI runs it: the parallel suite, then the two smooth-scene-concat files and the lazy book lifecycle file serially |
 | `npm run test:e2e` | End-to-end tests (`vitest.e2e.config.ts`) |
 | `npm run check:dead-code` | Knip check for unused files, exports and dependencies |
 | `npm run build` | Lint, type-check and build the web UI into `server/ui/` |
@@ -87,7 +87,7 @@ Other scripts are in `package.json`. When the client and the server both changed
 - Write integration tests against real dependencies, with no mocks. `server/src/tools/*.test.ts` shows the pattern.
 - Pass every time budget you write (a test or hook timeout, a poll timeout, a job or chain wait, a deadline, a subprocess timeout) through `testBudget(ms)` from `server/src/test-budget.ts` instead of a bare number, so it scales with host load. Latency assertions keep fixed numbers.
 - Set the worker count with `VIDEOBOOK_TEST_WORKERS`, not `--maxWorkers`, so the time factor counts the same workers.
-- To shard `test:ci` on a shared host, run `vitest run --shard=i/N` with its two `--exclude` flags and no `--maxWorkers`, then the serial smooth-scene-concat step.
+- To shard `test:ci` on a shared host, run `vitest run --shard=i/N` with all three `--exclude` flags from `package.json`, then run its serial phase once after all shards finish.
 
 ## Secrets
 

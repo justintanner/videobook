@@ -39,7 +39,7 @@
     "mint:x-token": "op run --no-masking --env-file=.env.tpl -- node scripts/mint-x-token.mjs",
     "test": "vitest run",
     "ci:install": "node scripts/ci-install.mjs",
-    "test:ci": "vitest run --exclude=server/src/jobs/smooth-scene-concat.test.ts --exclude=server/src/tools/smooth-scene-concat.test.ts && vitest run --maxWorkers=1 server/src/jobs/smooth-scene-concat.test.ts server/src/tools/smooth-scene-concat.test.ts",
+    "test:ci": "vitest run --exclude=server/src/jobs/smooth-scene-concat.test.ts --exclude=server/src/tools/smooth-scene-concat.test.ts --exclude=tests/v2/lazy-book-lifecycle.test.ts && vitest run --no-file-parallelism server/src/jobs/smooth-scene-concat.test.ts server/src/tools/smooth-scene-concat.test.ts tests/v2/lazy-book-lifecycle.test.ts",
     "test:coverage": "vitest run --coverage",
     "test:pack-install": "node tools/pack-install-smoke.mjs",
     "test:clean-install": "npm run test:pack-install --",
