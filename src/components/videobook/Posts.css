@@ -1,6 +1,6 @@
 .post-inspector{--post-line:var(--line,rgba(101,190,145,.2));--post-label:#7fa591;--post-control:28px;display:grid;grid-template-rows:auto minmax(0,1fr);gap:0;width:100%;height:calc(var(--dock-h,560px) - var(--dock-header-h,40px));min-height:0;box-sizing:border-box;overflow:auto;color:var(--ink,#a9d6bf);font-size:12px}
 .post-label,.post-platforms legend,.post-preview-meta{color:var(--post-label);font-size:11px;line-height:14px;letter-spacing:.12em;text-transform:uppercase}
-.post-error{color:#f5aa99}
+.post-error{color:#f5a3a3}
 .post-progress{display:flex;align-items:center;gap:12px;margin:0;padding:8px 14px;border-bottom:1px solid var(--post-line);list-style:none;font-size:12px;color:var(--post-label)}
 .post-progress li{display:flex;flex:1;align-items:center;gap:8px;white-space:nowrap}
 .post-progress li:not(:last-child)::after{content:'';flex:1;min-width:12px;height:1px;background:var(--post-line)}

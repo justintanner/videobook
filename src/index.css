@@ -8085,6 +8085,7 @@ textarea:focus-visible {
   min-width: 0;
   max-width: 100%;
   gap: 2px;
+  margin: 0;
   padding: 2px;
   border: 1px solid var(--line);
   border-radius: 6px;

@@ -51,7 +51,7 @@
   flex: 0 1 var(--confirm-review-height, 76%);
   min-height: min(180px, 60%);
   max-height: calc(100% - 36px);
-  grid-template-rows: 40px minmax(0, 1fr) auto 8px;
+  grid-template-rows: auto minmax(0, 1fr) auto 8px;
 }
 
 .command-composer[data-resizable-review='true'] .command-composer-dock-body > .composer-history-panel {

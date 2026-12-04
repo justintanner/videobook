@@ -165,6 +165,13 @@ describe('confirm sheet layout', () => {
     expect(rule('.confirm-sheet-aside')).toContain('flex-wrap: wrap;')
   })
 
+  it('lets the header row grow in the resizable composer too', () => {
+    const resizable = readFileSync(new URL('../../src/components/videobook/PaneResizeHandle.css', import.meta.url), 'utf8')
+    const openAt = resizable.indexOf(".command-composer[data-resizable-review='true'] .command-composer-dock-body > .confirm-sheet {")
+    expect(openAt).toBeGreaterThan(-1)
+    expect(resizable.slice(openAt, resizable.indexOf('\n}', openAt))).toContain('grid-template-rows: auto minmax(0, 1fr) auto 8px;')
+  })
+
   it('gives fingers 44px targets and no key hints on touch screens', () => {
     const touch = mediaBlock('(pointer: coarse)', '.confirm-sheet-apply-wide {\n  display: none;')
     expect(touch).toMatch(/\.confirm-sheet-actions > button,\s*\.confirm-sheet-aside > button \{\s*min-height: 44px;/)
