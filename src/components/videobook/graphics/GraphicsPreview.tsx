@@ -1,5 +1,5 @@
 import { graphicsCanvas, type GraphicsFraming } from '../../../../server/src/graphics/frame'
-import { useMemo, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useMemo, useRef, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Player, type PlayerRef } from '@remotion/player'
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react'
 import type { GraphicsEdit } from '../../../../server/src/graphics/edits'
@@ -35,7 +35,7 @@ type GraphicsPreviewStageProps = {
 }
 
 const NO_FRAME_CHANGE = () => undefined
-const MIN_TRANSPORT_WIDTH = 340
+const TRANSPORT_RESERVE = 20
 
 export function GraphicsPreview(props: GraphicsPreviewStageProps) {
   const { document, mediaUrl, source, framing, background, images, layout, playerRef, guides } = props
@@ -45,8 +45,8 @@ export function GraphicsPreview(props: GraphicsPreviewStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const aspect = useMemo(() => graphicsCanvas(source, framing), [source, framing])
   const canvasSource = useMemo(() => ({ ...source, ...aspect }), [source, aspect])
-  const stage = useStageSize(containerRef, aspect, '.confirm-graphics', 0, 'grid')
-  const frameWidth = stage.width ? Math.max(stage.width, MIN_TRANSPORT_WIDTH) : undefined
+  const stage = useStageSize(containerRef, aspect, '.confirm-graphics', TRANSPORT_RESERVE, 'container')
+  const ratio = { '--stage-ratio': aspect.height / aspect.width } as CSSProperties
   const { onLayout } = props
 
   const inputProps = useMemo<GraphicsPreviewProps>(() => ({
@@ -79,8 +79,8 @@ export function GraphicsPreview(props: GraphicsPreviewStageProps) {
   }
 
   return (
-    <div className="graphics-preview" ref={containerRef}>
-      <div className="graphics-preview-frame" style={{ width: frameWidth }}>
+    <div className="graphics-preview" ref={containerRef} style={ratio}>
+      <div className="graphics-preview-frame" style={{ width: stage.width || undefined }}>
         <div
           className="graphics-stage"
           style={{ width: stage.width || undefined, height: stage.height || undefined, aspectRatio: `${aspect.width} / ${aspect.height}` }}
@@ -121,10 +121,9 @@ export function GraphicsPreview(props: GraphicsPreviewStageProps) {
           </div>
         </div>
         <div className="graphics-transport">
-          <button type="button" className="graphics-icon-button" aria-label={playing ? 'Pause' : 'Play'} onClick={() => playerRef.current?.toggle()}>
-            {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          <button type="button" className="graphics-icon-button graphics-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => playerRef.current?.toggle()}>
+            {playing ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
           </button>
-          <span className="graphics-time" aria-live="off">{formatCaptionTime(time)} / {formatCaptionTime(source.durationSeconds)}</span>
           <button
             type="button"
             className="graphics-icon-button"
@@ -132,8 +131,9 @@ export function GraphicsPreview(props: GraphicsPreviewStageProps) {
             aria-pressed={muted}
             onClick={() => (muted ? playerRef.current?.unmute() : playerRef.current?.mute())}
           >
-            {muted ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+            {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
           </button>
+          <span className="graphics-time" aria-live="off"><strong>{formatCaptionTime(time)}</strong><span className="graphics-time-total"> / {formatCaptionTime(source.durationSeconds)}</span></span>
           {props.toggles}
         </div>
       </div>

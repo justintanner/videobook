@@ -320,33 +320,38 @@ describe('graphics editor in the composer', () => {
     expect(errors).toEqual([])
   })
 
-  it('spans the dock without the chat log: one header row, a tall preview beside three inspector columns and a full-width timeline that scrubs and trims, with the handle in the Credit field', async () => {
+  it('spans the dock without the chat log: one header row, the look left of a tall preview, the inspector right of it and a full-width timeline that scrubs and trims, with the handle in the Credit field', async () => {
     await expect.poll(() => field('Headline').inputValue()).toBe(THAI_TITLE)
     expect(await page.locator('.command-composer-dock-bar').isVisible()).toBe(false)
-    expect(await sheet().locator('.confirm-sheet-foot').count()).toBe(0)
-    expect((await sheet().locator('.confirm-sheet-head').boundingBox())!.height).toBeLessThanOrEqual(41)
+    expect(await sheet().locator('.confirm-sheet-foot').isVisible()).toBe(true)
+    const head = (await sheet().locator('.confirm-sheet-head').boundingBox())!
+    expect(head.height).toBeLessThanOrEqual(57)
+    for (const locator of [sheet().getByRole('button', { name: 'Undo', exact: true }), sheet().getByRole('button', { name: /^Close/ })]) {
+      const button = (await locator.boundingBox())!
+      expect(button.y).toBeGreaterThanOrEqual(head.y)
+      expect(button.y + button.height).toBeLessThanOrEqual(head.y + head.height)
+    }
+    expect(await sheet().locator('.confirm-sheet-head .section-label').isVisible()).toBe(true)
 
     const sheetBox = (await sheet().boundingBox())!
     const dock = (await page.locator('.command-composer').boundingBox())!
     expect(await page.locator('.composer-history-panel').isVisible()).toBe(false)
     expect(sheetBox.width).toBeGreaterThan(dock.width - 12)
     expect(dock.y).toBeLessThan(90)
-    expect((await sheet().locator('.graphics-stage').boundingBox())!.height).toBeGreaterThan(sheetBox.height * 0.6)
+    expect((await sheet().locator('.graphics-stage').boundingBox())!.height).toBeGreaterThan(sheetBox.height * 0.5)
 
     const preview = (await sheet().locator('.graphics-preview').boundingBox())!
-    const controls = (await sheet().locator('.graphics-controls').boundingBox())!
+    const side = (await sheet().locator('.graphics-side').boundingBox())!
+    const inspector = (await sheet().locator('.graphics-inspector-panel').boundingBox())!
     for (const name of ['Play', 'Mute preview']) {
       const button = (await sheet().getByRole('button', { name, exact: true }).boundingBox())!
       expect(button.x).toBeGreaterThanOrEqual(preview.x - 0.5)
       expect(button.x + button.width).toBeLessThanOrEqual(preview.x + preview.width + 0.5)
     }
-    expect(controls.x).toBeGreaterThanOrEqual(preview.x + preview.width)
-    const columns = await sheet().locator('.graphics-column').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON() as Box))
-    expect(columns).toHaveLength(3)
-    for (const [index, column] of columns.slice(1).entries()) {
-      expect(column.x).toBeGreaterThanOrEqual(columns[index]!.x + columns[index]!.width - 1)
-      expect(Math.abs(column.y - columns[0]!.y)).toBeLessThanOrEqual(1)
-    }
+    expect(side.x + side.width).toBeLessThanOrEqual(preview.x + 1)
+    expect(inspector.x).toBeGreaterThanOrEqual(preview.x + preview.width - 1)
+    for (const column of [side, inspector]) expect(Math.abs(column.y - preview.y)).toBeLessThanOrEqual(1)
+    expect(await sheet().getByRole('group', { name: 'Editor panel', exact: true }).count()).toBe(0)
     const timeline = (await sheet().getByRole('region', { name: 'Layers' }).boundingBox())!
     expect(timeline.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1)
     expect(timeline.width).toBeGreaterThan(sheetBox.width * 0.9)
@@ -966,9 +971,13 @@ describe('graphics editor in the composer', () => {
       await expect.poll(() => editor.getByLabel('Headline', { exact: true }).isEnabled(), { timeout: 30_000 }).toBe(true)
       expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
       const preview = (await editor.locator('.graphics-preview').boundingBox())!
-      const controls = (await editor.locator('.graphics-controls').boundingBox())!
-      expect(controls.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1)
-      expect(controls.height).toBeGreaterThan(200)
+      const panels = editor.getByRole('group', { name: 'Editor panel', exact: true })
+      const switcher = (await panels.boundingBox())!
+      const text = (await editor.locator('.graphics-panel[data-panel="text"]').boundingBox())!
+      expect(switcher.y).toBeGreaterThanOrEqual(preview.y + preview.height - 1)
+      expect(text.y).toBeGreaterThanOrEqual(switcher.y + switcher.height - 1)
+      expect(text.height).toBeGreaterThan(200)
+      expect(await editor.locator('.graphics-inspector-panel').isVisible()).toBe(false)
       const locator = editor.locator('.graphics-layer-box[aria-label="Select Text"]')
       await expect.poll(async () => parseBox(await locator.getAttribute('data-box')).width, { timeout: testBudget(15_000) }).toBeGreaterThan(0)
       await locator.scrollIntoViewIfNeeded()
@@ -984,6 +993,9 @@ describe('graphics editor in the composer', () => {
       await expect.poll(async () => before.y - parseBox(await locator.getAttribute('data-box')).y, { timeout: testBudget(15_000) }).toBeGreaterThan(40 * scale - Math.max(2, scale * 1.5))
       const after = parseBox(await locator.getAttribute('data-box'))
       expect(Math.abs(before.y - after.y - 40 * scale)).toBeLessThanOrEqual(Math.max(2, scale * 1.5))
+      expect(await panels.getByRole('button', { name: 'Layer', exact: true }).getAttribute('aria-pressed')).toBe('true')
+      expect(await editor.locator('.graphics-inspector-panel').isVisible()).toBe(true)
+      expect(await editor.locator('.graphics-panel[data-panel="text"]').isVisible()).toBe(false)
       expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
       expect(phoneErrors).toEqual([])
     } finally {

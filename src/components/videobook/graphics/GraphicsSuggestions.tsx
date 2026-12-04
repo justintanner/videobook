@@ -18,7 +18,7 @@ function HeadlineSuggest({ busy, disabled, onSuggest }: { busy: boolean; disable
   const [language, setLanguage] = useState<GraphicsSuggestLanguage>(() => graphicsSuggestLanguage('headline', ''))
   return (
     <div className="graphics-assist-row">
-      <div className="graphics-segmented" role="group" aria-label="Headline language">
+      <div className="confirm-segmented graphics-language" role="group" aria-label="Headline language">
         {GRAPHICS_SUGGEST_LANGUAGES.map((choice) => (
           <button key={choice} type="button" aria-pressed={choice === language} disabled={disabled || busy} onClick={() => setLanguage(choice)}>
             {GRAPHICS_SUGGEST_LANGUAGE_NAMES[choice]}
@@ -32,7 +32,7 @@ function HeadlineSuggest({ busy, disabled, onSuggest }: { busy: boolean; disable
         title={`Write headline options from this video's analysis, transcript and download text. ${PAID}`}
         onClick={() => onSuggest('headline', language)}
       >
-        <Sparkles size={12} aria-hidden="true" />
+        <Sparkles size={14} aria-hidden="true" />
         {busy ? 'Suggesting…' : 'Suggest'}
       </button>
     </div>
@@ -50,7 +50,7 @@ function TranslateHeadline({ headline, busy, disabled, onSuggest }: { headline: 
       title={empty ? 'Type or pick a headline first.' : `Translate the headline for this line. ${PAID}`}
       onClick={() => onSuggest('translate', target)}
     >
-      <Languages size={12} aria-hidden="true" />
+      <Languages size={14} aria-hidden="true" />
       {busy ? 'Translating…' : `Translate to ${GRAPHICS_SUGGEST_LANGUAGE_NAMES[target]}`}
     </button>
   )
@@ -89,7 +89,7 @@ function GraphicsSuggestionPicker({ list, label, value, disabled, onPick, onDism
       <div className="graphics-suggestions-head">
         <span role="status">{heading(list)}</span>
         <button type="button" className="graphics-suggestions-close" aria-label={`Hide ${label.toLowerCase()} suggestions`} onClick={onDismiss}>
-          <X size={12} aria-hidden="true" />
+          <X size={14} aria-hidden="true" />
         </button>
       </div>
       {list.status === 'error' && <p className="graphics-suggestions-error" role="alert">{list.message}</p>}

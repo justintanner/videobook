@@ -175,8 +175,8 @@ export function GraphicsLogo({ document, read, imageChoices, bookName, disabled,
   return (
     <section className="graphics-logo" aria-label="Logo">
       <div className="graphics-logo-head">
-        <span className="graphics-section-label">Logo</span>
-        {read.logo && <span className="graphics-logo-badge"><Star size={10} aria-hidden="true" />Book default</span>}
+        <span className="confirm-section-label">Logo</span>
+        {read.logo && <span className="graphics-logo-badge"><Star size={12} aria-hidden="true" />Book default</span>}
       </div>
       <div className="graphics-logo-row">
         <div className="graphics-logo-tiles" role="group" aria-label="Logo image">
@@ -193,7 +193,7 @@ export function GraphicsLogo({ document, read, imageChoices, bookName, disabled,
               onClick={() => pick(choice.artifactId)}
             >
               {choice.url ? <img src={choice.url} alt="" draggable={false} /> : <ImageIcon size={18} />}
-              {choice.isDefault && <Star size={10} className="graphics-logo-tile-star" />}
+              {choice.isDefault && <Star size={12} className="graphics-logo-tile-star" />}
             </LogoTile>
           ))}
           <LogoTile

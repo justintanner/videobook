@@ -109,11 +109,11 @@ function LayerActions({ layer, index, document, disabled, onEdit, onSelect, onRe
   }
   return (
     <div className="graphics-layer-actions">
-      <button type="button" className="graphics-icon-button" aria-label={`Rename ${layer.name}`} title="Rename" disabled={disabled} onClick={onRename}><Pencil size={13} aria-hidden="true" /></button>
-      <button type="button" className="graphics-icon-button" aria-label={`Move ${layer.name} up`} title="Bring forward" disabled={disabled || index === last} onClick={() => move(index + 1)}><ArrowUp size={13} aria-hidden="true" /></button>
-      <button type="button" className="graphics-icon-button" aria-label={`Move ${layer.name} down`} title="Send backward" disabled={disabled || index === 0} onClick={() => move(index - 1)}><ArrowDown size={13} aria-hidden="true" /></button>
-      <button type="button" className="graphics-icon-button" aria-label={`Duplicate ${layer.name}`} title="Duplicate" disabled={disabled || document.layers.length >= MAX_GRAPHICS_LAYERS} onClick={duplicate}><Copy size={13} aria-hidden="true" /></button>
-      <button type="button" className="graphics-icon-button" aria-label={`Delete ${layer.name}`} title="Delete" disabled={disabled} onClick={remove}><Trash2 size={13} aria-hidden="true" /></button>
+      <button type="button" className="graphics-icon-button" aria-label={`Rename ${layer.name}`} title="Rename" disabled={disabled} onClick={onRename}><Pencil size={15} aria-hidden="true" /></button>
+      <button type="button" className="graphics-icon-button" aria-label={`Move ${layer.name} up`} title="Bring forward" disabled={disabled || index === last} onClick={() => move(index + 1)}><ArrowUp size={15} aria-hidden="true" /></button>
+      <button type="button" className="graphics-icon-button" aria-label={`Move ${layer.name} down`} title="Send backward" disabled={disabled || index === 0} onClick={() => move(index - 1)}><ArrowDown size={15} aria-hidden="true" /></button>
+      <button type="button" className="graphics-icon-button" aria-label={`Duplicate ${layer.name}`} title="Duplicate" disabled={disabled || document.layers.length >= MAX_GRAPHICS_LAYERS} onClick={duplicate}><Copy size={15} aria-hidden="true" /></button>
+      <button type="button" className="graphics-icon-button" aria-label={`Delete ${layer.name}`} title="Delete" disabled={disabled} onClick={remove}><Trash2 size={15} aria-hidden="true" /></button>
     </div>
   )
 }
@@ -206,7 +206,7 @@ function LayerRow({ layer, index, row, durationSeconds, props }: { layer: Graphi
           disabled={disabled}
           onClick={toggle}
         >
-          {layer.visible ? <Eye size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
+          {layer.visible ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />}
         </button>
         {renaming ? (
           <NameEditor layer={layer} onRename={(name) => onEdit([{ op: 'set_layer', layer_id: layer.id, layer: { name } }])} onDone={() => setRenaming(false)} />
@@ -219,7 +219,7 @@ function LayerRow({ layer, index, row, durationSeconds, props }: { layer: Graphi
             onClick={() => onSelect(layer.id)}
             onDoubleClick={() => !disabled && setRenaming(true)}
           >
-            <Icon size={13} aria-hidden="true" />
+            <Icon size={15} aria-hidden="true" />
             <span className="graphics-layer-title">{layer.name || 'Untitled'}</span>
             <span className="graphics-layer-summary">{graphicsLayerSummary(layer, read.images, imageChoices)}</span>
           </button>
@@ -234,7 +234,7 @@ function LayerRow({ layer, index, row, durationSeconds, props }: { layer: Graphi
       </div>
       {warning && (
         <span className="graphics-layer-warning" role="note" aria-label={`${layer.name}: ${warning}`}>
-          <TriangleAlert size={12} aria-hidden="true" />{warning}
+          <TriangleAlert size={14} aria-hidden="true" />{warning}
         </span>
       )}
     </li>
@@ -316,7 +316,7 @@ export function GraphicsLayers(props: LayersProps) {
     <section className="graphics-layers" aria-label="Layers">
       <div className="graphics-timeline-head">
         <div className="graphics-layers-head">
-          <span className="graphics-section-label">Layers {document.layers.length}/{MAX_GRAPHICS_LAYERS}</span>
+          <span className="confirm-section-label">Layers {document.layers.length}/{MAX_GRAPHICS_LAYERS}</span>
           <div className="graphics-add" role="group" aria-label="Add layer">
             {ADD_KINDS.map((kind) => (
               <button
@@ -328,7 +328,7 @@ export function GraphicsLayers(props: LayersProps) {
                 disabled={disabled || full || (kind === 'image' && imageChoices.length === 0)}
                 onClick={() => choose(kind)}
               >
-                <Plus size={12} aria-hidden="true" />{ADD_LABELS[kind]}
+                <Plus size={14} aria-hidden="true" />{ADD_LABELS[kind]}
               </button>
             ))}
           </div>
@@ -350,7 +350,7 @@ export function GraphicsLayers(props: LayersProps) {
         />
       )}
       {rows.length === 0
-        ? <p className="graphics-muted graphics-layers-empty">No layers yet. Add one, or apply a starter.</p>
+        ? <p className="confirm-help graphics-layers-empty">No layers yet. Add one, or apply a starter.</p>
         : (
           <div className="graphics-timeline-rows">
             <ol className="graphics-layer-list">

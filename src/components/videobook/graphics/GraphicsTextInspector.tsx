@@ -74,11 +74,12 @@ function BackgroundFields({ layer, disabled, onEdit, shape }: BackgroundProps & 
   const note = plate === null ? BACKGROUND_HINT : shape ? null : 'Padding, corners and border are under Block.'
   return (
     <>
+      <span className="confirm-section-label graphics-wide">Background</span>
       <Color label="Background color" value={plate?.color ?? DEFAULT_GRAPHICS_PLATE.color} disabled={disabled} onChange={setColor} />
       <Range label="Background opacity" value={plate?.opacity ?? 0} min={0} max={1} step={0.01} format={backgroundOpacityLabel} disabled={disabled}
         onChange={setOpacity} />
       {plate && shape && <BackgroundShape layer={layer} plate={plate} disabled={disabled} onEdit={onEdit} />}
-      {note && <p className="graphics-muted graphics-section-note">{note}</p>}
+      {note && <p className="confirm-help graphics-section-note">{note}</p>}
     </>
   )
 }
@@ -112,23 +113,24 @@ function ItemFields({ layer, item, disabled, onEdit }: { layer: GraphicsTextLaye
   }
   return (
     <div className="graphics-item-fields" data-item-id={item.id}>
-      <label className="graphics-field graphics-item-text">
+      <label className="confirm-field graphics-field graphics-item-text">
         <span>Text</span>
         <textarea aria-label="Item text" rows={1} value={item.text} maxLength={MAX_GRAPHICS_TEXT_LENGTH} disabled={disabled}
           onChange={(event) => set({ text: event.target.value }, 'text')} />
       </label>
       <Select label="Slot" value={item.slot ?? 'none'} options={SLOT_OPTIONS} disabled={disabled} onChange={(slot) => set({ slot: slot === 'none' ? null : slot })} />
       <Select label="Icon" value={item.icon ?? 'none'} options={ICON_OPTIONS} disabled={disabled} onChange={(icon) => set({ icon: icon === 'none' ? null : icon })} />
+      <span className="confirm-section-label graphics-wide">Style · {itemName(item)}</span>
       <Choice label="Font" value={item.font} options={GRAPHICS_FONT_PRESETS} labels={{ heavy: 'Heavy', display: 'Display', text: 'Text' }} disabled={disabled}
         onChange={(font) => set({ font })} />
       <Range label="Text size" value={item.size} min={0.01} max={0.3} step={0.001} format={graphicsPercent} disabled={disabled}
         onChange={(size) => set({ size }, 'size')} />
-      <Color label="Text color" value={item.color} disabled={disabled} onChange={(color) => set({ color }, 'color')} />
-      <Select label="Max lines" value={String(item.maxLines)} options={LINE_OPTIONS} disabled={disabled} onChange={(lines) => set({ maxLines: Number(lines) })} />
-      <Choice label="Case" value={item.case} options={GRAPHICS_CASES} labels={{ none: 'As typed', upper: 'UPPERCASE' }} disabled={disabled}
-        onChange={(value) => set({ case: value })} />
       <Choice label="Accent" value={item.accent} options={GRAPHICS_ACCENTS} labels={{ none: 'None', underline: 'Underline', brush: 'Brush' }} disabled={disabled}
         onChange={(accent) => set({ accent })} />
+      <Choice label="Case" value={item.case} options={GRAPHICS_CASES} labels={{ none: 'As typed', upper: 'UPPERCASE' }} disabled={disabled}
+        onChange={(value) => set({ case: value })} />
+      <Color label="Text color" value={item.color} disabled={disabled} onChange={(color) => set({ color }, 'color')} />
+      <Select label="Max lines" value={String(item.maxLines)} options={LINE_OPTIONS} disabled={disabled} onChange={(lines) => set({ maxLines: Number(lines) })} />
       <div className="graphics-switches">
         <Toggle label="Outline" checked={item.outline} disabled={disabled} onChange={(outline) => set({ outline })} />
         <Toggle label="Shadow" checked={item.shadow} disabled={disabled} onChange={(shadow) => set({ shadow })} />
@@ -171,15 +173,15 @@ export function GraphicsTextItems({ document, layer, disabled, onEdit }: { docum
           ))}
         </ol>
         <div className="graphics-item-actions">
-          <button type="button" aria-label="Add text item" disabled={disabled || layer.items.length >= MAX_GRAPHICS_ITEMS} onClick={add}><Plus size={12} aria-hidden="true" />Item</button>
+          <button type="button" aria-label="Add text item" disabled={disabled || layer.items.length >= MAX_GRAPHICS_ITEMS} onClick={add}><Plus size={14} aria-hidden="true" />Item</button>
           <button type="button" className="graphics-icon-button" aria-label="Move item up" title="Move up" disabled={disabled || index === 0} onClick={() => move(index - 1)}>
-            <ArrowUp size={13} aria-hidden="true" />
+            <ArrowUp size={14} aria-hidden="true" />
           </button>
           <button type="button" className="graphics-icon-button" aria-label="Move item down" title="Move down" disabled={disabled || index === layer.items.length - 1} onClick={() => move(index + 1)}>
-            <ArrowDown size={13} aria-hidden="true" />
+            <ArrowDown size={14} aria-hidden="true" />
           </button>
           <button type="button" className="graphics-icon-button" aria-label="Remove item" title="Remove item" disabled={disabled || layer.items.length === 1} onClick={remove}>
-            <Trash2 size={13} aria-hidden="true" />
+            <Trash2 size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
