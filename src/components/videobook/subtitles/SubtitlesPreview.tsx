@@ -116,7 +116,7 @@ export function SubtitlesPreview(props: SubtitlesPreviewProps) {
   return (
     <div className="subtitles-preview" ref={containerRef} style={previewStyle(compact, stage)}>
       <div
-        className="confirm-stage subtitles-stage"
+        className="dock-stage subtitles-stage"
         style={stageStyle(compact, stage, size)}
         tabIndex={0}
         role="group"

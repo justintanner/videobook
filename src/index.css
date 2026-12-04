@@ -4700,17 +4700,9 @@ textarea:focus-visible {
 }
 
 .composer-notebook-dock.inspector > header {
-  /* A flex item, so a tall panel would have taken the header's padding back
-     out of it rather than scrolling its own body. Action search floats at
-     z-index 120; this header stays above that layer so Collapse chat receives
-     the pointer. */
   position: relative;
   z-index: 140;
   flex: 0 0 auto;
-  height: var(--dock-header-h, 40px);
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
-  background: #05150d;
 }
 
 .inspector-deleting {
@@ -4732,14 +4724,15 @@ textarea:focus-visible {
   }
 }
 
-.inspector > header {
+.goal-panel > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--dock-header-h, 40px);
-  padding: 0 18px;
+  height: 40px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--line);
-  color: #5f8971;
+  background: #05150d;
+  color: #6f9a82;
   font-size: 10px;
   letter-spacing: 0.15em;
   line-height: 1;
@@ -4751,8 +4744,7 @@ textarea:focus-visible {
   min-width: 0;
   align-items: center;
   gap: 8px;
-  color: #719a82;
-  animation: inspector-title-enter 180ms ease-out;
+  color: #7fa992;
 }
 
 .inspector-cell-title strong {
@@ -4761,7 +4753,7 @@ textarea:focus-visible {
   min-width: 0;
   align-items: center;
   overflow: hidden;
-  color: #9cc9af;
+  color: #c6f2d8;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.035em;
@@ -4771,32 +4763,12 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-.inspector > header .inspector-input-back {
-  display: inline-flex;
-  width: auto;
-  height: 24px;
-  flex: 0 0 auto;
-  gap: 5px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-.inspector > header .inspector-input-back:hover,
-.inspector > header .inspector-input-back:focus-visible {
-  border-color: var(--control-border-hover);
-  color: var(--control-fg-hover);
-  background: var(--control-bg-hover);
-}
-
 .inspector-cell-address {
   flex: 0 0 auto;
   padding: 4px 6px;
-  border: 1px solid rgba(114, 231, 170, 0.22);
+  border: 1px solid rgba(99, 199, 216, 0.36);
   color: var(--cyan);
-  background: rgba(29, 91, 57, 0.14);
+  background: rgba(99, 199, 216, 0.08);
   font-family: inherit;
   font-size: 10px;
   font-weight: 500;
@@ -4804,29 +4776,22 @@ textarea:focus-visible {
   line-height: 1;
 }
 
-@keyframes inspector-title-enter {
-  from {
-    opacity: 0.35;
-    transform: translateX(5px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.inspector > header button {
+.goal-panel > header button {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
   padding: 0;
   border: 0;
-  color: #5d7e6b;
+  color: #7fa992;
   background: transparent;
   cursor: pointer;
   line-height: 0;
+}
+
+.goal-panel > header .dock-close {
+  width: auto;
+  padding: 0 10px;
 }
 
 .inspector-header-actions {
@@ -4836,12 +4801,7 @@ textarea:focus-visible {
   gap: 2px;
 }
 
-.inspector-header-action-host:empty {
-  display: none;
-}
-
-.inspector > header .composer-dock-close-labeled,
-.inspector > header .inspector-generation-header-actions > button {
+.goal-panel > header .inspector-generation-header-actions > button {
   display: inline-flex;
   gap: 8px;
   width: auto;
@@ -4862,68 +4822,6 @@ textarea:focus-visible {
 .inspector-header-actions svg {
   display: block;
   flex: 0 0 auto;
-}
-
-/* Leaving the dock is not another way of looking at what is in it, so the close
-   control sits apart from the controls it shares a row with — in the cell
-   inspector's header and in the subject workspace's alike. */
-.composer-dock-close-divider {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 16px;
-  margin: 0 6px;
-  background: rgba(101, 190, 145, 0.28);
-}
-
-.composer-dock-close {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 1px solid transparent;
-  color: #7fa992;
-  background: transparent;
-  cursor: pointer;
-  line-height: 0;
-  place-items: center;
-}
-
-.composer-dock-close:hover,
-.composer-dock-close:focus-visible {
-  color: var(--row-fg-hover);
-  background: var(--row-bg-hover);
-}
-
-.inspector > header .inspector-source-toggle {
-  border: 1px solid transparent;
-}
-
-.inspector > header .inspector-source-toggle:hover,
-.inspector > header .inspector-source-toggle:focus-visible {
-  color: var(--row-fg-hover);
-  background: var(--row-bg-hover);
-}
-
-.inspector > header .inspector-source-toggle.active {
-  border-color: var(--control-border-active);
-  color: var(--control-fg-hover);
-  background: var(--control-bg-active);
-}
-
-/* Media cells fold history and the Dolt row into one labelled Source view. */
-.inspector > header .inspector-source-toggle-labeled {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-  min-height: 30px;
-  padding: 0 10px;
-  border-color: var(--line);
-  color: var(--ink);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  line-height: 1;
 }
 
 .inspector-closed {
@@ -6937,11 +6835,6 @@ textarea:focus-visible {
   margin-left: auto;
 }
 
-/* ---- Confirm sheet: the one shell every pending action renders through.
-   Identity strip · body · footer with a single status slot next to the
-   buttons it gates. Bodies below share the section / field / toggle / range /
-   chip vocabulary so the eight kinds read as one component. ---- */
-
 .confirm-sheet {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -6961,176 +6854,22 @@ textarea:focus-visible {
   max-height: min(52dvh, calc(100dvh - 16rem));
 }
 
-.confirm-sheet-head {
-  display: flex;
-  min-width: 0;
-  min-height: 56px;
-  align-items: center;
-  gap: 14px;
-  padding: 0 20px 0 18px;
-  border-bottom: 1px solid var(--line);
-}
-
-.confirm-sheet-badge,
-.confirm-sheet-tag,
-.confirm-sheet-address,
-.confirm-sheet-effect,
-.confirm-sheet-head-divider,
-.confirm-sheet-head-extras,
-.confirm-sheet-actions,
-.confirm-sheet-close {
-  flex: 0 0 auto;
-}
-
-.confirm-sheet-badge {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--ink);
-}
-
-.confirm-sheet-badge-video {
-  border-color: rgba(99, 199, 216, 0.42);
-  color: var(--cyan);
-  background: rgba(99, 199, 216, 0.1);
-}
-
-.confirm-sheet-badge-image {
-  border-color: rgba(244, 183, 64, 0.45);
-  color: #f4b740;
-  background: rgba(244, 183, 64, 0.1);
-}
-
-.confirm-sheet-badge-audio {
-  border-color: rgba(183, 148, 255, 0.45);
-  color: #b794ff;
-  background: rgba(183, 148, 255, 0.1);
-}
-
-.confirm-sheet-badge-post {
-  border-color: rgba(114, 231, 170, 0.45);
-  color: var(--green);
-  background: rgba(114, 231, 170, 0.1);
-}
-
-.confirm-sheet-badge-review {
-  border-color: rgba(229, 138, 194, 0.45);
-  color: #e58ac2;
-  background: rgba(229, 138, 194, 0.1);
-}
-
-.confirm-sheet-head > .confirm-sheet-tag {
-  color: #6f9a82;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-}
-
-.confirm-sheet-head h2 {
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: #e1ffed;
-  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.confirm-sheet-spacer {
-  flex: 1 1 auto;
-}
-
-.confirm-sheet-address {
-  display: inline-flex;
-  height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  border: 1px solid var(--control-border);
-  border-radius: 4px;
-  color: var(--green);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.confirm-sheet-effect {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  color: var(--ink);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.confirm-sheet-effect > svg {
-  color: var(--green);
-}
-
-.confirm-sheet-effect-warning {
-  border-color: rgba(244, 183, 64, 0.45);
-  color: #f7cb6e;
-}
-
-.confirm-sheet-effect-warning > svg {
-  color: #f4b740;
-}
-
-.confirm-sheet-head-divider {
-  width: 1px;
-  height: 32px;
-  background: var(--line);
-}
-
-.confirm-sheet-head-extras {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.confirm-sheet-close {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 22px;
-  color: var(--ink);
-  background: transparent;
-  cursor: pointer;
-}
-
-.confirm-sheet-close:hover:not(:disabled),
-.confirm-sheet-close:focus-visible:not(:disabled) {
-  color: var(--control-fg-hover);
-  background: var(--row-bg-hover);
-}
-
 .confirm-sheet-body {
   display: grid;
   min-height: 0;
-  padding: 16px 20px 16px 18px;
+  padding: var(--dock-body-pad);
   overflow: auto;
 }
 
 .confirm-sheet-foot {
   display: flex;
-  min-height: 52px;
+  min-height: var(--dock-footer-h);
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 8px 20px 8px 18px;
+  gap: 6px 16px;
+  padding: 4px 12px 4px 16px;
   border-top: 1px solid var(--line);
+  background: #05150d;
 }
 
 .confirm-sheet-aside {
@@ -7139,7 +6878,7 @@ textarea:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   margin-left: auto;
 }
@@ -7149,13 +6888,15 @@ textarea:focus-visible {
   min-width: 0;
   flex: 1 1 320px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
 .confirm-sheet-status > svg {
+  width: 14px;
+  height: 14px;
   flex: 0 0 auto;
 }
 
@@ -7176,12 +6917,13 @@ textarea:focus-visible {
 }
 
 .confirm-sheet-ready > strong {
-  color: #e1ffed;
+  color: var(--ink);
+  font-weight: 400;
 }
 
 .confirm-sheet-keys,
 .confirm-sheet-ready-effect {
-  color: #7fa992;
+  color: #6f9a82;
 }
 
 .confirm-sheet-ready-effect-warning {
@@ -7270,12 +7012,13 @@ textarea:focus-visible {
 
 .confirm-sheet-status-dismiss {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   flex: 0 0 auto;
   place-items: center;
   padding: 0;
   border: 0;
+  border-radius: 4px;
   color: inherit;
   background: transparent;
   opacity: 0.75;
@@ -7294,42 +7037,33 @@ textarea:focus-visible {
   gap: 6px;
   padding-left: 16px;
   border-left: 1px solid var(--line);
-  color: var(--ink);
-  font-size: 13px;
+  color: #7fa992;
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .confirm-sheet-cost strong {
   color: #e1ffed;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 
-.confirm-sheet-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.confirm-sheet-actions > button,
 .confirm-sheet-aside > button {
   display: inline-flex;
-  min-height: 38px;
+  min-height: var(--dock-control-h);
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 0 12px;
   border: 1px solid var(--control-border);
-  border-radius: 5px;
+  border-radius: var(--dock-radius);
   color: var(--control-fg);
   background: var(--control-bg);
-  font-size: 13px;
+  font-size: var(--dock-control-font);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.confirm-sheet-actions > button:hover:not(:disabled),
-.confirm-sheet-actions > button:focus-visible:not(:disabled),
 .confirm-sheet-aside > button:hover:not(:disabled),
 .confirm-sheet-aside > button:focus-visible:not(:disabled) {
   border-color: var(--control-border-hover);
@@ -7342,46 +7076,13 @@ textarea:focus-visible {
   background: transparent;
 }
 
-.confirm-sheet-actions > .confirm-sheet-apply,
-.confirm-sheet-apply-wide {
-  padding: 0 16px;
-  border: 1px solid var(--green);
-  color: var(--surface-deep);
-  background: var(--green);
-  font-weight: 700;
-}
-
-.confirm-sheet-actions > .confirm-sheet-apply:hover:not(:disabled),
-.confirm-sheet-actions > .confirm-sheet-apply:focus-visible:not(:disabled),
-.confirm-sheet-apply-wide:hover:not(:disabled),
-.confirm-sheet-apply-wide:focus-visible:not(:disabled) {
-  border-color: #b5f5d2;
-  color: var(--surface-deep);
-  background: #b5f5d2;
-}
-
-.confirm-sheet-actions > button:disabled,
-.confirm-sheet-aside > button:disabled,
-.confirm-sheet-apply-wide:disabled {
+.confirm-sheet-aside > button:disabled {
   opacity: 0.42;
   cursor: not-allowed;
 }
 
-.confirm-sheet-actions > .confirm-sheet-apply[aria-busy='true'],
-.confirm-sheet-apply-wide[aria-busy='true'] {
-  color: #b5f5d2;
-  background: rgba(50, 147, 91, 0.16);
-  opacity: 1;
-  cursor: progress;
-}
-
-.confirm-sheet-apply-wide {
-  display: none;
-}
-
 .confirm-sheet kbd,
-.generation-cell-inspector kbd,
-.inspector-header-actions kbd {
+.generation-cell-inspector kbd {
   display: inline-flex;
   min-width: 20px;
   height: 18px;
@@ -7399,59 +7100,9 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-.confirm-sheet-actions > .confirm-sheet-apply kbd,
-.confirm-sheet-apply-wide kbd {
-  border-color: rgba(3, 9, 7, 0.35);
-  color: var(--surface-deep);
-}
-
-@media (max-width: 1100px) {
-  .confirm-sheet-head > .confirm-sheet-tag {
-    display: none;
-  }
-}
-
 @media (pointer: coarse) {
-  .confirm-sheet-head {
-    min-height: 68px;
-  }
-
-  .confirm-sheet-badge {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-  }
-
-  .confirm-sheet-head > .confirm-sheet-tag {
-    font-size: 12px;
-  }
-
-  .confirm-sheet-head h2 {
-    font-size: 19px;
-  }
-
-  .confirm-sheet-address {
-    height: 28px;
-    padding: 0 9px;
-    border-radius: 5px;
-    font-size: 13px;
-  }
-
-  .confirm-sheet-effect {
-    min-height: 32px;
-    border-radius: 16px;
-    font-size: 13px;
-  }
-
-  .confirm-sheet-foot {
-    min-height: 60px;
-  }
-
-  .confirm-sheet-actions > button,
   .confirm-sheet-aside > button {
-    min-height: 44px;
-    padding: 0 18px;
-    font-size: 14px;
+    padding: 0 16px;
   }
 
   .confirm-sheet kbd {
@@ -7460,6 +7111,14 @@ textarea:focus-visible {
 
   .confirm-sheet-status {
     font-size: 14px;
+  }
+
+  .confirm-sheet-cost {
+    font-size: 14px;
+  }
+
+  .confirm-sheet-cost strong {
+    font-size: 15px;
   }
 
   .confirm-sheet-status-dismiss {
@@ -7473,40 +7132,11 @@ textarea:focus-visible {
     max-height: calc(100dvh - 140px);
   }
 
-  .confirm-sheet-head {
-    min-height: 64px;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 8px 6px 8px 16px;
-  }
-
-  .confirm-sheet-head > .confirm-sheet-tag,
-  .confirm-sheet-head > .confirm-sheet-spacer {
-    display: none;
-  }
-
-  .confirm-sheet-head h2 {
-    flex: 1 1 0;
-    font-size: 17px;
-  }
-
-  .confirm-sheet-head-extras {
-    order: 10;
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    padding-right: 8px;
-  }
-
-  .confirm-sheet-body {
-    padding: 12px;
-  }
-
   .confirm-sheet-foot {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
-    background: #05150d;
   }
 
   .confirm-sheet-status {
@@ -7516,540 +7146,6 @@ textarea:focus-visible {
   .confirm-sheet-aside {
     justify-content: flex-start;
     margin-left: 0;
-  }
-
-  .confirm-sheet-apply-wide {
-    display: flex;
-    min-height: 52px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 0 18px;
-    border-radius: 12px;
-    font: inherit;
-    font-size: 16px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
-  .confirm-sheet-apply-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .confirm-sheet-apply-cost {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-}
-
-/* ---- shared body vocabulary ---- */
-
-.confirm-section {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  align-content: start;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(4, 18, 12, 0.72);
-}
-
-.confirm-section-label,
-.confirm-section-heading > span {
-  color: #6f9a82;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.confirm-section-heading {
-  display: flex;
-  min-height: 20px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.confirm-section-heading > strong {
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.confirm-section-heading > button,
-.confirm-actions-row > button {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--control-border);
-  border-radius: 5px;
-  color: var(--control-fg);
-  background: var(--control-bg);
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.confirm-section-heading > button:hover:not(:disabled),
-.confirm-section-heading > button:focus-visible:not(:disabled),
-.confirm-actions-row > button:hover:not(:disabled),
-.confirm-actions-row > button:focus-visible:not(:disabled) {
-  border-color: var(--control-border-hover);
-  color: var(--control-fg-hover);
-  background: var(--control-bg-hover);
-}
-
-.confirm-section-heading > button[aria-pressed='true'] {
-  border-color: var(--green);
-  color: #e1ffed;
-  background: rgba(50, 147, 91, 0.16);
-}
-
-.confirm-section button:disabled,
-.confirm-section input:disabled,
-.confirm-section select:disabled,
-.confirm-section textarea:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.confirm-actions-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.confirm-help {
-  margin: 0;
-  color: #7fa992;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.confirm-field {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-  color: #7fa992;
-  font-size: 12px;
-}
-
-.confirm-field > small {
-  color: #6f9a82;
-  font-size: 11px;
-}
-
-.confirm-sheet input[type='text'],
-.confirm-sheet input[type='number'],
-.confirm-sheet input[type='url'],
-.confirm-sheet input[type='datetime-local'],
-.confirm-sheet select,
-.confirm-sheet textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid rgba(114, 231, 170, 0.28);
-  border-radius: 5px;
-  color: #e1ffed;
-  background: rgba(3, 9, 7, 0.9);
-  font: inherit;
-  font-size: 13px;
-}
-
-.confirm-sheet textarea {
-  padding: 10px 12px;
-  resize: vertical;
-  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
-  font-size: 14px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.confirm-sheet input::placeholder,
-.confirm-sheet textarea::placeholder {
-  color: #6f9a82;
-}
-
-.confirm-sheet input:focus,
-.confirm-sheet select:focus,
-.confirm-sheet textarea:focus {
-  border-color: var(--green);
-  outline: 0;
-  box-shadow: 0 0 0 1px rgba(114, 231, 170, 0.16);
-}
-
-.confirm-sheet input[aria-invalid='true'],
-.confirm-sheet textarea[aria-invalid='true'] {
-  border-color: rgba(240, 126, 126, 0.6);
-  box-shadow: 0 0 0 1px rgba(240, 126, 126, 0.16);
-}
-
-.confirm-sheet input[type='checkbox'],
-.confirm-sheet input[type='range'] {
-  margin: 0;
-  accent-color: var(--green);
-}
-
-.confirm-sheet input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-}
-
-.confirm-sheet input[type='range'] {
-  height: 20px;
-  appearance: none;
-  background: transparent;
-  cursor: pointer;
-}
-
-.confirm-sheet input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(114, 231, 170, 0.24);
-}
-
-.confirm-sheet input[type='range']::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(114, 231, 170, 0.24);
-}
-
-.confirm-sheet input[type='range']::-webkit-slider-thumb {
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border: 0;
-  border-radius: 50%;
-  appearance: none;
-  background: var(--green);
-}
-
-.confirm-sheet input[type='range']::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--green);
-}
-
-.confirm-sheet input[type='range']:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: 2px;
-}
-
-.confirm-field-error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #f5a3a3;
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.confirm-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.confirm-chips > button,
-.confirm-chip {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  color: var(--control-fg);
-  background: transparent;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.confirm-chips > button:hover:not(:disabled),
-.confirm-chip:hover:not(:disabled),
-.confirm-chips > button:focus-visible:not(:disabled),
-.confirm-chip:focus-visible:not(:disabled) {
-  border-color: var(--control-border-hover);
-  color: #e1ffed;
-}
-
-.confirm-chips > button.active,
-.confirm-chip.active {
-  border-color: var(--green);
-  color: #e1ffed;
-  background: rgba(50, 147, 91, 0.16);
-}
-
-.confirm-segmented {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  gap: 2px;
-  margin: 0;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: rgba(3, 9, 7, 0.9);
-}
-
-.confirm-segmented > button {
-  display: inline-flex;
-  min-height: 30px;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 4px;
-  color: var(--ink);
-  background: transparent;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.confirm-segmented > button:hover:not(:disabled),
-.confirm-segmented > button:focus-visible:not(:disabled) {
-  color: #e1ffed;
-  background: var(--row-bg-hover);
-}
-
-.confirm-segmented > button[aria-pressed='true'],
-.confirm-segmented > button[aria-checked='true'] {
-  color: #e1ffed;
-  background: rgba(114, 231, 170, 0.16);
-  box-shadow: inset 0 0 0 1px var(--control-border);
-}
-
-.confirm-segmented > button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.confirm-stepper {
-  display: inline-flex;
-  min-width: 0;
-  align-items: stretch;
-  overflow: hidden;
-  border: 1px solid rgba(114, 231, 170, 0.28);
-  border-radius: 5px;
-  background: rgba(3, 9, 7, 0.9);
-}
-
-.confirm-stepper > button {
-  display: grid;
-  width: 32px;
-  flex: 0 0 auto;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  color: var(--control-fg);
-  background: transparent;
-  cursor: pointer;
-}
-
-.confirm-stepper > button:hover:not(:disabled),
-.confirm-stepper > button:focus-visible:not(:disabled) {
-  color: #e1ffed;
-  background: var(--row-bg-hover);
-}
-
-.confirm-sheet .confirm-stepper > input {
-  min-height: 34px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.confirm-stage {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #000;
-}
-
-.confirm-prompt-echo {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  overflow: hidden;
-  color: #7fa992;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.confirm-prompt-echo b {
-  color: var(--green);
-}
-
-.confirm-settings {
-  display: grid;
-  gap: 1px;
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--line);
-}
-
-.confirm-settings > div {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  padding: 10px 12px;
-  background: rgba(4, 18, 12, 0.92);
-}
-
-.confirm-settings dt {
-  color: #6f9a82;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.confirm-settings dd {
-  overflow: hidden;
-  margin: 0;
-  color: #e1ffed;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.confirm-setting-wide {
-  grid-column: 1 / -1;
-}
-
-.confirm-setting-wide dd {
-  overflow: visible;
-  text-overflow: clip;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.confirm-setting-warning dd {
-  color: #f7cb6e;
-}
-
-@media (pointer: coarse) {
-  .confirm-sheet input[type='text'],
-  .confirm-sheet input[type='number'],
-  .confirm-sheet input[type='url'],
-  .confirm-sheet input[type='datetime-local'],
-  .confirm-sheet select {
-    min-height: 44px;
-    font-size: 15px;
-  }
-
-  .confirm-sheet textarea {
-    font-size: 15px;
-  }
-
-  .confirm-section-heading > button,
-  .confirm-actions-row > button,
-  .confirm-chips > button,
-  .confirm-chip,
-  .confirm-segmented > button {
-    min-height: 44px;
-    padding: 0 16px;
-    font-size: 14px;
-  }
-
-  .confirm-stepper > button {
-    width: 44px;
-  }
-
-  .confirm-sheet .confirm-stepper > input {
-    min-height: 44px;
-  }
-
-  .confirm-section-label,
-  .confirm-section-heading > span,
-  .confirm-settings dt {
-    font-size: 12px;
-  }
-
-  .confirm-help,
-  .confirm-field {
-    font-size: 13px;
-  }
-
-  .confirm-sheet input[type='checkbox'] {
-    width: 22px;
-    height: 22px;
-  }
-
-  .confirm-sheet input[type='range'] {
-    height: 44px;
-  }
-
-  .confirm-sheet input[type='range']::-webkit-slider-thumb {
-    width: 24px;
-    height: 24px;
-    margin-top: -10px;
-  }
-
-  .confirm-sheet input[type='range']::-moz-range-thumb {
-    width: 24px;
-    height: 24px;
-  }
-}
-
-@media (max-width: 600px) {
-  .confirm-sheet input[type='text'],
-  .confirm-sheet input[type='number'],
-  .confirm-sheet input[type='url'],
-  .confirm-sheet input[type='datetime-local'],
-  .confirm-sheet select,
-  .confirm-sheet textarea {
-    font-size: 16px;
-  }
-
-  .confirm-section {
-    padding: 12px;
-  }
-
-  .confirm-segmented {
-    display: flex;
-    width: 100%;
-  }
-}
-
-/* ---- generation ---- */
-
-@media (max-width: 600px) {
-  .inspector > header .composer-dock-close-labeled,
-  .inspector > header .inspector-generation-header-actions > button {
-    gap: 5px;
-    padding: 0 8px;
-    font-size: 12px;
   }
 }
 
@@ -8978,11 +8074,6 @@ textarea:focus-visible {
      it, so no panel can grow past what the wrapper will show. */
   --dock-h: min(560px, 56dvh);
 
-  /* The bar a docked panel is titled by. It gives the title and its controls
-     room to breathe, and the media row subtracts it to know what height is
-     left, so raising it here never leaves a preview standing past the dock. */
-  --dock-header-h: 40px;
-
   position: fixed;
   right: var(--app-gutter);
   bottom: var(--app-gutter);
@@ -8994,7 +8085,7 @@ textarea:focus-visible {
   max-height: calc(100dvh - var(--app-gutter) * 2);
   border: 1px solid rgba(114, 231, 170, 0.22);
   border-left: 3px solid var(--green);
-  border-radius: 2px;
+  border-radius: 8px;
   background: transparent;
   box-shadow:
     0 20px 34px rgba(0, 0, 0, 0.62),
@@ -9028,28 +8119,6 @@ textarea:focus-visible {
   grid-row: 2;
   grid-column: 1;
   max-height: calc(100% - var(--app-gutter) - 8px);
-}
-
-.command-composer-dock-bar {
-  display: flex;
-  align-items: center;
-  position: relative;
-  z-index: 140;
-  min-height: 36px;
-  padding: 3px 8px 3px 17px;
-  border-bottom: 1px solid rgba(114, 231, 170, 0.12);
-  background: #05150d;
-}
-
-.command-composer-dock-title {
-  flex: 0 0 auto;
-  color: #7fa992;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-}
-
-.command-composer-dock-bar .composer-dock-close-divider {
-  margin-left: auto;
 }
 
 .command-composer-dock-body {
@@ -9499,7 +8568,7 @@ textarea:focus-visible {
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58);
 }
 
-.command-suggestions button:not(.speak-preview-play):not(.speak-preview-refresh) {
+.command-suggestions button:not(.speak-preview-play):not(.speak-preview-refresh):not(.dock-header *) {
   display: grid;
   grid-template-columns: minmax(130px, auto) minmax(0, 1fr);
   gap: 12px;
@@ -9521,8 +8590,8 @@ textarea:focus-visible {
   padding: 6px 9px;
 }
 
-.command-suggestions button:not(.speak-preview-play):not(.speak-preview-refresh):hover,
-.command-suggestions button:not(.speak-preview-play):not(.speak-preview-refresh):focus-visible {
+.command-suggestions button:not(.speak-preview-play):not(.speak-preview-refresh):not(.dock-header *):hover,
+.command-suggestions button:not(.speak-preview-play):not(.speak-preview-refresh):not(.dock-header *):focus-visible {
   color: var(--row-fg-hover);
   background: var(--row-bg-hover);
 }
@@ -9532,13 +8601,13 @@ textarea:focus-visible {
   background: var(--control-bg-active);
 }
 
-.command-suggestions strong {
+.command-suggestions strong:not(.dock-header *) {
   color: var(--green);
   font-size: 11px;
   font-weight: 500;
 }
 
-.command-suggestions span {
+.command-suggestions span:not(.dock-header *) {
   overflow: hidden;
   font-size: 10px;
   text-overflow: ellipsis;
@@ -9993,7 +9062,7 @@ textarea:focus-visible {
     left: var(--app-gutter);
   }
 
-  .command-suggestions button {
+  .command-suggestions button:not(.dock-header *) {
     grid-template-columns: minmax(105px, auto) minmax(0, 1fr);
   }
 }
@@ -12946,17 +12015,6 @@ button.inspector-made-with-input:focus-visible {
 
 .inspector-generation-input-source {
   color: var(--muted);
-}
-
-.inspector-generating-badge {
-  padding: 2px 8px;
-  border: 1px solid rgba(114, 231, 170, 0.4);
-  border-radius: 999px;
-  background: rgba(114, 231, 170, 0.12);
-  color: var(--green);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .inspector-media-row-content .inspector-cell-preview {

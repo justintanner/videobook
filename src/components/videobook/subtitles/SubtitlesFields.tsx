@@ -10,7 +10,7 @@ export function Segmented<T extends string>({ label, value, options, labels, dis
   onChange: (value: T) => void
 }) {
   return (
-    <div className={`confirm-segmented subtitles-segmented${stacked ? ' subtitles-segmented-stacked' : ''}`} role="group" aria-label={label}>
+    <div className={`dock-segmented subtitles-segmented${stacked ? ' subtitles-segmented-stacked' : ''}`} role="group" aria-label={label}>
       {options.map((option) => (
         <button key={option} type="button" aria-pressed={option === value} disabled={disabled} onClick={() => onChange(option)}>
           {labels[option]}

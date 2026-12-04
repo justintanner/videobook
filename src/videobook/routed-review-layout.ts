@@ -12,11 +12,11 @@ import {
   scanNotebookMentions,
 } from 'videobook-engine/notebook-mentions'
 import type { RoutedActionSetting } from './chat-action-review'
-import type { ConfirmSheetTone } from './confirm-sheet-chrome'
+import type { DockTone } from './dock-chrome'
 
 export interface RoutedToolBadge {
   icon: LucideIcon
-  tone: ConfirmSheetTone
+  tone: DockTone
 }
 
 const TOOL_BADGES: Readonly<Record<string, RoutedToolBadge>> = {

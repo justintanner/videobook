@@ -10,7 +10,7 @@ export function GraphicsPanelSwitch({ watermark, value, onChange }: {
   onChange: (panel: GraphicsPanel) => void
 }) {
   return (
-    <div className="confirm-segmented graphics-panel-switch" role="group" aria-label="Editor panel">
+    <div className="dock-segmented graphics-panel-switch" role="group" aria-label="Editor panel">
       {(watermark ? WATERMARK_PANELS : EDITOR_PANELS).map((panel) => (
         <button key={panel} type="button" data-panel={panel} aria-pressed={panel === value} onClick={() => onChange(panel)}>
           {PANEL_LABELS[panel]}

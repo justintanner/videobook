@@ -107,7 +107,7 @@
     font-size: 18px;
   }
 
-  .cut-inspector-head > .confirm-section-label {
+  .cut-inspector-head > .dock-section-label {
     grid-area: label;
   }
 

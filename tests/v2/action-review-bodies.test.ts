@@ -139,7 +139,7 @@ describe('action review bodies', () => {
     const generic = routedActionReview({ tool: 'download_video', params: { url: 'https://example.com/a.mp4', full: false }, input: '' })
     const html = renderToStaticMarkup(createElement(RoutedBody, { prompt: '', settings: generic.settings }))
     expect(html).toContain('data-columns="run"')
-    expect(html).toContain('class="confirm-setting-wide"')
+    expect(html).toContain('class="dock-setting-wide"')
     expect(html).not.toContain('aria-label="Request"')
     expect(html).not.toContain('aria-label="Spend"')
     const full = renderToStaticMarkup(createElement(RoutedBody, {
@@ -149,7 +149,7 @@ describe('action review bodies', () => {
       previewLayout: 'full',
     }))
     expect(full).toContain('class="confirm-routed confirm-routed-full-preview"')
-    expect(full).toContain('<p class="confirm-prompt-echo">')
+    expect(full).toContain('<p class="dock-prompt-echo">')
   })
 
   it('puts the estimate and the free local run in the footer cost slot', () => {
@@ -166,7 +166,7 @@ describe('action review bodies', () => {
     expect(tablet).toMatch(/grid-template-areas:\s*'ask run'\s*'ask spend';/u)
     const phone = mediaBlock(css, '(max-width: 600px)')
     expect(phone).toContain('grid-template-columns: 112px minmax(0, 1fr);')
-    expect(rule(css, '.confirm-settings.confirm-routed-settings dd')).toContain('white-space: normal;')
+    expect(rule(css, '.dock-settings.confirm-routed-settings dd')).toContain('white-space: normal;')
   })
 
   it('previews an extracted frame and lays out the source, the step and the result', () => {

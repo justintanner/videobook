@@ -59,7 +59,7 @@ function RegionFields({ region, disabled, duration, onChange }: { region: Cleanu
     <div className="cleanup-fields">
       <div className="cleanup-fields-box">
         {BOX_FIELDS.map(({ name, label }) => (
-          <label key={name} className="confirm-field">
+          <label key={name} className="dock-field">
             {label} (%)
             <input type="number" min={0} max={100} step={0.1} value={Number((region[name] * 100).toFixed(2))} disabled={disabled}
               onChange={(event) => onChange({ [name]: Number(event.target.value) / 100 })} />
@@ -67,8 +67,8 @@ function RegionFields({ region, disabled, duration, onChange }: { region: Cleanu
         ))}
       </div>
       <div className="cleanup-fields-time">
-        <label className="confirm-field">From (s)<input type="number" min={0} max={duration} step={0.05} value={Number(region.start.toFixed(3))} disabled={disabled} onChange={(event) => onChange({ start: Number(event.target.value) })} /></label>
-        <label className="confirm-field">Until (s)<input type="number" min={0} max={duration} step={0.05} value={Number(region.end.toFixed(3))} disabled={disabled} onChange={(event) => onChange({ end: Number(event.target.value) })} /></label>
+        <label className="dock-field">From (s)<input type="number" min={0} max={duration} step={0.05} value={Number(region.start.toFixed(3))} disabled={disabled} onChange={(event) => onChange({ start: Number(event.target.value) })} /></label>
+        <label className="dock-field">Until (s)<input type="number" min={0} max={duration} step={0.05} value={Number(region.end.toFixed(3))} disabled={disabled} onChange={(event) => onChange({ end: Number(event.target.value) })} /></label>
       </div>
     </div>
   )
@@ -99,7 +99,7 @@ function CleanupStage({ source, mediaUrl, regions, selected, time, videoRef, dra
   const style = { aspectRatio: source ? `${source.width}/${source.height}` : '16/9', '--cleanup-ratio': ratio } as CSSProperties
   return (
     <div className="cleanup-stage-frame">
-      <div className="cleanup-stage confirm-stage" style={style} {...drag}>
+      <div className="cleanup-stage dock-stage" style={style} {...drag}>
         <video ref={videoRef} src={mediaUrl ?? undefined} playsInline preload="metadata"
           onTimeUpdate={(event) => onTime(event.currentTarget.currentTime)} onPlay={() => onPlaying(true)} onPause={() => onPlaying(false)} />
         <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Draw removal regions">
@@ -158,7 +158,7 @@ function CleanupTimeline({ source, regions, selected, time, duration, onSeek }: 
 function CleanupRegionList({ regions, selected, duration, disabled, canAdd, onChoose, onAdd }: { regions: readonly CleanupRegion[]; selected: CleanupRegion | undefined; duration: number; disabled: boolean; canAdd: boolean; onChoose: (region: CleanupRegion) => void; onAdd: () => void }) {
   return (
     <div className="cleanup-region-list">
-      <div className="confirm-section-heading">
+      <div className="dock-section-heading">
         <span>{regions.length ? `Regions · ${regions.length}` : 'Regions'}</span>
         <button type="button" disabled={!canAdd} onClick={onAdd}><Plus size={14} aria-hidden="true" />Add region</button>
       </div>
@@ -186,13 +186,13 @@ function SelectedRegion({ region, index, source, duration, disabled, onChange, o
 }) {
   const box = source ? cleanupPixelBox(region, source.width, source.height) : null
   return (
-    <section className="cleanup-selected confirm-section" aria-label="Selected removal region">
-      <div className="confirm-section-heading">
+    <section className="cleanup-selected dock-section" aria-label="Selected removal region">
+      <div className="dock-section-heading">
         <span>{`Region ${index + 1}`}</span>
         {box && <strong>{box.width} × {box.height} pixels</strong>}
       </div>
       <RegionFields region={region} disabled={disabled} duration={duration} onChange={onChange} />
-      <div className="confirm-actions-row cleanup-selected-actions">
+      <div className="dock-actions-row cleanup-selected-actions">
         <button type="button" disabled={disabled} onClick={onStartAtPlayhead}>Start at playhead</button>
         <button type="button" disabled={disabled} onClick={onEndAtPlayhead}>End at playhead</button>
         <button type="button" className="cleanup-delete" aria-label="Delete region" title="Delete region" disabled={disabled} onClick={onDelete}>
@@ -258,12 +258,12 @@ function CleanupMethodPicker({ method, disabled, onChange }: { method: CleanupMe
   const labelId = useId()
   return (
     <div className="cleanup-method">
-      <span id={labelId} className="confirm-section-label">Removal method</span>
-      <div className="confirm-segmented" role="group" aria-labelledby={labelId}>
+      <span id={labelId} className="dock-section-label">Removal method</span>
+      <div className="dock-segmented" role="group" aria-labelledby={labelId}>
         <button type="button" aria-pressed={method === 'lama'} disabled={disabled} onClick={() => onChange('lama')}>Local AI · LaMa</button>
         <button type="button" aria-pressed={method === 'fill'} disabled={disabled} onClick={() => onChange('fill')}>Fast fill</button>
       </div>
-      <p className="confirm-help">{METHOD_HELP[method]}</p>
+      <p className="dock-help">{METHOD_HELP[method]}</p>
     </div>
   )
 }
@@ -276,15 +276,15 @@ function CleanupControls({ editor }: { editor: VideoCleanupEditor }) {
   return <>
     <div className="cleanup-detect">
       <button type="button" className="cleanup-primary" disabled={disabled || !read?.models.detector} onClick={editor.detect}>{regions.length ? 'Replace regions with detection' : 'Detect text'}</button>
-      {read && <p className="confirm-help">Text sampled every {read.interval.toFixed(2)}s. Short titles may be missed. Keep scene text you want; add non-text graphics manually.</p>}
+      {read && <p className="dock-help">Text sampled every {read.interval.toFixed(2)}s. Short titles may be missed. Keep scene text you want; add non-text graphics manually.</p>}
     </div>
-    {read && modelsMissing && <div className="cleanup-models confirm-section">
-      <p className="confirm-help">Download local models once ({Math.ceil(read.models.download_bytes / 1_000_000)} MB). Your video stays on this computer.</p>
-      <div className="confirm-actions-row"><button type="button" disabled={disabled} onClick={() => void editor.install()}>Download models</button></div>
+    {read && modelsMissing && <div className="cleanup-models dock-section">
+      <p className="dock-help">Download local models once ({Math.ceil(read.models.download_bytes / 1_000_000)} MB). Your video stays on this computer.</p>
+      <div className="dock-actions-row"><button type="button" disabled={disabled} onClick={() => void editor.install()}>Download models</button></div>
     </div>}
     <CleanupMethodPicker method={method} disabled={disabled} onChange={editor.setMethod} />
-    {error && <p className="confirm-field-error" role="alert">{error}</p>}
-    {canRepair && <div className="confirm-actions-row"><button type="button" disabled={disabled} onClick={() => void editor.install()}>Repair local models</button></div>}
+    {error && <p className="dock-field-error" role="alert">{error}</p>}
+    {canRepair && <div className="dock-actions-row"><button type="button" disabled={disabled} onClick={() => void editor.install()}>Repair local models</button></div>}
   </>
 }
 

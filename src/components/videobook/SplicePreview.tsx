@@ -515,7 +515,7 @@ export function SplicePreview({
             slider={slider}
           />
           <div className="splice-preview-overlap">
-            <span className="confirm-stepper splice-preview-stepper">
+            <span className="dock-stepper splice-preview-stepper">
               <button
                 type="button"
                 aria-label="Less overlap"

@@ -105,7 +105,7 @@ describe('video segment split', () => {
     }))
     expect(html).toContain('aria-label="Step size"')
     expect(html).toContain('<button type="button" aria-pressed="true">1 frame</button>')
-    expect(html).toContain('class="confirm-stepper"')
+    expect(html).toContain('class="dock-stepper"')
     expect(html).toContain('aria-label="IN earlier"')
     expect(html).toContain('aria-label="OUT later"')
     expect(html).toContain('aria-label="Move piece earlier"')

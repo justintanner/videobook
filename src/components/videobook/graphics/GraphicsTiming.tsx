@@ -55,7 +55,7 @@ function SecondsField({ label, value, empty, disabled, onChange }: {
   }
   const invalid = draft !== null && draft.trim() !== '' && parsedSeconds(draft) === null
   return (
-    <label className="confirm-field graphics-seconds">
+    <label className="dock-field graphics-seconds">
       <span>{label}</span>
       <span className="graphics-seconds-input">
         <input
@@ -114,7 +114,7 @@ export function GraphicsTimingSection({ layer, durationSeconds, playhead, disabl
       <Choice label="Exit" value={timing.exit} options={layer.kind === 'text' ? GRAPHICS_MOTIONS : SHAPE_MOTIONS} labels={MOTION_LABELS} disabled={disabled} onChange={(exit) => set({ ...timing, exit })} />
       <Range label="Transition" value={timing.fade} min={0} max={MAX_GRAPHICS_FADE_SECONDS} step={0.1} format={(value) => `${value.toFixed(1)} s`} disabled={disabled}
         onChange={(fade) => set({ ...timing, fade: graphicsFadeSeconds(fade) }, `${layer.id}:fade`)} />
-      <p className="confirm-help graphics-timing-summary">{graphicsTimingSummary(timing, durationSeconds)}</p>
+      <p className="dock-help graphics-timing-summary">{graphicsTimingSummary(timing, durationSeconds)}</p>
     </Section>
   )
 }

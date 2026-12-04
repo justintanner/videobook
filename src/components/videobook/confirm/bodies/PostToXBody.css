@@ -35,7 +35,7 @@
   min-width: 0;
 }
 
-.confirm-post-layout > .confirm-prompt-echo {
+.confirm-post-layout > .dock-prompt-echo {
   grid-area: echo;
 }
 
@@ -103,7 +103,7 @@
   cursor: not-allowed;
 }
 
-.confirm-post-destinations > .confirm-section-label,
+.confirm-post-destinations > .dock-section-label,
 .confirm-post-destination-mark,
 .confirm-post-destination-list > button > small,
 .confirm-post-destination-list > button > svg {
@@ -125,7 +125,7 @@
   min-width: 0;
 }
 
-.confirm-post-option > .confirm-segmented {
+.confirm-post-option > .dock-segmented {
   display: flex;
   width: 100%;
 }
@@ -667,7 +667,7 @@
     align-self: end;
   }
 
-  .confirm-post-destinations > .confirm-section-label {
+  .confirm-post-destinations > .dock-section-label {
     display: block;
   }
 

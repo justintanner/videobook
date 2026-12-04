@@ -249,7 +249,7 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
               <div className="graphics-panel" data-panel="text" data-active={activeFlag('text', active)}>
                 {watermark && <GraphicsWatermark editor={editor} read={read} platform={watermark.platform} disabled={!editable} />}
                 <GraphicsWarnings warnings={warnings} />
-                <span className="confirm-section-label">Quick text</span>
+                <span className="dock-section-label">Quick text</span>
                 <GraphicsQuickFields
                   document={document}
                   read={read}
@@ -307,7 +307,7 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
                     onFindClearSpot={findClearSpot}
                   />
                 )
-                : <p className="confirm-help graphics-side-hint">Select a layer in the timeline or the preview to edit it here.</p>}
+                : <p className="dock-help graphics-side-hint">Select a layer in the timeline or the preview to edit it here.</p>}
             </div>
             <GraphicsLayers
               document={document}

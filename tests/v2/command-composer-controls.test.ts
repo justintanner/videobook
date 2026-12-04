@@ -311,7 +311,14 @@ describe('CommandComposer controls', () => {
     for (const tag of html.match(/<button[^>]*>/g) ?? []) expect(tag).toMatch(/aria-label="[^"]+"/)
   })
 
-  it('keeps an enabled collapse control in expanded loading, error, action search and pending review states', () => {
+  it('titles the open chat with its model and closes it from that header', () => {
+    const html = renderComposer(false, null, { dockOpen: true })
+    expect(html).toContain('>CHAT<')
+    expect(html).toContain('>Astra</h2>')
+    expect(controlMarkup(html, COMPOSER_DOCK_HIDE_LABEL)).toContain('data-composer-dock-hide')
+  })
+
+  it('closes from the action search header and leaves a pending review to its own Cancel', () => {
     const hide = (html: string) => controlMarkup(html, COMPOSER_DOCK_HIDE_LABEL)
     expect(hide(renderComposer(false))).toBe('')
     expect(hide(renderComposer(true))).toBe('')
@@ -343,11 +350,11 @@ describe('CommandComposer controls', () => {
       onExecute: async () => ({ ok: true, message: 'Done' }),
       onModelChange: () => undefined,
     }))
-    expect(hide(loading)).toContain(`aria-label="${COMPOSER_DOCK_HIDE_LABEL}"`)
-    expect(hide(loading)).not.toContain('disabled')
+    expect(hide(loading)).toBe('')
     expect(loading).toContain('Could not load actions')
     expect(loading).toContain('Loading actions')
-    expect(loading).toContain('aria-label="Close action search"')
+    expect(controlMarkup(loading, 'Close action search')).not.toContain('disabled')
+    expect(loading).toContain('>ACTIONS<')
     const reviewing = renderToStaticMarkup(createElement(CommandComposer, {
       commands: [],
       references: new Map(),
@@ -378,8 +385,8 @@ describe('CommandComposer controls', () => {
         createElement('button', { type: 'button' }, 'Cancel'),
       ),
     }))
-    expect(hide(reviewing)).toContain(`aria-label="${COMPOSER_DOCK_HIDE_LABEL}"`)
-    expect(hide(reviewing)).not.toContain('disabled')
+    expect(hide(reviewing)).toBe('')
+    expect(reviewing).not.toContain('>CHAT<')
     expect(reviewing).toContain('Generation review')
     expect(reviewing).toContain('Cancel')
   })
@@ -589,13 +596,13 @@ describe('message log visibility', () => {
       children: createElement('aside', { className: 'confirm-sheet', 'aria-label': 'Generation review' },
         createElement('footer', { className: 'confirm-sheet-foot' },
           createElement('button', { type: 'button' }, 'Cancel'),
-          createElement('button', { type: 'submit', className: 'confirm-sheet-apply' }, 'Apply'),
+          createElement('button', { type: 'submit', className: 'dock-primary' }, 'Apply'),
         ),
       ),
     }))
 
     expect(html).toContain('Generation review')
-    expect(html).toContain('confirm-sheet-apply')
+    expect(html).toContain('dock-primary')
     expect(html).toContain('Cancel')
     // The sheet on screen names both decisions and the keys for them, so the
     // transcript does not narrate it: no guidance line, no status line.

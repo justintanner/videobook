@@ -138,7 +138,7 @@ describe('watermark in the graphics editor', () => {
     expect(html).toContain('@a1')
     expect(html).toContain('Replaces the video · earlier version kept')
     expect(html).toContain('form="command-composer-form"')
-    expect(html).toContain('class="confirm-sheet-apply">Render <kbd>↵</kbd>')
+    expect(html).toContain('class="dock-primary">Render <kbd>↵</kbd>')
     expect(html).toContain('aria-pressed="true">Replace video</button>')
     expect(html).toContain('aria-pressed="false">New video</button>')
     expect(html).not.toContain('confirm-sheet-foot-blocking')
@@ -191,7 +191,7 @@ describe('watermark in the graphics editor', () => {
     expect(html).toContain('confirm-sheet-foot confirm-sheet-foot-blocking')
     expect(html).toContain('<strong>Can’t apply — </strong>')
     expect(html).toContain('Add the handle, a title, an image or a QR code to render.')
-    expect(html).toContain('class="confirm-sheet-apply" disabled=""')
+    expect(html).toContain('class="dock-primary" disabled=""')
   })
 
   it('keeps the graphics editor itself for /osg', () => {

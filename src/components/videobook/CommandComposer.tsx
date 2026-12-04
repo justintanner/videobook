@@ -10,10 +10,12 @@ import {
 } from 'react'
 import {
   ListFilter,
+  MessageSquare,
   MessageSquareText,
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { ComposerDockClose } from './ComposerDockClose'
+import { DockClose, DockHeader } from './dock/DockHeader'
+import { useDockEscape } from './dock/useDockEscape'
 import { PaneResizeHandle } from './PaneResizeHandle'
 import { ComposerHistory } from './ComposerHistory'
 import {
@@ -931,11 +933,13 @@ export function CommandComposer({
     reviewPriority,
   }
   const closeInPanel = composerDockCloseInPanel(closeOwner)
-  const historyIsIdle = !feedbackPresent && historyIdle(
-    voice?.phase,
-    historyRows.length,
-    Boolean(voice),
-  )
+  const chatHeaderVisible = dockIsOpen && !closeInPanel && !reviewPriority && !actionDiscovery
+  const chatTitle = chatModels.find(model => model.id === selectedModel)?.label ?? null
+  useDockEscape({
+    enabled: closeInPanel,
+    scopeSelector: '.command-composer-contextual',
+    onEscape: hideDock,
+  })
   const historyChrome: ComposerHistoryChromeValue = {
     captionId: historyCaptionId,
   }
@@ -997,11 +1001,22 @@ export function CommandComposer({
           onResize={setReviewHeight}
         />
       )}
-      {dockIsOpen && !closeInPanel && (
-        <div className="command-composer-dock-bar">
-          {historyIsIdle && <span className="command-composer-dock-title">chat</span>}
-          <ComposerDockClose />
-        </div>
+      {chatHeaderVisible && (
+        <DockHeader
+          className="command-composer-chat-head"
+          icon={MessageSquare}
+          tone="neutral"
+          kind="CHAT"
+          title={chatTitle}
+          close={(
+            <DockClose
+              label={COMPOSER_DOCK_HIDE_LABEL}
+              hidesDock
+              shortcut={false}
+              onClick={hideDock}
+            />
+          )}
+        />
       )}
       <div
         className="command-composer-dock-body"

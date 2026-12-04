@@ -74,12 +74,12 @@ function BackgroundFields({ layer, disabled, onEdit, shape }: BackgroundProps & 
   const note = plate === null ? BACKGROUND_HINT : shape ? null : 'Padding, corners and border are under Block.'
   return (
     <>
-      <span className="confirm-section-label graphics-wide">Background</span>
+      <span className="dock-section-label graphics-wide">Background</span>
       <Color label="Background color" value={plate?.color ?? DEFAULT_GRAPHICS_PLATE.color} disabled={disabled} onChange={setColor} />
       <Range label="Background opacity" value={plate?.opacity ?? 0} min={0} max={1} step={0.01} format={backgroundOpacityLabel} disabled={disabled}
         onChange={setOpacity} />
       {plate && shape && <BackgroundShape layer={layer} plate={plate} disabled={disabled} onEdit={onEdit} />}
-      {note && <p className="confirm-help graphics-section-note">{note}</p>}
+      {note && <p className="dock-help graphics-section-note">{note}</p>}
     </>
   )
 }
@@ -113,14 +113,14 @@ function ItemFields({ layer, item, disabled, onEdit }: { layer: GraphicsTextLaye
   }
   return (
     <div className="graphics-item-fields" data-item-id={item.id}>
-      <label className="confirm-field graphics-field graphics-item-text">
+      <label className="dock-field graphics-field graphics-item-text">
         <span>Text</span>
         <textarea aria-label="Item text" rows={1} value={item.text} maxLength={MAX_GRAPHICS_TEXT_LENGTH} disabled={disabled}
           onChange={(event) => set({ text: event.target.value }, 'text')} />
       </label>
       <Select label="Slot" value={item.slot ?? 'none'} options={SLOT_OPTIONS} disabled={disabled} onChange={(slot) => set({ slot: slot === 'none' ? null : slot })} />
       <Select label="Icon" value={item.icon ?? 'none'} options={ICON_OPTIONS} disabled={disabled} onChange={(icon) => set({ icon: icon === 'none' ? null : icon })} />
-      <span className="confirm-section-label graphics-wide">Style · {itemName(item)}</span>
+      <span className="dock-section-label graphics-wide">Style · {itemName(item)}</span>
       <Choice label="Font" value={item.font} options={GRAPHICS_FONT_PRESETS} labels={{ heavy: 'Heavy', display: 'Display', text: 'Text' }} disabled={disabled}
         onChange={(font) => set({ font })} />
       <Range label="Text size" value={item.size} min={0.01} max={0.3} step={0.001} format={graphicsPercent} disabled={disabled}

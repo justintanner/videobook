@@ -111,7 +111,7 @@ function ClipSection(props: Pick<TranscribeBodyProps, 'busy' | 'choices' | 'clip
   return (
     <section className="confirm-transcribe-clip" aria-label="Clip">
       <div className="confirm-transcribe-clip-head">
-        <span className="confirm-section-label">Clip</span>
+        <span className="dock-section-label">Clip</span>
         {clip && <span className="confirm-transcribe-clip-meta">{clipMeta(clip)}</span>}
         <ClipPicker {...props} />
       </div>
@@ -127,7 +127,7 @@ function ClipSection(props: Pick<TranscribeBodyProps, 'busy' | 'choices' | 'clip
           }}
         />
       ) : (
-        <div className="confirm-stage confirm-transcribe-stage confirm-transcribe-empty">
+        <div className="dock-stage confirm-transcribe-stage confirm-transcribe-empty">
           <strong>No clip</strong>
           <small>Choose a video or audio clip</small>
         </div>
@@ -144,9 +144,9 @@ function LanguageField({
   const code = languageCode.trim().toLowerCase()
   return (
     <div className="confirm-transcribe-language">
-      <span className="confirm-section-label">Language</span>
+      <span className="dock-section-label">Language</span>
       <div className="confirm-transcribe-language-row">
-        <div className="confirm-segmented" role="group" aria-label="Language presets">
+        <div className="dock-segmented" role="group" aria-label="Language presets">
           {LANGUAGE_PRESETS.map((preset) => (
             <button
               key={preset.name}
@@ -180,7 +180,7 @@ function LanguageField({
           />
         </label>
       </div>
-      <p className="confirm-help">
+      <p className="dock-help">
         Leave the code blank to auto-detect. Pick a language when the speech is short or mixes languages.
       </p>
     </div>
@@ -227,7 +227,7 @@ function OptionsField({
 }: Pick<TranscribeBodyProps, 'busy' | 'diarize' | 'onDiarizeChange' | 'onTagAudioEventsChange' | 'tagAudioEvents'>) {
   return (
     <div className="confirm-transcribe-options">
-      <span className="confirm-section-label">
+      <span className="dock-section-label">
         Options<span className="confirm-transcribe-options-note"> · ElevenLabs only</span>
       </span>
       <OptionRow
@@ -280,7 +280,7 @@ function OutcomeSection({
 }) {
   return (
     <section className="confirm-transcribe-outcome" aria-label="Estimate">
-      <span className="confirm-section-label">You get</span>
+      <span className="dock-section-label">You get</span>
       <ul>
         {outcomeItems(diarize, tagAudioEvents).map((item) => (
           <li key={item}><Check size={16} aria-hidden="true" />{item}</li>

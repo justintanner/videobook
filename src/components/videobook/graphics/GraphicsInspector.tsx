@@ -111,7 +111,7 @@ function ClearSpot({ placement, disabled, onFind }: { placement: GraphicsLayerPl
         <ScanFace size={14} aria-hidden="true" />{busy ? 'Finding a clear spot…' : 'Find clear spot'}
       </button>
       {warning && <span className="graphics-clear-spot-warning">{warning} while it is shown.</span>}
-      {unchecked > 0 && !busy && <span className="confirm-help">Checks {framesLabel(unchecked)} for faces and on-screen text first, a paid model call.</span>}
+      {unchecked > 0 && !busy && <span className="dock-help">Checks {framesLabel(unchecked)} for faces and on-screen text first, a paid model call.</span>}
       {notice && <p className="graphics-template-notice" role={notice.ok ? 'status' : 'alert'} data-tone={notice.ok ? 'info' : 'error'}>{notice.message}</p>}
     </div>
   )
@@ -158,7 +158,7 @@ function Place({ layer, frame, box, placement, disabled, onEdit, onFindClearSpot
       <Select label="Within" value={position.space} options={SPACE_OPTIONS} disabled={disabled}
         onChange={(space) => onEdit(graphicsRepositionEdits(frame, layer, box, { space }))} />
       {layer.kind !== 'box' && <ClearSpot placement={placement} disabled={disabled} onFind={onFindClearSpot} />}
-      <p className="confirm-help graphics-section-note">Drag the layer in the preview, or nudge it with the arrow keys. The anchor stays put when the layer grows.</p>
+      <p className="dock-help graphics-section-note">Drag the layer in the preview, or nudge it with the arrow keys. The anchor stays put when the layer grows.</p>
     </Section>
   )
 }
@@ -198,7 +198,7 @@ function QrFields({ layer, read, disabled, onEdit }: Pick<InspectorProps, 'read'
       <Color label="Dark color" value={layer.dark} disabled={disabled} onChange={(dark) => set({ dark }, `${layer.id}:dark`)} />
       <Color label="Light color" value={layer.light} disabled={disabled} onChange={(light) => set({ light }, `${layer.id}:light`)} />
       <Range label="Size" value={layer.size} min={0.05} max={0.6} step={0.005} format={graphicsPercent} disabled={disabled} onChange={(size) => set({ size }, `${layer.id}:size`)} />
-      {layer.url === '' && <p className="confirm-help graphics-section-note">Save a profile link in the watermark settings, or type a link, to draw this code.</p>}
+      {layer.url === '' && <p className="dock-help graphics-section-note">Save a profile link in the watermark settings, or type a link, to draw this code.</p>}
     </Section>
   )
 }
@@ -223,7 +223,7 @@ function BoxFields({ layer, disabled, onEdit }: { layer: GraphicsBoxLayer; disab
       <Range label="Width" value={layer.width} min={MIN_GRAPHICS_BOX_SIDE} max={1} step={0.005} format={graphicsPercent} disabled={disabled} onChange={(width) => set({ width }, 'width')} />
       <Range label="Height" value={layer.height} min={MIN_GRAPHICS_BOX_SIDE} max={1} step={0.005} format={graphicsPercent} disabled={disabled} onChange={(height) => set({ height }, 'height')} />
       <Range label="Corner rounding" value={layer.radius} min={0} max={1} step={0.01} format={graphicsPercent} disabled={disabled} onChange={(radius) => set({ radius }, 'radius')} />
-      <p className="confirm-help graphics-section-note">Drag the box over burned-in text in the preview, then drag its edges and corners to fit. Opacity above sets how much shows through.</p>
+      <p className="dock-help graphics-section-note">Drag the box over burned-in text in the preview, then drag its edges and corners to fit. Opacity above sets how much shows through.</p>
     </Section>
   )
 }
@@ -258,13 +258,13 @@ export function GraphicsInspector(props: InspectorProps) {
   return (
     <div className="graphics-inspector" role="group" aria-label={`${KIND_TITLES[layer.kind]} layer ${layer.name}`} data-layer-id={layer.id}>
       <div className="graphics-inspector-head">
-        <span className="confirm-section-label">{`${KIND_TITLES[layer.kind]} layer`}</span>
+        <span className="dock-section-label">{`${KIND_TITLES[layer.kind]} layer`}</span>
         <strong className="graphics-inspector-name">{layer.name || 'Untitled'}</strong>
       </div>
       <Tabs label="Inspector section" value={tab} options={tabs} labels={TAB_LABELS} onChange={props.onTab} />
       <Range label="Opacity" value={layer.opacity} min={0.05} max={1} step={0.01} format={graphicsPercent} disabled={disabled}
         onChange={(opacity) => onEdit([{ op: 'set_layer', layer_id: layer.id, layer: { opacity } }], `${layer.id}:opacity`)} />
-      {!layer.visible && <p className="confirm-help">This layer is hidden, so it is not drawn or rendered.</p>}
+      {!layer.visible && <p className="dock-help">This layer is hidden, so it is not drawn or rendered.</p>}
       <TabFields tab={tab} props={props} />
     </div>
   )

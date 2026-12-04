@@ -288,7 +288,8 @@ describe('history auto-close', () => {
       new URL('../../src/components/videobook/CommandComposer.tsx', import.meta.url),
       'utf8',
     )
-    expect(composerTsx.match(/<ComposerDockClose \/>/g)).toHaveLength(1)
+    expect(composerTsx.match(/<DockClose\b/g)).toHaveLength(1)
+    expect(composerTsx).toContain('hidesDock')
   })
 
   it('labels both speakers and actions with the same history row structure', () => {

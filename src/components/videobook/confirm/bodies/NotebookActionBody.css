@@ -33,7 +33,7 @@
   gap: 10px;
 }
 
-.confirm-plan-heading > span:not(.confirm-section-label) {
+.confirm-plan-heading > span:not(.dock-section-label) {
   overflow: hidden;
   color: #7fa992;
   font-size: 12px;
@@ -160,7 +160,7 @@
 }
 
 @media (pointer: coarse) {
-  .confirm-plan-heading > span:not(.confirm-section-label) {
+  .confirm-plan-heading > span:not(.dock-section-label) {
     font-size: 13px;
   }
 

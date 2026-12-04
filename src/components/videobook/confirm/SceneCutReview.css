@@ -733,7 +733,7 @@
     border-radius: 10px;
   }
 
-  .cut-review-timeline-head > .confirm-section-label,
+  .cut-review-timeline-head > .dock-section-label,
   .cut-review-timeline-spacer {
     display: none;
   }

@@ -491,20 +491,20 @@
   gap: 10px;
 }
 
-.confirm-stepper.splice-preview-stepper {
+.dock-stepper.splice-preview-stepper {
   height: 40px;
 }
 
-.confirm-stepper.splice-preview-stepper > button {
+.dock-stepper.splice-preview-stepper > button {
   width: 38px;
 }
 
-.confirm-stepper.splice-preview-stepper > button:disabled {
+.dock-stepper.splice-preview-stepper > button:disabled {
   cursor: default;
   opacity: 0.45;
 }
 
-.confirm-sheet .confirm-stepper.splice-preview-stepper > input[type='number'] {
+.confirm-sheet .dock-stepper.splice-preview-stepper > input[type='number'] {
   width: 64px;
   min-height: 0;
   padding: 0 2px;
@@ -559,12 +559,12 @@
     width: 44px;
   }
 
-  .confirm-stepper.splice-preview-stepper {
+  .dock-stepper.splice-preview-stepper {
     height: 44px;
     border-radius: 8px;
   }
 
-  .confirm-stepper.splice-preview-stepper > button {
+  .dock-stepper.splice-preview-stepper > button {
     width: 44px;
   }
 
@@ -681,11 +681,11 @@
     border-radius: 10px;
   }
 
-  .confirm-stepper.splice-preview-stepper {
+  .dock-stepper.splice-preview-stepper {
     border-radius: 10px;
   }
 
-  .confirm-sheet .confirm-stepper.splice-preview-stepper > input[type='number'] {
+  .confirm-sheet .dock-stepper.splice-preview-stepper > input[type='number'] {
     font-size: 16px;
   }
 }

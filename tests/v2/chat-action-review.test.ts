@@ -279,8 +279,8 @@ describe('chainStepReview', () => {
       source: { address: '@b2', type: 'video', mediaUrl: '/files/b2.mp4', thumbnailUrl: '/files/b2.jpg', duration: 5 },
     }))
     expect(html).toContain('data-columns="ask run spend"')
-    expect(html).toContain('<span class="confirm-section-label">Prompt</span>')
-    expect(html).toContain('confirm-stage confirm-source-stage confirm-routed-source')
+    expect(html).toContain('<span class="dock-section-label">Prompt</span>')
+    expect(html).toContain('dock-stage confirm-source-stage confirm-routed-source')
     expect(html).toContain('<span class="confirm-source-stage-address">@b2</span> · video · 0:05')
     expect(between(html, 'aria-label="Spend"', '</section>')).toContain('<strong>$0.38</strong>')
     expect(html).not.toContain('confirm-routed-hint')
@@ -335,7 +335,7 @@ describe('dub review', () => {
       expect(textContent(html)).toContain(text)
     }
     expect(html).toContain('data-columns="ask run spend"')
-    expect(html).toContain('<span class="confirm-section-label">You asked</span>')
+    expect(html).toContain('<span class="dock-section-label">You asked</span>')
     expect(html).toContain('<span class="confirm-routed-mention">@a1</span>')
     expect(html).toContain('Precision<span class="confirm-routed-aside"> · better lip sync</span>')
     const settings = between(html, 'aria-label="Action settings"', '</dl>')

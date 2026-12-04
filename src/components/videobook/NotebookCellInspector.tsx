@@ -2712,7 +2712,7 @@ function TimingStepperField({
   return (
     <div className="inspector-timing-field">
       <label htmlFor={id}>{label}</label>
-      <div className="confirm-stepper">
+      <div className="dock-stepper">
         <button type="button" aria-label={`${name} 0.1 s earlier`} onClick={() => onChange(nudgedSeconds(value, -0.1))}>
           <Minus size={15} aria-hidden="true" />
         </button>
@@ -3612,13 +3612,13 @@ function ExecutableCellInspector({
   const runAction = runLabel && (action || generationCell) ? (
     <section
       className={runPlacement === 'header'
-        ? 'confirm-sheet-actions inspector-generation-header-actions'
+        ? 'dock-header-action'
         : 'inspector-cell-actions'}
       aria-label="Primary cell action"
     >
       <button
         type="button"
-        className={runPlacement === 'header' ? 'confirm-sheet-apply' : 'inspector-run-action'}
+        className={runPlacement === 'header' ? 'dock-primary' : 'inspector-run-action'}
         aria-busy={saveOnRun && saving}
         aria-keyshortcuts={generationCell ? 'Meta+Enter Control+Enter' : undefined}
         title={
@@ -3732,7 +3732,7 @@ function ExecutableCellInspector({
             promptEditor={promptEditor}
             inputFooter={asset ? (
               <div className="generation-cell-output">
-                <span className="confirm-section-label">Output</span>
+                <span className="dock-section-label">Output</span>
                 <NotebookCellMedia
                   asset={asset}
                   address={notebookGridAddress(cell.slot)}

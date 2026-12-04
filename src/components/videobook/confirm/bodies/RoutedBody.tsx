@@ -50,7 +50,7 @@ export function RoutedBody({
     <div className="confirm-routed" data-columns={columns}>
       {ask && <RoutedAsk label={promptLabel} media={media} prompt={prompt} />}
       <section className="confirm-routed-run" aria-label="What will run">
-        <span className="confirm-section-label">What will run</span>
+        <span className="dock-section-label">What will run</span>
         <RoutedSettingGrid settings={sections.settings} />
         {chatHint && (
           <p className="confirm-routed-hint">

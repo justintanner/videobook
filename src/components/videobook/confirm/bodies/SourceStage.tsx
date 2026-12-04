@@ -53,7 +53,7 @@ export function SourceStage({
 }) {
   const frameUrl = frameSeconds !== null && source.type === 'video' ? source.mediaUrl : null
   return (
-    <figure className={`confirm-stage confirm-source-stage ${className}`}>
+    <figure className={`dock-stage confirm-source-stage ${className}`}>
       {frameUrl && frameSeconds !== null
         ? <SourceFrame label={`${source.address} at ${formatMediaTime(frameSeconds)}`} mediaUrl={frameUrl} seconds={frameSeconds} />
         : <MediaLibraryAssetPreview asset={source} eager />}

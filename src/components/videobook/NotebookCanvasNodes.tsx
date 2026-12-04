@@ -116,7 +116,7 @@ import {
 import { cellStateFlag, type CellStateFlag } from '@/videobook/cell-state-flag'
 import { NotebookTimeline } from '@/components/videobook/NotebookTimeline'
 
-export function CellIcon({ kind }: { kind: NotebookCellType }) {
+function CellIcon({ kind }: { kind: NotebookCellType }) {
   if (kind === 'video' || kind === 'generate_video' || kind === 'split_video') {
     return <Video size={14} />
   }

@@ -12,15 +12,11 @@ import {
   SquareTerminal,
   Type,
   Workflow,
-  X,
   type LucideIcon,
 } from 'lucide-react'
-import {
-  confirmSheetEffectInHeader,
-  type ConfirmSheetChrome,
-  type ConfirmSheetTone,
-} from '@/videobook/confirm-sheet-chrome'
-import { ConfirmSheetEffectChip, type ConfirmSheetEffect } from './ConfirmSheetHints'
+import { confirmSheetEffectInHeader, type ConfirmSheetChrome } from '@/videobook/confirm-sheet-chrome'
+import type { DockTone } from '@/videobook/dock-chrome'
+import { DockClose, DockHeader, type DockEffect } from '../dock/DockHeader'
 
 const ICON_BY_KIND: Readonly<Record<string, LucideIcon>> = {
   'auto-edit': Clapperboard,
@@ -37,7 +33,7 @@ const ICON_BY_KIND: Readonly<Record<string, LucideIcon>> = {
 }
 
 export function ConfirmSheetHeader({
-  actions,
+  apply,
   address,
   busy,
   cancelLabel,
@@ -52,12 +48,12 @@ export function ConfirmSheetHeader({
   titleId,
   tone,
 }: {
-  actions: ReactNode
+  apply: ReactNode
   address: string | null
   busy: boolean
   cancelLabel: string
   chrome: ConfirmSheetChrome
-  effect: ConfirmSheetEffect | null
+  effect: DockEffect | null
   extras: ReactNode
   icon: LucideIcon | undefined
   kind: string
@@ -65,37 +61,27 @@ export function ConfirmSheetHeader({
   tag: string
   title: string
   titleId: string
-  tone: ConfirmSheetTone
+  tone: DockTone
 }) {
-  const Icon = icon ?? ICON_BY_KIND[kind] ?? SquareTerminal
   return (
-    <header className="confirm-sheet-head">
-      <span className={`confirm-sheet-badge confirm-sheet-badge-${tone}`} aria-hidden="true">
-        <Icon size={18} />
-      </span>
-      <span className="section-label confirm-sheet-tag">{tag}</span>
-      <h2 id={titleId}>{title}</h2>
-      {address && <span className="confirm-sheet-address">{address}</span>}
-      <span className="confirm-sheet-spacer" aria-hidden="true" />
-      {extras && <div className="confirm-sheet-head-extras">{extras}</div>}
-      {effect && confirmSheetEffectInHeader(chrome) && <ConfirmSheetEffectChip effect={effect} />}
-      {actions && (
-        <>
-          <span className="confirm-sheet-head-divider" aria-hidden="true" />
-          {actions}
-        </>
-      )}
-      {chrome.compact && (
-        <button
-          type="button"
-          className="confirm-sheet-close"
-          aria-label={cancelLabel}
+    <DockHeader
+      icon={icon ?? ICON_BY_KIND[kind] ?? SquareTerminal}
+      tone={tone}
+      kind={tag}
+      title={title}
+      titleId={titleId}
+      address={address}
+      effect={effect && confirmSheetEffectInHeader(chrome) ? effect : null}
+      extras={extras}
+      primary={apply}
+      close={(
+        <DockClose
+          label={cancelLabel}
           disabled={busy}
+          shortcut={!chrome.compact}
           onClick={onCancel}
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
+        />
       )}
-    </header>
+    />
   )
 }

@@ -178,9 +178,9 @@ describe('AutoEditSheet server render', () => {
     expect(html).toMatch(/<span class="confirm-sheet-cost"><strong>Free<\/strong><span>· local render<\/span><\/span>/)
 
     const renderPos = html.indexOf('Render <kbd>↵</kbd>')
-    const cancelPos = html.indexOf('Cancel <kbd>Esc</kbd>')
-    expect(cancelPos).toBeGreaterThan(-1)
-    expect(renderPos).toBeGreaterThan(cancelPos)
+    const cancelPos = html.indexOf('class="dock-close" aria-label="Cancel"')
+    expect(renderPos).toBeGreaterThan(-1)
+    expect(cancelPos).toBeGreaterThan(renderPos)
   })
 
   it('keeps the selected segment, its trim fields and the preset together at every size', () => {
@@ -191,8 +191,8 @@ describe('AutoEditSheet server render', () => {
     expect(html.indexOf('aria-label="Trim Cold open"')).toBeGreaterThan(selected)
     expect(html).toContain('<label class="auto-edit-trim-label"')
     expect(html).toContain('>Start (source)</label>')
-    expect(html).toContain('class="auto-edit-mode confirm-segmented"')
-    expect(html).toContain('class="auto-edit-stage confirm-stage"')
+    expect(html).toContain('class="auto-edit-mode dock-segmented"')
+    expect(html).toContain('class="auto-edit-stage dock-stage"')
     expect(html).toContain('data-orientation="portrait"')
     expect(html.indexOf('aria-label="Back one frame"')).toBeLessThan(html.indexOf('aria-label="Play"'))
 

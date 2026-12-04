@@ -243,7 +243,7 @@ function SpeedControls({
     <section className="confirm-speed-controls" aria-label="Speed">
       <PromptEcho prompt={prompt} />
       <div className="confirm-speed-readout">
-        <span className="confirm-section-label">Speed</span>
+        <span className="dock-section-label">Speed</span>
         <strong>{speedLabel(speed)}</strong>
         <span className="confirm-speed-limits">{`${SPEED_MIN}× to ${SPEED_MAX}×`}</span>
         {delta && <span className="confirm-speed-delta">{delta}</span>}
@@ -293,8 +293,8 @@ function SpeedControls({
         />
       </div>
       {outcome.error
-        ? <p className="confirm-field-error" role="alert">{outcome.error}</p>
-        : <p className="confirm-help">Speed and target duration are linked. Edit either one.</p>}
+        ? <p className="dock-field-error" role="alert">{outcome.error}</p>
+        : <p className="dock-help">Speed and target duration are linked. Edit either one.</p>}
     </section>
   )
 }
@@ -418,8 +418,8 @@ function SpeedScope({
 }) {
   return (
     <section className="confirm-speed-scope" aria-label="Apply to">
-      <span className="confirm-section-label">Apply to</span>
-      <div className="confirm-segmented" role="group" aria-label="Apply to">
+      <span className="dock-section-label">Apply to</span>
+      <div className="dock-segmented" role="group" aria-label="Apply to">
         <button type="button" aria-pressed={section === null} onClick={() => onSection(null)}>
           Whole clip
         </button>
@@ -437,7 +437,7 @@ function SpeedScope({
           <SectionTrack durationSeconds={durationSeconds} mediaUrl={mediaUrl} section={section} />
           {section
             ? <SectionControls durationSeconds={durationSeconds} section={section} onSection={onSection} />
-            : <p className="confirm-help">Pick “A section” to retime part of the clip, or use a quick range.</p>}
+            : <p className="dock-help">Pick “A section” to retime part of the clip, or use a quick range.</p>}
           <QuickSections durationSeconds={durationSeconds} onSection={onSection} />
         </>
       )}

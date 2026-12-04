@@ -92,7 +92,7 @@ function TimingStepper({
 }) {
   const maximum = fieldMaximum(field.name, sourceDuration)
   return (
-    <div className="confirm-stepper insert-video-stepper" data-invalid={invalid ? 'true' : undefined}>
+    <div className="dock-stepper insert-video-stepper" data-invalid={invalid ? 'true' : undefined}>
       <button
         type="button"
         aria-label={`${field.label} ${fieldStep(field.name)} s earlier`}
@@ -193,7 +193,7 @@ function Monitor({
 }) {
   return (
     <div className="insert-video-monitor">
-      <div className="confirm-stage insert-video-stage">
+      <div className="dock-stage insert-video-stage">
         <video ref={video} src={url} poster={thumbnailUrl ?? undefined} controls playsInline preload="metadata" aria-label="Original video for insert" onTimeUpdate={(event) => onPlayhead(event.currentTarget.currentTime)} onError={onMediaError} />
         <span className="insert-video-stage-label">Original @{address}{sourceDuration > 0 ? ` · ${seconds(sourceDuration)}` : ''}</span>
       </div>

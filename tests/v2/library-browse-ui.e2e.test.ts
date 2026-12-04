@@ -215,11 +215,11 @@ describe('Library in the chat composer', () => {
         const box = element.getBoundingClientRect()
         return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
       })).toBe(true)
-      expect(await page.getByRole('button', { name: 'Collapse chat', exact: true }).isVisible()).toBe(true)
+      expect(await page.locator('[data-composer-dock-hide]').isVisible()).toBe(true)
     }
     await page.setViewportSize({ width: 1440, height: 1000 })
     if (process.env.LIBRARY_SCREENSHOT) await page.screenshot({ path: process.env.LIBRARY_SCREENSHOT })
-    await page.getByRole('button', { name: 'Collapse chat', exact: true }).click()
+    await page.locator('[data-composer-dock-hide]').click()
     await picker().waitFor({ state: 'hidden' })
     expect(await input().isVisible()).toBe(true)
     await openLibrary()

@@ -280,11 +280,11 @@ function GenerationPayloadSection({
   const label = sourceVisible ? 'MCP payload' : 'Payload'
   return (
     <section
-      className="confirm-section generation-review-source-section"
+      className="dock-section generation-review-source-section"
       aria-label={label}
       data-open={open ? 'true' : undefined}
     >
-      <div className="confirm-section-heading">
+      <div className="dock-section-heading">
         <span>{label}</span>
         <button
           type="button"
@@ -457,8 +457,8 @@ export function GenerationBody({
     : 0
   return (
     <div className="confirm-generation" data-view={sourceVisible ? 'source' : 'form'} data-inputs={slotEditor ? 'slots' : undefined}>
-      <section className="confirm-section generation-review-input-section" aria-label="Inputs">
-        <span className="confirm-section-label">Inputs</span>
+      <section className="dock-section generation-review-input-section" aria-label="Inputs">
+        <span className="dock-section-label">Inputs</span>
         {slotEditor && <small className="generation-review-input-hint">drag from the board or tap +</small>}
         {slotEditor ? (
           <GenerationInputSlots busy={busy} editor={slotEditor} onSelectSource={onSelectSource} />
@@ -475,10 +475,10 @@ export function GenerationBody({
         {inputFooter}
       </section>
 
-      <div className="confirm-section generation-review-editor" hidden={sourceVisible === true}>
+      <div className="dock-section generation-review-editor" hidden={sourceVisible === true}>
         <section className="generation-review-model-section" aria-label="Model">
           <label className="generation-review-model-field">
-            <span className="confirm-section-label">Model</span>
+            <span className="dock-section-label">Model</span>
             <select
               aria-label="Generation model"
               value={draft.action.family.id}
@@ -497,7 +497,7 @@ export function GenerationBody({
             </select>
           </label>
           <label>
-            <span className="confirm-section-label">Provider</span>
+            <span className="dock-section-label">Provider</span>
             <select
               aria-label="Generation provider"
               value={draft.action.id}
@@ -513,7 +513,7 @@ export function GenerationBody({
           </label>
           {typeOptions.length > 1 && (
             <label>
-              <span className="confirm-section-label">Type</span>
+              <span className="dock-section-label">Type</span>
               <select
                 aria-label="Generation type"
                 value={currentType?.value ?? ''}
@@ -574,7 +574,7 @@ export function GenerationBody({
 
         {voiceControl && voiceCatalog && (
           <section className="generation-review-voice-section" aria-label="Voice">
-            <span className="confirm-section-label">Voice</span>
+            <span className="dock-section-label">Voice</span>
             {showVoicePicker && (
               <div
                 className="generation-review-voices"
@@ -618,7 +618,7 @@ export function GenerationBody({
 
         {draft.action.prompt !== null && <section className="generation-review-prompt-section" aria-label="Prompt">
           {promptEditor ?? <div className="generation-review-prompt-field">
-            <div className="confirm-section-heading">
+            <div className="dock-section-heading">
               <span>Prompt</span>
               {promptHistory && <PromptHistoryControls history={promptHistory} disabled={busy} />}
             </div>
@@ -653,8 +653,8 @@ export function GenerationBody({
       </div>
 
       {sourceVisible && (
-        <section className="confirm-section generation-review-dolt-section" aria-label="Dolt source">
-          <div className="confirm-section-heading">
+        <section className="dock-section generation-review-dolt-section" aria-label="Dolt source">
+          <div className="dock-section-heading">
             <span>Dolt source</span>
             <strong>cells · {doltColumnCount} columns</strong>
           </div>

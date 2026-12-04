@@ -86,7 +86,7 @@ function TimelineHead({
 }) {
   return (
     <div className="cut-review-timeline-head">
-      <span className="confirm-section-label">Source · {formatSplitTimestamp(durationSeconds)} · {Number(fps.toFixed(2))} fps</span>
+      <span className="dock-section-label">Source · {formatSplitTimestamp(durationSeconds)} · {Number(fps.toFixed(2))} fps</span>
       <span className="cut-review-timeline-spacer" />
       <button
         type="button"

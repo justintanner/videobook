@@ -95,7 +95,7 @@ function SettingsGroup({ section, heading, summary, expanded, onToggle, children
   const open = heading !== 'toggle' || expanded
   return (
     <section className="subtitles-group" data-section={section} aria-label={SECTION_NAMES[section]}>
-      {heading === 'label' && <span className="confirm-section-label">{SECTION_TITLES[section]}</span>}
+      {heading === 'label' && <span className="dock-section-label">{SECTION_TITLES[section]}</span>}
       {heading === 'toggle' && (
         <button type="button" className="subtitles-group-toggle" aria-expanded={expanded} aria-controls={expanded ? bodyId : undefined} onClick={onToggle}>
           <span className="subtitles-group-title">{SECTION_TITLES[section]}</span>
@@ -229,13 +229,13 @@ function PositionControls({ document, disabled, phraseTarget, positionTarget, se
           </span>
         </div>
       </SettingRow>
-      <div className="confirm-actions-row subtitles-position-actions">
+      <div className="dock-actions-row subtitles-position-actions">
         <button type="button" disabled={disabled || !position.explicit} onClick={() => setPosition(null, null)}>
           {phraseTarget ? 'Use all-phrase position' : 'Automatic'}
         </button>
         <Toggle label="Safe-area guides" checked={guides} disabled={false} onChange={onGuides} />
       </div>
-      {waiting && <p className="confirm-help">Select a phrase in the transcript or drag one in the preview.</p>}
+      {waiting && <p className="dock-help">Select a phrase in the transcript or drag one in the preview.</p>}
       <SettingRow label="Frame">
         <Segmented
           label="Output aspect ratio"
@@ -268,7 +268,7 @@ function TimingControls({ style, estimated, disabled, setStyle }: { style: Capti
           onChange={(event) => setStyle({ offsetMs: Number(event.target.value) }, 'offset')}
         />
       </SettingRow>
-      {estimated && <p className="confirm-help">Translated subtitles use estimated word timing, so words are not highlighted one by one.</p>}
+      {estimated && <p className="dock-help">Translated subtitles use estimated word timing, so words are not highlighted one by one.</p>}
     </>
   )
 }
@@ -297,13 +297,13 @@ function FacesControls({ style, disabled, regionsStatus, setStyle, onAnalyzeRegi
         <Toggle label="Avoid faces" checked={style.avoidFaces} disabled={disabled} onChange={(avoidFaces) => setStyle({ avoidFaces })} />
         <Toggle label="Avoid on-screen text" checked={style.avoidText} disabled={disabled} onChange={(avoidText) => setStyle({ avoidText })} />
       </div>
-      {regionsStatus === 'unavailable' && <p className="confirm-help">Add OPENAI_API_KEY to detect faces and text; subtitles still work without it.</p>}
+      {regionsStatus === 'unavailable' && <p className="dock-help">Add OPENAI_API_KEY to detect faces and text; subtitles still work without it.</p>}
       {(regionsStatus === 'missing' || regionsStatus === 'failed') && (
-        <div className="confirm-actions-row">
+        <div className="dock-actions-row">
           <button type="button" disabled={disabled} onClick={onAnalyzeRegions}>Check frames for faces and text (OpenAI)</button>
         </div>
       )}
-      {(regionsStatus === 'queued' || regionsStatus === 'running') && <p className="confirm-help" role="status">Checking frames for faces and text…</p>}
+      {(regionsStatus === 'queued' || regionsStatus === 'running') && <p className="dock-help" role="status">Checking frames for faces and text…</p>}
     </>
   )
 }

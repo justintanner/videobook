@@ -59,8 +59,8 @@ export function SplitOutput({
 }: SplitOutputProps) {
   return (
     <section className="confirm-split-output" aria-label="Output">
-      <span className="confirm-section-label">Output</span>
-      <div className="confirm-segmented" role="group" aria-label="Output mode">
+      <span className="dock-section-label">Output</span>
+      <div className="dock-segmented" role="group" aria-label="Output mode">
         {OUTPUT_MODES.map(([mode, label]) => (
           <button
             key={mode}
@@ -74,7 +74,7 @@ export function SplitOutput({
         ))}
       </div>
       {outputMode !== 'all' && (
-        <div className="confirm-segmented" role="radiogroup" aria-label="Destination">
+        <div className="dock-segmented" role="radiogroup" aria-label="Destination">
           {DESTINATIONS.map(([value, label]) => (
             <button
               key={value}
@@ -89,7 +89,7 @@ export function SplitOutput({
         </div>
       )}
       {result && <SplitResultStats result={result} />}
-      {summary && <p className="confirm-help">{summary}</p>}
+      {summary && <p className="dock-help">{summary}</p>}
       {children}
     </section>
   )

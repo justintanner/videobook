@@ -322,16 +322,16 @@ describe('graphics editor in the composer', () => {
 
   it('spans the dock without the chat log: one header row, the look left of a tall preview, the inspector right of it and a full-width timeline that scrubs and trims, with the handle in the Credit field', async () => {
     await expect.poll(() => field('Headline').inputValue()).toBe(THAI_TITLE)
-    expect(await page.locator('.command-composer-dock-bar').isVisible()).toBe(false)
+    expect(await page.locator('.command-composer-chat-head').count()).toBe(0)
     expect(await sheet().locator('.confirm-sheet-foot').isVisible()).toBe(true)
-    const head = (await sheet().locator('.confirm-sheet-head').boundingBox())!
-    expect(head.height).toBeLessThanOrEqual(57)
+    const head = (await sheet().locator('.dock-header').boundingBox())!
+    expect(head.height).toBeLessThanOrEqual(49)
     for (const locator of [sheet().getByRole('button', { name: 'Undo', exact: true }), sheet().getByRole('button', { name: /^Close/ })]) {
       const button = (await locator.boundingBox())!
       expect(button.y).toBeGreaterThanOrEqual(head.y)
       expect(button.y + button.height).toBeLessThanOrEqual(head.y + head.height)
     }
-    expect(await sheet().locator('.confirm-sheet-head .section-label').isVisible()).toBe(true)
+    expect(await sheet().locator('.dock-header .dock-kind').isVisible()).toBe(true)
 
     const sheetBox = (await sheet().boundingBox())!
     const dock = (await page.locator('.command-composer').boundingBox())!
@@ -528,7 +528,7 @@ describe('graphics editor in the composer', () => {
     const notebookCells = (await call<NotebookWire>('get_notebook', { notebook_id: notebookId })).cells
     const secondCellId = notebookCells.find((cell) => cell.output_artifact_id === secondId)!.id
     const opened = async (label: string) => {
-      await expect.poll(async () => (await sheet().locator('.confirm-sheet-head').textContent()) ?? '', { timeout: testBudget(30_000) }).toContain(label)
+      await expect.poll(async () => (await sheet().locator('.dock-header').textContent()) ?? '', { timeout: testBudget(30_000) }).toContain(label)
       await expect.poll(() => field('Headline').isEnabled(), { timeout: testBudget(30_000) }).toBe(true)
     }
     const editThenOpen = async (text: string, cellId: string) => {

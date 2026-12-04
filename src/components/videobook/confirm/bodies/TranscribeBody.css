@@ -87,7 +87,7 @@
   display: none;
 }
 
-.confirm-stage.confirm-transcribe-empty {
+.dock-stage.confirm-transcribe-empty {
   align-content: center;
   gap: 6px;
   border-style: dashed;
@@ -164,7 +164,7 @@
   flex-direction: column;
 }
 
-.confirm-transcribe-options > .confirm-section-label {
+.confirm-transcribe-options > .dock-section-label {
   margin-bottom: 8px;
 }
 
@@ -383,7 +383,7 @@
     display: contents;
   }
 
-  .confirm-transcribe-clip-head > .confirm-section-label,
+  .confirm-transcribe-clip-head > .dock-section-label,
   .confirm-transcribe-pick-rest,
   .confirm-transcribe-empty > small,
   .confirm-transcribe-preset-rest,
@@ -401,7 +401,7 @@
     border-radius: 10px;
   }
 
-  .confirm-stage.confirm-transcribe-stage {
+  .dock-stage.confirm-transcribe-stage {
     grid-area: stage;
     width: 112px;
     height: 63px;
@@ -433,7 +433,7 @@
     background: #06110b;
   }
 
-  .confirm-transcribe-options > .confirm-section-label + .confirm-transcribe-option {
+  .confirm-transcribe-options > .dock-section-label + .confirm-transcribe-option {
     border-radius: 10px 10px 0 0;
   }
 

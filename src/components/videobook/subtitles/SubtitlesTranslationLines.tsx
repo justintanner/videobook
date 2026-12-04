@@ -66,8 +66,8 @@ export function SubtitlesTranslationLines({ document, progress, disabled, busy, 
 
   return (
     <div className="subtitles-lines" role="group" aria-label="Translated lines">
-      <span className="confirm-section-label">Translated lines</span>
-      {lines.length === 0 && <p className="confirm-help">Show a translation under each phrase, without word highlighting.</p>}
+      <span className="dock-section-label">Translated lines</span>
+      {lines.length === 0 && <p className="dock-help">Show a translation under each phrase, without word highlighting.</p>}
       {lines.map((line, index) => {
         const name = subtitleLanguageName(line.language)
         const status = lineStatus(progress.find((candidate) => candidate.language === line.language))
@@ -94,11 +94,11 @@ export function SubtitlesTranslationLines({ document, progress, disabled, busy, 
                 onChange={(event) => update(index, { scale: Number(event.target.value) }, `translation-scale:${index}`)}
               />
             </SettingRow>
-            {status && <p className={status.tone === 'error' ? 'confirm-field-error' : 'confirm-help'} role={translating ? 'status' : undefined}>{status.text}</p>}
+            {status && <p className={status.tone === 'error' ? 'dock-field-error' : 'dock-help'} role={translating ? 'status' : undefined}>{status.text}</p>}
           </div>
         )
       })}
-      <div className="confirm-actions-row">
+      <div className="dock-actions-row">
         {lines.length < MAX_CAPTION_TRANSLATIONS && addable.length > 0 && (
           <button type="button" disabled={disabled} onClick={add}>Add a translated line</button>
         )}

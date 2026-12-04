@@ -10,6 +10,8 @@ const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'ut
 const postsCss = readFileSync(new URL('../../src/components/videobook/Posts.css', import.meta.url), 'utf8')
 const wired = readFileSync(new URL('../../src/components/videobook/NotebookWired.css', import.meta.url), 'utf8')
 const generationCss = readFileSync(new URL('../../src/components/videobook/confirm/bodies/GenerationBody.css', import.meta.url), 'utf8')
+const dockStandardCss = readFileSync(new URL('../../src/components/videobook/dock/dock-standard.css', import.meta.url), 'utf8')
+const dockHeaderCss = readFileSync(new URL('../../src/components/videobook/dock/DockHeader.css', import.meta.url), 'utf8')
 
 function braceBlock(source: string, openAt: number): string {
   const bodyStart = source.indexOf('{', openAt)
@@ -391,12 +393,12 @@ describe('notebook chrome tokens', () => {
     expect(css).not.toContain('notebook-subject-panel[data-collapsed')
   })
 
-  it('gives the inspector and history chrome one 40px header row', () => {
+  it('gives every docked panel one 48px header row from the dock tokens', () => {
     const composer = rule(css, '.command-composer')
     expect(declaration(composer, '--dock-h')).toBe('min(560px, 56dvh)')
-    expect(declaration(composer, '--dock-header-h')).toBe('40px')
-    expect(declaration(rule(css, '.composer-notebook-dock.inspector > header'), 'height'))
-      .toBe('var(--dock-header-h, 40px)')
+    expect(composer).not.toContain('--dock-header-h')
+    expect(declaration(rule(dockStandardCss, ':root'), '--dock-header-h')).toBe('48px')
+    expect(declaration(rule(dockHeaderCss, '.dock-header'), 'min-height')).toBe('var(--dock-header-h, 48px)')
     expect(css).toContain(
       '--media-row-h: calc(var(--dock-h, 560px) - var(--dock-header-h, 40px) - 24px)',
     )
@@ -405,12 +407,13 @@ describe('notebook chrome tokens', () => {
     expect(fullscreen).not.toContain('<ComposerHistoryControls />')
   })
 
-  it('gives the dock close one class both panels wear', () => {
-    const close = rule(css, '.composer-dock-close')
-    expect(pixelCount(declaration(close, 'width'))).toBe(30)
-    expect(pixelCount(declaration(close, 'height'))).toBe(30)
-    expect(css).not.toContain('.inspector-dock-close')
+  it('gives every docked panel the same Close, far right in its own header', () => {
+    const close = rule(dockHeaderCss, '.dock-close')
+    expect(pixelCount(declaration(close, 'height'))).toBe(32)
+    expect(css).not.toContain('.composer-dock-close')
+    expect(css).not.toContain('.command-composer-dock-bar')
     expect(app).toMatch(/<ComposerDockClose\s/)
+    expect(app).toMatch(/<DockHeader\s/)
   })
 
   it('overrides only the gutter token at the 720px breakpoint', () => {

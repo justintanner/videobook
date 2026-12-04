@@ -1,3 +1,5 @@
+import type { DockTone } from './dock-chrome'
+
 export const CONFIRM_SHEET_COMPACT_MAX_WIDTH_PX = 600
 
 export const CONFIRM_SHEET_COMPACT_QUERY = `(max-width: ${CONFIRM_SHEET_COMPACT_MAX_WIDTH_PX}px)`
@@ -28,9 +30,7 @@ export function confirmSheetEffectInHeader(chrome: ConfirmSheetChrome): boolean 
   return !chrome.narrow && !chrome.compact
 }
 
-export type ConfirmSheetTone = 'video' | 'image' | 'audio' | 'post' | 'review' | 'neutral'
-
-const TONE_BY_KIND: Readonly<Record<string, ConfirmSheetTone>> = {
+const TONE_BY_KIND: Readonly<Record<string, DockTone>> = {
   'auto-edit': 'video',
   frame: 'image',
   generation: 'video',
@@ -43,7 +43,7 @@ const TONE_BY_KIND: Readonly<Record<string, ConfirmSheetTone>> = {
   'video-cleanup': 'image',
 }
 
-export function confirmSheetTone(kind: string): ConfirmSheetTone {
+export function confirmSheetTone(kind: string): DockTone {
   return TONE_BY_KIND[kind] ?? 'neutral'
 }
 

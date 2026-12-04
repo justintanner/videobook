@@ -18,7 +18,7 @@ export function SubtitlesQuickPanel({ document, positionTarget, selectedPhraseId
   return (
     <div className="subtitles-quick">
       <div className="subtitles-quick-history">{history}</div>
-      <span className="confirm-section-label">Style</span>
+      <span className="dock-section-label">Style</span>
       <Segmented
         label="Subtitle style"
         value={document.style.preset}
@@ -28,9 +28,9 @@ export function SubtitlesQuickPanel({ document, positionTarget, selectedPhraseId
         stacked
         onChange={(preset) => onEdit([{ op: 'set_style', style: { preset } }])}
       />
-      <span className="confirm-section-label">Position</span>
+      <span className="dock-section-label">Position</span>
       <span className="subtitles-quick-position">{`${Math.round(position.value * 100)}% · drag`}</span>
-      <p className="confirm-help">Drag the caption up or down on the video.</p>
+      <p className="dock-help">Drag the caption up or down on the video.</p>
     </div>
   )
 }

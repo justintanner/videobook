@@ -45,14 +45,13 @@ describe('music dock view after soundtrack apply', () => {
 })
 
 describe('composer dock height at 900px-tall viewports', () => {
-  it('keeps the dock inside 56dvh and spends the header merge on the media row', () => {
-    expect(COMPOSER_DOCK_HEADER_PX).toBe(40)
+  it('keeps the dock inside 56dvh and gives the media row what the 48px header leaves', () => {
+    expect(COMPOSER_DOCK_HEADER_PX).toBe(48)
     expect(COMPOSER_DOCK_MAX_PX).toBe(560)
     expect(COMPOSER_DOCK_MAX_DVH).toBe(56)
     expect(composerDockHeightPx(900)).toBe(504)
     expect(composerDockHeightPx(900)).toBeLessThanOrEqual(0.56 * 900)
     expect(composerDockHeightPx(1200)).toBe(560)
-    expect(composerMediaRowHeightPx(900)).toBe(440)
-    expect(composerMediaRowHeightPx(900)).toBeGreaterThan(426)
+    expect(composerMediaRowHeightPx(900)).toBe(432)
   })
 })

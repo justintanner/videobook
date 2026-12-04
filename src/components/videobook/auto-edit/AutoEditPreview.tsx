@@ -400,13 +400,13 @@ export function AutoEditPreview({
           </filter>
         </defs>
       </svg>
-      <div className="auto-edit-mode confirm-segmented" role="group" aria-label="Preview mode">
+      <div className="auto-edit-mode dock-segmented" role="group" aria-label="Preview mode">
         <button type="button" aria-pressed={mode === 'plan'} title="Play the edit" onClick={() => onModeChange('plan')}>Edit</button>
         <button type="button" aria-pressed={mode === 'source'} title="Play the source clip" onClick={() => onModeChange('source')}>Source</button>
       </div>
       <div className="auto-edit-stage-frame">
         <div
-          className="auto-edit-stage confirm-stage"
+          className="auto-edit-stage dock-stage"
           style={stageStyle}
           data-playing={playing ? 'true' : 'false'}
           onClick={handleStageClick}

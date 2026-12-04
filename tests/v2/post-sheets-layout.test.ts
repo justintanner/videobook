@@ -169,7 +169,7 @@ describe('Post to X sheet layout', () => {
   })
 
   it('picks publish timing and orientation from segmented controls', () => {
-    expect(html).toContain('<fieldset class="confirm-segmented" aria-label="Publish timing"><button type="button" aria-pressed="true">Now</button><button type="button" aria-pressed="false">Schedule</button></fieldset>')
+    expect(html).toContain('<fieldset class="dock-segmented" aria-label="Publish timing"><button type="button" aria-pressed="true">Now</button><button type="button" aria-pressed="false">Schedule</button></fieldset>')
     expect(html).toContain('aria-label="Video orientation"><button type="button" aria-pressed="false">Keep source</button><button type="button" aria-pressed="true">Portrait</button>')
   })
 

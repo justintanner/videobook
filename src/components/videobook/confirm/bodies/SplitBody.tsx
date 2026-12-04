@@ -126,7 +126,7 @@ export function SplitBody({
     >
       {splitView && (
         <div className="confirm-split-piece-list">
-          <span className="confirm-section-label">Pieces</span>
+          <span className="dock-section-label">Pieces</span>
           {pieces}
           <PieceActions editor={editor} withCut />
         </div>
@@ -141,7 +141,7 @@ export function SplitBody({
       frameStep={editor.frameStep}
       head={splitView ? null : (
         <div className="confirm-split-timeline-head">
-          <span className="confirm-section-label">Pieces</span>
+          <span className="dock-section-label">Pieces</span>
           <PieceActions editor={editor} withCut={false} />
         </div>
       )}

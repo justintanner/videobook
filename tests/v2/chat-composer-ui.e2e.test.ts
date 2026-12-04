@@ -1481,7 +1481,7 @@ describe('chat composer browser flow', () => {
 
     const detailCell = notebookCellNode(page, reviewGenerationCellId)
     await detailCell.click()
-    await page.locator('.command-composer .inspector-cell-title').waitFor({ state: 'visible' })
+    await page.locator('.command-composer .inspector > .dock-header').waitFor({ state: 'visible' })
     await wait(250)
     const detailInspectorBox = await page.locator('.command-composer .inspector').boundingBox()
     const scrollBox = await page.locator('.notebook-horizontal-scroll').boundingBox()
@@ -2840,7 +2840,7 @@ describe('chat composer browser flow', () => {
     // editable identity field of its own.
     expect(await inspector.locator('header input, header textarea').count()).toBe(0)
 
-    const inputsHeading = inspector.locator('.generation-review-input-section > .confirm-section-label')
+    const inputsHeading = inspector.locator('.generation-review-input-section > .dock-section-label')
     const promptHeading = inspector.locator('.inspector-prompt-header h3')
     const headingStyles = async (selector: typeof inputsHeading) => await selector.evaluate(
       (element) => {
@@ -2970,7 +2970,7 @@ describe('chat composer browser flow', () => {
       expect(await review.getByText('This request changes the current book').count()).toBe(0)
       const content = review.locator('.confirm-routed')
       expect(await content.count()).toBe(1)
-      const urlSetting = review.locator('.confirm-setting-wide')
+      const urlSetting = review.locator('.dock-setting-wide')
       expect(await urlSetting.locator('dd').textContent()).toBe(url)
       expect(await urlSetting.evaluate((element) =>
         window.getComputedStyle(element).gridColumnEnd)).toBe('-1')
@@ -3490,7 +3490,7 @@ describe('chat composer browser flow', () => {
     const composer = page.locator('.command-composer')
     await page.getByLabel('Start voice conversation').click()
     await page.getByLabel('Voice activity').waitFor({ state: 'visible' })
-    await page.getByLabel('Collapse chat', { exact: true }).click()
+    await page.locator('[data-composer-dock-hide]').click()
     await expect.poll(() => composer.getAttribute('data-voice-phase')).toBe('off')
     let release = () => undefined as void
     const held = new Promise<void>(resolve => { release = resolve })
@@ -3757,7 +3757,7 @@ describe('chat composer browser flow', () => {
     const history = page.locator('[data-testid="composer-history"]')
     const historyBox = await history.boundingBox()
     const rowBox = await chatHead.boundingBox()
-    expect(await composer.locator('.command-composer-dock-bar .composer-dock-close').count()).toBe(1)
+    expect(await composer.locator('.command-composer-chat-head [data-composer-dock-hide]').count()).toBe(1)
     expect(await composer.locator('.composer-history-close, .voice-captions-toggle svg').count()).toBe(0)
     await chatHead.click()
     const chatBody = chatRow.locator('.mcp-call-body')
@@ -4785,8 +4785,8 @@ describe('chat composer browser flow', () => {
     await menu.getByRole('menuitem', { name: 'Edit cell' }).click()
 
     const inspector = page.locator('.composer-notebook-dock.inspector')
-    await inspector.locator('.inspector-cell-title').waitFor({ state: 'visible' })
-    const actions = inspector.locator('.inspector-header-actions')
+    await inspector.locator('.dock-header').waitFor({ state: 'visible' })
+    const actions = inspector.locator('.dock-header')
     expect(await actions.getByRole('button', { name: 'Split video' }).count()).toBe(0)
     expect(await actions.getByRole('button', { name: 'View generations' }).count()).toBe(0)
 

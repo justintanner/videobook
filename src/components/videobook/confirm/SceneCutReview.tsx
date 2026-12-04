@@ -48,7 +48,7 @@ function ReviewProgress({ done, total }: { done: number; total: number }) {
 function CutList({ review }: { review: SceneCutReviewModel }) {
   return (
     <nav className="cut-review-list" aria-label="Detected cuts">
-      <span className="confirm-section-label">Detected cuts</span>
+      <span className="dock-section-label">Detected cuts</span>
       <ReviewProgress {...review.progress} />
       <ol>
         {review.rows.map((row) => {
@@ -123,7 +123,7 @@ function CutStage({ mediaUrl, review, sourceDurationSeconds }: {
   return (
     <section className="cut-review-stage" aria-label="Cut point">
       <div className="cut-review-title">
-        <span className="confirm-section-label">Cut {review.currentIndex + 1}</span>
+        <span className="dock-section-label">Cut {review.currentIndex + 1}</span>
         <strong>{time}</strong>
         <span className="cut-review-chip">{cutChip(review.currentRow, false)}</span>
       </div>
@@ -150,7 +150,7 @@ function CutDecision({ mediaUrl, review, sourceDurationSeconds }: {
   const current = review.current
   return (
     <aside className="cut-review-decide" aria-label="Decision">
-      <span className="confirm-section-label">Play across the cut</span>
+      <span className="dock-section-label">Play across the cut</span>
       {current !== null && (
         <SegmentLoopTile
           label="±1s"

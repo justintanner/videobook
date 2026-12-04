@@ -83,7 +83,7 @@ function between(html: string, open: string, close: string): string {
 describe('video graphics remover sheet', () => {
   it('lays the stage, its time windows and the settings out like the canvas', () => {
     const html = sheet()
-    expect(html).toContain('class="cleanup-stage confirm-stage"')
+    expect(html).toContain('class="cleanup-stage dock-stage"')
     expect(html).toContain('aria-label="Draw removal regions"')
     expect(html).toContain('role="group" aria-label="Region time windows"')
     expect(html).toContain('aria-label="Playback position"')
@@ -91,10 +91,10 @@ describe('video graphics remover sheet', () => {
     expect(html.match(/class="cleanup-handle"/g)).toHaveLength(8)
     expect(html).toContain('aria-pressed="true"><b aria-hidden="true">1</b>Region 1 <span>whole clip</span></button>')
     expect(html).toContain('<b aria-hidden="true">2</b>Region 2 <span>2.00–8.50s</span></button>')
-    expect(html).toMatch(/<div class="confirm-segmented" role="group" aria-labelledby="[^"]+"><button type="button" aria-pressed="true">Local AI · LaMa<\/button><button type="button" aria-pressed="false">Fast fill<\/button><\/div>/)
+    expect(html).toMatch(/<div class="dock-segmented" role="group" aria-labelledby="[^"]+"><button type="button" aria-pressed="true">Local AI · LaMa<\/button><button type="button" aria-pressed="false">Fast fill<\/button><\/div>/)
     expect(html).toContain('aria-label="Delete region"')
     expect(html).toContain('Add region</button>')
-    expect(html).toContain('<label class="confirm-field">Left (%)<input')
+    expect(html).toContain('<label class="dock-field">Left (%)<input')
     expect(html).toContain('<strong>155 × 87 pixels</strong>')
     expect(html).toMatch(/<span class="confirm-sheet-cost"><strong>Free<\/strong><span>· local<\/span><\/span>/)
     expect(html).not.toContain('>Stop</button>')
@@ -111,7 +111,7 @@ describe('video graphics remover sheet', () => {
     expect(between(blocked, '<footer', '</footer>')).toContain('Download the local models or choose Fast fill.')
 
     const failed = sheet({ error: 'Found more than 80 text regions. Trim the clip or mark the regions manually.' })
-    expect(failed).toContain('<p class="confirm-field-error" role="alert">Found more than 80 text regions.')
+    expect(failed).toContain('<p class="dock-field-error" role="alert">Found more than 80 text regions.')
     expect(failed).toContain('>Repair local models</button>')
   })
 

@@ -90,7 +90,7 @@ describe('workspace action launcher with real endpoints', () => {
   }
 
   async function applySheet(label: 'Run action'): Promise<void> {
-    const apply = page.locator('.command-composer .confirm-sheet-apply')
+    const apply = page.locator('.command-composer .dock-primary')
     await expect.poll(() => apply.textContent(), { timeout: MCP_ROUNDTRIP_MS }).toContain(label)
     await expect.poll(() => apply.isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
     await apply.click()
@@ -377,7 +377,7 @@ describe('workspace action launcher with real endpoints', () => {
         continue
       }
       await page.locator(`form#workspace-action-form[data-action-id="${action.id}"]`).waitFor()
-      expect(await page.locator('.command-composer .confirm-sheet-apply').textContent(), action.id).toBe(APPLY_LABELS[action.id] ?? 'Run action ↵')
+      expect(await page.locator('.command-composer .dock-primary').textContent(), action.id).toBe(APPLY_LABELS[action.id] ?? 'Run action ↵')
       await page.getByRole('button', { name: 'All actions', exact: true }).click()
     }
     expect(browserErrors).toEqual([])
@@ -501,8 +501,8 @@ describe('workspace action launcher with real endpoints', () => {
     const before = JSON.stringify(await call('list_jobs'))
     const cost = page.locator('.workspace-action-review strong')
     await expect.poll(() => cost.textContent(), { timeout: MCP_ROUNDTRIP_MS }).toMatch(/^(?:Estimated cost: \$\d+\.\d{4}|Cost estimate unavailable)$/u)
-    expect(await page.locator('.command-composer .confirm-sheet-apply').textContent()).toBe('Run action ↵')
-    expect(await page.locator('.command-composer .confirm-sheet-apply').isEnabled()).toBe(true)
+    expect(await page.locator('.command-composer .dock-primary').textContent()).toBe('Run action ↵')
+    expect(await page.locator('.command-composer .dock-primary').isEnabled()).toBe(true)
     expect(JSON.stringify(await call('list_jobs'))).toBe(before)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: '/tmp/videobook-actions-provider-review.png' })
@@ -971,7 +971,7 @@ describe('built-in sound preview and apply without provider credentials', () => 
       await sheet.getByRole('button', { name: 'Stop Riser', exact: true }).click()
       expect(await sheet.getByRole('button', { name: 'Preview Riser', exact: true }).count()).toBe(1)
       await sounds.selectOption('zoom_in')
-      await page.locator('.command-composer .confirm-sheet-apply').click()
+      await page.locator('.command-composer .dock-primary').click()
       await expect.poll(() => sheet.locator('.workspace-action-result').textContent(), { timeout: testBudget(60_000) }).toContain('completed')
       await expect.poll(status, { timeout: testBudget(60_000) }).toBe('ready')
       const response = await fetch(`${origin}/files/${bookId}/${assetId}/original.mp4`)
@@ -1111,7 +1111,7 @@ describe('local zoom picked on the Actions sheet preview', () => {
       }).toBe(true)
       await page.screenshot({ path: '/tmp/videobook-zoom-desktop.png' })
 
-      await page.locator('.command-composer .confirm-sheet-apply').click()
+      await page.locator('.command-composer .dock-primary').click()
       await expect.poll(() => sheet.locator('.workspace-action-result').textContent(), { timeout: testBudget(120_000) }).toContain('completed')
       await expect.poll(status, { timeout: testBudget(60_000) }).toBe('ready')
       const response = await fetch(`${origin}/files/${bookId}/${assetId}/original.mp4`)

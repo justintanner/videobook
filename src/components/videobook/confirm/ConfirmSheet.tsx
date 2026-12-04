@@ -6,8 +6,9 @@ import {
   confirmSheetStatus,
   type ConfirmValidation,
 } from '@/videobook/confirm-validation'
-import { confirmSheetTone, type ConfirmSheetTone } from '@/videobook/confirm-sheet-chrome'
-import { ConfirmSheetActions, ConfirmSheetWideApply } from './ConfirmSheetActions'
+import { confirmSheetTone } from '@/videobook/confirm-sheet-chrome'
+import type { DockTone } from '@/videobook/dock-chrome'
+import { ConfirmSheetApply, ConfirmSheetWideApply } from './ConfirmSheetActions'
 import { ConfirmSheetFooter } from './ConfirmSheetFooter'
 import { ConfirmSheetHeader } from './ConfirmSheetHeader'
 import type { ConfirmSheetEffect } from './ConfirmSheetHints'
@@ -35,7 +36,7 @@ interface ConfirmSheetProps {
   secondaryActions?: ReactNode
   tag: string
   title: string
-  tone?: ConfirmSheetTone
+  tone?: DockTone
   validation: ConfirmValidation
 }
 
@@ -105,7 +106,7 @@ export function ConfirmSheet({
   return (
     <aside
       ref={sheetRef}
-      className={`confirm-sheet confirm-sheet-${kind}${compact ? ' confirm-sheet-compact' : ''}`}
+      className={`confirm-sheet confirm-sheet-${kind} dock-panel${compact ? ' confirm-sheet-compact' : ''}`}
       style={reviewHeight === null ? undefined : { '--confirm-review-height': `${reviewHeight}px` } as CSSProperties}
       role="dialog"
       aria-label={ariaLabel}
@@ -114,9 +115,7 @@ export function ConfirmSheet({
       onKeyDown={onKeyDown}
     >
       <ConfirmSheetHeader
-        actions={compact ? null : (
-          <ConfirmSheetActions {...applyProps} cancelLabel={cancelLabel} onCancel={onCancel} />
-        )}
+        apply={compact ? null : <ConfirmSheetApply {...applyProps} />}
         address={address}
         busy={busy}
         cancelLabel={cancelLabel}

@@ -118,7 +118,7 @@ function BoundCard({ bound, editor }: { bound: SplitBound; editor: SplitEditor }
 
 function ValidationError({ message }: { message: string | null }) {
   if (!message) return null
-  return <p className="confirm-field-error" role="alert">{message}</p>
+  return <p className="dock-field-error" role="alert">{message}</p>
 }
 
 export function SplitBounds({ editor }: { editor: SplitEditor }) {
@@ -149,7 +149,7 @@ function BoundStepper({ bound, editor, step }: { bound: SplitBound; editor: Spli
       data-focused={editor.focusedBound === bound || undefined}
     >
       <span className="confirm-split-bound-name">{name}</span>
-      <div className="confirm-stepper">
+      <div className="dock-stepper">
         <button
           type="button"
           aria-label={`${name} earlier`}
@@ -185,7 +185,7 @@ export function SplitBoundsCompact({ editor }: { editor: SplitEditor }) {
     <section className="confirm-split-bounds confirm-split-bounds-compact" aria-label="Cut points">
       <div className="confirm-split-step">
         <span>Step</span>
-        <div className="confirm-segmented" role="group" aria-label="Step size">
+        <div className="dock-segmented" role="group" aria-label="Step size">
           {options.map((option) => (
             <button
               key={option.label}
@@ -204,7 +204,7 @@ export function SplitBoundsCompact({ editor }: { editor: SplitEditor }) {
       </div>
       <div className="confirm-split-move">
         <span className="confirm-split-bound-name">MOVE</span>
-        <div className="confirm-stepper">
+        <div className="dock-stepper">
           <button
             type="button"
             aria-label="Move piece earlier"

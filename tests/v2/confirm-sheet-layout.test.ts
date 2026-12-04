@@ -8,6 +8,8 @@ import { ConfirmSheetFooter } from '@/components/videobook/confirm/ConfirmSheetF
 import { ConfirmSheetHeader } from '@/components/videobook/confirm/ConfirmSheetHeader'
 
 const css = readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8')
+const headerCss = readFileSync(new URL('../../src/components/videobook/dock/DockHeader.css', import.meta.url), 'utf8')
+const standardCss = readFileSync(new URL('../../src/components/videobook/dock/dock-standard.css', import.meta.url), 'utf8')
 const effect = { label: 'Queues 1 job · new cell', tone: 'default' } as const
 
 function sheet(props: Record<string, unknown> = {}): string {
@@ -27,22 +29,21 @@ function sheet(props: Record<string, unknown> = {}): string {
   } as never))
 }
 
-function rule(selector: string): string {
-  const openAt = css.indexOf(`${selector} {`)
+function rule(source: string, selector: string): string {
+  const text = `\n\n${source}`
+  const openAt = text.indexOf(`\n\n${selector} {`)
   expect(openAt, selector).toBeGreaterThan(-1)
-  return css.slice(openAt, css.indexOf('\n}', openAt))
+  return text.slice(openAt + 2, text.indexOf('\n}', openAt + 2))
 }
 
-function mediaBlock(query: string, after: string): string {
-  const from = css.indexOf(after)
-  expect(from, after).toBeGreaterThan(-1)
-  const openAt = css.indexOf(`@media ${query} {`, from)
-  expect(openAt, query).toBeGreaterThan(-1)
-  return css.slice(openAt, css.indexOf('\n}\n', openAt))
+function mediaBlock(source: string, query: string): string {
+  const blocks = source.split(`@media ${query} {`).slice(1)
+  expect(blocks.length, query).toBeGreaterThan(0)
+  return blocks.map((block) => block.slice(0, block.indexOf('\n}\n'))).join('\n')
 }
 
 function section(html: string, tag: 'header' | 'footer'): string {
-  const open = html.indexOf(`<${tag} class="confirm-sheet-`)
+  const open = html.indexOf(tag === 'header' ? '<header class="dock-header' : '<footer class="confirm-sheet-')
   const close = html.indexOf(`</${tag}>`, open)
   expect(open, tag).toBeGreaterThan(-1)
   return html.slice(open, close)
@@ -58,19 +59,21 @@ function inOrder(html: string, parts: string[]): void {
 }
 
 describe('confirm sheet layout', () => {
-  it('keeps the identity and both decisions on one line, Cancel before Apply', () => {
+  it('keeps the identity on one line with Apply before Cancel, so the dismiss control stays far right', () => {
     const head = section(sheet(), 'header')
     inOrder(head, [
-      'confirm-sheet-badge confirm-sheet-badge-video',
+      'dock-badge dock-badge-video',
       '>GENERATION<',
       '>Animate the image at @a1.</h2>',
-      'confirm-sheet-address',
+      'class="dock-address"',
       'Queues 1 job · new cell',
-      'Cancel <kbd>Esc</kbd>',
-      'class="confirm-sheet-apply"',
+      'class="dock-primary"',
+      'class="dock-close"',
     ])
     expect(head).toContain('form="command-composer-form"')
-    expect(head).not.toContain('confirm-sheet-close')
+    expect(head).toContain('aria-label="Cancel"')
+    expect(head).toContain('<kbd aria-hidden="true">Esc</kbd>')
+    expect(head).not.toContain('data-composer-dock-hide')
     expect(head).not.toContain('CHAT')
   })
 
@@ -79,7 +82,7 @@ describe('confirm sheet layout', () => {
     expect(foot).toContain('confirm-sheet-foot-ready')
     expect(foot).toContain('<strong>Ready</strong>')
     expect(foot).toContain('<kbd>⌘↵</kbd> apply from any field')
-    expect(foot).not.toContain('confirm-sheet-apply')
+    expect(foot).not.toContain('dock-primary')
   })
 
   it('says why Apply is unavailable in the footer and disables the button', () => {
@@ -89,7 +92,7 @@ describe('confirm sheet layout', () => {
     expect(foot).toContain('role="alert"')
     expect(foot).toContain('Can’t apply — </strong>Add a prompt')
     expect(foot).not.toContain('<strong>Ready</strong>')
-    expect(section(html, 'header')).toContain('class="confirm-sheet-apply" disabled=""')
+    expect(section(html, 'header')).toContain('class="dock-primary" disabled=""')
     expect(section(html, 'header')).toContain('Queues 1 job · new cell')
     expect(section(sheet({ busy: true, busyLabel: 'Queueing…' }), 'header')).toContain('Queueing…')
   })
@@ -112,7 +115,7 @@ describe('confirm sheet layout', () => {
 
   it('closes from the header and applies from a full-width footer button on a phone', () => {
     const head = renderToStaticMarkup(createElement(ConfirmSheetHeader, {
-      actions: null,
+      apply: null,
       address: '@a1',
       busy: false,
       cancelLabel: 'Cancel',
@@ -127,8 +130,10 @@ describe('confirm sheet layout', () => {
       titleId: 'title',
       tone: 'audio',
     }))
-    expect(head).toContain('confirm-sheet-badge-audio')
-    expect(head).toContain('class="confirm-sheet-close" aria-label="Cancel"')
+    expect(head).toContain('dock-badge-audio')
+    expect(head).toContain('class="dock-close" aria-label="Cancel"')
+    expect(head).not.toContain('<kbd')
+    expect(head).not.toContain('dock-primary')
     expect(head).not.toContain('Queues 1 job')
     const foot = renderToStaticMarkup(createElement(ConfirmSheetFooter, {
       apply: createElement(ConfirmSheetWideApply, {
@@ -151,18 +156,22 @@ describe('confirm sheet layout', () => {
     }))
     expect(foot).toContain('Queues 1 job · new cell')
     expect(foot).not.toContain('<kbd>')
-    inOrder(foot, ['<strong>Ready</strong>', 'confirm-sheet-apply-wide', '>Transcribe<', '$0.06'])
+    inOrder(foot, ['<strong>Ready</strong>', 'dock-primary-wide', '>Transcribe<', '$0.06'])
   })
 
-  it('styles Apply as the one solid button and the title in the sans face', () => {
-    const apply = rule('.confirm-sheet-actions > .confirm-sheet-apply,\n.confirm-sheet-apply-wide')
-    expect(apply).toContain('color: var(--surface-deep);')
-    expect(apply).toContain('background: var(--green);')
-    const title = rule('.confirm-sheet-head h2')
+  it('draws the 48px header, the one solid primary and the sans title from the dock standard', () => {
+    expect(rule(headerCss, '.dock-header')).toContain('min-height: var(--dock-header-h, 48px);')
+    const primary = rule(headerCss, '.dock-primary')
+    expect(primary).toContain('height: 32px;')
+    expect(primary).toContain('color: var(--surface-deep);')
+    expect(primary).toContain('background: var(--green);')
+    const title = rule(headerCss, '.dock-header > .dock-title')
     expect(title).toContain("font-family: 'Videobook Tile Sans', system-ui, sans-serif;")
-    expect(title).toContain('font-weight: 600;')
+    expect(title).toContain('font-size: 15px;')
     expect(title).toContain('white-space: nowrap;')
-    expect(rule('.confirm-sheet-aside')).toContain('flex-wrap: wrap;')
+    expect(rule(headerCss, '.dock-address')).toContain('color: var(--cyan);')
+    expect(rule(standardCss, ':root')).toContain('--dock-control-h: 32px;')
+    expect(rule(css, '.confirm-sheet-aside')).toContain('flex-wrap: wrap;')
   })
 
   it('lets the header row grow in the resizable composer too', () => {
@@ -173,24 +182,25 @@ describe('confirm sheet layout', () => {
   })
 
   it('gives fingers 44px targets and no key hints on touch screens', () => {
-    const touch = mediaBlock('(pointer: coarse)', '.confirm-sheet-apply-wide {\n  display: none;')
-    expect(touch).toMatch(/\.confirm-sheet-actions > button,\s*\.confirm-sheet-aside > button \{\s*min-height: 44px;/)
-    expect(touch).toMatch(/\.confirm-sheet kbd \{\s*display: none;/)
-    const fields = mediaBlock('(pointer: coarse)', '/* ---- shared body vocabulary ---- */')
-    expect(fields).toMatch(/\.confirm-sheet select \{\s*min-height: 44px;/)
-    expect(fields).toMatch(/\.confirm-sheet input\[type='range'\] \{\s*height: 44px;/)
+    const header = mediaBlock(headerCss, '(pointer: coarse)')
+    expect(header).toMatch(/\.dock-primary \{\s*height: 44px;/)
+    expect(header).toMatch(/\.dock-header kbd,\s*\.dock-primary kbd \{\s*display: none;/)
+    const tokens = mediaBlock(standardCss, '(pointer: coarse)')
+    expect(tokens).toContain('--dock-header-h: 60px;')
+    expect(tokens).toContain('--dock-control-h: 44px;')
+    expect(tokens).toMatch(/\.dock-panel input\[type='range'\] \{\s*height: 44px;/)
+    expect(mediaBlock(css, '(pointer: coarse)')).toBeTruthy()
+    expect(css).toMatch(/\.confirm-sheet kbd \{\s*display: none;/)
   })
 
-  it('gives the title the tag\'s room once the window is narrower than a desktop', () => {
-    const narrow = mediaBlock('(max-width: 1100px)', '.confirm-sheet-apply-wide {\n  display: none;')
-    expect(narrow).toMatch(/\.confirm-sheet-head > \.confirm-sheet-tag \{\s*display: none;/)
-  })
-
-  it('drops the tag and shows the wide Apply on a phone, with text large enough that iOS does not zoom', () => {
-    const phone = mediaBlock('(max-width: 600px)', '.confirm-sheet-apply-wide {\n  display: none;')
-    expect(phone).toMatch(/\.confirm-sheet-head > \.confirm-sheet-tag,\s*\.confirm-sheet-head > \.confirm-sheet-spacer \{\s*display: none;/)
-    expect(phone).toMatch(/\.confirm-sheet-apply-wide \{\s*display: flex;\s*min-height: 52px;/)
-    const fields = mediaBlock('(max-width: 600px)', '/* ---- shared body vocabulary ---- */')
-    expect(fields).toMatch(/\.confirm-sheet textarea \{\s*font-size: 16px;/)
+  it('turns Close into a round ✕ on a phone, drops the kind beside a title and keeps fields at 16px', () => {
+    const phone = mediaBlock(headerCss, '(max-width: 600px)')
+    expect(phone).toMatch(/\.dock-header-titled > \.dock-kind,/)
+    expect(phone).toMatch(/\.dock-close > \.dock-close-label \{\s*display: none;/)
+    expect(phone).toMatch(/\.dock-close > \.dock-close-icon \{\s*display: block;/)
+    const tokens = mediaBlock(standardCss, '(max-width: 600px)')
+    expect(tokens).toContain('--dock-header-h: 68px;')
+    expect(tokens).toContain('--dock-field-font: 16px;')
+    expect(rule(standardCss, '.dock-primary-wide')).toContain('min-height: 48px;')
   })
 })

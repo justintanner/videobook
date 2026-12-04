@@ -21,35 +21,25 @@ function ApplyLabel({ busy, busyLabel, failed, applyLabel }: Pick<ApplyButtonPro
   return <>{failed ? 'Retry' : applyLabel}</>
 }
 
-export function ConfirmSheetActions({
+export function ConfirmSheetApply({
   applyDisabled,
   applyFormId,
   applyLabel,
   busy,
   busyLabel,
-  cancelLabel = 'Cancel',
   failed,
-  onCancel,
-}: ApplyButtonProps & {
-  cancelLabel?: string
-  onCancel: () => void
-}) {
+}: ApplyButtonProps) {
   return (
-    <div className="confirm-sheet-actions">
-      <button type="button" disabled={busy} onClick={onCancel}>
-        {cancelLabel} <kbd>Esc</kbd>
-      </button>
-      <button
-        type="submit"
-        form={applyFormId}
-        className="confirm-sheet-apply"
-        aria-busy={busy || undefined}
-        disabled={busy || applyDisabled}
-      >
-        <ApplyLabel busy={busy} busyLabel={busyLabel} failed={failed} applyLabel={applyLabel} />
-        {!busy && <> <kbd>↵</kbd></>}
-      </button>
-    </div>
+    <button
+      type="submit"
+      form={applyFormId}
+      className="dock-primary"
+      aria-busy={busy || undefined}
+      disabled={busy || applyDisabled}
+    >
+      <ApplyLabel busy={busy} busyLabel={busyLabel} failed={failed} applyLabel={applyLabel} />
+      {!busy && <> <kbd>↵</kbd></>}
+    </button>
   )
 }
 
@@ -66,14 +56,14 @@ export function ConfirmSheetWideApply({
     <button
       type="submit"
       form={applyFormId}
-      className="confirm-sheet-apply confirm-sheet-apply-wide"
+      className="dock-primary-wide"
       aria-busy={busy || undefined}
       disabled={busy || applyDisabled}
     >
-      <span className="confirm-sheet-apply-label">
+      <span className="dock-primary-wide-label">
         <ApplyLabel busy={busy} busyLabel={busyLabel} failed={failed} applyLabel={applyLabel} />
       </span>
-      {cost && !busy && <span className="confirm-sheet-apply-cost">{cost}</span>}
+      {cost && !busy && <span className="dock-primary-wide-cost">{cost}</span>}
     </button>
   )
 }

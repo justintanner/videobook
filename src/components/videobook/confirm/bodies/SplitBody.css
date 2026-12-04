@@ -252,7 +252,7 @@
 
 .confirm-split-nudges > button:disabled,
 .confirm-split-piece-actions > button:disabled,
-.confirm-split-bounds .confirm-stepper > button:disabled {
+.confirm-split-bounds .dock-stepper > button:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -292,19 +292,19 @@
   border-left: 1px solid var(--line);
 }
 
-.confirm-split-output > .confirm-segmented {
+.confirm-split-output > .dock-segmented {
   display: flex;
   width: 100%;
 }
 
-.confirm-split-output > .confirm-segmented > button {
+.confirm-split-output > .dock-segmented > button {
   min-height: 36px;
   flex: 1 1 0;
   padding: 0 8px;
   font-size: 13px;
 }
 
-.confirm-split-output > .confirm-help {
+.confirm-split-output > .dock-help {
   color: var(--ink);
   font-size: 13px;
 }
@@ -666,7 +666,7 @@
     display: none;
   }
 
-  .confirm-split-output > .confirm-segmented > button {
+  .confirm-split-output > .dock-segmented > button {
     min-height: 40px;
   }
 
@@ -730,7 +730,7 @@
     grid-column: 1 / -1;
   }
 
-  .confirm-split[data-view='trim'] > .confirm-split-output > .confirm-section-label {
+  .confirm-split[data-view='trim'] > .confirm-split-output > .dock-section-label {
     display: none;
   }
 
@@ -738,7 +738,7 @@
     margin: 0;
   }
 
-  .confirm-split[data-view='trim'] > .confirm-split-output > .confirm-help {
+  .confirm-split[data-view='trim'] > .confirm-split-output > .dock-help {
     grid-column: 1 / -1;
   }
 
@@ -850,7 +850,7 @@
     font-size: 12px;
   }
 
-  .confirm-split-step > .confirm-segmented {
+  .confirm-split-step > .dock-segmented {
     flex: 1 1 auto;
   }
 
@@ -871,20 +871,20 @@
     background: transparent;
   }
 
-  .confirm-split-bounds-compact .confirm-stepper {
+  .confirm-split-bounds-compact .dock-stepper {
     display: flex;
     width: 100%;
     min-height: 52px;
     border-radius: 10px;
   }
 
-  .confirm-split-bounds-compact .confirm-split-bound[data-focused='true'] .confirm-stepper {
+  .confirm-split-bounds-compact .confirm-split-bound[data-focused='true'] .dock-stepper {
     border-color: var(--green);
     background: rgba(50, 147, 91, 0.1);
   }
 
-  .confirm-split-bounds-compact .confirm-stepper > input,
-  .confirm-split-bounds-compact .confirm-stepper > output {
+  .confirm-split-bounds-compact .dock-stepper > input,
+  .confirm-split-bounds-compact .dock-stepper > output {
     min-width: 0;
     flex: 1 1 auto;
     color: #e1ffed;
@@ -893,7 +893,7 @@
     text-align: center;
   }
 
-  .confirm-split-bounds-compact .confirm-stepper > output {
+  .confirm-split-bounds-compact .dock-stepper > output {
     display: grid;
     place-items: center;
   }

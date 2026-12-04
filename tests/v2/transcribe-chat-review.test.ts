@@ -64,7 +64,7 @@ describe('transcribe chat review', () => {
     expect(html).toContain('Transcribe @a1')
     expect(html).toContain('Queues 1 transcription')
     expect(html).toContain('form="command-composer-form"')
-    expect(html).toContain('class="confirm-sheet-apply">Apply <kbd>↵</kbd>')
+    expect(html).toContain('class="dock-primary">Apply <kbd>↵</kbd>')
     expect(html).toContain('aria-label="Language"')
     expect(html).toContain('placeholder="Auto-detect"')
     expect(html).toContain('>Diarize speakers</span>')

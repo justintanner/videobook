@@ -20,7 +20,7 @@ function OutputChoice({ editor }: { editor: SubtitleEditor }) {
   const { state } = editor
   const replaceable = state.target?.kind === 'video'
   return (
-    <div className="confirm-segmented subtitles-output" role="group" aria-label="Render output">
+    <div className="dock-segmented subtitles-output" role="group" aria-label="Render output">
       <button type="button" aria-pressed={state.output === 'new'} disabled={state.rendering} onClick={() => editor.setOutput('new')}>New video</button>
       <button type="button" aria-pressed={state.output === 'replace'} disabled={state.rendering || !replaceable}
         title={replaceable ? undefined : 'An exported timeline can only render a new copy.'} onClick={() => editor.setOutput('replace')}>Replace video</button>

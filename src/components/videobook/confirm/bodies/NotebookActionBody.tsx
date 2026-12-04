@@ -67,7 +67,7 @@ function PlanPreview({
   return (
     <section className="confirm-plan-preview" aria-label={frame ? 'Frame preview' : 'Source preview'}>
       <div className="confirm-plan-heading">
-        <span className="confirm-section-label">{frame ? 'The frame' : 'Source'}</span>
+        <span className="dock-section-label">{frame ? 'The frame' : 'Source'}</span>
         {frame && <span>{`${source.address} at ${formatMediaTime(frameSeconds)}`}</span>}
       </div>
       <SourceStage className="confirm-plan-stage" frameSeconds={frameSeconds} source={source} />
@@ -94,7 +94,7 @@ export function NotebookActionBody(props: NotebookActionBodyProps) {
       {source && <PlanPreview frameSeconds={frameSeconds} source={source} />}
       <section className="confirm-plan-context" aria-label="Plan">
         <div className="confirm-plan-heading">
-          <span className="confirm-section-label">Plan</span>
+          <span className="dock-section-label">Plan</span>
           <span>1 step</span>
         </div>
         <ol className="confirm-stages" aria-label="Planned stages">

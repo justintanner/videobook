@@ -217,7 +217,7 @@ describe('GenerationBody voice picker', () => {
     expect(html).toContain('role="alert"')
     expect(html).toContain('<code>@e2</code>')
     expect(html).toContain('@e2 does not have media output yet')
-    expect(html).toContain('class="confirm-sheet-apply" disabled=""')
+    expect(html).toContain('class="dock-primary" disabled=""')
     expect(html).toContain('Can’t apply')
     expect(html).toContain('Add it with Add input, or remove the mention.')
   })
@@ -234,7 +234,7 @@ describe('GenerationBody voice picker', () => {
     }, true)
 
     expect(html).not.toContain('role="alert"')
-    expect(html).not.toContain('class="confirm-sheet-apply" disabled=""')
+    expect(html).not.toContain('class="dock-primary" disabled=""')
   })
 
   function footerOf(html: string): string {

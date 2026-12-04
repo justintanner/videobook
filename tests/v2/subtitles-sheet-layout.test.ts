@@ -119,7 +119,7 @@ function editorFixture(state: Partial<SubtitleEditorState>): SubtitleEditor {
 }
 
 function section(html: string, tag: 'header' | 'footer'): string {
-  const open = html.indexOf(`<${tag} class="confirm-sheet-`)
+  const open = html.indexOf(tag === 'header' ? '<header class="dock-header' : '<footer class="confirm-sheet-')
   expect(open, tag).toBeGreaterThan(-1)
   return html.slice(open, html.indexOf(`</${tag}>`, open))
 }
@@ -189,7 +189,7 @@ describe('subtitles sheet layout', () => {
     expect(panel).toContain('role="tabpanel" aria-labelledby="t"')
     expect(panel).not.toContain('aria-expanded')
     expect(panel).toContain('Subtitle vertical position, percent from top')
-    expect(panel).toContain('<span class="confirm-section-label">Faces &amp; text</span>')
+    expect(panel).toContain('<span class="dock-section-label">Faces &amp; text</span>')
     expect(panel).toContain('Avoid on-screen text')
     expect(controls({ sections: ['look'], collapsible: false, showStyle: false })).not.toContain('aria-label="Subtitle style"')
   })
@@ -212,7 +212,7 @@ describe('subtitles sheet layout', () => {
     }))
     const selected = html.slice(html.indexOf('<li class="subtitles-phrase" data-selected="true">'), html.indexOf('</li>'))
     expect(selected).toContain('role="group" aria-label="Edit word ride"')
-    expect(selected).toContain('<span class="confirm-stepper"><button type="button" aria-label="start 50 ms earlier">−</button>')
+    expect(selected).toContain('<span class="dock-stepper"><button type="button" aria-label="start 50 ms earlier">−</button>')
     expect(selected).toContain('aria-label="Spanish line"')
     expect(selected).toContain('written by you')
     expect(html.match(/aria-label="Edit word/g)).toHaveLength(1)
@@ -229,7 +229,7 @@ describe('subtitles sheet layout', () => {
     expect(foot).toContain('<strong>Ready</strong>')
     expect(foot).not.toContain('Unsaved changes')
     expect(foot).toContain('<kbd>Space</kbd> plays')
-    expect(foot).toContain('class="confirm-segmented subtitles-output" role="group" aria-label="Render output"')
+    expect(foot).toContain('class="dock-segmented subtitles-output" role="group" aria-label="Render output"')
     expect(foot).toContain('With graphics')
     expect(foot).toContain('aria-label="Export subtitles"')
   })

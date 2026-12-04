@@ -131,7 +131,7 @@ describe('suggested text in the graphics editor', () => {
     expect(fields(look(''))).toMatch(/placeholder="Platform\/@handle"[^>]*data-slot="credit"/u)
     const neither = fields(graphicsDocumentFromLayers([{ kind: 'text', items: [{ slot: 'headline', text: '' }] }]))
     expect(neither).not.toMatch(/<input[^>]*data-slot="credit"/u)
-    expect(neither).toMatch(/<div class="graphics-field graphics-field-empty" data-slot="credit">.*Credit<\/span><span class="confirm-help">Not in this look<\/span><\/span><button type="button" aria-label="Add a credit to this look">/u)
+    expect(neither).toMatch(/<div class="graphics-field graphics-field-empty" data-slot="credit">.*Credit<\/span><span class="dock-help">Not in this look<\/span><\/span><button type="button" aria-label="Add a credit to this look">/u)
     expect(neither).toContain('aria-label="Add a second line to this look"')
   })
 

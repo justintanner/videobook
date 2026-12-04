@@ -27,7 +27,7 @@ export function SubtitlesTabs({ active, compact, idPrefix, panelId, onSelect }: 
     event.currentTarget.querySelector<HTMLButtonElement>(`#${CSS.escape(subtitlesTabId(idPrefix, next))}`)?.focus()
   }
   return (
-    <div className="confirm-segmented subtitles-tabs" role="tablist" aria-label="Subtitle sections" onKeyDown={onKeyDown}>
+    <div className="dock-segmented subtitles-tabs" role="tablist" aria-label="Subtitle sections" onKeyDown={onKeyDown}>
       {SUBTITLES_TABS.map((tab) => (
         <button
           key={tab}

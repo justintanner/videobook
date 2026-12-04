@@ -16,7 +16,7 @@
   transform: none;
 }
 
-.app-screen-settings > .command-composer > :is(.command-composer-dock-bar, .command-composer-dock-body) {
+.app-screen-settings > .command-composer > :is(.command-composer-chat-head, .command-composer-dock-body) {
   display: none;
 }
 

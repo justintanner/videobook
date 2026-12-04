@@ -79,11 +79,11 @@
   background: #000;
 }
 
-.confirm-sheet-timeline-clip .confirm-sheet-head > .confirm-sheet-address {
+.confirm-sheet-timeline-clip .dock-header > .dock-address {
   display: block;
   flex: 0 1 auto;
   max-width: 20ch;
   overflow: hidden;
-  line-height: 22px;
+  line-height: 20px;
   text-overflow: ellipsis;
 }

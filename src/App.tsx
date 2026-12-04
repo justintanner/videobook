@@ -86,10 +86,8 @@ import {
 } from '@xyflow/react'
 import {
   Activity,
-  ArrowLeft,
   BookOpen,
   Braces,
-  Code,
   Film,
   Gauge,
   History,
@@ -153,6 +151,15 @@ import {
 } from '@/components/videobook/CommandComposer'
 import { composerReferences } from '@/videobook/composer-references'
 import { ComposerDockClose } from '@/components/videobook/ComposerDockClose'
+import { DockBack, DockHeader, DockToggle } from '@/components/videobook/dock/DockHeader'
+import { dockCellIcon } from '@/components/videobook/dock/dock-cell-icon'
+import {
+  dockCellKind,
+  dockCellRunState,
+  dockCellStatus,
+  dockCellTitle,
+  dockCellTone,
+} from '@/videobook/dock-chrome'
 import { JobsScreen } from '@/components/videobook/JobsScreen'
 import { WiredEdge } from '@/components/videobook/WiredEdge'
 import { NotebookGridBoard } from '@/components/videobook/NotebookGridBoard'
@@ -645,7 +652,7 @@ import {
   type LibraryAssetRecord,
   type NotebookSnapshot,
 } from '@/videobook/workspace-responses'
-import { CellIcon, CellNode, TimelineNode } from '@/components/videobook/NotebookCanvasNodes'
+import { CellNode, TimelineNode } from '@/components/videobook/NotebookCanvasNodes'
 import { GoalCellNode } from '@/components/videobook/GoalCellNode'
 import { GoalComposerStatus } from '@/components/videobook/GoalComposerStatus'
 import type { CharacterInputs } from '@/components/videobook/GoalCharacterReferences'
@@ -10492,11 +10499,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     />
   ) : null
   const libraryDockContent = selectedMediaLibraryState?.cellId === null && mediaLibraryContent ? (
-    <div className="composer-notebook-dock inspector">
-      <header>
-        <span className="inspector-cell-title"><Library size={15} /><strong>Assets</strong></span>
-        <div className="inspector-header-actions"><ComposerDockClose /></div>
-      </header>
+    <div className="composer-notebook-dock inspector dock-panel">
+      <DockHeader
+        icon={Library}
+        tone="neutral"
+        kind="ASSETS"
+        title="Every book"
+        close={<ComposerDockClose onClose={closeMediaLibrary} />}
+      />
       {mediaLibraryContent}
     </div>
   ) : null
@@ -10562,112 +10572,73 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       className={[
         'composer-notebook-dock',
         'inspector',
+        'dock-panel',
         deletingCellIds.has(selectedCell.id) ? 'inspector-deleting' : '',
       ].filter(Boolean).join(' ')}
     >
-      <header>
-        <span
-          key={selectedCell.id}
-          className="inspector-cell-title"
-          title={cellTypeLabel(selectedCell.data.kind)}
-        >
-          <CellIcon kind={selectedCell.data.kind} />
-          <strong>{cellTypeLabel(selectedCell.data.kind)}</strong>
-          <code className="inspector-cell-address">
-            {notebookGridTag(selectedNotebookCell.slot)}
-          </code>
-          {inputFocusTrail && inputFocusBackCell && (
-            <button
-              type="button"
-              className="inspector-input-back"
-              aria-label={`Back to ${notebookGridTag(inputFocusBackCell.slot)}`}
-              title={`Back to ${notebookGridTag(inputFocusBackCell.slot)}`}
-              onClick={() => returnFromInputFocus(inputFocusTrail, inputFocusBackCell.id)}
-            >
-              <ArrowLeft size={12} aria-hidden="true" />
-              <span>{notebookGridTag(inputFocusBackCell.slot)}</span>
-            </button>
-          )}
-          {(selectedGenerationState?.kind === 'queued'
-            || selectedGenerationState?.kind === 'generating') && (
-            <span className="inspector-generating-badge" role="status">
-              {selectedGenerationState.kind === 'queued' ? 'Queued' : 'Generating'}
-            </span>
-          )}
-        </span>
-        <div className="inspector-header-actions">
-          {selectedNotebookCell.outputArtifactId
-            && isNotebookGenerationCellType(selectedNotebookCell.type) && (
-            <button
-              type="button"
-              className={historyViewCellId === selectedCell.id
-                ? 'inspector-source-toggle active'
-                : 'inspector-source-toggle'}
-              title={historyViewCellId === selectedCell.id
-                ? 'View cell'
-                : 'View history'}
-              aria-label={historyViewCellId === selectedCell.id
-                ? 'View cell'
-                : 'View history'}
-              aria-pressed={historyViewCellId === selectedCell.id}
-              onClick={() => {
-                if (historyViewCellId === selectedCell.id) {
-                  setHistoryViewCellId(null)
-                  return
-                }
-                openCellHistory(
-                  selectedCell.id,
-                  selectedNotebookCell.outputArtifactId!,
-                )
-              }}
-            >
-              <History size={15} />
-            </button>
-          )}
-          {!selectedPost && <button
-            type="button"
-            className={[
-              'inspector-source-toggle',
-              isNotebookGenerationCellType(selectedNotebookCell.type)
-                ? ''
-                : 'inspector-source-toggle-labeled',
-              sourceViewCellId === selectedCell.id ? 'active' : '',
-            ].filter(Boolean).join(' ')}
-            title={sourceViewCellId === selectedCell.id
-              ? 'View cell'
-              : 'View source'}
-            aria-label={sourceViewCellId === selectedCell.id
-              ? 'View cell'
-              : 'View source'}
-            aria-pressed={sourceViewCellId === selectedCell.id}
-            onClick={() => {
-              if (sourceViewCellId === selectedCell.id) {
-                setSourceViewCellId(null)
-                return
-              }
-              openCellSource(selectedCell.id)
-            }}
-          >
-            {isNotebookGenerationCellType(selectedNotebookCell.type)
-              ? <Braces size={15} />
-              : (
-                  <>
-                    <Code size={13} aria-hidden="true" />
-                    <span>Source</span>
-                  </>
-                )}
-          </button>}
-          {selectedNotebookCell.type.startsWith('generate_') && (
-            <span className="composer-dock-close-divider" aria-hidden="true" />
-          )}
-          <div ref={setInspectorActionHost} className="inspector-header-action-host" />
-          <ComposerDockClose
-            label={selectedNotebookCell.type.startsWith('generate_') ? 'Close' : undefined}
-            shortcut={selectedNotebookCell.type.startsWith('generate_')}
-            divider={!selectedNotebookCell.type.startsWith('generate_')}
+      <DockHeader
+        icon={dockCellIcon(selectedNotebookCell.type)}
+        tone={dockCellTone(selectedNotebookCell.type)}
+        kind={dockCellKind(selectedNotebookCell.type)}
+        title={dockCellTitle({
+          type: selectedNotebookCell.type,
+          assetLabel: selectedCell.data.asset?.label ?? null,
+          label: selectedNotebookCell.label ?? null,
+          model: selectedNotebookCell.model ?? null,
+          modelTitle: selectedNotebookCell.model
+            ? generationCatalogByModel.get(selectedNotebookCell.model)?.title ?? null
+            : null,
+          provider: selectedNotebookCell.provider ?? null,
+          post: selectedPost ?? null,
+        })}
+        address={notebookGridTag(selectedNotebookCell.slot)}
+        back={inputFocusTrail && inputFocusBackCell ? (
+          <DockBack
+            address={notebookGridTag(inputFocusBackCell.slot)}
+            onClick={() => returnFromInputFocus(inputFocusTrail, inputFocusBackCell.id)}
           />
-        </div>
-      </header>
+        ) : null}
+        status={dockCellStatus({
+          post: selectedPost ?? null,
+          runState: dockCellRunState(selectedGenerationState?.kind, selectedCellError),
+          runningTakes: selectedCell.data.runningTakes?.count,
+        })}
+        toggles={(
+          <>
+            {selectedNotebookCell.outputArtifactId
+              && isNotebookGenerationCellType(selectedNotebookCell.type) && (
+              <DockToggle
+                icon={History}
+                label={historyViewCellId === selectedCell.id ? 'View cell' : 'View history'}
+                pressed={historyViewCellId === selectedCell.id}
+                onClick={() => {
+                  if (historyViewCellId === selectedCell.id) {
+                    setHistoryViewCellId(null)
+                    return
+                  }
+                  openCellHistory(selectedCell.id, selectedNotebookCell.outputArtifactId!)
+                }}
+              />
+            )}
+            {!selectedPost && (
+              <DockToggle
+                icon={Braces}
+                label={sourceViewCellId === selectedCell.id ? 'View cell' : 'View source'}
+                pressed={sourceViewCellId === selectedCell.id}
+                onClick={() => {
+                  if (sourceViewCellId === selectedCell.id) {
+                    setSourceViewCellId(null)
+                    return
+                  }
+                  openCellSource(selectedCell.id)
+                }}
+              />
+            )}
+          </>
+        )}
+        primaryHostRef={setInspectorActionHost}
+        close={<ComposerDockClose />}
+      />
       {mediaLibraryContent ?? (selectedPost ? (
         <PostInspector key={selectedPost.id} post={selectedPost} cells={notebook?.cells ?? []}
           asset={selectedCell.data.asset} bookId={bookId} bookName={activeBook?.name ?? 'book'} call={mcp.state === 'ready' ? call : undefined}

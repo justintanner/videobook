@@ -264,12 +264,12 @@
   border-top: 1px solid var(--line);
 }
 
-.confirm-speed-scope > .confirm-segmented {
+.confirm-speed-scope > .dock-segmented {
   display: flex;
   width: 100%;
 }
 
-.confirm-speed-scope > .confirm-segmented > button {
+.confirm-speed-scope > .dock-segmented > button {
   min-height: 36px;
   flex: 1 1 0;
   font-size: 13px;
@@ -317,7 +317,7 @@
   gap: 10px;
 }
 
-.confirm-speed-scope > .confirm-help {
+.confirm-speed-scope > .dock-help {
   color: var(--ink);
   font-size: 13px;
 }
@@ -365,7 +365,7 @@
     font-size: 14px;
   }
 
-  .confirm-speed-scope > .confirm-segmented > button {
+  .confirm-speed-scope > .dock-segmented > button {
     min-height: 40px;
     font-size: 14px;
   }

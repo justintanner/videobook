@@ -82,7 +82,7 @@ function meterFill(length: number, limit: number): CSSProperties {
 
 function SectionHeading({ label, meta }: { label: ReactNode; meta?: ReactNode }) {
   return (
-    <div className="confirm-section-heading post-delivery-heading">
+    <div className="dock-section-heading post-delivery-heading">
       <span>{label}</span>
       {meta && <strong>{meta}</strong>}
     </div>
@@ -138,7 +138,7 @@ function ClipSection({ post, asset, busy, downloadingClip, downloadBlocked, onDo
           ? <p className="post-delivery-note">Saved {new Date(post.definition.createdAt).toLocaleString()}</p>
           : <p className="post-delivery-warning"><TriangleAlert size={14} aria-hidden="true" />No saved source clip</p>}
         {post.runtime.download?.completedAt && <p className="post-delivery-done"><Check size={14} aria-hidden="true" />Downloaded before; downloading again gives the same files</p>}
-        <div className="confirm-actions-row">
+        <div className="dock-actions-row">
           {!frozen && <button type="button" onClick={onOpenPost}>Choose a clip in the Post panel</button>}
           <button
             type="button"
@@ -159,12 +159,12 @@ function CopyToolbar({ review, disabled, onCopyChange, onLanguage }: Pick<PostDe
   const copy = review.copy
   return (
     <div className="post-delivery-toolbar">
-      <fieldset className="confirm-segmented post-delivery-platforms" aria-label="Platform" disabled={disabled}>
+      <fieldset className="dock-segmented post-delivery-platforms" aria-label="Platform" disabled={disabled}>
         {COPY_PLATFORMS.map(item => (
           <button key={item.id} type="button" aria-pressed={copy.platform === item.id} onClick={() => onCopyChange({ ...copy, platform: item.id })}>{item.label}</button>
         ))}
       </fieldset>
-      <fieldset className="confirm-segmented post-delivery-languages" aria-label="Caption language" disabled={disabled}>
+      <fieldset className="dock-segmented post-delivery-languages" aria-label="Caption language" disabled={disabled}>
         {POST_COPY_LANGUAGES.map(language => (
           <button key={language} type="button" aria-pressed={copy.language === language} onClick={() => onLanguage(language)}>{LANGUAGE_LABELS[language]}</button>
         ))}
@@ -188,7 +188,7 @@ function VersionStepper({ copy, disabled, onCopyChange }: { copy: PostCopyState;
 function LengthMeter({ length, limit, over }: { length: number; limit: number; over: boolean }) {
   return (
     <span className={`post-delivery-length${over ? ' post-delivery-length-over' : ''}`}>
-      <small className={over ? 'confirm-field-error' : undefined}>{length.toLocaleString()} / {limit.toLocaleString()}</small>
+      <small className={over ? 'dock-field-error' : undefined}>{length.toLocaleString()} / {limit.toLocaleString()}</small>
       <span className="post-delivery-meter" style={meterFill(length, limit)} aria-hidden="true"><span /></span>
     </span>
   )
@@ -247,7 +247,7 @@ function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyS
   }
   return (
     <div className="post-delivery-regen">
-      <div className="confirm-actions-row post-delivery-regen-row">
+      <div className="dock-actions-row post-delivery-regen-row">
         <label className="sr-only" htmlFor="post-delivery-astra">Regen with Astra</label>
         <input
           id="post-delivery-astra"
@@ -264,7 +264,7 @@ function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyS
           <Sparkles size={14} aria-hidden="true" />Regen with Astra
         </button>
       </div>
-      <div className="confirm-chips post-delivery-presets">
+      <div className="dock-chips post-delivery-presets">
         {COPY_PROMPT_PRESETS.map(preset => (
           <button key={preset} type="button" disabled={disabled} onClick={() => addPreset(preset)}>+ {preset}</button>
         ))}
@@ -347,8 +347,8 @@ function CaptionSection({ post, review, busy, onCopyChange, onLanguage, onRegen,
               onChange={event => onCopyChange(editCopyVersion(copy, { body: event.target.value }))}
             />
           )}
-        {copy.error && <small className="confirm-field-error">{copy.error}</small>}
-        <div className="confirm-actions-row post-delivery-caption-foot">
+        {copy.error && <small className="dock-field-error">{copy.error}</small>}
+        <div className="dock-actions-row post-delivery-caption-foot">
           <LengthMeter length={status.length} limit={status.limit} over={status.over || status.length > POST_CAPTION_LIMIT} />
           <CopyCaptionButton caption={caption} disabled={busy || drafting} onCopyCaption={onCopyCaption} />
         </div>

@@ -137,7 +137,7 @@ describe('Post delivery review in the chat composer', () => {
     await caption.fill(CAPTION)
     const folder = await review().getByLabel('Folder', { exact: true }).inputValue()
     expect(folder).toMatch(/^delivery-ui\/post-/u)
-    const apply = () => review().locator('.confirm-sheet-apply')
+    const apply = () => review().locator('.dock-primary')
     await expect.poll(() => apply().isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
     expect(await apply().textContent()).toContain('Save to iPhone')
     expect(count('service_status')).toBeGreaterThan(0)
@@ -225,7 +225,7 @@ describe('Post delivery review in the chat composer', () => {
     await page.reload()
     await expect.poll(() => postNode().locator('.post-tile-hint-attention').count(), { timeout: testBudget(30_000) }).toBe(1)
 
-    const collapse = page.getByLabel('Collapse chat', { exact: true })
+    const collapse = page.locator('[data-composer-dock-hide]')
     if (await collapse.isVisible()) await collapse.click()
     await page.getByLabel('Videobook command input', { exact: true }).click()
     await expect.poll(() => page.getByRole('region', { name: 'Post details' }).count()).toBe(0)
@@ -312,7 +312,7 @@ describe('Post delivery review in the chat composer', () => {
     const tile = page.locator(`.react-flow__node[data-id="${empty.id}"]`)
     const slot = tile.locator('.post-tile-slot')
     await slot.waitFor({ state: 'visible', timeout: testBudget(30_000) })
-    const collapse = page.getByLabel('Collapse chat', { exact: true })
+    const collapse = page.locator('[data-composer-dock-hide]')
     if (await collapse.isVisible()) await collapse.click()
     await tile.scrollIntoViewIfNeeded()
     await expect.poll(() => slot.evaluate(element => {

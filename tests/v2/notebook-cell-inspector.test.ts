@@ -486,12 +486,12 @@ describe('NotebookCellInspector', () => {
     expect(html).toContain(
       'class="generation-cell-form"',
     )
-    expect(html).toContain('class="confirm-section generation-review-editor"')
+    expect(html).toContain('class="dock-section generation-review-editor"')
     expect(html).not.toContain('Changes apply when you generate')
     expect(html).not.toContain('generation-cell-footer')
     expect(html).toContain(`data-view="${sourceVisible ? 'source' : 'form'}"`)
     expect(html).toContain(sourceVisible
-      ? 'class="confirm-section generation-review-editor" hidden=""'
+      ? 'class="dock-section generation-review-editor" hidden=""'
       : 'aria-label="Payload"')
     expect(html).not.toContain('aria-label="Payload" hidden=""')
     expect(html).toContain(sourceVisible
@@ -582,7 +582,7 @@ describe('NotebookCellInspector', () => {
       expect(source.indexOf('generation-review-dolt-section')).toBeLessThan(
         source.indexOf('generation-review-source-section'),
       )
-      expect(source).toContain('class="confirm-section generation-review-editor" hidden=""')
+      expect(source).toContain('class="dock-section generation-review-editor" hidden=""')
 
       const form = htmlFor(false)
       expect(form).toContain('aria-label="Payload"')

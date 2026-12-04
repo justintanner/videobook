@@ -201,7 +201,7 @@ describe('composer focus through real workspace interactions', () => {
   it('starts in chat and preserves separate drafts through screen and project navigation', async () => {
     await focused(input())
     expect(await page.getByLabel('Show chat', { exact: true }).count()).toBe(0)
-    expect(await page.locator('.command-composer-dock-bar').count()).toBe(0)
+    expect(await page.locator('.command-composer-chat-head').count()).toBe(0)
     const composerBox = await page.locator('.command-composer').boundingBox()
     const inputRowBox = await page.locator('.command-line-shell').boundingBox()
     expect(composerBox).not.toBeNull()
@@ -357,11 +357,11 @@ describe('composer focus through real workspace interactions', () => {
     await cell(videoCellId).click()
     await focused(input())
     expect(await cell(videoCellId).getAttribute('data-selection')).toBe('primary')
-    await page.getByLabel('Collapse chat', { exact: true }).click()
+    await page.locator('[data-composer-dock-hide]').click()
     await focused(input())
     expect(await page.locator('.command-composer .inspector').isVisible()).toBe(false)
     expect(await page.getByLabel('Show chat', { exact: true }).count()).toBe(0)
-    expect(await page.locator('.command-composer-dock-bar').count()).toBe(0)
+    expect(await page.locator('.command-composer-chat-head').count()).toBe(0)
     expect(await input().textContent()).toBe('draft')
     expect(await cell(videoCellId).getAttribute('data-selection')).toBe('primary')
     await page.keyboard.type('s')
@@ -369,7 +369,7 @@ describe('composer focus through real workspace interactions', () => {
     await page.keyboard.press('Backspace')
     await page.getByLabel('Open actions', { exact: true }).click()
     await page.getByLabel('Close action search', { exact: true }).waitFor({ state: 'visible' })
-    const collapse = page.getByLabel('Collapse chat', { exact: true })
+    const collapse = page.locator('[data-composer-dock-hide]')
     try {
       for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }, { width: 640, height: 320 }]) {
         await page.setViewportSize(viewport)

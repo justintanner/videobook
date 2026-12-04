@@ -34,7 +34,7 @@ interface CellCostLayout {
 
 function cellCostLayout(): CellCostLayout {
   const box = (selector: string): DOMRect => document.querySelector(selector)!.getBoundingClientRect()
-  const panels = [...document.querySelectorAll('.generation-cell-inspector .confirm-generation > .confirm-section:not([hidden])')]
+  const panels = [...document.querySelectorAll('.generation-cell-inspector .confirm-generation > .dock-section:not([hidden])')]
     .map((panel) => panel.getBoundingClientRect())
   const cost = box('.generation-cell-inspector > .usage-cost-scopes')
   const lastCall = [...document.querySelectorAll('.generation-cell-inspector .usage-cost-call')].at(-1)?.getBoundingClientRect()

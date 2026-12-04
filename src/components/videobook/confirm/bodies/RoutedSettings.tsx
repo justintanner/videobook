@@ -10,7 +10,7 @@ import {
 export function PromptEcho({ prompt }: { prompt: string }) {
   if (!prompt.trim()) return null
   return (
-    <p className="confirm-prompt-echo">
+    <p className="dock-prompt-echo">
       <b aria-hidden="true">›</b>
       <span>{prompt}</span>
     </p>
@@ -19,8 +19,8 @@ export function PromptEcho({ prompt }: { prompt: string }) {
 
 function settingClassName(setting: RoutedActionSetting): string | undefined {
   return [
-    setting.wide ? 'confirm-setting-wide' : '',
-    setting.tone === 'warning' ? 'confirm-setting-warning' : '',
+    setting.wide ? 'dock-setting-wide' : '',
+    setting.tone === 'warning' ? 'dock-setting-warning' : '',
   ].join(' ').trim() || undefined
 }
 
@@ -37,7 +37,7 @@ function RoutedSettingValue({ value }: { value: string }) {
 
 export function RoutedSettingGrid({ settings }: { settings: readonly RoutedActionSetting[] }) {
   return (
-    <dl className="confirm-settings confirm-routed-settings" aria-label="Action settings">
+    <dl className="dock-settings confirm-routed-settings" aria-label="Action settings">
       {settings.map((setting) => (
         <div key={setting.label} className={settingClassName(setting)}>
           <dt>{setting.label}</dt>
@@ -73,7 +73,7 @@ export function RoutedAsk({
   const asked = prompt.trim().length > 0
   return (
     <section className="confirm-routed-ask" aria-label="Request">
-      <span className="confirm-section-label">{asked ? label : 'Source'}</span>
+      <span className="dock-section-label">{asked ? label : 'Source'}</span>
       {asked && <RoutedPrompt prompt={prompt} />}
       {media}
     </section>
@@ -90,7 +90,7 @@ export function RoutedSpend({
   const parts = spendParts(spend.value)
   return (
     <section className="confirm-routed-spend" aria-label="Spend" data-tone={spend.tone}>
-      <span className="confirm-section-label">Spend</span>
+      <span className="dock-section-label">Spend</span>
       <p className="confirm-routed-spend-value">
         {parts.qualifier && <><span>{parts.qualifier}</span>{' '}</>}
         <strong>{parts.amount}</strong>

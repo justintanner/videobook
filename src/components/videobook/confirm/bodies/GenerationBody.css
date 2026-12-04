@@ -29,7 +29,7 @@
   display: none;
 }
 
-.confirm-generation > .confirm-section {
+.confirm-generation > .dock-section {
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -57,7 +57,7 @@
   grid-column: 1 / -1;
 }
 
-.generation-review-input-section > .confirm-section-label {
+.generation-review-input-section > .dock-section-label {
   grid-column: 1;
 }
 
@@ -270,7 +270,7 @@
 }
 
 .generation-review-editor,
-.confirm-section.generation-review-editor {
+.dock-section.generation-review-editor {
   grid-area: editor;
   display: flex;
   min-width: 0;
@@ -635,13 +635,13 @@
   grid-area: dolt;
 }
 
-.generation-review-source-section > .confirm-section-heading {
+.generation-review-source-section > .dock-section-heading {
   min-height: 30px;
   flex-wrap: wrap;
   justify-content: flex-start;
 }
 
-.confirm-section-heading > .generation-review-payload-toggle {
+.dock-section-heading > .generation-review-payload-toggle {
   display: none;
   min-height: 44px;
   flex: 1 1 auto;
@@ -882,11 +882,11 @@
 }
 
 @media (pointer: coarse), (max-width: 900px) {
-  .confirm-generation[data-view='form'] .confirm-section-heading > .generation-review-payload-toggle {
+  .confirm-generation[data-view='form'] .dock-section-heading > .generation-review-payload-toggle {
     display: inline-flex;
   }
 
-  .confirm-generation[data-view='form'] .generation-review-source-section > .confirm-section-heading > span:first-child {
+  .confirm-generation[data-view='form'] .generation-review-source-section > .dock-section-heading > span:first-child {
     display: none;
   }
 
@@ -974,7 +974,7 @@
     gap: 18px;
   }
 
-  .confirm-generation > .confirm-section {
+  .confirm-generation > .dock-section {
     min-height: auto;
   }
 
@@ -1003,7 +1003,7 @@
     min-height: var(--generation-review-min-height);
   }
 
-  .confirm-section.generation-review-editor {
+  .dock-section.generation-review-editor {
     overflow: visible;
   }
 
@@ -1050,7 +1050,7 @@
     gap: 12px;
   }
 
-  .generation-review-source-section > .confirm-section-heading {
+  .generation-review-source-section > .dock-section-heading {
     gap: 8px;
   }
 }

@@ -146,7 +146,7 @@ describe('generation sheet layout', () => {
     const html = insertBody(4)
     inOrder(html, [
       'aria-label="Insert scene timing"',
-      'class="confirm-stage insert-video-stage"',
+      'class="dock-stage insert-video-stage"',
       'aria-label="Original video for insert"',
       '>Replace from here<',
       'class="insert-video-fields"',

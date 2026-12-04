@@ -117,7 +117,7 @@ export function CutFrames({
           </button>
         ))}
       </div>
-      {error && <p className="confirm-field-error" role="alert">{error}</p>}
+      {error && <p className="dock-field-error" role="alert">{error}</p>}
     </div>
   )
 }

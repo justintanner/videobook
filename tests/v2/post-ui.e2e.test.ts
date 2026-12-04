@@ -94,7 +94,7 @@ describe('Post cells from clip to publication in the browser', () => {
     await sheet.waitFor({ state: 'hidden' })
     const created = (await call<{ posts: PostView[] }>('list_posts')).posts
     expect(created).toHaveLength(1)
-    const collapse = page.getByLabel('Collapse chat', { exact: true })
+    const collapse = page.locator('[data-composer-dock-hide]')
     if (await collapse.isVisible()) await collapse.click()
     await page.locator(`.react-flow__node[data-id="${created[0]!.id}"] .cell-node`).click({ button: 'right', timeout: 30_000 })
     await page.getByRole('menuitem', { name: 'Edit cell', exact: true }).click()

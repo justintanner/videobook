@@ -84,7 +84,7 @@
   min-width: 0;
 }
 
-.confirm-settings.confirm-routed-settings {
+.dock-settings.confirm-routed-settings {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 28px;
   overflow: visible;
@@ -94,14 +94,14 @@
   background: transparent;
 }
 
-.confirm-settings.confirm-routed-settings > div {
+.dock-settings.confirm-routed-settings > div {
   gap: 6px;
   padding: 14px 0;
   border-top: 1px solid var(--line);
   background: transparent;
 }
 
-.confirm-settings.confirm-routed-settings dd {
+.dock-settings.confirm-routed-settings dd {
   overflow: visible;
   font-size: 14px;
   line-height: 1.45;
@@ -178,7 +178,7 @@
     font-size: 17px;
   }
 
-  .confirm-settings.confirm-routed-settings dd {
+  .dock-settings.confirm-routed-settings dd {
     font-size: 15px;
   }
 
@@ -214,7 +214,7 @@
     background: rgba(244, 183, 64, 0.06);
   }
 
-  .confirm-routed-spend[data-tone='warning'] > .confirm-section-label {
+  .confirm-routed-spend[data-tone='warning'] > .dock-section-label {
     color: #f7cb6e;
   }
 
@@ -239,7 +239,7 @@
     font-size: 16px;
   }
 
-  .confirm-stage.confirm-routed-source {
+  .dock-stage.confirm-routed-source {
     display: grid;
     height: auto;
     grid-template-columns: 112px minmax(0, 1fr);
@@ -271,7 +271,7 @@
     white-space: normal;
   }
 
-  .confirm-settings.confirm-routed-settings {
+  .dock-settings.confirm-routed-settings {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
     overflow: hidden;
@@ -280,7 +280,7 @@
     background: #06110b;
   }
 
-  .confirm-settings.confirm-routed-settings > div {
+  .dock-settings.confirm-routed-settings > div {
     display: flex;
     min-height: 48px;
     align-items: center;
@@ -291,21 +291,21 @@
     border-bottom: 1px solid var(--line);
   }
 
-  .confirm-settings.confirm-routed-settings > div:last-child {
+  .dock-settings.confirm-routed-settings > div:last-child {
     border-bottom: 0;
   }
 
-  .confirm-settings.confirm-routed-settings > .confirm-setting-wide {
+  .dock-settings.confirm-routed-settings > .dock-setting-wide {
     display: grid;
     justify-content: stretch;
   }
 
-  .confirm-settings.confirm-routed-settings > div:not(.confirm-setting-wide) > dt {
+  .dock-settings.confirm-routed-settings > div:not(.dock-setting-wide) > dt {
     flex: 0 0 auto;
     white-space: nowrap;
   }
 
-  .confirm-settings.confirm-routed-settings > div:not(.confirm-setting-wide) > dd {
+  .dock-settings.confirm-routed-settings > div:not(.dock-setting-wide) > dd {
     min-width: 0;
     text-align: right;
   }

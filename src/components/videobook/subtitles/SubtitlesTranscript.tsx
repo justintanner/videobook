@@ -179,7 +179,7 @@ function WordEditor({ document, word, phraseId, disabled, onEdit, onSeek }: Word
         {(['start', 'end'] as const).map((field) => (
           <div className="subtitles-word-field" key={field}>
             <span>{TIMING_LABELS[field]}</span>
-            <span className="confirm-stepper">
+            <span className="dock-stepper">
               <button type="button" disabled={disabled} aria-label={`${field} 50 ms earlier`} onClick={() => nudge(field, -0.05)}>−</button>
               <input
                 type="number"
@@ -197,7 +197,7 @@ function WordEditor({ document, word, phraseId, disabled, onEdit, onSeek }: Word
           </div>
         ))}
       </div>
-      <div className="confirm-actions-row subtitles-word-actions">
+      <div className="dock-actions-row subtitles-word-actions">
         <button type="button" disabled={disabled} onClick={() => onEdit([{ op: 'hide_word', word_id: word.id, hidden: !word.hidden }])}>
           {word.hidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
           {word.hidden ? 'Show' : 'Hide'}
@@ -285,7 +285,7 @@ export function SubtitlesTranscript(props: SubtitlesTranscriptProps) {
   return (
     <section className="subtitles-transcript" {...landmark}>
       <div className="subtitles-section-head">
-        <span className="confirm-section-label">Transcript</span>
+        <span className="dock-section-label">Transcript</span>
         <span className="subtitles-hint">{subtitlesPhraseHint(rows.length, props.touch)}</span>
       </div>
       <ol className="subtitles-phrases">

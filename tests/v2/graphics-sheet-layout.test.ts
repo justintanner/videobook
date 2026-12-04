@@ -150,19 +150,19 @@ function colors(text: string): Set<string> {
 
 describe('graphics sheet layout', () => {
   it('uses the shared one-line header and keeps the editor controls after the address', () => {
-    const head = between(sheet(), '<header class="confirm-sheet-head">', '</header>')
+    const head = between(sheet(), '<header class="dock-header', '</header>')
     inOrder(head, [
-      'confirm-sheet-badge confirm-sheet-badge-video',
+      'dock-badge dock-badge-video',
       '>GRAPHICS<',
       '>Graphics · Night drive</h2>',
       '>@b5<',
+      'New video cell · source kept',
       'class="graphics-save-state" data-state="saved">Saved<',
       'aria-label="Undo"',
       'aria-label="Redo"',
       'aria-label="Render output"',
-      'New video cell · source kept',
-      'Close <kbd>Esc</kbd>',
-      'class="confirm-sheet-apply"',
+      'class="dock-primary"',
+      'class="dock-close" aria-label="Close"',
     ])
     expect(css).not.toMatch(/confirm-sheet-head|\.section-label/u)
   })
@@ -176,7 +176,7 @@ describe('graphics sheet layout', () => {
   it('lays the look, the preview, the selected layer and the timeline out as switchable panels', () => {
     const html = body()
     inOrder(html, [
-      'class="confirm-segmented graphics-panel-switch" role="group" aria-label="Editor panel"',
+      'class="dock-segmented graphics-panel-switch" role="group" aria-label="Editor panel"',
       'data-panel="text" aria-pressed="true">Text</button>',
       'data-panel="layer" aria-pressed="false">Layer</button>',
       'data-panel="look" aria-pressed="false">Templates</button>',
@@ -198,7 +198,7 @@ describe('graphics sheet layout', () => {
     expect(css).toMatch(/\.graphics-panel:not\(\[data-active\]\),\n\.graphics-side:not\(:has\(> \[data-active\]\)\) \{\n {2}display: none;/u)
     const wide = between(css, '@media (pointer: fine) {\n  @container graphics-sheet (min-width: 1160px) {', '\n}\n')
     expect(wide).toContain("'side preview inspector'")
-    expect(wide).toMatch(/\.confirm-segmented\.graphics-panel-switch \{\n {6}display: none;/u)
+    expect(wide).toMatch(/\.dock-segmented\.graphics-panel-switch \{\n {6}display: none;/u)
     expect(wide).toMatch(/\.graphics-panel:not\(\[data-active\]\) \{\n {6}display: grid;/u)
     expect(between(css, '@container graphics-sheet (min-width: 860px) {', '\n}\n')).toContain("'preview switch'")
   })

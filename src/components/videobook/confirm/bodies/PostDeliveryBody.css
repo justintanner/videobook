@@ -155,15 +155,15 @@
   color: var(--green);
 }
 
-.confirm-actions-row > .post-delivery-button-primary,
-.confirm-actions-row > .post-delivery-button-done {
+.dock-actions-row > .post-delivery-button-primary,
+.dock-actions-row > .post-delivery-button-done {
   border-color: var(--green);
   color: #b5f5d2;
   background: rgba(50, 147, 91, 0.16);
 }
 
-.confirm-actions-row > .post-delivery-button-primary:hover:not(:disabled),
-.confirm-actions-row > .post-delivery-button-primary:focus-visible:not(:disabled) {
+.dock-actions-row > .post-delivery-button-primary:hover:not(:disabled),
+.dock-actions-row > .post-delivery-button-primary:focus-visible:not(:disabled) {
   color: #e1ffed;
   background: var(--control-bg-hover);
 }
@@ -944,11 +944,11 @@
     height: 44px;
   }
 
-  .post-delivery-toolbar > .confirm-segmented {
+  .post-delivery-toolbar > .dock-segmented {
     flex-wrap: wrap;
   }
 
-  .post-delivery-toolbar > .confirm-segmented > button {
+  .post-delivery-toolbar > .dock-segmented > button {
     padding: 0 8px;
   }
 }

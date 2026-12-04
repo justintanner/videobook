@@ -2,10 +2,6 @@
   height: var(--composer-review-height, min(880px, 84dvh));
 }
 
-.command-composer:has(.confirm-sheet-video-cleanup) > .command-composer-dock-bar {
-  display: none;
-}
-
 .command-composer[data-resizable-review='true'] .command-composer-dock-body > .confirm-sheet.confirm-sheet-video-cleanup {
   flex-basis: var(--confirm-review-height, 85%);
   grid-template-rows: auto minmax(0, 1fr) auto 8px;
@@ -369,7 +365,7 @@
   gap: 8px;
 }
 
-.cleanup-method > .confirm-segmented {
+.cleanup-method > .dock-segmented {
   display: flex;
   width: 100%;
 }

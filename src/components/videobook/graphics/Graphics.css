@@ -67,7 +67,7 @@
   display: none;
 }
 
-.confirm-segmented.graphics-panel-switch {
+.dock-segmented.graphics-panel-switch {
   display: flex;
   width: 100%;
 }
@@ -126,7 +126,7 @@
       gap: 14px 22px;
     }
 
-    .confirm-segmented.graphics-panel-switch {
+    .dock-segmented.graphics-panel-switch {
       display: none;
     }
 
@@ -1168,7 +1168,7 @@
   padding: 0;
 }
 
-.confirm-segmented.graphics-frame-segments {
+.dock-segmented.graphics-frame-segments {
   display: flex;
   width: 100%;
 }
@@ -1234,8 +1234,8 @@
   white-space: nowrap;
 }
 
-.confirm-segmented.graphics-tabs,
-.confirm-segmented.graphics-choice {
+.dock-segmented.graphics-tabs,
+.dock-segmented.graphics-choice {
   display: flex;
   width: 100%;
 }
@@ -1259,13 +1259,13 @@
   gap: 12px;
 }
 
-.graphics-section > :is(.graphics-items, .graphics-wide, .graphics-clear-spot, .graphics-section-note, .graphics-timing-summary, .graphics-timing-bounds, .graphics-cell, .graphics-item-text, .graphics-field, .graphics-range, .graphics-switches, .confirm-section-label),
-.graphics-item-fields > :is(.graphics-item-text, .graphics-cell, .graphics-range, .graphics-switches, .confirm-section-label),
+.graphics-section > :is(.graphics-items, .graphics-wide, .graphics-clear-spot, .graphics-section-note, .graphics-timing-summary, .graphics-timing-bounds, .graphics-cell, .graphics-item-text, .graphics-field, .graphics-range, .graphics-switches, .dock-section-label),
+.graphics-item-fields > :is(.graphics-item-text, .graphics-cell, .graphics-range, .graphics-switches, .dock-section-label),
 .graphics-subfields > :is(.graphics-range, .graphics-switch) {
   grid-column: 1 / -1;
 }
 
-.graphics-section .confirm-section-label {
+.graphics-section .dock-section-label {
   margin-top: 4px;
 }
 
@@ -1866,7 +1866,6 @@
   }
 }
 
-.command-composer:has(.confirm-sheet-graphics) > .command-composer-dock-bar,
 .command-composer .command-composer-dock-body:has(> .confirm-sheet-graphics) > .composer-history-panel,
 .command-composer .confirm-sheet-graphics > .pane-resize-handle-bottom {
   display: none;
@@ -2088,7 +2087,7 @@
     background: transparent;
   }
 
-  .confirm-segmented.graphics-language {
+  .dock-segmented.graphics-language {
     display: inline-flex;
     width: auto;
   }

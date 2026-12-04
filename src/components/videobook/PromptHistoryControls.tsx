@@ -111,7 +111,7 @@ function HistoryPopover({ history }: { history: PromptHistoryControl }) {
     <div className="prompt-history-popover" role="dialog" aria-label="Prompt history" onKeyDown={onKeyDown}>
       <div className="prompt-history-head">
         <div className="prompt-history-title">
-          <span className="confirm-section-label">Prompt history</span>
+          <span className="dock-section-label">Prompt history</span>
           <span className="prompt-history-faint">newest first</span>
           <button
             type="button"

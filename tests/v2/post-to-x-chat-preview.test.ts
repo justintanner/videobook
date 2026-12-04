@@ -332,7 +332,7 @@ describe('PostToXBody X connection notice', () => {
     expect(html).toContain(prompt)
     expect(html).not.toContain('…')
     expect(html).toContain(`${('Made with Seedance 2.5 via Kie. Prompt:\n'.length + prompt.length).toLocaleString('en-US')} / 25,000 characters with heading`)
-    expect(html).not.toContain('confirm-field-error')
+    expect(html).not.toContain('dock-field-error')
     expect(html).not.toContain('aria-label="X connection"')
 
     // The same review sized for a free account trims the prompt and flags nothing else.

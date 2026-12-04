@@ -1,6 +1,7 @@
-import { X } from 'lucide-react'
+import { ListFilter } from 'lucide-react'
 import type { WorkspaceAction } from '../../../server/src/workspace-action-contract'
 import { actionUnavailableReason, type WorkspaceActionContext } from '@/videobook/workspace-actions'
+import { DockClose, DockHeader } from './dock/DockHeader'
 
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' })
 
@@ -18,15 +19,20 @@ export function ComposerActionsPanel({ actions, groups, group, context, loading,
   onClose: () => void
   onSelect: (action: WorkspaceAction) => void
 }) {
-  return <section className="command-suggestions composer-actions-panel" aria-label="Actions" data-workspace-action-surface="launcher">
-    <header>
-      <strong>Actions</strong>
+  return <section className="command-suggestions composer-actions-panel dock-panel" aria-label="Actions" data-workspace-action-surface="launcher">
+    <DockHeader
+      icon={ListFilter}
+      tone="neutral"
+      kind="ACTIONS"
+      title={loading ? 'Loading actions…' : `${actions.length} actions`}
+      close={<DockClose accessibleLabel="Close action search" onClick={onClose} />}
+    />
+    <div className="composer-actions-toolbar">
       <label>Category<select aria-label="Action category" value={group} onChange={event => onGroupChange(event.target.value)}>
         <option value="">All categories</option>{groups.map(name => <option key={name}>{name}</option>)}
       </select></label>
-      <span role="status">{loading ? 'Loading actions…' : `${actions.length} actions`}</span>
-      <button type="button" aria-label="Close action search" onClick={onClose}><X size={15} /></button>
-    </header>
+      <span className="sr-only" role="status">{loading ? 'Loading actions…' : `${actions.length} actions`}</span>
+    </div>
     {error && <p role="alert">{error}</p>}
     <div id={listId} role="listbox" aria-label="Available actions" className="workspace-actions-list">
       {actions.map((action, index) => {

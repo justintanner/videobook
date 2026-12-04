@@ -2,10 +2,6 @@
   height: var(--composer-review-height, min(880px, 84dvh));
 }
 
-.command-composer:has(.confirm-sheet-auto-edit) > .command-composer-dock-bar {
-  display: none;
-}
-
 .command-composer[data-resizable-review='true'] .command-composer-dock-body > .confirm-sheet.confirm-sheet-auto-edit {
   flex-basis: var(--confirm-review-height, 85%);
   grid-template-rows: auto minmax(0, 1fr) auto 8px;
@@ -135,7 +131,7 @@
   pointer-events: none;
 }
 
-.auto-edit-mode.confirm-segmented {
+.auto-edit-mode.dock-segmented {
   display: flex;
   width: 100%;
 }

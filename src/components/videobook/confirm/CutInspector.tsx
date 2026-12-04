@@ -31,8 +31,8 @@ function frameMeta(cut: number, frameStep: number | null, durationSeconds: numbe
 function EmptyInspector() {
   return (
     <section className="cut-inspector cut-inspector-empty" aria-label="Cut point">
-      <span className="confirm-section-label">Cut point</span>
-      <p className="confirm-help">Add a cut to compare the frames on either side.</p>
+      <span className="dock-section-label">Cut point</span>
+      <p className="dock-help">Add a cut to compare the frames on either side.</p>
     </section>
   )
 }
@@ -55,7 +55,7 @@ export function CutInspector({
   return (
     <section className="cut-inspector" aria-label="Cut point">
       <div className="cut-inspector-head">
-        <span className="confirm-section-label">Cut {activeCutIndex + 1} of {cutPointsSeconds.length}</span>
+        <span className="dock-section-label">Cut {activeCutIndex + 1} of {cutPointsSeconds.length}</span>
         <div className="cut-inspector-switch">
           <button
             type="button"

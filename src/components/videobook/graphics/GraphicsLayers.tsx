@@ -316,7 +316,7 @@ export function GraphicsLayers(props: LayersProps) {
     <section className="graphics-layers" aria-label="Layers">
       <div className="graphics-timeline-head">
         <div className="graphics-layers-head">
-          <span className="confirm-section-label">Layers {document.layers.length}/{MAX_GRAPHICS_LAYERS}</span>
+          <span className="dock-section-label">Layers {document.layers.length}/{MAX_GRAPHICS_LAYERS}</span>
           <div className="graphics-add" role="group" aria-label="Add layer">
             {ADD_KINDS.map((kind) => (
               <button
@@ -350,7 +350,7 @@ export function GraphicsLayers(props: LayersProps) {
         />
       )}
       {rows.length === 0
-        ? <p className="confirm-help graphics-layers-empty">No layers yet. Add one, or apply a starter.</p>
+        ? <p className="dock-help graphics-layers-empty">No layers yet. Add one, or apply a starter.</p>
         : (
           <div className="graphics-timeline-rows">
             <ol className="graphics-layer-list">

@@ -41,7 +41,7 @@ function Banner({ tone = 'info', children }: { tone?: 'info' | 'warning' | 'erro
 }
 
 function BannerActions({ children }: { children: ReactNode }) {
-  return <div className="confirm-actions-row subtitles-banner-actions">{children}</div>
+  return <div className="dock-actions-row subtitles-banner-actions">{children}</div>
 }
 
 function StatusBanners({ editor }: { editor: SubtitleEditor }) {
@@ -267,7 +267,7 @@ export function SubtitlesBody({ editor }: { editor: SubtitleEditor }) {
         )}
         {layout === 'compact' && (
           <section className="subtitles-output-block" aria-label="Output">
-            <span className="confirm-section-label">Output</span>
+            <span className="dock-section-label">Output</span>
             <div className="subtitles-output-actions">
               <SubtitlesOutputActions editor={editor} />
             </div>

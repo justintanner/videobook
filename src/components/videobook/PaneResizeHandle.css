@@ -67,7 +67,7 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
-.command-composer[data-resizable-review='true'] .confirm-generation > .confirm-section {
+.command-composer[data-resizable-review='true'] .confirm-generation > .dock-section {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
@@ -78,7 +78,7 @@
     grid-template-rows: auto;
   }
 
-  .command-composer[data-resizable-review='true'] .confirm-generation > .confirm-section {
+  .command-composer[data-resizable-review='true'] .confirm-generation > .dock-section {
     overflow: visible;
   }
 

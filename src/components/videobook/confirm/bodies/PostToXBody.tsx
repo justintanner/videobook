@@ -157,7 +157,7 @@ function OptionGroup({
   }
   return (
     <div className="confirm-post-option">
-      <span className="confirm-section-label" aria-hidden="true">{label}</span>
+      <span className="dock-section-label" aria-hidden="true">{label}</span>
       {children}
     </div>
   )
@@ -174,7 +174,7 @@ function DestinationSwitch({
 }) {
   return (
     <div className="confirm-post-destinations">
-      <span className="confirm-section-label" aria-hidden="true">Send to</span>
+      <span className="dock-section-label" aria-hidden="true">Send to</span>
       <div className="confirm-post-destination-list" role="group" aria-label="Destination">
         <button type="button" aria-pressed={true} disabled={busy}>
           <b className="confirm-post-destination-mark" aria-hidden="true">X</b>
@@ -206,7 +206,7 @@ function PublishTiming({
   const scheduled = draft.scheduledFor !== null
   return (
     <>
-      <fieldset className="confirm-segmented" aria-label="Publish timing" disabled={busy}>
+      <fieldset className="dock-segmented" aria-label="Publish timing" disabled={busy}>
         <button type="button" aria-pressed={!scheduled} onClick={() => scheduled && onChange({ scheduledFor: null })}>
           Now
         </button>
@@ -219,7 +219,7 @@ function PublishTiming({
         </button>
       </fieldset>
       {scheduled && (
-        <label className="confirm-field">
+        <label className="dock-field">
           <span>Date and time</span>
           <input
             aria-label="Schedule date and time"
@@ -251,7 +251,7 @@ function VideoOrientation({
 }) {
   return (
     <>
-      <fieldset className="confirm-segmented" aria-label="Video orientation" disabled={busy || image}>
+      <fieldset className="dock-segmented" aria-label="Video orientation" disabled={busy || image}>
         {ORIENTATIONS.map((option) => (
           <button
             key={option.label}
@@ -263,7 +263,7 @@ function VideoOrientation({
           </button>
         ))}
       </fieldset>
-      {image && <small className="confirm-help">Video posts only</small>}
+      {image && <small className="dock-help">Video posts only</small>}
     </>
   )
 }
@@ -411,7 +411,7 @@ function PostCard({
           onChange={(event) => onChange({ postText: event.target.value })}
         />
         <div className={`confirm-post-count${invalid ? ' confirm-post-count-error' : ''}`}>
-          <small className={invalid ? 'confirm-field-error' : undefined}>
+          <small className={invalid ? 'dock-field-error' : undefined}>
             {untitled ? 'A title is required' : characterCount(draft.postText.length, maxCharacters)}
           </small>
           <span className="confirm-post-meter" style={meterStyle(draft.postText.length, maxCharacters)} aria-hidden="true">
@@ -472,7 +472,7 @@ function ThreadStep({
         value={prompt}
         onChange={(event) => onPromptChange?.(step.id, event.target.value)}
       />
-      <small className={tooLong ? 'confirm-field-error' : 'confirm-post-reply-meta'}>
+      <small className={tooLong ? 'dock-field-error' : 'confirm-post-reply-meta'}>
         {characterCount(replyLength, maxCharacters)} with heading · {replyCountLabel(reply ? 1 : 0)}
       </small>
       {step.images.length > 0 && (
@@ -522,7 +522,7 @@ function ThreadCredits({
         value={text}
         onChange={(event) => onChange?.(event.target.value)}
       />
-      <small className={tooLong ? 'confirm-field-error' : 'confirm-post-reply-meta'}>
+      <small className={tooLong ? 'dock-field-error' : 'confirm-post-reply-meta'}>
         {characterCount(text.length, maxCharacters)} · {replyCountLabel(replyCount)}
       </small>
     </article>
@@ -571,7 +571,7 @@ function ThreadReplies({
         />
       )}
       {replies.length === 0 && (
-        <small className="confirm-field-error">{X_POST_EMPTY_THREAD_MESSAGE}</small>
+        <small className="dock-field-error">{X_POST_EMPTY_THREAD_MESSAGE}</small>
       )}
     </div>
   )
@@ -586,9 +586,9 @@ function ThreadStatus({
   children: ReactNode
   review: XPostThreadReview
 }) {
-  if (review.loading) return <small className="confirm-help">Loading generation details…</small>
-  if (review.error) return <small className="confirm-field-error">{review.error}</small>
-  if (!available) return <small className="confirm-help">No generation details were found.</small>
+  if (review.loading) return <small className="dock-help">Loading generation details…</small>
+  if (review.error) return <small className="dock-field-error">{review.error}</small>
+  if (!available) return <small className="dock-help">No generation details were found.</small>
   return review.options.enabled ? children : null
 }
 

@@ -31,7 +31,7 @@ function OutputChoice({ editor }: { editor: GraphicsEditor }) {
   const changedAspect = state.read ? graphicsAspectChanged(state.read.source, frame) : false
   const replaceable = state.target?.kind === 'video' && !changedAspect
   return (
-    <div className="confirm-segmented graphics-output" role="group" aria-label="Render output">
+    <div className="dock-segmented graphics-output" role="group" aria-label="Render output">
       <button type="button" aria-pressed={state.output === 'new'} disabled={state.rendering} onClick={() => editor.setOutput('new')}>New video</button>
       <button type="button" aria-pressed={state.output === 'replace'} disabled={state.rendering || !replaceable}
         title={replaceable ? undefined : 'A changed aspect or exported timeline must render into a new video cell.'} onClick={() => editor.setOutput('replace')}>Replace video</button>
