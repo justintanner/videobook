@@ -104,7 +104,7 @@ function TemplateRow({ choice, disabled, run, editor }: { choice: GraphicsTempla
       <span className="graphics-template-name">
         {choice.name}
         {!choice.saved && <span className="graphics-template-kind">starter</span>}
-        {choice.missingImages > 0 && <span className="graphics-template-missing"><TriangleAlert size={11} aria-hidden="true" />{missingLabel(choice.missingImages)}</span>}
+        {choice.missingImages > 0 && <span className="graphics-template-missing"><TriangleAlert size={12} aria-hidden="true" />{missingLabel(choice.missingImages)}</span>}
       </span>
       <span className="graphics-template-actions">
         {choice.isDefault
@@ -124,11 +124,11 @@ function TemplateRow({ choice, disabled, run, editor }: { choice: GraphicsTempla
 
 function CopyFromBook({ books, disabled, run, editor }: { books: readonly BookProjectSummary[]; disabled: boolean; run: Run; editor: GraphicsEditor }) {
   const [chosen, setChosen] = useState('')
-  if (books.length === 0) return <p className="graphics-muted">No other book to copy templates from.</p>
+  if (books.length === 0) return <p className="confirm-help">No other book to copy templates from.</p>
   const bookId = books.some((book) => book.bookId === chosen) ? chosen : books[0].bookId
   return (
     <div className="graphics-template-copy">
-      <span className="graphics-section-label">Copy from</span>
+      <span className="confirm-section-label">Copy from</span>
       <select aria-label="Book to copy templates from" value={bookId} disabled={disabled} onChange={(event) => setChosen(event.target.value)}>
         {books.map((book) => <option key={book.bookId} value={book.bookId}>{book.name}</option>)}
       </select>
@@ -163,7 +163,7 @@ export function GraphicsTemplates({ editor, read, disabled, books, onApply }: {
   return (
     <section className="graphics-templates" aria-label="Templates">
       <div className="graphics-templates-head">
-        <span className="graphics-section-label">Templates</span>
+        <span className="confirm-section-label">Templates</span>
         <button type="button" aria-expanded={managing} onClick={() => setManaging((current) => !current)}>{managing ? 'Done' : 'Manage templates'}</button>
       </div>
       <div className="graphics-template-tiles" role="group" aria-label="Apply a template">
@@ -181,8 +181,8 @@ export function GraphicsTemplates({ editor, read, disabled, books, onApply }: {
           >
             <GraphicsTemplateThumb document={choice.document} images={read.images} />
             <span className="graphics-template-tile-name">{choice.name}</span>
-            {choice.isDefault && <Star size={10} className="graphics-template-tile-star" aria-hidden="true" />}
-            {choice.missingImages > 0 && <TriangleAlert size={11} className="graphics-template-tile-missing" aria-hidden="true" />}
+            {choice.isDefault && <Star size={12} className="graphics-template-tile-star" aria-hidden="true" />}
+            {choice.missingImages > 0 && <TriangleAlert size={12} className="graphics-template-tile-missing" aria-hidden="true" />}
           </button>
         ))}
       </div>

@@ -37,12 +37,12 @@ function EmptySlot({ field, document, disabled, onAdd }: { field: GraphicsQuickF
   return (
     <div className="graphics-field graphics-field-empty" data-slot={field.slot}>
       <span className="graphics-field-empty-text">
-        <span className="graphics-section-label">{field.label}</span>
-        <span className="graphics-muted">Not in this look</span>
+        <span className="graphics-field-label">{field.label}</span>
+        <span className="confirm-help">Not in this look</span>
       </span>
       {edits.length > 0 && (
         <button type="button" aria-label={`Add a ${field.label.toLowerCase()} to this look`} disabled={disabled} onClick={() => onAdd(edits)}>
-          <Plus size={12} aria-hidden="true" />Add
+          <Plus size={14} aria-hidden="true" />Add
         </button>
       )}
     </div>

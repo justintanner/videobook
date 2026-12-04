@@ -29,6 +29,7 @@ import { graphicsNudgePosition, graphicsShortcut, type GraphicsPoint } from '@/v
 import { GraphicsInspector, type GraphicsInspectorTab } from './GraphicsInspector'
 import { GraphicsLayers } from './GraphicsLayers'
 import { GraphicsLogo } from './GraphicsLogo'
+import { GraphicsPanelSwitch, type GraphicsPanel } from './GraphicsPanelSwitch'
 import { GraphicsPreview } from './GraphicsPreview'
 import { GraphicsQuickFields, GraphicsWarnings } from './GraphicsQuickFields'
 import { GraphicsSuggestionTray } from './GraphicsSuggestions'
@@ -80,14 +81,8 @@ function isStage(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.classList.contains('graphics-stage')
 }
 
-const REVEAL_MARGIN = 48
-
-function revealInColumn(column: HTMLElement | null, target: HTMLElement | null): void {
-  if (!column || !target || column.scrollHeight <= column.clientHeight) return
-  const view = column.getBoundingClientRect()
-  const top = target.getBoundingClientRect().top - view.top
-  if (top >= 0 && top <= view.height - REVEAL_MARGIN) return
-  column.scrollTo({ top: column.scrollTop + top - 8, behavior: 'smooth' })
+function activeFlag(panel: GraphicsPanel, active: GraphicsPanel): 'true' | undefined {
+  return panel === active ? 'true' : undefined
 }
 
 function PreviewToggles({ guides, snapping, onGuides, onSnapping }: {
@@ -119,13 +114,13 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
 }) {
   const { state } = editor
   const playerRef = useRef<PlayerRef | null>(null)
-  const controlsRef = useRef<HTMLDivElement | null>(null)
   const selectionRef = useRef<HTMLDivElement | null>(null)
   const nudges = useRef(0)
   const [layout, setLayout] = useState<GraphicsLayerLayout[] | null>(null)
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null)
   const [activeSlot, setActiveSlot] = useState<GraphicsTextSlot | null>(null)
   const [inspectorTab, setInspectorTab] = useState<GraphicsInspectorTab | null>(null)
+  const [panel, setPanel] = useState<GraphicsPanel>('text')
   const [guides, setGuides] = useState(true)
   const [snapping, setSnapping] = useState(true)
   const read = state.read
@@ -134,6 +129,7 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
   const subtitle = graphicsSubtitle(read, state.subtitleLanguage)
   const watermark = state.target?.watermark ?? null
   const watermarkMode = watermark !== null
+  const active = watermarkMode && panel === 'frame' ? 'text' : panel
   const drawn = useMemo(() => (document ? graphicsDrawnDocument(document, watermarkMode) : null), [document, watermarkMode])
   const images = useMemo(() => graphicsOverlayImages(read), [read])
   const imageChoices = useMemo(() => graphicsImageChoices(assets, mentions), [assets, mentions])
@@ -167,10 +163,8 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
   const revealLayer = useCallback((layerId: string | null) => {
     setSelectedLayerId(layerId)
     if (!layerId) return
-    requestAnimationFrame(() => {
-      revealInColumn(controlsRef.current, selectionRef.current)
-      selectionRef.current?.scrollTo({ top: 0 })
-    })
+    setPanel('layer')
+    requestAnimationFrame(() => selectionRef.current?.scrollTo({ top: 0 }))
   }, [])
   const pickSuggestion = useCallback((slot: GraphicsTextSlot, option: string) => {
     editor.edit([{ op: 'set_slot_text', slot, text: option }])
@@ -226,66 +220,74 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
   return (
     <div className="confirm-graphics" onKeyDown={onKeyDown}>
       <div className="graphics-status"><StatusBanners editor={editor} onOpenSource={onOpenSource} /></div>
-      {drawn && state.target && source && (
-        <GraphicsPreview
-          document={drawn}
-          mediaUrl={state.target.mediaUrl}
-          source={source}
-          framing={framing}
-          background={subtitle?.background}
-          images={images}
-          layout={layout}
-          playerRef={playerRef}
-          guides={guides}
-          snapping={snapping}
-          editable={editable}
-          selectedLayerId={selectedLayerId}
-          activeSlot={activeSlot}
-          onLayout={onLayout}
-          onSelectLayer={revealLayer}
-          onEdit={edit}
-          toggles={<PreviewToggles guides={guides} snapping={snapping} onGuides={setGuides} onSnapping={setSnapping} />}
-        />
-      )}
-      {document && drawn && read && (
-        <div className="graphics-controls" ref={controlsRef}>
-          <div className="graphics-columns">
-            <div className="graphics-column graphics-column-text">
-              {watermark && <GraphicsWatermark editor={editor} read={read} platform={watermark.platform} disabled={!editable} />}
-              <GraphicsWarnings warnings={warnings} />
-              <GraphicsQuickFields
-                document={document}
-                read={read}
-                disabled={!editable}
-                suggestions={state.suggestions}
-                onEdit={edit}
-                onSuggest={suggest}
-                onFocusSlot={focusSlot}
-              />
-              <GraphicsSuggestionTray
-                document={document}
-                suggestions={state.suggestions}
-                disabled={!editable}
-                onPick={pickSuggestion}
-                onDismiss={editor.dismissSuggestions}
-              />
-              {!watermark && <GraphicsFrameControl frame={framing} source={read.source} mediaUrl={state.target?.mediaUrl ?? ''} disabled={!editable || Boolean(subtitle)} subtitleAspect={subtitle?.aspect} onChange={editor.setFrame} />}
-            </div>
-            <div className="graphics-column graphics-column-look">
-              <GraphicsTemplates editor={editor} read={read} disabled={!editable} books={otherBooks} onApply={applyTemplate} />
-              {!watermark && (
-                <GraphicsLogo
+      <div className="graphics-workspace">
+        {drawn && state.target && source && (
+          <GraphicsPreview
+            document={drawn}
+            mediaUrl={state.target.mediaUrl}
+            source={source}
+            framing={framing}
+            background={subtitle?.background}
+            images={images}
+            layout={layout}
+            playerRef={playerRef}
+            guides={guides}
+            snapping={snapping}
+            editable={editable}
+            selectedLayerId={selectedLayerId}
+            activeSlot={activeSlot}
+            onLayout={onLayout}
+            onSelectLayer={revealLayer}
+            onEdit={edit}
+            toggles={<PreviewToggles guides={guides} snapping={snapping} onGuides={setGuides} onSnapping={setSnapping} />}
+          />
+        )}
+        {document && drawn && read && (
+          <>
+            <GraphicsPanelSwitch watermark={watermarkMode} value={active} onChange={setPanel} />
+            <div className="graphics-side">
+              <div className="graphics-panel" data-panel="text" data-active={activeFlag('text', active)}>
+                {watermark && <GraphicsWatermark editor={editor} read={read} platform={watermark.platform} disabled={!editable} />}
+                <GraphicsWarnings warnings={warnings} />
+                <span className="confirm-section-label">Quick text</span>
+                <GraphicsQuickFields
                   document={document}
                   read={read}
-                  imageChoices={imageChoices}
-                  bookName={bookName}
                   disabled={!editable}
+                  suggestions={state.suggestions}
                   onEdit={edit}
-                  onSetDefault={editor.setLogoDefault}
+                  onSuggest={suggest}
+                  onFocusSlot={focusSlot}
                 />
+                <GraphicsSuggestionTray
+                  document={document}
+                  suggestions={state.suggestions}
+                  disabled={!editable}
+                  onPick={pickSuggestion}
+                  onDismiss={editor.dismissSuggestions}
+                />
+              </div>
+              <div className="graphics-panel" data-panel="look" data-active={activeFlag('look', active)}>
+                <GraphicsTemplates editor={editor} read={read} disabled={!editable} books={otherBooks} onApply={applyTemplate} />
+                {!watermark && (
+                  <GraphicsLogo
+                    document={document}
+                    read={read}
+                    imageChoices={imageChoices}
+                    bookName={bookName}
+                    disabled={!editable}
+                    onEdit={edit}
+                    onSetDefault={editor.setLogoDefault}
+                  />
+                )}
+              </div>
+              {!watermark && (
+                <div className="graphics-panel" data-panel="frame" data-active={activeFlag('frame', active)}>
+                  <GraphicsFrameControl frame={framing} source={read.source} mediaUrl={state.target?.mediaUrl ?? ''} disabled={!editable || Boolean(subtitle)} subtitleAspect={subtitle?.aspect} onChange={editor.setFrame} />
+                </div>
               )}
             </div>
-            <div className="graphics-column graphics-column-layer graphics-selection" ref={selectionRef}>
+            <div className="graphics-panel graphics-inspector-panel" data-panel="layer" data-active={activeFlag('layer', active)} ref={selectionRef}>
               {selectedLayer
                 ? (
                   <GraphicsInspector
@@ -305,25 +307,23 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
                     onFindClearSpot={findClearSpot}
                   />
                 )
-                : <p className="graphics-muted graphics-side-hint">Select a layer in the timeline or the preview to edit it here.</p>}
+                : <p className="confirm-help graphics-side-hint">Select a layer in the timeline or the preview to edit it here.</p>}
             </div>
-          </div>
-        </div>
-      )}
-      {document && drawn && read && (
-        <GraphicsLayers
-          document={document}
-          drawn={drawn}
-          read={read}
-          imageChoices={imageChoices}
-          selectedLayerId={selectedLayer?.id ?? null}
-          warnings={coverWarnings}
-          disabled={!editable}
-          playerRef={playerRef}
-          onEdit={edit}
-          onSelect={revealLayer}
-        />
-      )}
+            <GraphicsLayers
+              document={document}
+              drawn={drawn}
+              read={read}
+              imageChoices={imageChoices}
+              selectedLayerId={selectedLayer?.id ?? null}
+              warnings={coverWarnings}
+              disabled={!editable}
+              playerRef={playerRef}
+              onEdit={edit}
+              onSelect={revealLayer}
+            />
+          </>
+        )}
+      </div>
     </div>
   )
 }

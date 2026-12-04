@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, heading, children }: { title: string; heading?: string; children: ReactNode }) {
   return (
     <section className="graphics-section" aria-label={title}>
+      {heading && <span className="confirm-section-label graphics-wide">{heading}</span>}
       {children}
     </section>
   )
@@ -16,7 +17,7 @@ export function Tabs<T extends string>({ label, value, options, labels, onChange
   onChange: (value: T) => void
 }) {
   return (
-    <div className="graphics-tabs" role="group" aria-label={label}>
+    <div className="confirm-segmented graphics-tabs" role="group" aria-label={label}>
       {options.map((option) => (
         <button key={option} type="button" data-tab={option} aria-pressed={option === value} onClick={() => onChange(option)}>
           {labels[option]}
@@ -37,7 +38,7 @@ export function Choice<T extends string>({ label, value, options, labels, disabl
   return (
     <div className="graphics-cell">
       <span className="graphics-cell-label" aria-hidden="true">{label}</span>
-      <div className="graphics-choice" role="group" aria-label={label}>
+      <div className="confirm-segmented graphics-choice" role="group" aria-label={label}>
         {options.map((option) => (
           <button key={option} type="button" aria-pressed={option === value} disabled={disabled} onClick={() => onChange(option)}>
             {labels[option]}
@@ -59,7 +60,7 @@ export function Range({ label, value, min, max, step, disabled, format, onChange
   onChange: (value: number) => void
 }) {
   return (
-    <label className="graphics-range">
+    <label className="confirm-field graphics-range">
       <span>{label}<output>{format(value)}</output></span>
       <input
         type="range"
@@ -77,7 +78,7 @@ export function Range({ label, value, min, max, step, disabled, format, onChange
 
 export function Color({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void }) {
   return (
-    <label className="graphics-color">
+    <label className="confirm-field graphics-color">
       <span>{label}</span>
       <input type="color" aria-label={label} value={value.toLowerCase()} disabled={disabled} onChange={(event) => onChange(event.target.value.toUpperCase())} />
     </label>
@@ -101,7 +102,7 @@ export function Select<T extends string>({ label, value, options, disabled, onCh
   onChange: (value: T) => void
 }) {
   return (
-    <label className="graphics-select">
+    <label className="confirm-field graphics-select">
       <span>{label}</span>
       <select aria-label={label} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value as T)}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -129,7 +130,7 @@ export function CheckedText({ label, value, placeholder, disabled, hint, accepts
     onChange(next)
   }
   return (
-    <label className="graphics-field">
+    <label className="confirm-field graphics-field">
       <span>{label}</span>
       <input
         type="text"
@@ -142,7 +143,7 @@ export function CheckedText({ label, value, placeholder, disabled, hint, accepts
         onChange={(event) => change(event.target.value)}
         onBlur={() => setDraft(null)}
       />
-      {draft !== null && <span className="graphics-field-hint">{hint}</span>}
+      {draft !== null && <span className="confirm-field-error">{hint}</span>}
     </label>
   )
 }

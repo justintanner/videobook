@@ -151,7 +151,7 @@ describe('frame-aware placement in the graphics editor', () => {
   it('says finding a clear spot checks unchecked frames with a paid call first', () => {
     const html = inspector(title, placement({ covers: [], unchecked: 3 }))
     expect(html).toContain('First finds faces and on-screen text in 3 frames with one paid model call.')
-    expect(html).toContain('<span class="graphics-muted">Checks 3 frames for faces and on-screen text first, a paid model call.</span>')
+    expect(html).toContain('<span class="confirm-help">Checks 3 frames for faces and on-screen text first, a paid model call.</span>')
     expect(html).not.toContain('graphics-clear-spot-warning')
     expect(inspector(title, placement({ covers: [], unchecked: 1 }))).toContain('Checks 1 frame for faces')
   })
