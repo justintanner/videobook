@@ -122,10 +122,10 @@
 .post-tile-progress-row{display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
 .post-tile-progress-row b{font-weight:700;font-variant-numeric:tabular-nums}
 .post-tile-token{padding:0 3px;border-radius:3px;color:#a3f2c8;background:rgba(114,231,170,.16)}
-.post-tile-progress-bar{display:block;height:3px;overflow:hidden;border-radius:2px;background:rgba(34,197,94,.2)}
-.post-tile-progress-bar>span{display:block;width:38%;height:100%;background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.5);animation:cell-state-dock-slide 1600ms ease-in-out infinite}
+.post-tile-progress-bar{display:block;height:3px;overflow:hidden;border-radius:2px;background:rgba(114,231,170,.2)}
+.post-tile-progress-bar>span{display:block;width:38%;height:100%;background:#72e7aa;box-shadow:0 0 6px rgba(114,231,170,.5);animation:cell-state-dock-slide 1600ms ease-in-out infinite}
 .post-tile-failure{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .post-tile-error{display:-webkit-box;overflow:hidden;color:#ffbdbd;font-size:calc(10.5px * var(--notebook-detail-scale, 1));line-height:1.4;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-.post-tile-retry{display:inline-flex;align-items:center;gap:5px;height:calc(24px * var(--notebook-detail-scale, 1));padding:0 calc(8px * var(--notebook-detail-scale, 1));border:1px solid #c93a3a;border-radius:2px;background:#c93a3a;color:#fff;font-family:'Videobook Tile Mono','JetBrains Mono',ui-monospace,monospace;font-size:calc(10px * var(--notebook-detail-scale, 1));font-weight:700;letter-spacing:.1em;line-height:1;text-transform:uppercase;cursor:pointer}
+.post-tile-retry{display:inline-flex;align-items:center;gap:5px;height:calc(24px * var(--notebook-detail-scale, 1));padding:0 calc(8px * var(--notebook-detail-scale, 1));border:1px solid #c93a3a;border-radius:2px;background:#c93a3a;color:#e1ffed;font-family:'Videobook Tile Mono','JetBrains Mono',ui-monospace,monospace;font-size:calc(10px * var(--notebook-detail-scale, 1));font-weight:700;letter-spacing:.1em;line-height:1;text-transform:uppercase;cursor:pointer}
 .post-tile-retry:hover,.post-tile-retry:focus-visible{border-color:#e04848;background:#e04848;outline:0}
 @media (prefers-reduced-motion:reduce){.post-tile-progress-bar>span{animation:none}}

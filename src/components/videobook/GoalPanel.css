@@ -746,7 +746,7 @@ span.goal-media.goal-media-pending {
   width: 100%;
   max-height: 340px;
   object-fit: contain;
-  background: #080b10;
+  background: #030907;
 }
 
 .goal-automation { display: grid; gap: 0.6rem; min-width: 0; padding: 0.8rem; border: 1px solid rgba(143, 183, 160, 0.22); border-radius: 6px; overflow-wrap: anywhere; }

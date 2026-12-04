@@ -452,8 +452,8 @@ span.cut-review-big {
   top: 0;
   bottom: 0;
   width: 3px;
-  background: #fff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  background: #e1ffed;
+  box-shadow: 0 0 6px rgba(225, 255, 237, 0.8);
 }
 
 .cut-review-axis {

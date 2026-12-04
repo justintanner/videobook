@@ -215,7 +215,7 @@
   margin: -5px 0 0 -5px;
   border: 1px solid #04110a;
   background: var(--green);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(225, 255, 237, 0.75);
   pointer-events: auto;
   touch-action: none;
 }
@@ -254,7 +254,7 @@
 .graphics-snap-guide {
   position: absolute;
   z-index: 2;
-  background: #ff5ad8;
+  background: #e58ac2;
   pointer-events: none;
 }
 
@@ -460,7 +460,7 @@
 
 .graphics-template-tile-missing {
   left: 4px;
-  color: #f0a860;
+  color: #f4b740;
 }
 
 .graphics-thumb {
@@ -558,7 +558,7 @@
   justify-content: space-between;
   gap: 4px 8px;
   padding: 3px 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(225, 255, 237, 0.06);
 }
 
 .graphics-template-item .graphics-layer-rename {
@@ -595,7 +595,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: #f0a860;
+  color: #f4b740;
   font-size: 11px;
 }
 
@@ -1120,7 +1120,7 @@ label.graphics-field > span:first-child {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #f0a860;
+  color: #f4b740;
   font-size: 11px;
 }
 
@@ -1484,7 +1484,7 @@ label.graphics-field > span:first-child {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(225, 255, 237, 0.9);
   pointer-events: none;
 }
 
@@ -1495,7 +1495,7 @@ label.graphics-field > span:first-child {
   left: -4px;
   width: 9px;
   height: 10px;
-  background: #ffffff;
+  background: #e1ffed;
   clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
 }
 
@@ -1573,7 +1573,7 @@ label.graphics-field > span:first-child {
   display: grid;
   grid-template-columns: var(--layers-label) minmax(0, 1fr);
   min-height: 28px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(225, 255, 237, 0.06);
 }
 
 .graphics-layer-row:first-child {
@@ -1699,7 +1699,7 @@ label.graphics-field > span:first-child {
   left: calc(var(--layers-label) + (100% - var(--layers-label)) * var(--playhead, 0));
   z-index: 2;
   width: 1px;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(225, 255, 237, 0.85);
   pointer-events: none;
 }
 

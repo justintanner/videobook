@@ -288,7 +288,7 @@ function ImageSubjectOverlay({
                 {...box}
                 className="notebook-subject-outline"
                 fill="none"
-                stroke={selected ? '#ffffff' : subject.color}
+                stroke={selected ? '#e1ffed' : subject.color}
                 strokeWidth={Math.max(2, width / 480)}
                 strokeDasharray={selected ? `${width / 100} ${width / 180}` : undefined}
                 vectorEffect="non-scaling-stroke"
@@ -339,7 +339,7 @@ function ImageSubjectOverlay({
               {...box}
               className="notebook-subject-outline"
               fill="none"
-              stroke={selected ? '#ffffff' : REGION_COLOR}
+              stroke={selected ? '#e1ffed' : REGION_COLOR}
               strokeWidth={Math.max(2, width / 480)}
               strokeDasharray={`${width / 90} ${width / 160}`}
               vectorEffect="non-scaling-stroke"

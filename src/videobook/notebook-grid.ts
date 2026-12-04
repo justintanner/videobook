@@ -259,6 +259,7 @@ interface NotebookGridMetricsOptions {
   preview?: NotebookGridSlot | null
   viewportWidth?: number
   viewportHeight?: number
+  bottomReserve?: number
   zoom?: number
 }
 
@@ -296,6 +297,19 @@ function gridWidth(): number {
   return notebookGrid.originX * 2
     + NOTEBOOK_GRID_COLUMN_COUNT * notebookGrid.cellWidth
     + (NOTEBOOK_GRID_COLUMN_COUNT - 1) * notebookGrid.gap
+}
+
+function rowPitchOnScreen(cellHeight: number, zoom: number): number {
+  return (cellHeight + notebookGrid.gap) * normalizeNotebookGridZoom(zoom)
+}
+
+function reservedRowCount(bottomReserve: number, zoom: number, cellHeight: number): number {
+  if (!Number.isFinite(bottomReserve) || bottomReserve <= 0) return 0
+  return Math.ceil(bottomReserve / rowPitchOnScreen(cellHeight, zoom))
+}
+
+function highestRow(slots: readonly NotebookGridSlot[]): number {
+  return Math.max(-1, ...slots.map((slot) => boundedSlot(slot).row))
 }
 
 function fittingRowCount(viewportHeight: number, zoom: number, cellHeight: number): number {
@@ -376,16 +390,13 @@ export function notebookGridMetrics(
 ): NotebookGridMetrics {
   const cellHeight = options.cellHeight ?? notebookGrid.cellHeight
   const populated = options.preview ? [...slots, boundedSlot(options.preview)] : slots
-  const highestOccupiedRow = Math.max(
-    -1,
-    ...populated.map((slot) => boundedSlot(slot).row),
-  )
+  const highestOccupiedRow = highestRow(populated)
   const rowCount = Math.min(
     NOTEBOOK_GRID_ROW_COUNT,
     Math.max(
       notebookGrid.minimumRowCount,
       fittingRowCount(options.viewportHeight ?? 0, options.zoom ?? 1, cellHeight),
-      highestOccupiedRow + 2,
+      highestOccupiedRow + 2 + reservedRowCount(options.bottomReserve ?? 0, options.zoom ?? 1, cellHeight),
     ),
   )
   const width = gridWidth()
@@ -402,6 +413,18 @@ export function notebookGridMetrics(
     width,
     height,
   }
+}
+
+export function notebookGridScrollReserve(
+  slots: readonly NotebookGridSlot[],
+  metrics: NotebookGridMetrics,
+  bottomReserve: number,
+  zoom: number,
+): number {
+  if (!Number.isFinite(bottomReserve) || bottomReserve <= 0) return 0
+  const rowsBelowTrailing = metrics.rowCount - 2 - highestRow(slots)
+  const covered = Math.max(0, rowsBelowTrailing) * rowPitchOnScreen(metrics.cellHeight, zoom)
+  return Math.max(0, Math.ceil(bottomReserve - covered))
 }
 
 export {

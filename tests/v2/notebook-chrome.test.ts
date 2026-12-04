@@ -95,13 +95,8 @@ describe('notebook chrome tokens', () => {
     expect(declaration(composer, 'bottom')).toBe('var(--app-gutter)')
     const canvas = rule(css, '.canvas')
     expect(declaration(canvas, '--notebook-chrome-inset')).toBe('var(--app-gutter)')
-    expect(declaration(canvas, '--notebook-composer-clearance'))
-      .toBe('calc(var(--app-gutter) + var(--notebook-command-row-height, 58px) + var(--app-gap) + 16px)')
     expect(declaration(canvas, '--notebook-chrome-top')).toBe('20px')
     expect(rule(css, '.notebook-flow-frame')).not.toContain('margin-top')
-    // The clearance is the scroll container's bottom padding, not the
-    // canvas's: the canvas reserving it would clip the grid at a hard edge
-    // instead of letting it run under the dock and dissolve.
     expect(canvas).not.toContain('padding-bottom')
   })
 
@@ -217,22 +212,30 @@ describe('notebook chrome tokens', () => {
       .toBe("'·'")
   })
 
-  it('dissolves the grid under the composer instead of clipping it', () => {
+  it('runs the grid under the composer and chat input without fading it', () => {
     const scroll = rule(css, '.notebook-horizontal-scroll')
-    // Bottom padding on a scroll container is part of its scrollable extent,
-    // so the last row still scrolls clear of the dock.
-    expect(declaration(scroll, 'padding-bottom'))
-      .toBe('max(var(--notebook-composer-clearance), calc(var(--notebook-composer-height, 0px) + var(--app-gutter) + var(--app-gap) + 16px))')
-    for (const property of ['mask-image', '-webkit-mask-image']) {
-      const mask = declaration(scroll, property).replace(/\s+/gu, ' ')
-      expect(mask).toContain('linear-gradient( 180deg, #000 0,')
-      expect(mask).toContain('calc(100% - var(--notebook-fade-height))')
-      expect(mask).toContain('transparent 100% )')
-    }
-    // Most of the ramp has to sit above the dock to read as a fade rather
-    // than an edge.
-    expect(declaration(rule(css, '.canvas'), '--notebook-fade-height'))
-      .toBe('calc(var(--notebook-composer-clearance) + 88px)')
+    expect(declaration(scroll, 'padding-bottom')).toBe('var(--notebook-scroll-reserve, 0px)')
+    expect(scroll).not.toContain('mask-image')
+    expect(rule(css, '.canvas')).not.toContain('--notebook-fade-height')
+    expect(app).toContain('bottomReserve: notebookSurface.bottomReserve')
+    expect(app).toContain("'--notebook-scroll-reserve'")
+    expect(declaration(rule(css, '.command-composer'), 'background')).toBe('transparent')
+    const glass = rule(css, '.command-composer::before')
+    expect(declaration(glass, 'background')).toBe('rgba(5, 21, 13, 0.8)')
+    expect(declaration(glass, 'backdrop-filter')).toBe('blur(10px)')
+    expect(declaration(glass, 'z-index')).toBe('-1')
+    expect(rule(wired, '.notebook-flow')).toContain('--wired-bg: var(--surface-deep);')
+  })
+
+  it('labels every empty square with its address where a card shows its own', () => {
+    const label = rule(wired, '.notebook-flow .notebook-grid-square > .notebook-grid-square-label')
+    expect(label).not.toContain('visibility')
+    expect(declaration(label, 'right')).toBe('calc(12px * var(--notebook-detail-scale, 1))')
+    expect(declaration(label, 'color')).toBe('var(--wired-address)')
+    expect(declaration(rule(wired, '.notebook-flow .notebook-grid-square-occupied > .notebook-grid-square-label'), 'visibility'))
+      .toBe('hidden')
+    const board = readFileSync(new URL('../../src/components/videobook/NotebookGridBoard.tsx', import.meta.url), 'utf8')
+    expect(board).toContain("' notebook-grid-square-occupied'")
   })
 
   it('keeps equal gutters with the scrollbar lane inside the right one', () => {

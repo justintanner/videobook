@@ -70,6 +70,7 @@ Other scripts are in `package.json`. When the client and the server both changed
 - Compute derived values during render (`useMemo` when the computation is expensive) instead of storing them, and do not copy MCP data into separate state.
 - Use `useEffect` only for subscriptions and listeners, which return a cleanup function, and for imperative DOM work through refs.
 - Components render JSX from props. Data fetching and business logic belong in custom hooks.
+- Take every color from [docs/palette.md](docs/palette.md), in components and in design mockups alike. Add a color there before you use it.
 
 ## Code style
 

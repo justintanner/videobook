@@ -4,9 +4,15 @@ import { fitNotebookGridCellHeight, fitNotebookGridZoom, notebookGrid } from './
 
 const CREATED_CELL_RENDER_WAIT_MS = 5_000
 
-export function useNotebookViewport(bookId: string, notebookId: string | undefined, active: boolean, commandRowHeight: number) {
+export function useNotebookViewport(
+  bookId: string,
+  notebookId: string | undefined,
+  active: boolean,
+  commandRowHeight: number,
+  composerHeight: number,
+) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const [surface, setSurface] = useState({ width: 0, height: 0, fitHeight: 0, minimumZoom: 0 })
+  const [surface, setSurface] = useState({ width: 0, height: 0, fitHeight: 0, minimumZoom: 0, bottomReserve: 0 })
   const appliedRowPitchRef = useRef<number>(notebookGrid.rowPitch)
   const anchorTopRef = useRef(0)
   const revealCleanupRef = useRef<(() => void) | null>(null)
@@ -36,15 +42,16 @@ export function useNotebookViewport(bookId: string, notebookId: string | undefin
       const style = getComputedStyle(container)
       const width = Math.max(0, container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
       const height = container.clientHeight
-      const composerReserve = commandRowHeight
-        + (parseFloat(style.getPropertyValue('--app-gutter')) || 0)
+      const chrome = (parseFloat(style.getPropertyValue('--app-gutter')) || 0)
         + (parseFloat(style.getPropertyValue('--app-gap')) || 0) + 16
-      const fitHeight = Math.max(0, height - (parseFloat(style.paddingTop) || 0) - composerReserve)
+      const fitHeight = Math.max(0, height - (parseFloat(style.paddingTop) || 0) - commandRowHeight - chrome)
+      const bottomReserve = Math.max(commandRowHeight, composerHeight) + chrome
       const minimumZoom = parseFloat(style.getPropertyValue('--notebook-minimum-zoom')) || 0
       setSurface(current => current.width === width && current.height === height
         && current.fitHeight === fitHeight && current.minimumZoom === minimumZoom
+        && current.bottomReserve === bottomReserve
         ? current
-        : { width, height, fitHeight, minimumZoom })
+        : { width, height, fitHeight, minimumZoom, bottomReserve })
     }
     sync()
     container.addEventListener('scroll', rememberPosition, { passive: true })
@@ -54,7 +61,7 @@ export function useNotebookViewport(bookId: string, notebookId: string | undefin
       container.removeEventListener('scroll', rememberPosition)
       observer.disconnect()
     }
-  }, [active, bookId, notebookId, commandRowHeight, rememberPosition])
+  }, [active, bookId, notebookId, commandRowHeight, composerHeight, rememberPosition])
 
   useLayoutEffect(() => () => {
     revealCleanupRef.current?.()

@@ -95,9 +95,9 @@
 }
 
 .auto-edit-body .auto-edit-primary[data-tone='confirm'] {
-  border-color: #ffd166;
+  border-color: #f4b740;
   color: #1d1503;
-  background: #ffd166;
+  background: #f4b740;
 }
 
 /* Colours by segment kind; the beat swatches and markers reuse them. */
@@ -106,7 +106,7 @@
 .auto-edit-body [data-tone='replay'] { --tone: #72e7aa; --tone-ink: #03140b; }
 .auto-edit-body [data-tone='punch'] { --tone: #3f9e6b; --tone-ink: #03140b; }
 .auto-edit-body [data-tone='push'] { --tone: #e3c063; --tone-ink: #1d1503; }
-.auto-edit-body [data-tone='crash'] { --tone: #a48cff; --tone-ink: #120a2b; }
+.auto-edit-body [data-tone='crash'] { --tone: #b794ff; --tone-ink: #120a2b; }
 .auto-edit-body [data-tone='custom'] { --tone: #8aa197; --tone-ink: #08110d; }
 
 /* ---- Preview ---- */
@@ -197,7 +197,7 @@
   width: 22px;
   height: 22px;
   margin: -11px 0 0 -11px;
-  border: 2px solid #ffd166;
+  border: 2px solid #f4b740;
   border-radius: 999px;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.65);
   pointer-events: none;
@@ -210,7 +210,7 @@
   padding: 1px 6px;
   border-radius: 3px;
   color: #1d1503;
-  background: #ffd166;
+  background: #f4b740;
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
@@ -534,7 +534,7 @@
 .auto-edit-playhead-source {
   top: 0;
   bottom: 0;
-  background: #ffd166;
+  background: #f4b740;
 }
 
 .auto-edit-cue-lane {
@@ -613,7 +613,7 @@
 }
 
 .auto-edit-body .auto-edit-marker[data-anchor='moment.peak'] {
-  border-color: #a48cff;
+  border-color: #b794ff;
   color: #e4dcff;
   background: rgba(164, 140, 255, 0.2);
 }
@@ -1024,7 +1024,7 @@
 
 .auto-edit-inspector-swatch[data-anchor^='keep'] { background: #c6ead6; }
 .auto-edit-inspector-swatch[data-anchor^='hook'] { background: #5fbfcf; }
-.auto-edit-inspector-swatch[data-anchor='moment.peak'] { background: #a48cff; }
+.auto-edit-inspector-swatch[data-anchor='moment.peak'] { background: #b794ff; }
 
 .auto-edit-anchor-controls,
 .auto-edit-anchor-row {
@@ -1080,7 +1080,7 @@
   padding: 1px 6px;
   border-radius: 3px;
   color: #1d1503;
-  background: #ffd166;
+  background: #f4b740;
   font-size: 11px;
   font-weight: 700;
 }

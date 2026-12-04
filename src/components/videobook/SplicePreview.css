@@ -458,8 +458,8 @@
   left: var(--splice-head);
   width: 2px;
   margin-left: -1px;
-  background: #fff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
+  background: #e1ffed;
+  box-shadow: 0 0 6px rgba(225, 255, 237, 0.7);
 }
 
 .splice-timeline-scrubber {

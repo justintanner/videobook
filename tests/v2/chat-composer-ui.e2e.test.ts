@@ -1759,7 +1759,12 @@ describe('chat composer browser flow', () => {
         leftGutter: Math.min(...squareBounds.map(rect => rect.left)),
         unusedWidth: bounds.left + element.clientWidth - Math.max(...squareBounds.map(rect => rect.right)),
         topGap: bounds.top - header.getBoundingClientRect().bottom,
-        bottomClearance: parseFloat(getComputedStyle(element).paddingBottom) - Math.max(0, bounds.bottom - composer.getBoundingClientRect().top),
+        bottomClearance: (() => {
+          const occupied = [...element.querySelectorAll('.notebook-grid-square-occupied')]
+          const lastRowBottom = Math.max(bounds.top, ...occupied.map(square => square.getBoundingClientRect().bottom))
+          const contentBottom = bounds.top - element.scrollTop + element.scrollHeight
+          return contentBottom - lastRowBottom - Math.max(0, bounds.bottom - composer.getBoundingClientRect().top)
+        })(),
         overflow: element.scrollWidth - element.clientWidth,
         columnsVisible: squares.every(square => {
           const rect = square.getBoundingClientRect()
@@ -1839,7 +1844,7 @@ describe('chat composer browser flow', () => {
       expect(layout.topGap).toBeLessThanOrEqual(24)
       expect(layout.bottomClearance).toBeGreaterThanOrEqual(4)
       const textScale = Math.min(1, layout.zoom / 0.5)
-      expect(layout.emptyTextSize).toBeCloseTo(11 * textScale, 2)
+      expect(layout.emptyTextSize).toBeCloseTo(12 * textScale, 2)
       expect(layout.addressTextSize).toBeCloseTo(13 * textScale, 2)
       expectReadableDetails(layout, textScale)
       await expectGridWithoutSidebar(page)
@@ -3656,11 +3661,11 @@ describe('chat composer browser flow', () => {
     expect(routeStyles).toHaveLength(await workflowEdges.count())
     expect(routeStyles.every((style) => style.d?.startsWith('M '))).toBe(true)
     const familyStrokes = [
-      'rgb(90, 169, 255)',
+      'rgb(99, 199, 216)',
       'rgb(244, 183, 64)',
       'rgb(183, 148, 255)',
-      'rgb(154, 164, 178)',
-      'rgb(62, 220, 142)',
+      'rgb(127, 169, 146)',
+      'rgb(114, 231, 170)',
     ]
     expect(routeStyles.every((style) => {
       const stroke = style.stroke.replace(/\s+/g, ' ')
@@ -5308,11 +5313,15 @@ describe('chat composer browser flow', () => {
     await expect.poll(() => selected.count()).toBe(2)
 
     const clickEmptyPane = async () => {
-      const [cellBox, paneNow] = await Promise.all([secondCell.boundingBox(), pane.boundingBox()])
-      if (!cellBox || !paneNow) throw new Error('Could not measure the empty pane beside the selection')
+      const [cellBox, paneNow, scrollNow] = await Promise.all([
+        secondCell.boundingBox(),
+        pane.boundingBox(),
+        page!.locator('.notebook-horizontal-scroll').boundingBox(),
+      ])
+      if (!cellBox || !paneNow || !scrollNow) throw new Error('Could not measure the empty pane beside the selection')
       await page!.mouse.click(
         Math.min(paneNow.x + paneNow.width - 2, cellBox.x + cellBox.width + 8),
-        Math.max(paneNow.y + 2, cellBox.y - 8),
+        Math.max(paneNow.y + 2, scrollNow.y + 2, cellBox.y - 8),
       )
     }
     for (const deselect of [

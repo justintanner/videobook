@@ -368,6 +368,7 @@ import {
   notebookGridFrameSize,
   notebookGridMetrics,
   notebookGridPosition,
+  notebookGridScrollReserve,
   notebookGridSlot,
   notebookGridSlotKey,
   notebookGridSquareAt,
@@ -1130,11 +1131,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     cellHeight: notebookCellHeight,
     revealCell: revealNotebookCanvasCell,
     revealCells: revealNotebookCanvasCells,
-  } = useNotebookViewport(bookId, notebook?.id, screen === 'notebook', commandRowHeight)
-  const notebookCanvasStyle = useMemo(() => ({
-    '--notebook-command-row-height': `${commandRowHeight}px`,
-    '--notebook-composer-height': `${composerHeight}px`,
-  }) as CSSProperties, [commandRowHeight, composerHeight])
+  } = useNotebookViewport(bookId, notebook?.id, screen === 'notebook', commandRowHeight, composerHeight)
   const [composerDockOpen, setComposerDockOpen] = useState(false)
   const [sourceViewCellId, setSourceViewCellId] = useState<string | null>(null)
   const [historyViewCellId, setHistoryViewCellId] = useState<string | null>(null)
@@ -2749,12 +2746,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         cellHeight: notebookCellHeight,
         viewportWidth: notebookSurface.width,
         viewportHeight: notebookSurface.height,
+        bottomReserve: notebookSurface.bottomReserve,
         zoom: notebookZoom,
       },
     ),
     [
       notebookCellHeight,
       notebookOccupiedSlots,
+      notebookSurface.bottomReserve,
       notebookSurface.height,
       notebookSurface.width,
       notebookZoom,
@@ -2769,6 +2768,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             cellHeight: notebookCellHeight,
             viewportWidth: notebookSurface.width,
             viewportHeight: notebookSurface.height,
+            bottomReserve: notebookSurface.bottomReserve,
             zoom: notebookZoom,
           },
         )
@@ -2777,12 +2777,21 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       notebookCellHeight,
       notebookOccupiedSlots,
       notebookBaseMetrics,
+      notebookSurface.bottomReserve,
       notebookSurface.height,
       notebookSurface.width,
       notebookZoom,
       previewSlot,
     ],
   )
+  const notebookCanvasStyle = useMemo(() => ({
+    '--notebook-scroll-reserve': `${notebookGridScrollReserve(
+      notebookOccupiedSlots,
+      notebookMetrics,
+      notebookSurface.bottomReserve,
+      notebookZoom,
+    )}px`,
+  }) as CSSProperties, [notebookMetrics, notebookOccupiedSlots, notebookSurface.bottomReserve, notebookZoom])
   const notebookMoveTargets = useMemo(
     () => movingCellId ? notebookCellMoveTargets(nodes, movingCellId, notebookMetrics) : null,
     [movingCellId, nodes, notebookMetrics],

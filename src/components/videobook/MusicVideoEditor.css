@@ -182,9 +182,9 @@
 .timeline-music-toolbar [role='status'] { flex: 1 1 180px; margin-left: auto; text-align: right; color: var(--mv-muted); font-variant-numeric: tabular-nums; }
 .music-video-editor .timeline-music-toolbar > button { min-height: 30px; }
 .music-video-editor .notebook-timeline .timeline-clip { justify-content: flex-start; padding: 0 5px; border-radius: 4px; background: #284239; }
-.music-video-editor .timeline-track-audio .timeline-clip { background: #20354a; }
+.music-video-editor .timeline-track-audio .timeline-clip { background: #251d3d; }
 .music-video-editor .timeline-track-label button { padding: 3px; min-height: 24px; }
-.music-master-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #96cceb; flex-shrink: 0; }
+.music-master-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d2bcff; flex-shrink: 0; }
 
 /* Footer. */
 .music-video-status { display: flex; align-items: center; gap: 12px; min-height: 26px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--mv-muted); font-size: 11px; }

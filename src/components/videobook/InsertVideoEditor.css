@@ -34,12 +34,12 @@
 .insert-video-segment > span { padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .insert-video-segment.kept { background: #234632; color: #c7e5d1; }
 .insert-video-segment.removed { color: #e6b18b; background: repeating-linear-gradient(135deg, #452d21, #452d21 6px, #352219 6px, #352219 12px); }
-.insert-video-segment.new { background: #384d67; color: #dbebff; }
+.insert-video-segment.new { background: #1d4a52; color: #c4f1f8; }
 .insert-video-track-empty { align-self: center; padding: 0 8px; color: #95ad9d; font-size: 11px; }
 .insert-video-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10px; }
 .insert-video-legend span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 5px; background: #3e7854; }
 .insert-video-legend .removed::before { background: #ad7852; }
-.insert-video-legend .new::before { background: #7198c9; }
+.insert-video-legend .new::before { background: #63c7d8; }
 .insert-video-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .insert-video-field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .insert-video-field label { display: grid; gap: 6px; }

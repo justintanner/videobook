@@ -14,6 +14,7 @@ import {
   notebookGridFrameSize,
   notebookGridMetrics,
   notebookGridPosition,
+  notebookGridScrollReserve,
   notebookGridSquareAt,
   notebookGridSlot,
   notebookGridTag,
@@ -344,6 +345,22 @@ describe('notebook grid', () => {
     })
     expect(notebookGridMetrics([]).rowCount).toBe(3)
     expect(notebookGridMetrics([{ row: 63, column: 7 }]).rowCount).toBe(64)
+  })
+
+  it('adds rows under the composer so the grid runs behind it and the last row still scrolls clear', () => {
+    const slots = [{ row: 9, column: 0 }]
+    const docked = notebookGridMetrics(slots, { bottomReserve: 650, zoom: 1 })
+    expect(docked.rowCount).toBe(14)
+    expect(notebookGridScrollReserve(slots, docked, 650, 1)).toBe(0)
+    const chatOnly = notebookGridMetrics(slots, { bottomReserve: 112, zoom: 0.5 })
+    expect(chatOnly.rowCount).toBe(12)
+    expect(notebookGridScrollReserve(slots, chatOnly, 112, 0.5)).toBe(0)
+    expect(notebookGridMetrics(slots, { bottomReserve: 0 }).rowCount).toBe(11)
+    const full = [{ row: 62, column: 0 }]
+    const capped = notebookGridMetrics(full, { bottomReserve: 650, zoom: 1 })
+    expect(capped.rowCount).toBe(64)
+    expect(notebookGridScrollReserve(full, capped, 650, 1)).toBe(650)
+    expect(notebookGridScrollReserve(slots, docked, 0, 1)).toBe(0)
   })
 
   it('bounds edge drops and starts the viewport at the top left', () => {

@@ -122,7 +122,9 @@ export function NotebookGridBoard({
               index === 0
               || occupiedSlotKeys.has(notebookGridSlotKey({ row, column: column - 1 }))
             )
-            const className = `notebook-grid-square${runStart
+            const className = `notebook-grid-square${occupied
+              ? ' notebook-grid-square-occupied'
+              : ''}${runStart
               ? ' notebook-grid-square-run-start'
               : ''}${mediaDropzone
               ? ' notebook-grid-square-dropzone'
