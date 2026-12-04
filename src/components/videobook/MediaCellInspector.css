@@ -407,10 +407,10 @@
 }
 
 .inspector-media-facts {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-template-columns: repeat(auto-fill, minmax(min(96px, 100%), 1fr));
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 12px 24px;
   margin: 0;
 }
 
@@ -432,7 +432,7 @@
   margin: 0;
   color: #e1ffed;
   font-size: var(--dock-control-font, 13px);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .inspector-media-versions {
