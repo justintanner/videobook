@@ -137,10 +137,30 @@ export function dubSheetState(
 }
 
 export function dubSheetEffect(state: DubSheetState): { label: string; tone: 'default' | 'warning' } {
-  const count = state.draft.languages.length
-  if (state.price.state === 'quoted') {
-    return { label: `At least ${dubMoney(state.price.usd)} · ${count} new video${count === 1 ? '' : 's'}`, tone: 'warning' }
-  }
+  if (state.price.state === 'quoted') return { label: `Spends at least ${dubMoney(state.price.usd)}`, tone: 'warning' }
   if (state.price.state === 'estimating') return { label: 'Estimating price…', tone: 'default' }
   return { label: 'May incur provider charges', tone: 'warning' }
+}
+
+export function dubSheetTitle(address: string | null, languages: readonly string[]): string {
+  const source = address ? `Dub ${address}` : 'Dub video'
+  if (!languages.length) return source
+  if (languages.length > 2) return `${source} into ${languages.length} languages`
+  return `${source} into ${languages.join(' and ')}`
+}
+
+export function dubSheetCost(price: DubPrice): { label: string; amount: string | null } | null {
+  if (price.state === 'quoted') return { label: 'At least', amount: dubMoney(price.usd) }
+  if (price.state === 'estimating') return { label: 'Estimating…', amount: null }
+  return null
+}
+
+export function dubOutcome(draft: DubFormDraft, address: string | null): string[] {
+  const count = draft.languages.length
+  return [
+    count === 0 ? 'Each language becomes its own new video' : count === 1 ? '1 new video' : `${count} new videos, one per language`,
+    `${address ?? 'The source'} stays as it is`,
+    draft.lipSync ? 'HeyGen translates the speech and moves the lips to match' : 'HeyGen swaps the voice; the lips stay as filmed',
+    ...(draft.dynamicDuration ? ['The length can change to fit the new speech, and you pay for the output length'] : []),
+  ]
 }

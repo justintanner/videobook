@@ -56,6 +56,7 @@ function JsonActionInput({ id, value, disabled, onChange }: {
   return (
     <textarea
       id={id}
+      className="workspace-action-json"
       value={text}
       disabled={disabled}
       rows={5}

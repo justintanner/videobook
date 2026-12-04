@@ -1,11 +1,11 @@
 import { useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
-import { ArrowLeft, ChevronDown, Languages, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, LoaderCircle, Plus, Search, TriangleAlert, X } from 'lucide-react'
 import { DUB_VIDEO_MAX_LANGUAGES, type DubQuality } from '../../../server/src/dub-video-contract'
 import {
   dubClock,
   dubMoney,
+  dubOutcome,
   dubRate,
-  dubSlashCommand,
   filterDubLanguages,
   toggleDubLanguage,
   type DubFormDraft,
@@ -17,6 +17,7 @@ import './DubVideoActionForm.css'
 type DubSourceMedia = { url: string | null; duration?: number | null }
 type DubChange = (name: string, value: unknown) => void
 type MenuPlacement = { top?: number; bottom?: number; left: number; width: number; height: number }
+type DubOption<Value extends string> = { value: Value; label: string; detail?: string; hint: string }
 
 export type DubVideoActionFormProps = {
   draft: DubFormDraft
@@ -29,10 +30,10 @@ export type DubVideoActionFormProps = {
   priceNote: string | null
   busy: boolean
   onChange: DubChange
-  onBack: () => void
 }
 
-const SPEAKER_COUNTS = Array.from({ length: 10 }, (_, index) => index + 1)
+const FEW_SPEAKERS = [1, 2] as const
+const MORE_SPEAKERS = Array.from({ length: 8 }, (_, index) => index + 3)
 const MENU_GAP = 4
 const MENU_EDGE = 12
 const MENU_MAX_HEIGHT = 340
@@ -69,42 +70,26 @@ function breakdown(draft: DubFormDraft, duration: number | null): string {
 function DubPriceStatus({ draft, price, priceNote, duration }: { draft: DubFormDraft; price: DubPrice; priceNote: string | null; duration: number | null }) {
   if (price.state === 'empty') return <span className="dub-form-price">Pick a language to see the price</span>
   if (price.state === 'estimating') {
-    return <span className="dub-form-price" role="status"><LoaderCircle size={13} className="dub-form-spin" aria-hidden="true" />Estimating price…</span>
+    return <span className="dub-form-price" role="status"><LoaderCircle className="dub-form-spin" aria-hidden="true" />Estimating price…</span>
   }
   if (price.state === 'unavailable') {
     const note = priceNote ?? 'The dub price is unavailable.'
-    return <span className="dub-form-price dub-form-price-error" role="alert" title={note}><TriangleAlert size={13} aria-hidden="true" /><span>{note}</span></span>
+    return <span className="dub-form-price dub-form-price-error" role="alert"><TriangleAlert aria-hidden="true" /><span>{note}</span></span>
   }
   return <span className="dub-form-price" role="status" title="HeyGen bills by output length, so the final price can be higher.">
     <span>{breakdown(draft, duration)}</span><small>at least</small><strong>{dubMoney(price.usd)}</strong>
   </span>
 }
 
-function DubHeading({ address, draft, price, priceNote, duration, busy, onBack }: {
-  address: string | null
-  draft: DubFormDraft
-  price: DubPrice
-  priceNote: string | null
-  duration: number | null
-  busy: boolean
-  onBack: () => void
-}) {
-  return <div className="dub-form-heading">
-    <button type="button" className="dub-form-back" disabled={busy} onClick={onBack}><ArrowLeft size={13} aria-hidden="true" />All actions</button>
-    <span className="dub-form-command"><small>Same as</small><code>{dubSlashCommand(address, draft)}</code></span>
-    <DubPriceStatus draft={draft} price={price} priceNote={priceNote} duration={duration} />
-  </div>
-}
-
-function DubSource({ assetId, address, sources, media, busy, onChange }: {
+function DubSource({ assetId, address, sources, media, duration, busy, onChange }: {
   assetId: string
   address: string | null
   sources: readonly ActionChoice[]
   media: DubSourceMedia | null
+  duration: number | null
   busy: boolean
   onChange: DubChange
 }) {
-  const duration = sourceDuration(media)
   return <div className="dub-form-source">
     <div className="dub-form-label-row">
       <label className="dub-form-label" htmlFor="dub-form-source">Source</label>
@@ -147,7 +132,7 @@ function DubLanguageMenu({ catalog, draft, placement, onToggle, onClose }: {
   }
   return <div ref={showMenu} popover="manual" className="dub-form-menu" role="group" aria-label="Choose languages" tabIndex={-1}
     style={style} onKeyDown={onKeyDown}>
-    <label className="dub-form-search"><Search size={13} aria-hidden="true" />
+    <label className="dub-form-search"><Search aria-hidden="true" />
       <input type="search" aria-label="Search languages" placeholder={`Search ${catalog.length} languages`} value={query}
         autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
     </label>
@@ -163,7 +148,7 @@ function DubLanguageMenu({ catalog, draft, placement, onToggle, onClose }: {
     </div>
     <div className="dub-form-menu-foot">
       <span>{draft.languages.length} / {DUB_VIDEO_MAX_LANGUAGES} picked · up to {DUB_VIDEO_MAX_LANGUAGES} per dub</span>
-      <button type="button" onClick={onClose}>Done</button>
+      <button type="button" className="dock-button" onClick={onClose}>Done</button>
     </div>
   </div>
 }
@@ -176,23 +161,22 @@ function rowPrice(price: DubPrice, count: number): string {
 function DubLanguageRows({ draft, price, busy, onChange }: { draft: DubFormDraft; price: DubPrice; busy: boolean; onChange: DubChange }) {
   const each = rowPrice(price, draft.languages.length)
   if (!draft.languages.length && !draft.unknown.length) {
-    return <p className="dub-form-rows dub-form-empty">No languages yet. Open the dropdown and pick up to {DUB_VIDEO_MAX_LANGUAGES}. Each one becomes its own video.</p>
+    return <p className="dub-form-empty">No languages yet. Open the dropdown and pick up to {DUB_VIDEO_MAX_LANGUAGES}. Each one becomes its own video.</p>
   }
   return <ol className="dub-form-rows" aria-label="Languages to dub">
-    {draft.languages.map((language, index) => <li key={language}>
-      <span className="dub-form-row-index">{index + 1}</span>
+    {draft.languages.map((language) => <li key={language}>
       <span className="dub-form-row-name">{language}</span>
       <small>new video</small>
       <span className="dub-form-row-price">{each}</span>
-      <button type="button" aria-label={`Remove ${language}`} disabled={busy}
-        onClick={() => writeLanguages(onChange, draft.languages.filter((entry) => entry !== language), draft.unknown)}><X size={13} /></button>
+      <button type="button" className="dub-form-remove" aria-label={`Remove ${language}`} disabled={busy}
+        onClick={() => writeLanguages(onChange, draft.languages.filter((entry) => entry !== language), draft.unknown)}><X aria-hidden="true" /></button>
     </li>)}
     {draft.unknown.map((text) => <li key={`unknown:${text}`} className="dub-form-row-unknown">
-      <TriangleAlert size={13} aria-hidden="true" />
+      <TriangleAlert aria-hidden="true" />
       <span className="dub-form-row-name">{text}</span>
       <small>not a HeyGen language</small>
-      <button type="button" aria-label={`Remove ${text}`} disabled={busy}
-        onClick={() => writeLanguages(onChange, draft.languages, draft.unknown.filter((entry) => entry !== text))}><X size={13} /></button>
+      <button type="button" className="dub-form-remove" aria-label={`Remove ${text}`} disabled={busy}
+        onClick={() => writeLanguages(onChange, draft.languages, draft.unknown.filter((entry) => entry !== text))}><X aria-hidden="true" /></button>
     </li>)}
   </ol>
 }
@@ -226,79 +210,112 @@ function DubLanguages({ draft, catalog, price, busy, onChange }: {
   return <div className="dub-form-languages" onBlur={onBlur}>
     <div className="dub-form-label-row">
       <span className="dub-form-label" id="dub-form-languages-label">Languages</span>
-      <span>{count} / {DUB_VIDEO_MAX_LANGUAGES}</span>
-      {(count > 0 || draft.unknown.length > 0) && <button type="button" className="dub-form-link" disabled={busy}
+      <span>{count} of {DUB_VIDEO_MAX_LANGUAGES}</span>
+      {(count > 0 || draft.unknown.length > 0) && <button type="button" className="dock-button-quiet dub-form-clear" disabled={busy}
         onClick={() => onChange('language', [])}>Clear all</button>}
     </div>
-    <button ref={trigger} type="button" className="dub-form-combo" aria-haspopup="true" aria-expanded={placement !== null}
-      aria-labelledby="dub-form-languages-label" disabled={busy || !catalog.length} onClick={toggle}>
-      <Languages size={14} aria-hidden="true" />
-      <span>{catalog.length ? comboText(count) : 'Loading languages…'}</span>
-      <ChevronDown size={14} aria-hidden="true" />
-    </button>
+    <div className="dub-form-list">
+      <DubLanguageRows draft={draft} price={price} busy={busy} onChange={onChange} />
+      <button ref={trigger} type="button" className="dub-form-combo" aria-haspopup="true" aria-expanded={placement !== null}
+        aria-labelledby="dub-form-languages-label" disabled={busy || !catalog.length} onClick={toggle}>
+        <Plus aria-hidden="true" />
+        <span>{catalog.length ? comboText(count) : 'Loading languages…'}</span>
+        <ChevronDown aria-hidden="true" />
+      </button>
+    </div>
     {placement && <DubLanguageMenu catalog={catalog} draft={draft} placement={placement} onClose={() => close(true)}
       onToggle={(language) => writeLanguages(onChange, toggleDubLanguage(draft.languages, language), draft.unknown)} />}
-    <DubLanguageRows draft={draft} price={price} busy={busy} onChange={onChange} />
   </div>
 }
 
-function Segmented<Value extends string>({ id, label, value, options, busy, onPick }: {
+function DubChoice<Value extends string>({ id, label, value, options, busy, onPick }: {
   id: string
   label: string
   value: Value
-  options: readonly { value: Value; label: string; detail?: string; hint: string }[]
+  options: readonly DubOption<Value>[]
   busy: boolean
   onPick: (value: Value) => void
 }) {
   return <div className="dub-form-setting" role="group" aria-labelledby={id}>
     <span className="dub-form-label" id={id}>{label}</span>
-    <div className="dub-form-segmented">
+    <div className="dock-segmented dub-form-segmented">
       {options.map((option) => <button key={option.value} type="button" aria-pressed={option.value === value} disabled={busy}
         title={option.hint} onClick={() => onPick(option.value)}>{option.label}{option.detail && <small>{option.detail}</small>}</button>)}
     </div>
   </div>
 }
 
-const QUALITY_OPTIONS: readonly { value: DubQuality; label: string; detail: string; hint: string }[] = [
-  { value: 'speed', label: 'Speed', detail: dubRate('speed'), hint: 'Default tier.' },
-  { value: 'precision', label: 'Precision', detail: dubRate('precision'), hint: 'Better lip sync at twice the rate.' },
-]
-
-const LIP_OPTIONS = [
-  { value: 'sync', label: 'Lip sync', hint: 'Re-syncs mouths to the new speech.' },
-  { value: 'voice', label: 'Voice only', hint: 'Swaps the voice. Lips stay as filmed.' },
-] as const
-
-function DubSettings({ draft, busy, onChange }: { draft: DubFormDraft; busy: boolean; onChange: DubChange }) {
-  return <div className="dub-form-settings">
-    <Segmented id="dub-form-quality" label="Quality" value={draft.quality} options={QUALITY_OPTIONS} busy={busy}
-      onPick={(quality) => onChange('quality', quality)} />
-    <Segmented id="dub-form-lips" label="Lips" value={draft.lipSync ? 'sync' : 'voice'} options={LIP_OPTIONS} busy={busy}
-      onPick={(lips) => onChange('lip_sync', lips === 'sync')} />
-    <div className="dub-form-pair">
-      <label className="dub-form-label" htmlFor="dub-form-speakers">Speakers</label>
-      <span className="dub-form-label">Length</span>
-      <select id="dub-form-speakers" value={draft.speakers ?? ''} disabled={busy}
-        onChange={(event) => onChange('speakers', event.target.value ? Number(event.target.value) : undefined)}>
-        <option value="">Auto</option>
-        {SPEAKER_COUNTS.map((count) => <option key={count} value={count}>{count}</option>)}
+function DubSpeakers({ speakers, busy, onChange }: { speakers: number | null; busy: boolean; onChange: DubChange }) {
+  const more = speakers !== null && speakers > 2
+  return <div className="dub-form-setting" role="group" aria-labelledby="dub-form-speakers">
+    <span className="dub-form-label" id="dub-form-speakers">Speakers</span>
+    <div className="dock-segmented dub-form-segmented">
+      <button type="button" aria-pressed={speakers === null} disabled={busy} onClick={() => onChange('speakers', undefined)}>Auto</button>
+      {FEW_SPEAKERS.map((count) => <button key={count} type="button" aria-pressed={speakers === count} disabled={busy}
+        onClick={() => onChange('speakers', count)}>{count}</button>)}
+      <select aria-label="More speakers" className="dub-form-more" data-picked={more || undefined} value={more ? String(speakers) : ''}
+        disabled={busy} onChange={(event) => onChange('speakers', Number(event.target.value))}>
+        <option value="" disabled>3+</option>
+        {MORE_SPEAKERS.map((count) => <option key={count} value={count}>{count}</option>)}
       </select>
-      <label className="dub-form-check" title="HeyGen may stretch or shorten the video to fit the translated speech. You pay for the output length.">
-        <input type="checkbox" checked={draft.dynamicDuration} disabled={busy}
-          onChange={(event) => onChange('dynamic_duration', event.target.checked ? true : undefined)} />
-        Fit to speech
-      </label>
     </div>
   </div>
 }
 
-export function DubVideoActionForm({ draft, assetId, address, catalog, sources, media, price, priceNote, busy, onChange, onBack }: DubVideoActionFormProps) {
-  return <>
-    <DubHeading address={address} draft={draft} price={price} priceNote={priceNote} duration={sourceDuration(media)} busy={busy} onBack={onBack} />
-    <div className="dub-form-columns">
-      <DubSource assetId={assetId} address={address} sources={sources} media={media} busy={busy} onChange={onChange} />
+const QUALITY_OPTIONS: readonly DubOption<DubQuality>[] = [
+  { value: 'speed', label: 'Speed', detail: dubRate('speed'), hint: 'Default tier.' },
+  { value: 'precision', label: 'Precision', detail: dubRate('precision'), hint: 'Better lip sync at twice the rate.' },
+]
+
+const LIP_OPTIONS: readonly DubOption<'sync' | 'voice'>[] = [
+  { value: 'sync', label: 'Lip sync', hint: 'Re-syncs mouths to the new speech.' },
+  { value: 'voice', label: 'Voice only', hint: 'Swaps the voice. Lips stay as filmed.' },
+]
+
+function lengthOptions(duration: number | null): readonly DubOption<'fit' | 'keep'>[] {
+  return [
+    { value: 'fit', label: 'Fit to speech', hint: 'HeyGen may stretch or shorten the video to fit the translated speech. You pay for the output length.' },
+    { value: 'keep', label: duration ? `Keep ${dubClock(duration)}` : 'Keep length', hint: 'The dub keeps the length of the source.' },
+  ]
+}
+
+function DubSettings({ draft, duration, busy, onChange }: { draft: DubFormDraft; duration: number | null; busy: boolean; onChange: DubChange }) {
+  return <div className="dub-form-settings">
+    <DubChoice id="dub-form-quality" label="Quality" value={draft.quality} options={QUALITY_OPTIONS} busy={busy}
+      onPick={(quality) => onChange('quality', quality)} />
+    <DubChoice id="dub-form-lips" label="Lips" value={draft.lipSync ? 'sync' : 'voice'} options={LIP_OPTIONS} busy={busy}
+      onPick={(lips) => onChange('lip_sync', lips === 'sync')} />
+    <DubSpeakers speakers={draft.speakers} busy={busy} onChange={onChange} />
+    <DubChoice id="dub-form-length" label="Length" value={draft.dynamicDuration ? 'fit' : 'keep'} options={lengthOptions(duration)} busy={busy}
+      onPick={(length) => onChange('dynamic_duration', length === 'fit' ? true : undefined)} />
+  </div>
+}
+
+function DubSummary({ draft, address, price, priceNote, duration }: {
+  draft: DubFormDraft
+  address: string | null
+  price: DubPrice
+  priceNote: string | null
+  duration: number | null
+}) {
+  return <div className="dub-form-summary">
+    <span className="dub-form-label">What happens</span>
+    <ul className="dub-form-outcome">
+      {dubOutcome(draft, address).map((line) => <li key={line}>{line}</li>)}
+    </ul>
+    <span className="dub-form-label">Price</span>
+    <DubPriceStatus draft={draft} price={price} priceNote={priceNote} duration={duration} />
+  </div>
+}
+
+export function DubVideoActionForm({ draft, assetId, address, catalog, sources, media, price, priceNote, busy, onChange }: DubVideoActionFormProps) {
+  const duration = sourceDuration(media)
+  return <div className="dub-form-columns">
+    <DubSource assetId={assetId} address={address} sources={sources} media={media} duration={duration} busy={busy} onChange={onChange} />
+    <div className="dub-form-main">
       <DubLanguages draft={draft} catalog={catalog} price={price} busy={busy} onChange={onChange} />
-      <DubSettings draft={draft} busy={busy} onChange={onChange} />
+      <DubSettings draft={draft} duration={duration} busy={busy} onChange={onChange} />
     </div>
-  </>
+    <DubSummary draft={draft} address={address} price={price} priceNote={priceNote} duration={duration} />
+  </div>
 }

@@ -35,6 +35,7 @@ const ICON_BY_KIND: Readonly<Record<string, LucideIcon>> = {
 export function ConfirmSheetHeader({
   apply,
   address,
+  back = null,
   busy,
   cancelLabel,
   chrome,
@@ -50,6 +51,7 @@ export function ConfirmSheetHeader({
 }: {
   apply: ReactNode
   address: string | null
+  back?: ReactNode
   busy: boolean
   cancelLabel: string
   chrome: ConfirmSheetChrome
@@ -71,6 +73,7 @@ export function ConfirmSheetHeader({
       title={title}
       titleId={titleId}
       address={address}
+      back={back}
       effect={effect && confirmSheetEffectInHeader(chrome) ? effect : null}
       extras={extras}
       primary={apply}

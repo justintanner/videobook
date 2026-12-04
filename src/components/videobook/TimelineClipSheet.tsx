@@ -1,4 +1,4 @@
-import { Film } from 'lucide-react'
+import { Film, Search } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ConfirmValidation } from '@/videobook/confirm-validation'
 import { restoreFocusElement } from '@/videobook/command-composer-focus'
@@ -27,6 +27,37 @@ function clipValidation(selected: TimelineAsset | null, error: string): ConfirmV
   return { blocking: null, notice: error || null }
 }
 
+function clipClock(seconds: number): string {
+  const whole = Math.round(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+function clipMeta(asset: TimelineAsset): string {
+  const duration = typeof asset.duration === 'number' && asset.duration > 0 ? clipClock(asset.duration) : null
+  return [asset.type, duration].filter(Boolean).join(' · ')
+}
+
+function clipCount(shown: number, total: number): string {
+  return shown === total ? `${total} media` : `${shown} of ${total} media`
+}
+
+function ClipTile({ asset, pressed, busy, onSelect }: {
+  asset: TimelineAsset
+  pressed: boolean
+  busy: boolean
+  onSelect: (artifactId: string) => void
+}) {
+  return <button type="button" aria-pressed={pressed} disabled={busy} onClick={() => onSelect(asset.artifactId)}>
+    {asset.thumbnailUrl
+      ? <img src={asset.thumbnailUrl} alt="" loading="lazy" />
+      : <span className="timeline-source-thumb" aria-hidden="true"><Film /></span>}
+    <span className="timeline-source-text">
+      <span className="timeline-source-label">{asset.label}</span>
+      <span className="timeline-source-meta">{clipMeta(asset)}</span>
+    </span>
+  </button>
+}
+
 export function TimelineClipSheet({
   trackName,
   items,
@@ -53,6 +84,7 @@ export function TimelineClipSheet({
 
   return <ConfirmSheet
     kind="timeline-clip"
+    icon={Film}
     ariaLabel="Add a timeline clip"
     tag="TIMELINE"
     title={`Add a clip to ${trackName}`}
@@ -63,25 +95,28 @@ export function TimelineClipSheet({
     busyLabel="Updating timeline…"
     applyLabel="Add clip"
     applyFormId={applyFormId}
+    secondaryActions={hasMore
+      ? <button type="button" className="timeline-source-more" disabled={busy} onClick={onLoadMore}>Load more media</button>
+      : null}
     onCancel={onCancel}
   >
     <form id={TIMELINE_CLIP_FORM_ID} className="timeline-clip-form" onSubmit={(event) => {
       event.preventDefault()
       if (selected && !busy) onApply?.()
     }}>
-      <input ref={filterRef} type="text" aria-label="Filter timeline sources" placeholder="Filter media by name"
-        value={query} onChange={(event) => setQuery(event.target.value)} />
+      <div className="timeline-clip-bar">
+        <label className="timeline-clip-filter">
+          <Search aria-hidden="true" />
+          <input ref={filterRef} type="text" aria-label="Filter timeline sources" placeholder="Filter media by name"
+            value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        {items.length > 0 && <span className="timeline-clip-count">{clipCount(matches.length, items.length)}</span>}
+      </div>
       <div className="timeline-source-list" role="group" aria-label="Timeline sources">
-        {matches.map((asset) => (
-          <button key={asset.artifactId} type="button" aria-pressed={asset.artifactId === selectedArtifactId} disabled={busy}
-            onClick={() => onSelect(asset.artifactId)}>
-            {asset.thumbnailUrl ? <img src={asset.thumbnailUrl} alt="" loading="lazy" /> : <Film size={24} />}
-            <span>{asset.label}</span>
-          </button>
-        ))}
+        {matches.map((asset) => <ClipTile key={asset.artifactId} asset={asset} pressed={asset.artifactId === selectedArtifactId}
+          busy={busy} onSelect={onSelect} />)}
         {matches.length === 0 && <p>No matching media on this page.</p>}
       </div>
-      {hasMore && <button type="button" className="timeline-source-more" disabled={busy} onClick={onLoadMore}>Load more media</button>}
     </form>
   </ConfirmSheet>
 }

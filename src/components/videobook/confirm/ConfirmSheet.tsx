@@ -22,6 +22,7 @@ interface ConfirmSheetProps {
   // title is the sheet's first heading and changes with the draft.
   ariaLabel: string
   applyLabel?: string
+  back?: ReactNode
   busy: boolean
   cancelLabel?: string
   busyLabel?: string
@@ -50,6 +51,7 @@ export function ConfirmSheet({
   applyFormId,
   applyLabel = 'Apply',
   ariaLabel,
+  back = null,
   busy,
   busyLabel = 'Applying…',
   cancelLabel = 'Cancel',
@@ -117,6 +119,7 @@ export function ConfirmSheet({
       <ConfirmSheetHeader
         apply={compact ? null : <ConfirmSheetApply {...applyProps} />}
         address={address}
+        back={back}
         busy={busy}
         cancelLabel={cancelLabel}
         chrome={chrome}
