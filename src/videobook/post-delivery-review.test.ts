@@ -13,6 +13,7 @@ import {
   postAwaitingLink,
   postDeliveryBadges,
   postDeliveryStages,
+  postDeliveryTitle,
   postLinkPrompt,
   postTileMetrics,
   postTileNextStep,
@@ -219,6 +220,13 @@ describe('post delivery review', () => {
     expect(postAwaitingLink(delivered)).toBe(true)
     expect(postAwaitingLink(postView({ ...delivered.runtime, url: 'https://www.tiktok.com/@jtbkk/video/1', postedAt: '2026-10-15T01:00:00.000Z' }))).toBe(false)
     expect(postLinkPrompt(delivered)).toBe('Posted on TikTok? Paste the link')
+    expect(postDeliveryTitle(postView(), review())).toBe('Get @b1 onto your phone for TikTok')
+    expect(postDeliveryTitle(postView(), review({ destination: 'download' }))).toBe('Download @b1 to upload to TikTok')
+    expect(postDeliveryTitle(postView(), review({ copy: { ...review().copy, platform: 'other' } }))).toBe('Get @b1 onto your phone')
+    expect(postDeliveryTitle(postView(), review({ destination: 'download', copy: { ...review().copy, platform: 'other' } }))).toBe('Download @b1 to upload by hand')
+    expect(postDeliveryTitle(postView({ outbound: OUTBOUND }), review({ copy: { ...review().copy, platform: 'x' } }))).toBe('Get @b1 onto your phone for TikTok')
+    expect(postDeliveryTitle(null, review())).toBe('Save to iPhone')
+    expect(postDeliveryTitle(null, review({ destination: 'download' }))).toBe('Download for manual upload')
     expect(postTileNextStep(postView())).toBe('Save, download or paste TikTok link')
     expect(postTileNextStep(delivered)).toBe('Paste TikTok link')
     expect(postTileStatus(postView())).toBe('draft')

@@ -34,7 +34,6 @@ describe('PostToXBody', () => {
       },
       onChange: ignoreChange,
       prompt: 'post @b2 to X tomorrow',
-      settings: [],
       sourceLabel: '@b2',
     }))
 
@@ -42,7 +41,7 @@ describe('PostToXBody', () => {
     expect(html).toContain('src="/files/image-original.png"')
     expect(html).toContain('alt="@b2 post preview"')
     expect(html).toContain(postText)
-    expect(html).toContain(`${postText.length}/280 characters`)
+    expect(html).toContain(`${postText.length} / 280 characters`)
     expect(html).toContain('aria-label="Post options"')
     expect(html).toContain('aria-label="Publish timing"')
     expect(html).toContain('aria-label="Schedule date and time"')
@@ -66,7 +65,6 @@ describe('PostToXBody', () => {
       },
       onChange: ignoreChange,
       prompt: 'post @a1 to X',
-      settings: [],
       sourceLabel: '@a1',
     }))
 
@@ -76,7 +74,7 @@ describe('PostToXBody', () => {
     expect(html).toContain('controls=""')
     expect(html).toContain('placeholder="Title (required)"')
     expect(html).toContain('A title is required')
-    expect(html).not.toContain('0/280 characters')
+    expect(html).not.toContain('0 / 280 characters')
     expect(html).not.toContain('aria-label="Schedule date and time"')
   })
 
@@ -118,7 +116,6 @@ describe('PostToXBody', () => {
       onThreadOptionsChange: ignoreChange,
       onThreadPromptChange: ignoreChange,
       prompt: 'post @a1 to X',
-      settings: [],
       sourceLabel: '@a1',
       threadReview: {
         ...baseReview,
@@ -256,7 +253,6 @@ describe('PostToXBody X connection notice', () => {
       onChange: ignoreChange,
       onConnect: ignoreChange,
       prompt: 'post @b2 to X',
-      settings: [],
       sourceLabel: '@b2',
     }))
   }
@@ -327,16 +323,15 @@ describe('PostToXBody X connection notice', () => {
       onChange: ignoreChange,
       onThreadPromptChange: ignoreChange,
       prompt: 'post @a1 to X',
-      settings: [],
       sourceLabel: '@a1',
       threadReview: review,
     }))
 
-    expect(html).toContain('1000/25000 characters')
+    expect(html).toContain('1,000 / 25,000 characters')
     expect(html).toContain('X Premium: posts up to 25,000 characters.')
     expect(html).toContain(prompt)
     expect(html).not.toContain('…')
-    expect(html).toContain(`${'Made with Seedance 2.5 via Kie. Prompt:\n'.length + prompt.length}/25000 characters with heading`)
+    expect(html).toContain(`${('Made with Seedance 2.5 via Kie. Prompt:\n'.length + prompt.length).toLocaleString('en-US')} / 25,000 characters with heading`)
     expect(html).not.toContain('confirm-field-error')
     expect(html).not.toContain('aria-label="X connection"')
 
@@ -347,11 +342,10 @@ describe('PostToXBody X connection notice', () => {
       draft,
       onChange: ignoreChange,
       prompt: 'post @a1 to X',
-      settings: [],
       sourceLabel: '@a1',
       threadReview: initialXPostThreadReview(review.context),
     }))
-    expect(free).toContain('5/280 characters')
+    expect(free).toContain('5 / 280 characters')
     expect(free).toContain('…')
     expect(free).not.toContain(prompt)
   })

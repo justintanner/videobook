@@ -5,7 +5,7 @@ const BUSY_PHASES: ReadonlySet<DeliveryStatusPhase> = new Set(['copying', 'uploa
 const SETTLED_PHASES: ReadonlySet<DeliveryStatusPhase> = new Set(['saved-before', 'on-phone'])
 
 function PhaseMark({ phase }: { phase: DeliveryStatusPhase }) {
-  if (phase === 'error') return <TriangleAlert size={14} aria-hidden="true" className="delivery-status-mark-error" />
+  if (phase === 'error') return <TriangleAlert size={16} aria-hidden="true" className="delivery-status-mark-error" />
   if (SETTLED_PHASES.has(phase)) {
     return (
       <span className="delivery-status-mark-done" aria-hidden="true">
@@ -17,16 +17,16 @@ function PhaseMark({ phase }: { phase: DeliveryStatusPhase }) {
 }
 
 function StepMark({ step }: { step: DeliveryStep }) {
-  if (step.state === 'done') return <Check size={12} aria-hidden="true" />
-  if (step.state === 'active') return <Loader2 size={12} aria-hidden="true" className="delivery-status-spin" />
-  if (step.state === 'failed') return <TriangleAlert size={12} aria-hidden="true" />
+  if (step.state === 'done') return <Check size={14} aria-hidden="true" />
+  if (step.state === 'active') return <Loader2 size={14} aria-hidden="true" className="delivery-status-spin" />
+  if (step.state === 'failed') return <TriangleAlert size={14} aria-hidden="true" />
   return <span className="delivery-status-step-dot" aria-hidden="true" />
 }
 
 export function DeliveryStatus({ view }: { view: DeliveryStatusView }) {
   const busy = BUSY_PHASES.has(view.phase)
   const done = view.steps.filter(step => step.state === 'done').length
-  const showSteps = busy || view.phase === 'error'
+  const showSteps = !SETTLED_PHASES.has(view.phase)
   return (
     <section className={`delivery-status delivery-status-${view.phase}`} aria-label="iPhone delivery status" aria-busy={busy}>
       <div className="delivery-status-head" role="status">
