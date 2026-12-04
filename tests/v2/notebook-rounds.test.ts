@@ -4,8 +4,8 @@ import { arrangeNotebookRounds } from '../../server/src/notebook-rounds-arrange.
 import {
   canonicalizeNotebookPrompt,
   generatorRoundsOf,
+  notebookPromptChange,
   notebookPromptKey,
-  notebookRoundHeaderSlots,
   notebookRoundsModel,
 } from '../../server/src/notebook-rounds.js'
 import {
@@ -18,11 +18,7 @@ import {
   placeNewGeneratorCells,
   placePostCell,
 } from '../../server/src/notebook-rounds-placement.js'
-import {
-  notebookPromptChange,
-  notebookRoundHeaders,
-  notebookRunDeltas,
-} from '../../src/videobook/notebook-round-headers.js'
+import { notebookTakeSummaries } from '../../src/videobook/notebook-take-summary.js'
 
 interface Notebook {
   cells: NotebookCell[]
@@ -142,7 +138,6 @@ describe('causal stage-per-row layout (Clean)', () => {
       '04-pending': at(4, 0),
       '13-logo': at(5, 0),
     })
-    expect(notebookRoundHeaderSlots(notebookRoundsModel(clean))).toEqual([])
     expectClean(clean)
   })
 
@@ -255,7 +250,7 @@ describe('live placement keeps a cleaned board in wired stages', () => {
   })
 })
 
-describe('round history tiles', () => {
+describe('what each take changed', () => {
   it('describes what changed between prompt versions', () => {
     expect(notebookPromptChange(V1, V2)).toEqual({ kind: 'rewritten' })
     expect(notebookPromptChange(V2, V3)).toEqual({
@@ -266,19 +261,26 @@ describe('round history tiles', () => {
     expect(notebookPromptChange(V3, V4)).toEqual({ kind: 'edited', removed: [], added: ['single camera shot'] })
   })
 
-  it('emits no ghost headers on a cleaned stage-row board while still heading legacy vertical rounds', () => {
-    expect(notebookRoundHeaders(arranged(loyk2()))).toEqual([])
-    const legacyHeaders = notebookRoundHeaders(legacyVerticalLoyk2())
-    expect(legacyHeaders.map(({ version, takeCount, slot, change }) => ({ version, takeCount, slot, change: change.kind }))).toEqual([
-      { version: 1, takeCount: 1, slot: at(0, 2), change: 'first' },
-      { version: 2, takeCount: 1, slot: at(0, 3), change: 'rewritten' },
-      { version: 3, takeCount: 2, slot: at(0, 4), change: 'edited' },
+  it('says on every take of a legacy vertical board what changed since the take before', () => {
+    const summaries = notebookTakeSummaries(legacyVerticalLoyk2())
+    expect(['06-take1', '07-take2', '08-take3', '09-take4', '10-take5', '11-take6'].map((id) => summaries.get(id)?.changes)).toEqual([
+      [{ label: 'first run', value: V1, tone: 'plain' }],
+      [{ label: 'prompt', value: 'rewritten', tone: 'plain' }],
+      [
+        { label: 'prompt', value: '+ gets in the boat with the pig', tone: 'added' },
+        { label: 'prompt', value: '− but replace the pig with', tone: 'muted' },
+      ],
+      [{ label: 'prompt', value: 'unchanged', tone: 'muted' }],
+      [{ label: 'prompt', value: '+ single camera shot', tone: 'added' }],
+      [{ label: 'prompt', value: 'unchanged', tone: 'muted' }],
     ])
   })
 
-  it('draws no history tile for a generator with a single prompt version', () => {
+  it('shows the first take the prompt it ran with and later takes of that prompt as unchanged', () => {
     const notebook = arranged({ cells: [cell('05-gen', 'generate_video', { prompt: 'go' }), take('06-take1', 'go'), take('07-take2', 'go')], edges: [] })
-    expect(notebookRoundHeaders(notebook)).toEqual([])
+    const summaries = notebookTakeSummaries(notebook)
+    expect(summaries.get('06-take1')?.changes).toEqual([{ label: 'first run', value: 'go', tone: 'plain' }])
+    expect(summaries.get('07-take2')?.changes).toEqual([{ label: 'prompt', value: 'unchanged', tone: 'muted' }])
   })
 })
 
@@ -399,7 +401,7 @@ describe('canonical prompt normalization and structured run deltas', () => {
     ])
     expect(gen.currentRound).toBe(2)
 
-    const deltas = notebookRunDeltas(doc)
+    const deltas = new Map(gen.runDeltas.map((delta) => [delta.takeId, delta]))
     expect(deltas.get('b3-take1')).toEqual({
       takeId: 'b3-take1',
       previousTakeId: null,
@@ -463,52 +465,15 @@ describe('canonical prompt normalization and structured run deltas', () => {
       'c5-take3': at(2, 3),
       'b6-take4': at(2, 4),
     })
-    expect(notebookRoundHeaders(clean)).toEqual([])
     expectClean(clean)
 
-    const legacySlots: Record<string, NotebookGridSlot> = {
-      'a6-gen-vid': at(0, 4),
-      'b3-take1': at(1, 2),
-      'b4-take2': at(1, 3),
-      'c5-take3': at(2, 3),
-      'b6-take4': at(1, 4),
-    }
-    const legacyDoc: Notebook = {
-      ...doc,
-      cells: doc.cells.map((item) => ({ ...item, slot: legacySlots[item.id] ?? item.slot })),
-    }
-    const headers = notebookRoundHeaders(legacyDoc)
-    expect(headers).toHaveLength(2)
-    expect(headers.map((header) => ({
-      version: header.version,
-      takeCount: header.takeCount,
-      promptChange: header.promptChange,
-      modelChange: header.modelChange,
-      inputChanges: header.inputChanges,
-    }))).toEqual([
-      {
-        version: 1,
-        takeCount: 1,
-        promptChange: { kind: 'first' },
-        modelChange: null,
-        inputChanges: [],
-      },
-      {
-        version: 2,
-        takeCount: 2,
-        promptChange: {
-          kind: 'edited',
-          removed: ['but replace the cat'],
-          added: ['add a cliff hanger ending'],
-        },
-        modelChange: null,
-        inputChanges: [{
-          slot: 'image1',
-          kind: 'swapped',
-          from: charRef,
-          to: twistRef,
-        }],
-      },
+    const summaries = notebookTakeSummaries(clean)
+    expect(['b3-take1', 'b4-take2', 'c5-take3', 'b6-take4'].map((id) =>
+      summaries.get(id)?.changes.map(({ label, value }) => `${label}: ${value}`))).toEqual([
+      ['first run: exactly like @video1 but replace the cat with @image1'],
+      ['prompt: + add a cliff hanger ending', 'prompt: − but replace the cat', 'image1: @a2 → @b2'],
+      ['model: wan/3-0-video → minimax-h3 · R2V', 'prompt: unchanged'],
+      ['prompt: + rapping'],
     ])
   })
 })

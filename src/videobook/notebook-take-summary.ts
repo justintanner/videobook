@@ -1,4 +1,3 @@
-import type { NotebookDocument } from 'videobook-engine'
 import { notebookGridTag } from 'videobook-engine/notebook-grid'
 import {
   notebookRoundsModel,
@@ -7,6 +6,7 @@ import {
   type NotebookModelChange,
   type NotebookPromptChange,
   type NotebookRunDelta,
+  type RoundsDocument,
 } from '../../server/src/notebook-rounds'
 import { compactGenerationModelLabel } from './output-generation'
 
@@ -52,8 +52,8 @@ function modelChange(change: NotebookModelChange | null): NotebookTakeChange[] {
   } }]
 }
 
-function promptChange(change: NotebookPromptChange, version: number): NotebookTakeChange[] {
-  if (change.kind === 'first') return [{ label: 'first run', value: `prompt v${version}`, tone: 'plain' }]
+function promptChange(change: NotebookPromptChange, prompt: string): NotebookTakeChange[] {
+  if (change.kind === 'first') return [{ label: 'first run', value: prompt.trim() || 'no prompt', tone: 'plain' }]
   if (change.kind === 'unchanged') return [{ label: 'prompt', value: 'unchanged', tone: 'muted' }]
   if (change.kind === 'rewritten') return [{ label: 'prompt', value: 'rewritten', tone: 'plain' }]
   return [
@@ -72,15 +72,15 @@ function inputChange(change: NotebookInputChange, addressOf: AddressOf): Noteboo
 
 function takeChanges(
   delta: NotebookRunDelta | undefined,
-  version: number,
+  prompt: string,
   addressOf: AddressOf,
 ): NotebookTakeChange[] {
   if (!delta || delta.previousTakeId === null) {
-    return promptChange({ kind: 'first' }, version)
+    return promptChange({ kind: 'first' }, prompt)
   }
   return [
     ...modelChange(delta.modelChange),
-    ...promptChange(delta.promptChange, version),
+    ...promptChange(delta.promptChange, prompt),
     ...delta.inputChanges.map((change) => inputChange(change, addressOf)),
   ]
 }
@@ -94,11 +94,11 @@ function generatorTakeSummaries(
     generatorId: generator.generatorId,
     number: index + 1,
     model: modelLabel(take.model, take.provider),
-    changes: takeChanges(deltas.get(take.takeId), take.roundIndex + 1, addressOf),
+    changes: takeChanges(deltas.get(take.takeId), take.prompt, addressOf),
   }])
 }
 
-export function notebookTakeSummaries(document: NotebookDocument): Map<string, NotebookTakeSummary> {
+export function notebookTakeSummaries(document: RoundsDocument): Map<string, NotebookTakeSummary> {
   const slots = new Map(document.cells.map((cell) => [cell.id, cell.slot]))
   const addressOf: AddressOf = (cellId) => {
     const slot = cellId ? slots.get(cellId) : undefined

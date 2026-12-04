@@ -480,7 +480,7 @@ function generationSettingsLine(
     mode,
     duration ? (/^\d+(\.\d+)?$/.test(duration) ? `${duration}s` : duration) : null,
     aspectRatio,
-  ].filter((setting): setting is string => Boolean(setting)).slice(0, 2)
+  ].filter((setting): setting is string => Boolean(setting))
 }
 
 function runningTakesDetail(runningTakes: RunningTakes): string {

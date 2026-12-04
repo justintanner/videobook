@@ -163,7 +163,6 @@ import {
   type NotebookCellMove,
   type NotebookCellMoveTarget,
 } from '@/videobook/notebook-cell-move'
-import { notebookRoundHeaders } from '@/videobook/notebook-round-headers'
 import { useGenerationCellPreview } from '@/videobook/use-generation-cell-preview'
 import { useGenerationPreviewRefresh } from '@/videobook/useGenerationPreviewRefresh'
 import {
@@ -2732,22 +2731,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const notebookRowBandList = useMemo(
     () => notebookRowBands(nodes.map((node) => ({ type: node.data.kind, slot: node.data.slot }))),
     [nodes],
-  )
-  const notebookRoundHeaderList = useMemo(
-    () => notebookRoundHeaders({
-      cells: nodes.map((node) => ({
-        id: node.id,
-        type: node.data.kind,
-        slot: node.data.slot,
-        inputs: node.data.inputs,
-        outputArtifactId: node.data.outputArtifactId,
-        prompt: node.data.prompt,
-        model: node.data.model,
-        provider: node.data.provider,
-      })),
-      edges: notebook?.edges ?? [],
-    }),
-    [nodes, notebook?.edges],
   )
   const notebookLaneCells = useMemo(
     () => nodes.map((node) => ({
@@ -11349,7 +11332,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               mediaDropActive={mediaDropActive && !busy}
                               mediaDropSlot={mediaDropSlot}
                               reviewRoles={pendingReviewRoles}
-                              roundHeaders={notebookRoundHeaderList}
                               moveTargets={notebookMoveTargets}
                             />
                             {nodes.length === 0 && pendingPlaceholders.length === 0 && (

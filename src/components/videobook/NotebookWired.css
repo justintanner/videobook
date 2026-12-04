@@ -471,9 +471,9 @@
 .notebook-flow .cell-info-value {
   overflow: hidden;
   color: var(--wired-ink-strong);
-  font-size: calc(15px * var(--s));
+  font-size: calc(12.5px * var(--s));
   font-weight: 600;
-  line-height: 1.27;
+  line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -593,7 +593,7 @@
   min-width: 55%;
   overflow: hidden;
   color: var(--wired-ink-strong);
-  font-size: calc(14px * var(--s));
+  font-size: calc(12.5px * var(--s));
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;

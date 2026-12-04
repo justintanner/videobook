@@ -58,10 +58,7 @@ import {
   waitForJob,
 } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
-import {
-  notebookRoundHeaders,
-  notebookRunDeltas,
-} from "../../src/videobook/notebook-round-headers.js";
+import { notebookTakeSummaries } from "../../src/videobook/notebook-take-summary.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -361,7 +358,7 @@ describe("notebook take provenance, canonical prompts, and clean labels", () => 
     ]);
     expect(rounds.currentRound).toBe(2);
 
-    const deltas = notebookRunDeltas(doc);
+    const deltas = new Map(rounds.runDeltas.map((delta) => [delta.takeId, delta]));
     expect(deltas.get(take1.id)).toEqual({
       takeId: take1.id,
       previousTakeId: null,
@@ -429,22 +426,14 @@ describe("notebook take provenance, canonical prompts, and clean labels", () => 
         ...doc,
         cells: doc.cells.map((cell) => ({ ...cell, slot: slots.get(cell.id) ?? cell.slot })),
       };
-      expect(notebookRoundHeaders(cleanDoc)).toEqual([]);
-      const legacyVerticalSlots = new Map([
-        [generator.id, { row: 0, column: 4 }],
-        [take1.id, { row: 1, column: 2 }],
-        [take2.id, { row: 1, column: 3 }],
-        [take3.id, { row: 2, column: 3 }],
-        [take4.id, { row: 1, column: 4 }],
+      const summaries = notebookTakeSummaries(cleanDoc);
+      expect([take1, take2, take3, take4].map((take) =>
+        summaries.get(take.id)?.changes.map(({ label, value }) => `${label}: ${value}`))).toEqual([
+        [`first run: ${P1}`],
+        ["prompt: + add a cliff hanger ending", "prompt: − but replace the cat", "image1: @a2 → @a3"],
+        ["model: wan/3-0-video → minimax-h3 · R2V", "prompt: unchanged"],
+        ["prompt: + rapping"],
       ]);
-      const legacyDoc = {
-        ...doc,
-        cells: doc.cells.map((cell) => ({ ...cell, slot: legacyVerticalSlots.get(cell.id) ?? cell.slot })),
-      };
-      const headers = notebookRoundHeaders(legacyDoc);
-      expect(headers).toHaveLength(2);
-      expect(headers.map((header) => header.version)).toEqual([1, 2]);
-      expect(headers[1]?.takeCount).toBe(2);
     }
 
     const promptHistory = engine.prompts.list({ limit: 50 });

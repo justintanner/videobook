@@ -28,7 +28,6 @@ import {
 } from './notebook-route-tags'
 import { generationInputTarget, nextGenerationInputPort } from '../../server/src/generation-input-targets'
 import { notebookCellLane, type NotebookLane } from '../../server/src/notebook-lanes'
-import { notebookRoundsModel } from '../../server/src/notebook-rounds'
 
 export type NotebookWiredEdgeData = NotebookBusRiverRoute
   & Pick<NotebookWire, 'kind' | 'family' | 'tag' | 'onRoute' | 'derived'>
@@ -63,15 +62,9 @@ export interface NotebookCellData extends Record<string, unknown> {
   derivedStep?: string
   producerProvider?: string
   producerModel?: string
-  promptVersion?: NotebookPromptVersion
   onRoute?: boolean
   take?: NotebookTakeSummary
   takeCount?: number
-}
-
-export interface NotebookPromptVersion {
-  version: number
-  count: number
 }
 
 type NotebookFrameProvenance = {
@@ -175,17 +168,6 @@ function cellFrameProvenance(
   }
 }
 
-function notebookPromptVersions(document: NotebookDocument): Map<string, NotebookPromptVersion> {
-  const versions = new Map<string, NotebookPromptVersion>()
-  for (const generator of notebookRoundsModel(document).generators) {
-    if (generator.rounds.length < 2) continue
-    generator.rounds.forEach((round, index) => {
-      for (const takeId of round.takeIds) versions.set(takeId, { version: index + 1, count: generator.rounds.length })
-    })
-  }
-  return versions
-}
-
 function notebookTargetInputs(document: NotebookDocument): Map<string, string[]> {
   const targetInputs = new Map<string, string[]>()
   for (const edge of document.edges) {
@@ -198,7 +180,6 @@ function notebookTargetInputs(document: NotebookDocument): Map<string, string[]>
 
 export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCellData>> {
   const cellsById = new Map(document.cells.map((cell) => [cell.id, cell]))
-  const promptVersions = notebookPromptVersions(document)
   const takes = notebookTakeSummaries(document)
   const takeCounts = new Map<string, number>()
   for (const summary of takes.values()) {
@@ -229,7 +210,6 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
     const frameProvenance = cellFrameProvenance(cellsById, cell)
     const derivedStep = notebookDerivedStepLabel(cell.inputs, targetInputs.get(cell.id))
     const producer = mediaGenerationProducer(cell, document.cells, document.edges)
-    const promptVersion = promptVersions.get(cell.id)
     const take = takes.get(cell.id)
     const takeCount = takeCounts.get(cell.id)
     return {
@@ -272,7 +252,6 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
           ? {}
           : { producerProvider: producer.provider }),
         ...(producer?.model === undefined ? {} : { producerModel: producer.model }),
-        ...(promptVersion === undefined ? {} : { promptVersion }),
         ...(route?.has(cell.id) ? { onRoute: true } : {}),
         ...(take === undefined ? {} : { take }),
         ...(takeCount === undefined ? {} : { takeCount }),

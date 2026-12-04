@@ -282,9 +282,18 @@ describe('the take tile', () => {
     const info = infoOf(html)
 
     expect(headerOf(html)).toContain('<span class="cell-node-role-label">Take #2</span>')
-    expect(info).toContain('<span class="cell-info-label">prompt</span><span class="cell-info-delta" data-tone="added">+ cliff hanger</span>')
-    expect(info).toContain('<span class="cell-info-delta" data-tone="plain">@a4 → @b4</span>')
+    expect(info).toContain('<span class="cell-info-label">prompt</span><span class="cell-info-delta" data-tone="added" title="+ cliff hanger">+ cliff hanger</span>')
+    expect(info).toContain('<span class="cell-info-delta" data-tone="plain" title="@a4 → @b4">@a4 → @b4</span>')
     expect(info).not.toContain('never shown')
+  })
+
+  it('shows the first take the prompt it ran with, whole in the line\'s title', () => {
+    const prompt = 'exactly like @video1 except instead of a fish she pulls out @image1'
+    const info = infoOf(renderTile(take({
+      take: { generatorId: 'gen-c2', number: 1, model: null, changes: [{ label: 'first run', value: prompt, tone: 'plain' }] },
+    })))
+
+    expect(info).toContain(`<span class="cell-info-label">first run</span><span class="cell-info-delta" data-tone="plain" title="${prompt}">${prompt}</span>`)
   })
 
   it('names both models of a model change by their catalog titles', () => {
@@ -300,7 +309,7 @@ describe('the take tile', () => {
       ['kie:minimax-h3/reference-to-video', { title: 'MiniMax H3', promptRequired: true }],
     ]))
 
-    expect(infoOf(html)).toContain('<span class="cell-info-delta" data-tone="plain">Wan 3.0 → MiniMax H3</span>')
+    expect(infoOf(html)).toContain('<span class="cell-info-delta" data-tone="plain" title="Wan 3.0 → MiniMax H3">Wan 3.0 → MiniMax H3</span>')
     expect(infoOf(renderTile(take({
       take: { generatorId: 'gen-c2', number: 3, model: null, changes: [{ label: 'model', value: 'a → b', tone: 'plain', models: { from: { model: 'x', provider: null }, to: { model: 'y', provider: null } } }] },
     })))).toContain('>a → b</span>')
@@ -359,7 +368,7 @@ describe('the gen tile', () => {
 
     expect(headerOf(html)).toContain('<span class="cell-node-role-label">Gen video</span>')
     expect(html).toContain('cell-tone-video')
-    expect(html).toContain('<span class="cell-gen-settings" title="Kie · I2V · 10s">Kie · I2V · 10s</span>')
+    expect(html).toContain('<span class="cell-gen-settings" title="Kie · I2V · 10s · 9:16">Kie · I2V · 10s · 9:16</span>')
   })
 
   it('reads mode and shape on an image gen tile and never more than two settings', () => {
@@ -426,7 +435,7 @@ describe('the gen tile', () => {
       inputs: { generationSettings: { duration: '10', aspect_ratio: '9:16' } },
     }))
 
-    expect(html).toContain('<span class="cell-gen-settings" title="fal · R2V · 10s">fal · R2V · 10s</span>')
+    expect(html).toContain('<span class="cell-gen-settings" title="fal · R2V · 10s · 9:16">fal · R2V · 10s · 9:16</span>')
     expect(html).toContain('<span class="cell-model-line" title="fal:bytedance/seedance-2.0/fast/reference-to-video">seedance-2.0/fast</span>')
     expect(html).toContain('lucide-sparkles')
   })

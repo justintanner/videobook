@@ -21,7 +21,6 @@ import {
 import {
   isPostLikeCell,
   isRoundsGenerator,
-  notebookRoundHeaderSlots,
   notebookRoundsModel,
   type RoundsDocument,
 } from '../../server/src/notebook-rounds.js'
@@ -119,8 +118,6 @@ function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<t
       expect(Math.min(...postRows)).toBeGreaterThan(Math.max(...stepRows))
     }
   }
-
-  expect(notebookRoundHeaderSlots(model)).toEqual([])
 
   const second = arrangeNotebookRounds(arranged)
   expect(second).toEqual({

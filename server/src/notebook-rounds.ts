@@ -1,5 +1,4 @@
 import type { NotebookCell, NotebookCellType, NotebookEdge, NotebookGridSlot } from "videobook-engine";
-import { notebookOccupiedSlots } from "videobook-engine/notebook-grid";
 import { generationInputMentions } from "./generation-input-mentions.js";
 
 export type RoundsCell = Pick<NotebookCell, "id" | "type" | "slot">
@@ -951,50 +950,6 @@ export function isLinkedCell(model: NotebookRoundsModel, id: string): boolean {
   return (model.parents.get(id)?.length ?? 0) > 0 || (model.children.get(id)?.length ?? 0) > 0;
 }
 
-export interface RoundHeaderSlot {
-  generatorId: string;
-  round: number;
-  slot: NotebookGridSlot;
-}
-
 export function notebookSlotKey(slot: NotebookGridSlot): string {
   return `${slot.row}:${slot.column}`;
-}
-
-function stackedColumn(cells: readonly RoundsCell[]): NotebookGridSlot | null {
-  const column = cells[0]?.slot.column;
-  if (column === undefined || cells.some((cell) => cell.slot.column !== column)) return null;
-  const rows = cells.map((cell) => cell.slot.row).sort((left, right) => left - right);
-  const contiguous = rows.every((row, index) => index === 0 || row === rows[index - 1]! + 1);
-  return contiguous ? { row: rows[0]!, column } : null;
-}
-
-function roundHeaderSlot(
-  model: NotebookRoundsModel,
-  round: NotebookRound,
-  taken: ReadonlySet<string>,
-): NotebookGridSlot | null {
-  const top = stackedColumn(round.takeIds.map((id) => model.cellsById.get(id)!));
-  if (!top || top.row === 0) return null;
-  const slot = { row: top.row - 1, column: top.column };
-  return taken.has(notebookSlotKey(slot)) ? null : slot;
-}
-
-export function notebookRoundHeaderSlots(model: NotebookRoundsModel): RoundHeaderSlot[] {
-  const taken = new Set(notebookOccupiedSlots([...model.cellsById.values()]).map(notebookSlotKey));
-  const headers: RoundHeaderSlot[] = [];
-  for (const rounds of model.generators.filter((candidate) => candidate.rounds.length > 1)) {
-    const generator = model.cellsById.get(rounds.generatorId);
-    if (!generator) continue;
-    if (rounds.takes.some((take) => model.cellsById.get(take.takeId)?.slot.row === generator.slot.row)) {
-      continue;
-    }
-    rounds.rounds.forEach((round, index) => {
-      const slot = roundHeaderSlot(model, round, taken);
-      if (!slot) return;
-      taken.add(notebookSlotKey(slot));
-      headers.push({ generatorId: rounds.generatorId, round: index, slot });
-    });
-  }
-  return headers;
 }

@@ -42,7 +42,7 @@ function TakeInfo({ take, meta, usedBy, flag }: {
       {take.changes.slice(0, shownChangeCount).map((change) => (
         <span key={`${change.label}:${change.value}`} className="cell-info-change">
           <span className="cell-info-label">{change.label}</span>
-          <span className="cell-info-delta" data-tone={change.tone}>{change.value}</span>
+          <span className="cell-info-delta" data-tone={change.tone} title={change.value}>{change.value}</span>
         </span>
       ))}
       <InfoEnd meta={meta} usedBy={usedBy} flag={flag} />

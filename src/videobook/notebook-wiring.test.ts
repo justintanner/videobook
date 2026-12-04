@@ -109,7 +109,7 @@ describe('take summaries', () => {
   it('numbers takes in run order and says what changed since the take before', () => {
     const summaries = notebookTakeSummaries(book)
 
-    expect(summaries.get(takeOne.id)).toMatchObject({ generatorId: generator.id, number: 1, changes: [{ label: 'first run', value: 'prompt v1' }] })
+    expect(summaries.get(takeOne.id)).toMatchObject({ generatorId: generator.id, number: 1, changes: [{ label: 'first run', value: 'like @video1 with @image1' }] })
     expect(summaries.get(takeTwo.id)).toMatchObject({ number: 2, changes: [{ label: 'prompt', value: '+ at night', tone: 'added' }] })
   })
 })
