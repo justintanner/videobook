@@ -99,8 +99,8 @@ export function ReverseSearchReference({
               : `Choose ${noun} file, drag it here, or paste from the clipboard`}
           </span>
         </div>
-        <label className="reverse-search-upload">
-          <Upload size={14} />Choose file
+        <label className="dock-button reverse-search-upload">
+          <Upload aria-hidden="true" />Choose file
           <input
             type="file"
             accept={accept}
@@ -115,19 +115,19 @@ export function ReverseSearchReference({
         {reference && (
           <button
             type="button"
-            className="reverse-search-clear"
+            className="dock-button reverse-search-clear"
             disabled={disabled || preparing}
             aria-label="Clear search reference"
             onClick={onClear}
           >
-            <X size={14} />Clear
+            <X aria-hidden="true" />Clear
           </button>
         )}
       </div>
       {children}
       {kind === 'video' && reference && (
         <div className="reverse-search-range">
-          <label>
+          <label className="dock-field">
             Start seconds
             <input
               type="number"
@@ -137,7 +137,7 @@ export function ReverseSearchReference({
               onChange={(event) => onStartSeconds(event.target.value)}
             />
           </label>
-          <label>
+          <label className="dock-field">
             Duration seconds
             <input
               type="number"
