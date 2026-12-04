@@ -24,29 +24,6 @@ function settingClassName(setting: RoutedActionSetting): string | undefined {
   ].join(' ').trim() || undefined
 }
 
-export function RoutedSettings({
-  columns,
-  settings,
-}: {
-  columns: number
-  settings: readonly RoutedActionSetting[]
-}) {
-  return (
-    <dl
-      className="confirm-settings"
-      aria-label="Action settings"
-      style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-    >
-      {settings.map((setting) => (
-        <div key={setting.label} className={settingClassName(setting)}>
-          <dt>{setting.label}</dt>
-          <dd>{setting.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 function RoutedSettingValue({ value }: { value: string }) {
   const parts = routedSettingValueParts(value)
   if (!parts.aside) return value
