@@ -1,4 +1,4 @@
-import { requestFromEditStage } from '@/videobook/command-plan-edit'
+import { editPreviewError, requestFromEditStage } from '@/videobook/command-plan-edit'
 import { useMusicVideoEditing } from '@/videobook/useMusicVideoEditing'
 import { isCompatibleLibraryAsset, useMediaLibrarySearch } from '@/videobook/useMediaLibrarySearch'
 import { PostInspector } from '@/components/videobook/PostInspector'
@@ -325,6 +325,7 @@ import {
 import type {
   CommandPlan,
   EditCommandStage,
+  QueuedCommandStage,
 } from '@/videobook/command-plan'
 import { useLastWorkSlot } from '@/videobook/last-work-slot'
 import { useNotebookViewport } from '@/videobook/useNotebookViewport'
@@ -869,6 +870,11 @@ function generationMediaKind(
   if (cellType === 'generate_image') return 'image'
   return 'video'
 }
+
+const RUNNABLE_PLAN_TOOLS: ReadonlySet<string> = new Set([
+  'continue_notebook_generation',
+  'revise_notebook_generation_plan',
+])
 
 function applyReadyOutcome(message: string): ComposerOutcome {
   return {
@@ -1803,17 +1809,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }, { chat }))
   }, [bookId, call, notebook])
 
-  const prepareGenerationPlan = useCallback(async (
-    cellId: string,
-    sourceSurface: 'ui' | 'slash' | 'chat',
-    chat?: ChatExecution,
-  ): Promise<ComposerOutcome> => {
-    const plan = await createGenerationPlan(cellId, sourceSurface, chat)
-    reviewChat(chat, false, () => setPendingChatAction(null))
-    reviewChat(chat, true, () => setPendingCommandPlan({ plan, previews: {} }))
-    presentChat(chat, () => focusCommandComposer())
-    return applyReadyOutcome('Generation plan ready for review')
-  }, [createGenerationPlan, focusCommandComposer])
 
   const [nodes, setNodes] = useState<CanvasNode[]>(() =>
     initialWorkspace?.notebook
@@ -2496,85 +2491,80 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         )
       }
       if (requiresCloudConsent) {
-        if (notebookCellSupportsGenerateCellCommand(cell)) {
-          const plan = await createGenerationPlan(cellId, 'ui', chat)
-          const stage = plan.stages.find((candidate) =>
-            candidate.kind === 'queued'
-            && candidate.jobType === 'generation'
-            && candidate.tool === 'run_notebook_cell'
-            && candidate.input.cell_id === cellId)
-          if (stage?.kind !== 'queued') {
-            throw new Error('The generation plan is missing its notebook cell')
+        const plan = await createGenerationPlan(cellId, 'ui', chat)
+        const stage = plan.stages.find((candidate) =>
+          candidate.kind === 'queued'
+          && candidate.jobType === 'generation'
+          && candidate.tool === 'run_notebook_cell'
+          && candidate.input.cell_id === cellId)
+        if (stage?.kind !== 'queued') {
+          throw new Error('The generation plan is missing its notebook cell')
+        }
+        const plannedNotebookId = asString(stage.input.notebook_id)
+        if (plannedNotebookId !== currentNotebook.id) {
+          throw new Error('The generation plan belongs to another notebook')
+        }
+        noteCloudGenerationDisclosure(stage, setNotice)
+        reviewChat(chat, false, () => setPendingChatAction(null))
+        reviewChat(chat, false, () => setPendingCommandPlan(null))
+        const accepted = await startNotebookCellRun({
+          start: () => call('run_notebook_cell', {
+            book_id: bookId,
+            notebook_id: plannedNotebookId,
+            cell_id: cellId,
+            plan,
+            ...(retryFailedCellId ? { retry_failed_cell_id: retryFailedCellId } : {}),
+            actor: 'videobook-user',
+          }, { chat }),
+          onStarting: () => setCellQueued(cellId, true),
+          onAccepted: () => setCellQueued(cellId, false),
+          onRejected: () => setCellQueued(cellId, false),
+        })
+        const acceptedRecord = recordValue(accepted)
+        const runId = asString(acceptedRecord?.run_id)
+        const jobOperationId = asString(acceptedRecord?.job_id)
+        const outputCellId = asString(acceptedRecord?.output_cell_id)
+        if (!runId || !jobOperationId) {
+          setCellQueued(cellId, false)
+          throw new Error('The server did not return a notebook run')
+        }
+        generationWatchStarted = true
+        if (outputCellId) presentCreatedCells([outputCellId], chat)
+        const watchCellId = outputCellId ?? cellId
+        let address = notebookGridAddress(cell.slot)
+        if (outputCellId) {
+          const notebookValue = await call('get_notebook', {
+            book_id: bookId,
+            notebook_id: plannedNotebookId,
+          }, { background: true, chat })
+          const nextNotebook = asNotebook(notebookValue)
+          if (nextNotebook) {
+            applyNotebook(nextNotebook, assets, jobs)
+            const output = nextNotebook.cells.find((candidate) =>
+              candidate.id === outputCellId)
+            if (output) address = notebookGridAddress(output.slot)
           }
-          const plannedNotebookId = asString(stage.input.notebook_id)
-          if (plannedNotebookId !== currentNotebook.id) {
-            throw new Error('The generation plan belongs to another notebook')
-          }
-          noteCloudGenerationDisclosure(stage, setNotice)
-          reviewChat(chat, false, () => setPendingChatAction(null))
-          reviewChat(chat, false, () => setPendingCommandPlan(null))
-          const accepted = await startNotebookCellRun({
-            start: () => call('run_notebook_cell', {
-              book_id: bookId,
-              notebook_id: plannedNotebookId,
-              cell_id: cellId,
-              plan,
-              ...(retryFailedCellId ? { retry_failed_cell_id: retryFailedCellId } : {}),
-              actor: 'videobook-user',
-            }, { chat }),
-            onStarting: () => setCellQueued(cellId, true),
-            onAccepted: () => setCellQueued(cellId, false),
-            onRejected: () => setCellQueued(cellId, false),
-          })
-          const acceptedRecord = recordValue(accepted)
-          const runId = asString(acceptedRecord?.run_id)
-          const jobOperationId = asString(acceptedRecord?.job_id)
-          const outputCellId = asString(acceptedRecord?.output_cell_id)
-          if (!runId || !jobOperationId) {
-            setCellQueued(cellId, false)
-            throw new Error('The server did not return a notebook run')
-          }
-          generationWatchStarted = true
-          if (outputCellId) presentCreatedCells([outputCellId], chat)
-          const watchCellId = outputCellId ?? cellId
-          let address = notebookGridAddress(cell.slot)
-          if (outputCellId) {
-            const notebookValue = await call('get_notebook', {
-              book_id: bookId,
-              notebook_id: plannedNotebookId,
-            }, { background: true, chat })
-            const nextNotebook = asNotebook(notebookValue)
-            if (nextNotebook) {
-              applyNotebook(nextNotebook, assets, jobs)
-              const output = nextNotebook.cells.find((candidate) =>
-                candidate.id === outputCellId)
-              if (output) address = notebookGridAddress(output.slot)
-            }
-            presentChat(chat, () => revealCells([outputCellId]))
-            setCellRunError(outputCellId, null)
-            setCellQueued(outputCellId, true)
-            if (selectedCellIdsRef.current.has(cellId)) {
-              selectCanvasCell(null, chat)
-              presentChat(chat, () => highlightCells([outputCellId]))
-            }
-          }
-          presentChat(chat, () => setNotice(`${notebookGridTag(cell.slot)} queued`))
-          void watchGenerationRun({
-            bookId,
-            notebookId: plannedNotebookId,
-            cellId: watchCellId,
-            address,
-            runId,
-            jobOperationId,
-          }, chat)
-          return {
-            ok: true,
-            message: `${notebookGridTag(cell.slot)} queued`,
+          presentChat(chat, () => revealCells([outputCellId]))
+          setCellRunError(outputCellId, null)
+          setCellQueued(outputCellId, true)
+          if (selectedCellIdsRef.current.has(cellId)) {
+            selectCanvasCell(null, chat)
+            presentChat(chat, () => highlightCells([outputCellId]))
           }
         }
-        const outcome = await prepareGenerationPlan(cellId, 'ui', chat)
-        presentChat(chat, () => setNotice(outcome.message, outcome.ok ? 'info' : 'error'))
-        return outcome
+        presentChat(chat, () => setNotice(`${notebookGridTag(cell.slot)} queued`))
+        void watchGenerationRun({
+          bookId,
+          notebookId: plannedNotebookId,
+          cellId: watchCellId,
+          address,
+          runId,
+          jobOperationId,
+        }, chat)
+        return {
+          ok: true,
+          message: `${notebookGridTag(cell.slot)} queued`,
+        }
       }
       const accepted = await startNotebookCellRun({
         start: () => call('run_notebook_cell', {
@@ -2639,7 +2629,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     jobs,
     notebook,
     online,
-    prepareGenerationPlan,
     presentCreatedCells,
     revealCells,
     selectCanvasCell,
@@ -5680,11 +5669,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         await refreshBookData(bookId, notebook.id)
         setNotice('Generation output omitted; the preserved failure remains available')
       } else {
-        setPendingChatAction(null)
-        setPendingCommandPlan({ plan: asCommandPlan(value), previews: {} })
-        setNotice(action === 'retry'
-          ? 'Retry plan ready for review'
-          : 'Provider/model switch ready for review')
+        await runCommandPlan(asCommandPlan(value))
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error), 'error')
@@ -5712,8 +5697,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         await refreshBookData(bookId, notebook.id)
         return
       }
-      const outcome = await previewCommandPlan(asCommandPlan(value))
-      setNotice(outcome.message, outcome.ok ? 'info' : 'error')
+      await runCommandPlan(asCommandPlan(value))
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error), 'error')
     } finally {
@@ -5924,6 +5908,224 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setPendingCommandPlan((current) => current?.editor ? { ...current, editor: { ...current.editor, error: outcome.message } } : current)
   }
 
+  const previewEditStages = async (
+    plan: CommandPlan,
+    chat?: ChatExecution,
+  ): Promise<Record<string, EditPreview>> => {
+    const editStages = plan.stages.filter(
+      (stage): stage is EditCommandStage => stage.kind === 'edit',
+    )
+    const entries = await Promise.all(editStages.map(async (stage) => [
+      stage.stageId,
+      await call('preview_edit_intent', {
+        book_id: bookId,
+        intent: stage.intent,
+      }, { chat }) as EditPreview,
+    ] as const))
+    return Object.fromEntries(entries)
+  }
+
+  const runWorkbookStage = async (
+    plan: CommandPlan,
+    stage: QueuedCommandStage,
+    chat?: ChatExecution,
+  ): Promise<ComposerOutcome> => {
+    if (!bookId) throw new Error('Load or create a book first.')
+    const hasCloudStages = plan.stages.some((candidate) =>
+      candidate.kind === 'queued' && candidate.jobType === 'generation')
+    if (hasCloudStages && !online) {
+      throw new Error('Offline: cloud generation is unavailable.')
+    }
+    if (hasCloudStages) noteCloudGenerationDisclosure({ tool: 'workbook generation' }, setNotice)
+    const notebookId = asString(stage.input.notebook_id) ?? notebook?.id
+    if (!notebookId) {
+      throw new Error('The workbook plan is missing its notebook')
+    }
+    const queued = recordValue(await call('enqueue_notebook_run', {
+      book_id: bookId,
+      notebook_id: notebookId,
+      plan_id: plan.planId,
+      actor: 'videobook-user',
+      confirm_unpriced: true,
+    }, { chat }))
+    reviewChat(chat, false, () => setPendingCommandPlan(null))
+    const refreshed = await refreshBookData(bookId, notebookId, undefined, chat).catch(() => undefined)
+    const createdCellIds = notebookCreatedCellIds(notebook, refreshed)
+    if (createdCellIds.length > 0) presentCreatedCells(createdCellIds, chat)
+    const message = asString(queued?.status) === 'completed'
+      ? 'Workbook is already current'
+      : 'Workbook run accepted and queued'
+    presentChat(chat, () => setNotice(message))
+    return { ok: true, message }
+  }
+
+  const commitEditStage = async (
+    stage: EditCommandStage,
+    preview: EditPreview | undefined,
+    chat?: ChatExecution,
+  ): Promise<string | null> => {
+    if (!preview?.valid) {
+      throw new Error('The plan has conflicts and cannot be applied')
+    }
+    const committed = recordValue(await call('commit_edit_intent', {
+      book_id: bookId,
+      intent: stage.intent,
+      preview_hash: preview.previewHash,
+    }, { chat }))
+    return asString(committed?.actionId)
+  }
+
+  const runExportStage = async (
+    stage: QueuedCommandStage,
+    chat?: ChatExecution,
+  ): Promise<void> => {
+    if (!bookId) throw new Error('Load or create a book first.')
+    const currentSequence = asSequence(await call('get_primary_sequence', { book_id: bookId }, { chat }))
+    if (!currentSequence) throw new Error('The sequence is no longer available.')
+    const reviewedContent = stage.input.sequence_content_revision
+    if (typeof reviewedContent === 'string' && await sequenceContentRevision(currentSequence) !== reviewedContent) {
+      throw new Error('The sequence changed after review. Review the current cut before exporting.')
+    }
+    const queued = recordValue(await call('enqueue_sequence_export', {
+      book_id: bookId,
+      confirm: true,
+      sequence_revision: typeof reviewedContent === 'string' ? currentSequence.revision : stage.input.sequence_revision,
+      orientation: stage.input.orientation,
+      captions: stage.input.captions,
+    }, { chat }))
+    const invalidMessage = exportValidationMessage(queued)
+    if (invalidMessage) throw new Error(invalidMessage)
+  }
+
+  const runGenerationStage = async (
+    plan: CommandPlan,
+    stage: QueuedCommandStage,
+    chat?: ChatExecution,
+  ): Promise<void> => {
+    if (!bookId) throw new Error('Load or create a book first.')
+    if (!online) {
+      throw new Error('Offline: cloud generation is unavailable.')
+    }
+    noteCloudGenerationDisclosure(stage, setNotice)
+    const notebookId = asString(stage.input.notebook_id)
+    const cellId = asString(stage.input.cell_id)
+    if (!notebookId || !cellId) {
+      throw new Error('The generation plan is missing its notebook cell')
+    }
+    setCellRunError(cellId, null)
+    const accepted = await startNotebookCellRun({
+      start: () => call('run_notebook_cell', {
+        book_id: bookId,
+        notebook_id: notebookId,
+        cell_id: cellId,
+        plan,
+        actor: 'videobook-user',
+      }, { chat }),
+      onStarting: () => setCellQueued(cellId, true),
+      onAccepted: () => setCellQueued(cellId, false),
+      onRejected: () => setCellQueued(cellId, false),
+    })
+    const acceptedRecord = recordValue(accepted)
+    const runId = asString(acceptedRecord?.run_id)
+    const jobOperationId = asString(acceptedRecord?.job_id)
+    const outputCellId = asString(acceptedRecord?.output_cell_id)
+    if (!runId || !jobOperationId) {
+      setCellQueued(cellId, false)
+      throw new Error('The server did not return a notebook run')
+    }
+    if (outputCellId) presentCreatedCells([outputCellId], chat)
+    const watchCellId = outputCellId ?? cellId
+    const watchedCell = notebook?.cells.find((cell) => cell.id === cellId)
+    let address = watchedCell
+      ? notebookGridAddress(watchedCell.slot)
+      : cellId.slice(0, 8)
+    if (outputCellId) {
+      const notebookValue = await call('get_notebook', {
+        book_id: bookId,
+        notebook_id: notebookId,
+      }, { background: true, chat })
+      const nextNotebook = asNotebook(notebookValue)
+      if (nextNotebook) {
+        applyNotebook(nextNotebook, assets, jobs)
+        const output = nextNotebook.cells.find((candidate) =>
+          candidate.id === outputCellId)
+        if (output) address = notebookGridAddress(output.slot)
+      }
+      presentChat(chat, () => revealCells([outputCellId]))
+      setCellRunError(outputCellId, null)
+      setCellQueued(outputCellId, true)
+    }
+    void watchGenerationRun({
+      bookId,
+      notebookId,
+      cellId: watchCellId,
+      address,
+      runId,
+      jobOperationId,
+    }, chat)
+  }
+
+  const runQueuedStage = async (
+    plan: CommandPlan,
+    stage: QueuedCommandStage,
+    chat?: ChatExecution,
+  ): Promise<void> => {
+    if (stage.jobType === 'export' && stage.tool === 'export_sequence') return await runExportStage(stage, chat)
+    if (stage.jobType === 'generation' && stage.tool === 'run_notebook_cell') return await runGenerationStage(plan, stage, chat)
+    throw new Error(`Queued ${stage.jobType} execution is not available from this plan yet`)
+  }
+
+  const executeCommandPlan = async (
+    plan: CommandPlan,
+    previews: Record<string, EditPreview>,
+    chat?: ChatExecution,
+  ): Promise<ComposerOutcome> => {
+    if (!bookId) throw new Error('Load or create a book first.')
+    const workbookStage = plan.stages.find((stage): stage is QueuedCommandStage =>
+      stage.kind === 'queued' && stage.input.workbook_run === true)
+    if (workbookStage) return await runWorkbookStage(plan, workbookStage, chat)
+    let latestActionId = ''
+    let queuedCount = 0
+    for (const stage of plan.stages) {
+      if (stage.kind === 'edit') {
+        latestActionId = await commitEditStage(stage, previews[stage.stageId], chat) ?? latestActionId
+        continue
+      }
+      if (stage.kind !== 'queued') continue
+      await runQueuedStage(plan, stage, chat)
+      queuedCount += 1
+    }
+    reviewChat(chat, false, () => setPendingCommandPlan(null))
+    setLastEditActionId(latestActionId)
+    await refreshBookData(bookId, notebook?.id, undefined, chat).catch(() => undefined)
+    const message = queuedCount > 0
+      ? `CommandPlan accepted · ${queuedCount} queued job`
+      : 'CommandPlan committed to a new sequence revision'
+    presentChat(chat, () => setNotice(message))
+    return { ok: true, message }
+  }
+
+  const runCommandPlan = async (
+    plan: CommandPlan,
+    chat?: ChatExecution,
+  ): Promise<ComposerOutcome> => {
+    setBusy(true)
+    try {
+      const previews = await previewEditStages(plan, chat)
+      const conflicts = Object.values(previews)
+        .map(editPreviewError)
+        .filter((message): message is string => message !== null)
+      if (conflicts.length > 0) throw new Error(conflicts.join(' · '))
+      return await executeCommandPlan(plan, previews, chat)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      presentChat(chat, () => setNotice(message, 'error'))
+      return { ok: false, message }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const applyPendingCommandPlan = async (chat?: ChatExecution): Promise<ComposerOutcome> => {
     if (!bookId || !pendingCommandPlan) {
       return { ok: false, message: 'There is no pending command plan.' }
@@ -5931,159 +6133,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     const pending = pendingCommandPlan
     setBusy(true)
     try {
-      const workbookStage = pending.plan.stages.find((stage) =>
-        stage.kind === 'queued' && stage.input.workbook_run === true)
-      if (workbookStage?.kind === 'queued') {
-        const hasCloudStages = pending.plan.stages.some((stage) =>
-          stage.kind === 'queued' && stage.jobType === 'generation')
-        if (hasCloudStages && !online) {
-          throw new Error('Offline: cloud generation is unavailable. The workbook plan remains preserved.')
-        }
-        if (hasCloudStages) noteCloudGenerationDisclosure({ tool: 'workbook generation' }, setNotice)
-        const notebookId = asString(workbookStage.input.notebook_id)
-          ?? notebook?.id
-        if (!notebookId) {
-          throw new Error('The workbook plan is missing its notebook')
-        }
-        const queued = recordValue(await call('enqueue_notebook_run', {
-          book_id: bookId,
-          notebook_id: notebookId,
-          plan_id: pending.plan.planId,
-          actor: 'videobook-user',
-          confirm_unpriced: true,
-        }, { chat }))
-        reviewChat(chat, false, () => setPendingCommandPlan(null))
-        const refreshed = await refreshBookData(bookId, notebookId, undefined, chat).catch(() => undefined)
-        const createdCellIds = notebookCreatedCellIds(notebook, refreshed)
-        if (createdCellIds.length > 0) presentCreatedCells(createdCellIds, chat)
-        const message = asString(queued?.status) === 'completed'
-          ? 'Workbook is already current'
-          : 'Workbook run accepted and queued'
-        presentChat(chat, () => setNotice(message))
-        return { ok: true, message }
-      }
-      let latestActionId = ''
-      let queuedCount = 0
-      for (const stage of pending.plan.stages) {
-        if (stage.kind === 'edit') {
-          const preview = pendingCommandPlan.previews[stage.stageId]
-          if (!preview?.valid) {
-            throw new Error('The plan has conflicts and cannot be applied')
-          }
-          const committed = recordValue(await call('commit_edit_intent', {
-            book_id: bookId,
-            intent: stage.intent,
-            preview_hash: preview.previewHash,
-          }, { chat }))
-          latestActionId = asString(committed?.actionId) ?? latestActionId
-          continue
-        }
-        if (
-          stage.kind === 'queued'
-          && stage.jobType === 'export'
-          && stage.tool === 'export_sequence'
-        ) {
-          const currentSequence = asSequence(await call('get_primary_sequence', { book_id: bookId }, { chat }))
-          if (!currentSequence) throw new Error('The sequence is no longer available.')
-          const reviewedContent = stage.input.sequence_content_revision
-          if (typeof reviewedContent === 'string' && await sequenceContentRevision(currentSequence) !== reviewedContent) {
-            throw new Error('The sequence changed after review. Review the current cut before exporting.')
-          }
-          const queued = recordValue(await call('enqueue_sequence_export', {
-            book_id: bookId,
-            confirm: true,
-            sequence_revision: typeof reviewedContent === 'string' ? currentSequence.revision : stage.input.sequence_revision,
-            orientation: stage.input.orientation,
-            captions: stage.input.captions,
-          }, { chat }))
-          if (queued?.kind === 'invalid-export') {
-            const validation = recordValue(queued.validation)
-            const errors = Array.isArray(validation?.errors) ? validation.errors.map((entry) => asString(recordValue(entry)?.message)).filter(Boolean) : []
-            throw new Error(errors.join(' · ') || 'Export validation failed. Review the current sequence again.')
-          }
-          queuedCount += 1
-          continue
-        }
-        if (
-          stage.kind === 'queued'
-          && stage.jobType === 'generation'
-          && stage.tool === 'run_notebook_cell'
-        ) {
-          if (!online) {
-            throw new Error('Offline: cloud generation is unavailable. The plan remains preserved.')
-          }
-          noteCloudGenerationDisclosure(stage, setNotice)
-          const notebookId = asString(stage.input.notebook_id)
-          const cellId = asString(stage.input.cell_id)
-          if (!notebookId || !cellId) {
-            throw new Error('The generation plan is missing its notebook cell')
-          }
-          setCellRunError(cellId, null)
-          const accepted = await startNotebookCellRun({
-            start: () => call('run_notebook_cell', {
-              book_id: bookId,
-              notebook_id: notebookId,
-              cell_id: cellId,
-              plan: pending.plan,
-              actor: 'videobook-user',
-            }, { chat }),
-            onStarting: () => setCellQueued(cellId, true),
-            onAccepted: () => setCellQueued(cellId, false),
-            onRejected: () => setCellQueued(cellId, false),
-          })
-          const acceptedRecord = recordValue(accepted)
-          const runId = asString(acceptedRecord?.run_id)
-          const jobOperationId = asString(acceptedRecord?.job_id)
-          const outputCellId = asString(acceptedRecord?.output_cell_id)
-          if (!runId || !jobOperationId) {
-            setCellQueued(cellId, false)
-            throw new Error('The server did not return a notebook run')
-          }
-          if (outputCellId) presentCreatedCells([outputCellId], chat)
-          const watchCellId = outputCellId ?? cellId
-          const watchedCell = notebook?.cells.find((cell) => cell.id === cellId)
-          let address = watchedCell
-            ? notebookGridAddress(watchedCell.slot)
-            : cellId.slice(0, 8)
-          if (outputCellId) {
-            const notebookValue = await call('get_notebook', {
-              book_id: bookId,
-              notebook_id: notebookId,
-            }, { background: true, chat })
-            const nextNotebook = asNotebook(notebookValue)
-            if (nextNotebook) {
-              applyNotebook(nextNotebook, assets, jobs)
-              const output = nextNotebook.cells.find((candidate) =>
-                candidate.id === outputCellId)
-              if (output) address = notebookGridAddress(output.slot)
-            }
-            presentChat(chat, () => revealCells([outputCellId]))
-            setCellRunError(outputCellId, null)
-            setCellQueued(outputCellId, true)
-          }
-          void watchGenerationRun({
-            bookId,
-            notebookId,
-            cellId: watchCellId,
-            address,
-            runId,
-            jobOperationId,
-          }, chat)
-          queuedCount += 1
-          continue
-        }
-        if (stage.kind === 'queued') {
-          throw new Error(`Queued ${stage.jobType} execution is not available from this plan yet`)
-        }
-      }
-      reviewChat(chat, false, () => setPendingCommandPlan(null))
-      setLastEditActionId(latestActionId)
-      await refreshBookData(bookId, notebook?.id, undefined, chat).catch(() => undefined)
-      const message = queuedCount > 0
-        ? `CommandPlan accepted · ${queuedCount} queued job`
-        : 'CommandPlan committed to a new sequence revision'
-      presentChat(chat, () => setNotice(message))
-      return { ok: true, message }
+      return await executeCommandPlan(pending.plan, pending.previews, chat)
     } catch (error) {
       let message = error instanceof Error ? error.message : String(error)
       presentChat(chat, () => setNotice(message, 'error'))
@@ -8898,8 +8948,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       navigate('notebook')
       return { message: 'Notebook opened', close: true }
     }
-    if (recordValue(value)?.planVersion === 1 && Array.isArray(recordValue(value)?.stages)) {
-      const result = await previewCommandPlan(asCommandPlan(value), chat)
+    if (RUNNABLE_PLAN_TOOLS.has(tool) && recordValue(value)?.planVersion === 1 && Array.isArray(recordValue(value)?.stages)) {
+      const result = await runCommandPlan(asCommandPlan(value), chat)
       if (!result.ok) throw new Error(result.message)
       return { message: result.message, close: true }
     }

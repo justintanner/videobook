@@ -66,7 +66,7 @@ interface ExportCommandStage extends CommandStageBase {
   captions: 'burn-in' | 'sidecar' | 'omit'
 }
 
-interface QueuedCommandStage extends CommandStageBase {
+export interface QueuedCommandStage extends CommandStageBase {
   kind: 'queued'
   jobType: 'search' | 'generation' | 'indexing' | 'export'
   tool: string
