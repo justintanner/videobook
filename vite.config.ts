@@ -58,6 +58,9 @@ function clientManualChunk(id: string): string | undefined {
   if (id.includes('/src/components/videobook/ImageEditorWorkspace')) {
     return 'image-editor'
   }
+  if (/\/src\/components\/videobook\/(CommandComposer|Composer|SpeakCommandPreview|McpCallRows|RichComposerEditor|VoiceActivity)/u.test(id)) {
+    return 'composer'
+  }
   if (id.includes('/src/components/')) {
     return 'ui'
   }
