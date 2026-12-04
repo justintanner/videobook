@@ -191,6 +191,14 @@ export function actionUnavailableReason(action: WorkspaceAction, context: Worksp
   return null
 }
 
+export function actionSearchTitle(search: { loading: boolean; count: number; query: string }): string {
+  if (search.loading) return 'Loading actions…'
+  const query = search.query.trim()
+  if (!query) return `${search.count} ${search.count === 1 ? 'action' : 'actions'}`
+  if (search.count === 0) return `No actions match “${query}”`
+  return `${search.count} ${search.count === 1 ? 'matches' : 'match'} “${query}”`
+}
+
 export function searchWorkspaceActions(actions: readonly WorkspaceAction[], query: string): WorkspaceAction[] {
   const terms = query.trim().toLowerCase().replace(/^\//u, '').split(/\s+/u).filter(Boolean)
   return actions.filter((action) => {

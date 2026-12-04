@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import './ComposerStatusLine.css'
 
 export type ComposerStatusTone = 'error' | 'info'
 
@@ -25,16 +26,14 @@ export function ComposerStatusLine({
   const failed = tone === 'error'
   return (
     <div
-      className={`chat-bubble chat-bubble-assistant chat-feedback command-result ${failed ? 'command-result-error' : 'command-result-ok'}`}
+      className={`command-result ${failed ? 'command-result-error' : 'command-result-ok'}`}
       role={failed ? 'alert' : 'status'}
       aria-live="polite"
     >
-      <div className="chat-feedback-content">
-        <span className="composer-history-kind">{failed ? 'ERROR' : 'STATUS'}</span>
-        <span>{message}</span>
-      </div>
+      <span className="composer-history-kind">{failed ? 'ERROR' : 'STATUS'}</span>
+      <span className="command-result-message">{message}</span>
       {action && (
-        <button type="button" className="command-result-action" onClick={action.onRun}>
+        <button type="button" className="dock-button-quiet command-result-action" onClick={action.onRun}>
           {action.label}
         </button>
       )}
@@ -43,9 +42,10 @@ export function ComposerStatusLine({
           type="button"
           className="command-result-dismiss"
           aria-label={dismissLabel}
+          title={dismissLabel}
           onClick={onDismiss}
         >
-          <X size={12} aria-hidden="true" />
+          <X aria-hidden="true" />
         </button>
       )}
     </div>

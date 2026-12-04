@@ -6,6 +6,7 @@ import {
   type McpCall,
   type McpCallLog,
 } from '@/videobook/mcp-activity'
+import './McpCallRows.css'
 
 export function McpCallRows({
   log,

@@ -1,0 +1,264 @@
+.mcp-call {
+  align-self: flex-start;
+  width: min(100%, 760px);
+  min-width: 0;
+}
+
+.mcp-call-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 8px 0 12px;
+  border: 1px solid rgba(99, 199, 216, 0.28);
+  border-radius: 8px;
+  color: var(--control-fg);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mcp-call-head:hover,
+.mcp-call-head[aria-expanded='true'] {
+  border-color: rgba(99, 199, 216, 0.5);
+  background: rgba(99, 199, 216, 0.08);
+}
+
+.mcp-call-head:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.mcp-call-head .mcp-call-channel {
+  flex: 0 0 auto;
+  color: #a3e3ee;
+}
+
+.mcp-call-head .mcp-call-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #e1ffed;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-call-trail {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mcp-call-state {
+  color: var(--ink);
+}
+
+.mcp-call-done .mcp-call-state {
+  color: #b5f5d2;
+}
+
+.mcp-call-failed .mcp-call-head {
+  border-color: rgba(240, 126, 126, 0.45);
+}
+
+.mcp-call-failed .mcp-call-head .mcp-call-channel,
+.mcp-call-failed .mcp-call-state {
+  color: #f5a3a3;
+}
+
+.mcp-call-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mcp-call-signal i {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--green);
+  animation: mcp-call-signal 1s ease-in-out infinite;
+}
+
+.mcp-call-signal i:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.mcp-call-signal i:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+.mcp-call-details-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--ink);
+}
+
+.mcp-call-popover {
+  position: fixed;
+  inset: auto;
+  width: min(560px, calc(100vw - 24px));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--dock-card-radius);
+  color: var(--control-fg);
+  background: var(--dock-card-bg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.mcp-call-popover-head {
+  display: flex;
+  min-height: var(--dock-card-head-h);
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  color: #e1ffed;
+}
+
+.mcp-call-popover-head > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mcp-call-popover-head > button {
+  display: grid;
+  width: var(--dock-control-compact-h);
+  height: var(--dock-control-compact-h);
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.mcp-call-popover-head > button:hover,
+.mcp-call-popover-head > button:focus-visible {
+  color: #e1ffed;
+  background: rgba(114, 231, 170, 0.1);
+}
+
+.mcp-call-popover-head > button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+
+.mcp-call-body {
+  padding: 12px;
+}
+
+.mcp-call-what {
+  margin: 0 0 12px;
+  color: #7fa992;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-call-args {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  align-items: baseline;
+  gap: 8px 12px;
+  margin: 0;
+  font-size: var(--dock-code-font);
+}
+
+.mcp-call-args dt {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.mcp-call-args dd {
+  margin: 0;
+  color: #e1ffed;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mcp-call-out {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  color: #b5f5d2;
+  overflow-wrap: anywhere;
+}
+
+.mcp-call-out > b {
+  flex: 0 0 auto;
+  color: #7fa992;
+  font-weight: 400;
+}
+
+.mcp-call-out > span {
+  min-width: 0;
+}
+
+.mcp-call-failed .mcp-call-out {
+  color: #f5a3a3;
+}
+
+@keyframes mcp-call-signal {
+  0%, 100% { opacity: 0.3; }
+  40% { opacity: 1; }
+}
+
+@media (pointer: coarse) {
+  .mcp-call-head {
+    min-height: 52px;
+    padding: 0 12px 0 14px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+
+  .mcp-call-head .mcp-call-channel {
+    font-size: 12px;
+  }
+
+  .mcp-call-trail {
+    font-size: 13px;
+  }
+
+  .mcp-call-popover-head > button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 600px) {
+  .mcp-call-head {
+    border-radius: 12px;
+    font-size: 14px;
+  }
+
+  .mcp-call-head .mcp-call-channel,
+  .mcp-call-details-icon {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-call-signal i {
+    animation: none;
+  }
+}

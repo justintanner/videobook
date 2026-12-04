@@ -99,7 +99,8 @@ describe('composer activity status', () => {
     const error = renderVoiceActivity(stubVoice({
       phase: 'error', active: false, message: 'Voice connection lost', playbackBlocked: true,
     }))
-    expect(error).toContain('chat-bubble-assistant')
+    expect(error.match(/class="chat-voice-activity chat-voice-error"/gu)).toHaveLength(1)
+    expect(error).toContain('class="dock-button voice-resume"')
     expect(error).toContain('role="alert"')
     expect(error).toContain('Voice connection lost')
     expect(error).not.toContain('Connection error')

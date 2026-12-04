@@ -43,6 +43,33 @@ export function nextSpeakVoiceId(
   return voices[next]!.voiceId
 }
 
+export interface SpeakVoiceView {
+  categories: readonly string[]
+  category: string
+  voices: readonly SpeakVoice[]
+}
+
+function speakVoiceCategories(voices: readonly SpeakVoice[]): string[] {
+  const categories = [...new Set(voices.flatMap((voice) => voice.category ? [voice.category] : []))].sort()
+  const narrows = categories.length > 1 || voices.some((voice) => voice.category !== categories[0])
+  return categories.length > 0 && narrows ? categories : []
+}
+
+export function speakVoiceView(voices: readonly SpeakVoice[], category: string): SpeakVoiceView {
+  const categories = speakVoiceCategories(voices)
+  const active = categories.includes(category) ? category : ''
+  return {
+    categories,
+    category: active,
+    voices: active ? voices.filter((voice) => voice.category === active) : voices,
+  }
+}
+
+export function speakVoiceCategoryLabel(category: string): string {
+  const words = category.replace(/[_-]+/gu, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function readStoredSpeakVoiceId(): string | null {
   if (typeof window === 'undefined') return null
   return window.localStorage.getItem(ELEVENLABS_VOICE_STORAGE_KEY)

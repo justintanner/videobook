@@ -1,4 +1,14 @@
+import type { MouseEvent } from 'react'
+import { Mic, Pause, Play, RefreshCw } from 'lucide-react'
 import type { SpeakVoice } from '@/videobook/use-elevenlabs-voices'
+import { speakVoiceCategoryLabel, speakVoiceView } from '@/videobook/speak-preview'
+import { DockClose, DockHeader } from './dock/DockHeader'
+import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
+import './SpeakCommandPreview.css'
+
+function keepInputFocus(event: MouseEvent) {
+  event.preventDefault()
+}
 
 export function VoiceOptionList({
   voices,
@@ -17,112 +27,202 @@ export function VoiceOptionList({
 }) {
   return (
     <>
-      {voices.map((voice) => {
-        const isSelected = voice.voiceId === selectedVoiceId
-        return (
-          <div
-            key={voice.voiceId}
-            className={isSelected ? 'speak-preview-voice selected' : 'speak-preview-voice'}
-            role="option"
-            aria-selected={isSelected}
-            data-voice-id={voice.voiceId}
-          >
-            <button
-              type="button"
-              className={isSelected ? 'active speak-preview-select' : 'speak-preview-select'}
-              disabled={disabled}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onSelect(voice.voiceId)}
-            >
-              <strong>{voice.name}</strong>
-              <span className="speak-preview-badge">
-                {voice.source}
-                {voice.category ? ` · ${voice.category}` : ''}
-              </span>
-            </button>
-            {voice.previewUrl && (
-              <button
-                type="button"
-                className="speak-preview-play"
-                disabled={disabled}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => onTogglePreview(voice.voiceId, voice.previewUrl!)}
-              >
-                {playingVoiceId === voice.voiceId ? 'Pause' : 'Preview'}
-              </button>
-            )}
-          </div>
-        )
-      })}
+      {voices.map((voice) => (
+        <VoiceOption
+          key={voice.voiceId}
+          voice={voice}
+          selected={voice.voiceId === selectedVoiceId}
+          playing={playingVoiceId === voice.voiceId}
+          disabled={disabled}
+          onSelect={onSelect}
+          onTogglePreview={onTogglePreview}
+        />
+      ))}
     </>
+  )
+}
+
+function VoiceOption({
+  voice,
+  selected,
+  playing,
+  disabled,
+  onSelect,
+  onTogglePreview,
+}: {
+  voice: SpeakVoice
+  selected: boolean
+  playing: boolean
+  disabled: boolean
+  onSelect: (voiceId: string) => void
+  onTogglePreview: (voiceId: string, previewUrl: string) => void
+}) {
+  const previewUrl = voice.previewUrl
+  const previewLabel = `${playing ? 'Pause' : 'Preview'} ${voice.name}`
+  return (
+    <div
+      className={selected ? 'speak-preview-voice selected' : 'speak-preview-voice'}
+      role="option"
+      aria-selected={selected}
+      data-voice-id={voice.voiceId}
+      data-playing={playing || undefined}
+    >
+      {previewUrl && (
+        <button
+          type="button"
+          className="speak-preview-play"
+          aria-label={previewLabel}
+          title={previewLabel}
+          disabled={disabled}
+          onMouseDown={keepInputFocus}
+          onClick={() => onTogglePreview(voice.voiceId, previewUrl)}
+        >
+          {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </button>
+      )}
+      <button
+        type="button"
+        className={selected ? 'active speak-preview-select' : 'speak-preview-select'}
+        disabled={disabled}
+        onMouseDown={keepInputFocus}
+        onClick={() => onSelect(voice.voiceId)}
+      >
+        <strong>{voice.name}</strong>
+        <span className="speak-preview-badge">
+          {voice.source}
+          {voice.category ? ` · ${voice.category}` : ''}
+        </span>
+      </button>
+      {playing && <span className="speak-preview-bars" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+    </div>
+  )
+}
+
+function refreshLabel(loading: boolean, error: string | null, count: number): string {
+  if (loading) return 'Loading voices…'
+  if (error) return 'Retry voices'
+  return count === 0 ? 'Load voices' : 'Refresh voices'
+}
+
+function VoiceCategoryFilter({ categories, category, total, onCategoryChange }: {
+  categories: readonly string[]
+  category: string
+  total: number
+  onCategoryChange: (category: string) => void
+}) {
+  if (categories.length === 0) return null
+  return (
+    <div className="dock-segmented speak-preview-filter" role="group" aria-label="Voice category">
+      <button type="button" aria-pressed={category === ''} onMouseDown={keepInputFocus} onClick={() => onCategoryChange('')}>
+        All · {total}
+      </button>
+      {categories.map((name) => (
+        <button key={name} type="button" aria-pressed={category === name} onMouseDown={keepInputFocus} onClick={() => onCategoryChange(name)}>
+          {speakVoiceCategoryLabel(name)}
+        </button>
+      ))}
+    </div>
   )
 }
 
 export function SpeakCommandPreview({
   voices,
+  category = '',
   selectedVoiceId,
   playingVoiceId,
-  status,
   warning,
   loading,
   error,
+  speakDisabled,
+  onCategoryChange,
   onSelect,
   onTogglePreview,
   onRefresh,
+  onSpeak,
+  onClose,
 }: {
   voices: readonly SpeakVoice[]
+  category?: string
   selectedVoiceId: string
   playingVoiceId: string | null
-  status: 'live' | 'fallback'
   warning: string | null
   loading: boolean
   error: string | null
+  speakDisabled: boolean
+  onCategoryChange: (category: string) => void
   onSelect: (voiceId: string) => void
   onTogglePreview: (voiceId: string, previewUrl: string) => void
   onRefresh: () => void
+  onSpeak: () => void
+  onClose: () => void
 }) {
+  const compact = useConfirmSheetCompact()
+  const view = speakVoiceView(voices, category)
   const selected = voices.find((voice) => voice.voiceId === selectedVoiceId)
+  const speak = (
+    <button type="button" className="dock-primary" disabled={speakDisabled} onMouseDown={keepInputFocus} onClick={onSpeak}>
+      Speak <kbd>↵</kbd>
+    </button>
+  )
 
   return (
-    <div
-      className="command-suggestions speak-preview"
-      role="listbox"
-      aria-label="ElevenLabs voices"
+    <section
+      className="speak-preview dock-panel"
+      aria-label="Voices"
       data-testid="speak-command-preview"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.preventDefault()
+        onClose()
+      }}
     >
-      {loading && voices.length === 0 && (
-        <p className="speak-preview-status">Loading voices…</p>
-      )}
-      {error && (
-        <p className="speak-preview-error" role="alert">{error}</p>
-      )}
-      <button
-        type="button"
-        className="speak-preview-refresh"
-        disabled={loading}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={onRefresh}
-      >
-        {loading
-          ? 'Loading voices…'
-          : error
-            ? 'Retry voices'
-            : voices.length === 0 ? 'Load voices' : 'Refresh voices'}
-      </button>
-      <VoiceOptionList
-        voices={voices}
-        selectedVoiceId={selectedVoiceId}
-        playingVoiceId={playingVoiceId}
-        onSelect={onSelect}
-        onTogglePreview={onTogglePreview}
+      <DockHeader
+        icon={Mic}
+        tone="audio"
+        kind="VOICES"
+        title="ElevenLabs"
+        primary={compact ? null : speak}
+        close={<DockClose shortcut={!compact} onClick={onClose} />}
       />
-      {(warning || status === 'fallback') && warning && (
-        <p className="speak-preview-warning">{warning}</p>
+      <div className="speak-preview-toolbar">
+        <VoiceCategoryFilter categories={view.categories} category={view.category} total={voices.length} onCategoryChange={onCategoryChange} />
+        <button
+          type="button"
+          className="dock-button-quiet speak-preview-refresh"
+          disabled={loading}
+          onMouseDown={keepInputFocus}
+          onClick={onRefresh}
+        >
+          <RefreshCw aria-hidden="true" />
+          <span className="speak-preview-refresh-label">{refreshLabel(loading, error, voices.length)}</span>
+        </button>
+      </div>
+      {loading && voices.length === 0 && <p className="speak-preview-status">Loading voices…</p>}
+      {error && <p className="speak-preview-error" role="alert">{error}</p>}
+      {warning && <p className="speak-preview-warning">{warning}</p>}
+      <div className="speak-preview-list" role="listbox" aria-label="ElevenLabs voices">
+        <VoiceOptionList
+          voices={view.voices}
+          selectedVoiceId={selectedVoiceId}
+          playingVoiceId={playingVoiceId}
+          onSelect={onSelect}
+          onTogglePreview={onTogglePreview}
+        />
+      </div>
+      {compact ? (
+        <footer className="speak-preview-bar">
+          <button type="button" className="dock-primary-wide" disabled={speakDisabled} onMouseDown={keepInputFocus} onClick={onSpeak}>
+            <span className="dock-primary-wide-label">{selected ? `Speak as ${selected.name}` : 'Speak'}</span>
+          </button>
+        </footer>
+      ) : (
+        <footer className="dock-footer speak-preview-footer">
+          <span className="dock-footer-status">
+            {selected && <span>Speaks with <strong>{selected.name}</strong></span>}
+            <kbd>↑↓ voice · Tab pick · Ctrl+Space preview · ↵ speak · Esc close</kbd>
+          </span>
+        </footer>
       )}
-      <p className="speak-preview-hint">
-        ↑↓ voice · tab select · ctrl+space preview · enter speak · esc close
-        {selected ? ` · ${selected.name}` : ''}
-      </p>
-    </div>
+    </section>
   )
 }

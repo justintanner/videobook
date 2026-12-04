@@ -316,10 +316,13 @@ describe('rich chat references with real notebook media', () => {
         return rect.top >= 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight && element.scrollWidth <= element.clientWidth
       })).toBe(true)
       if (viewport.width <= 600) {
-        expect(await panel.locator('header').evaluate(header => {
-          const category = header.querySelector('select')!.getBoundingClientRect()
-          const close = header.querySelector('button')!.getBoundingClientRect()
-          return close.top < category.bottom && category.top < close.bottom
+        expect(await panel.evaluate(element => {
+          const bounds = element.getBoundingClientRect()
+          const header = element.querySelector('header')!.getBoundingClientRect()
+          const close = element.querySelector('header [aria-label="Close action search"]')!.getBoundingClientRect()
+          const category = element.querySelector('select[aria-label="Action category"]')!.getBoundingClientRect()
+          return close.top >= header.top && close.bottom <= header.bottom && close.right <= bounds.right
+            && category.top >= header.bottom - 1 && category.left >= bounds.left && category.right <= bounds.right
         })).toBe(true)
       }
       await input().press('End')
