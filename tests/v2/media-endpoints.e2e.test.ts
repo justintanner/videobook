@@ -183,10 +183,6 @@ describe('media endpoints over HTTP MCP', () => {
     const settings = { sequence_revision: 'current', orientation: 'square', captions: 'sidecar' }
     const preview = await call<{ revision: string }>('validate_sequence_export', settings)
     const pinned = { ...settings, sequence_revision: preview.revision }
-    const plan = await call<{ validation: { valid: boolean } }>('plan_sequence_export', {
-      ...pinned, actor: 'e2e', source_surface: 'ui',
-    })
-    expect(plan.validation.valid).toBe(true)
     const queued = await call<{ jobId: string }>('enqueue_sequence_export', { ...pinned, confirm: true })
     expect(queued.jobId).toBeTruthy()
     const job = await waitForJob('export_sequence')

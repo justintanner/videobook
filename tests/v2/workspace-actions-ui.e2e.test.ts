@@ -140,7 +140,7 @@ describe('workspace action launcher with real endpoints', () => {
       if (!request.url().endsWith('/mcp') || request.method() !== 'POST') return
       const payload = record(request.postDataJSON())
       const params = record(payload?.params)
-      if (!['plan_sequence_export', 'enqueue_sequence_export', 'preview_edit_intent', 'apply_command_plan', 'search_library_assets'].includes(String(params?.name))) return
+      if (!['enqueue_sequence_export', 'preview_edit_intent', 'apply_command_plan', 'search_library_assets'].includes(String(params?.name))) return
       commandResponses.push({ request: payload, response: await response.text().catch(() => 'unavailable') })
     })
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
@@ -635,18 +635,6 @@ describe('workspace action launcher with real endpoints', () => {
     expect(await page.getByRole('alert').count()).toBe(0)
   })
 
-  it('rejects an export when the cut changes after its review', async () => {
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: videoId }] })
-    await page.reload()
-    await sendCommand('/export-sequence --captions omit')
-    await expect.poll(() => page.getByLabel('Videobook command input', { exact: true }).textContent()).toBe('/apply')
-    await call('add_sequence_track', { kind: 'audio', name: 'Changed after review' })
-    await sendCommand('/apply')
-    await page.getByText(/The sequence changed after review\. Review the current cut before exporting\./u).first().waitFor()
-    expect(commandResponses.some(entry => record(record(record(entry)?.request)?.params)?.name === 'enqueue_sequence_export')).toBe(false)
-    await sendCommand('/cancel')
-  })
-
   it('previews a book revision directly from its named history entry', async () => {
     await expect.poll(async () => {
       const value = record(await call('list_jobs'))
@@ -880,8 +868,6 @@ describe('workspace action launcher with real endpoints', () => {
     const clipsBefore = sequenceBefore.clips as Record<string, unknown>[]
     const clipId = String(clipsBefore[0]!.clipId)
     await sendCommand('/export-sequence --captions omit')
-    await expect.poll(() => page.getByLabel('Videobook command input', { exact: true }).textContent()).toBe('/apply')
-    await sendCommand('/apply')
     await expect.poll(async () => {
       const payload = record(await call('list_assets'))
       return (Array.isArray(payload?.assets) ? payload.assets : []).map(record).filter(entry => entry?.type === 'final' || entry?.kind === 'final').length

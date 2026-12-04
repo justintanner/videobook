@@ -25,7 +25,7 @@ describe('canonical sequence export tools', () => {
     if (rootDir) await rm(rootDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   })
 
-  it('validates immutable inputs and creates a revision-pinned queued export plan', async () => {
+  it('validates immutable inputs and rejects a stale revision', async () => {
     rootDir = await mkdtemp(join(tmpdir(), 'videobook-export-plan-'))
     const engine = createEngine({ durableWrites: false, rootDir,
     initialBookName: 'export-plan', })
@@ -98,38 +98,6 @@ describe('canonical sequence export tools', () => {
       height: 1920,
       durationFrames: 60,
       inputObjectHashes: [objectHash],
-    })
-    const plan = resultJson(
-      await tools.get('plan_sequence_export')!.handler({
-        book_id: engine.book.get().bookId,
-        source_surface: 'slash',
-        actor: 'export-fixture',
-        sequence_revision: engine.head,
-        orientation: 'portrait',
-        captions: 'sidecar',
-      }),
-    ) as {
-      sourceSurface: string
-      confirmation: { required: boolean }
-      stages: Array<Record<string, unknown>>
-    }
-    expect(plan).toMatchObject({
-      sourceSurface: 'slash',
-      confirmation: { required: true },
-      stages: [
-        {
-          kind: 'export',
-          revision: engine.head,
-          orientation: 'portrait',
-          captions: 'sidecar',
-        },
-        {
-          kind: 'queued',
-          jobType: 'export',
-          tool: 'export_sequence',
-          insertsOutput: false,
-        },
-      ],
     })
     const stale = resultJson(
       await tools.get('validate_sequence_export')!.handler({

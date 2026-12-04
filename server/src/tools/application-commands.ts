@@ -29,5 +29,5 @@ export const APPLICATION_COMMANDS: Command[] = [
   command("/track-add", "Add a video, audio or caption track", [text("kind", "video, audio or caption"), text("name", "Display name", false)], "/track-add audio Music"),
   command("/track-remove", "Remove an empty sequence track", [track]),
   command("/clip-audio", "Edit a sequence audio clip's gain, mute, or fades", [clip, text("field", "gain, mute, fade-in, or fade-out"), text("value", "Gain from -96 to 24 dB, on or off, or fade length in frames")], "/clip-audio @clip-id gain -6", ["/volume", "/audio-set"]),
-  command("/export", "Review and export the current sequence", [text("aspect", "16:9, 9:16 or 1:1", false), text("captions", "burned, sidecar or omit", false)], "/export --aspect 16:9 --captions burned", ["/export-sequence", "/final"]),
+  command("/export", "Export the current sequence", [text("aspect", "16:9, 9:16 or 1:1", false), text("captions", "burned, sidecar or omit", false)], "/export --aspect 16:9 --captions burned", ["/export-sequence", "/final"]),
 ];

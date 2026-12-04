@@ -58,7 +58,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "plan_sequence_edit", "plan_chat_command", "plan_generation_insert",
     "continue_queued_insert", "preview_edit_intent", "commit_edit_intent",
     "get_edit_action", "restore_edit_action", "validate_sequence_export",
-    "plan_sequence_export", "enqueue_sequence_export", "get_primary_sequence",
+    "enqueue_sequence_export", "get_primary_sequence",
     "add_sequence_track", "remove_sequence_track", "plan_notebook_rough_cut",
     "plan_sequence_sound_effects", "plan_music_video", "commit_music_video", "get_sequence_rhythm", "update_sequence_rhythm",
   ],

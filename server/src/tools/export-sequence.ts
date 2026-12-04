@@ -3,7 +3,6 @@ import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import { queue } from "../queue.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
-import { sequenceContinuationRevision } from "./command-plan.js";
 
 type ExportOrientation = "landscape" | "portrait" | "square";
 type CaptionMode = "burn-in" | "sidecar" | "omit";
@@ -197,70 +196,6 @@ export function exportSequenceDefs(engine: Engine): ToolDef[] {
         engine,
         args as unknown as z.infer<typeof exportSettingsSchema>,
       )),
-    },
-    {
-      name: "plan_sequence_export",
-      description: "Create a queued export CommandPlan for a validated canonical sequence revision",
-      scope: "book",
-      schema: {
-        book_id: z.string().uuid(),
-        source_surface: z.enum(["ui", "slash", "chat"]),
-        actor: z.string().min(1),
-        ...exportSettingsSchema.shape,
-      },
-      handler: async (args) => {
-        const settings = args as unknown as z.infer<typeof exportSettingsSchema>;
-        const validation = await validateSequenceExport(engine, settings);
-        if (!validation.valid) return json({ kind: "invalid-export", validation });
-        const planId = uuidv7();
-        return json({
-          planVersion: 1,
-          planId,
-          sourceSurface: args.source_surface,
-          actor: args.actor,
-          bookId: engine.book.get().bookId,
-          summary: `Export ${validation.orientation} MP4`,
-          normalizedReferences: [{
-            kind: "sequence",
-            targetId: validation.sequenceId,
-            revision: validation.revision,
-          }],
-          stages: [
-            {
-              stageId: `${planId}:export:0`,
-              kind: "export",
-              summary: "Validate final render settings",
-              sequenceId: validation.sequenceId,
-              revision: validation.revision,
-              orientation: validation.orientation,
-              captions: validation.captions,
-            },
-            {
-              stageId: `${planId}:queued:1`,
-              kind: "queued",
-              summary: "Render H.264/AAC MP4",
-              jobType: "export",
-              tool: "export_sequence",
-              input: {
-                sequence_revision: validation.revision,
-                sequence_content_revision: sequenceContinuationRevision(engine.sequences.getPrimary()),
-                orientation: validation.orientation,
-                captions: validation.captions,
-                width: validation.width,
-                height: validation.height,
-                input_object_hashes: validation.inputObjectHashes,
-              },
-              insertsOutput: false,
-            },
-          ],
-          confirmation: {
-            required: true,
-            policy: "always",
-            reason: "Export runs as a queued render against this exact revision",
-          },
-          validation,
-        });
-      },
     },
     {
       name: "enqueue_sequence_export",

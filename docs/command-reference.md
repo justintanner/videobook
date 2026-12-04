@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (217)
+## MCP endpoints (216)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -141,7 +141,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `plan_notebook_run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure
 - `plan_notebook_subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation
 - `plan_sequence_edit` — Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan
-- `plan_sequence_export` — Create a queued export CommandPlan for a validated canonical sequence revision
 - `plan_sequence_sound_effects` — Suggest existing indexed audio moments for timed story beats as a selectable CommandPlan
 - `post` — Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.
 - `prepare_search_reference` — Prepare an existing image or video asset for temporary reverse search
@@ -228,7 +227,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (269; 108 dedicated command routes)
+## Slash actions (268; 108 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -304,7 +303,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/entities` — Open the reusable entity library; UI: `open_entities`
 - `/estimate-cost` — Estimate the USD cost of one or more generate_image, generate_video, generate_audio or dub_video calls, given as {tool_name, input}, before running them. Rewrite, chat and analysis use text-call forecasts that exclude media, tools and history. Dynamically billed fal models use fal's historical average per call when FAL_ADMIN_API_KEY is set, and that estimate warns that it ignores the request. MiniMax H3 Max models whose duration and resolution are known, and dub_video calls with a known source video duration, quote those seconds at the published per-second rate instead, as a lower bound with a warning, with or without the key. A MachGen Topaz upscale of a MachGen output uses MachGen's free quote when MACHGEN_API_KEY is set; a video MachGen must upload is quoted when its job submits. Without those keys, or without a published rate, the estimate is $0 with a warning.; MCP: `estimate_cost`
 - `/expand` — Open the project selector (left), chat controls (right), or both; UI: `sidebar_expand`
-- `/export` (aliases: `/export-sequence`, `/final`) — Review and export the current sequence; preview or workspace operation
+- `/export` (aliases: `/export-sequence`, `/final`) — Export the current sequence; preview or workspace operation
 - `/export-asset-to-project` — Export an asset from one project to a different project; MCP: `export_asset_to_project`
 - `/export-transcript-srt` — Render an asset's word-timed ElevenLabs transcript as SubRip (.srt) and save it to the user's Downloads folder. Errors when the asset has no elevenlabs.json timings.; MCP: `export_transcript_srt`
 - `/extend-audio` — Extend an audio asset to a longer total duration with a matching ElevenLabs continuation, creating a new audio asset; MCP: `extend_audio_asset`
@@ -391,7 +390,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/plan-notebook-run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure; MCP: `plan_notebook_run`
 - `/plan-notebook-subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation; MCP: `plan_notebook_subgraph`
 - `/plan-sequence-edit` — Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan; MCP: `plan_sequence_edit`
-- `/plan-sequence-export` — Create a queued export CommandPlan for a validated canonical sequence revision; MCP: `plan_sequence_export`
 - `/plan-sequence-sound-effects` — Suggest existing indexed audio moments for timed story beats as a selectable CommandPlan; MCP: `plan_sequence_sound_effects`
 - `/play` — Open the timeline player at a slot (default: first filled slot); UI: `open_slot_player`
 - `/portrait` — Show portrait crop (1080x1920); UI: `viewer_set_portrait`

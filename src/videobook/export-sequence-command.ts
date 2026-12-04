@@ -1,3 +1,5 @@
+import { asString, recordValue } from './value-decoders'
+
 const EXPORT_SEQUENCE_USAGE = 'Usage: /export --aspect 16:9|9:16|1:1 --captions burned|sidecar|omit'
 
 type ExportSequenceRequest = {
@@ -43,4 +45,14 @@ export function parseExportSequenceCommand(
     return { ok: false, message: EXPORT_SEQUENCE_USAGE }
   }
   return { ok: true, orientation, captions }
+}
+
+export function exportValidationMessage(result: unknown): string | null {
+  const record = recordValue(result)
+  if (record?.kind !== 'invalid-export') return null
+  const validation = recordValue(record.validation)
+  const errors = Array.isArray(validation?.errors)
+    ? validation.errors.map((entry) => asString(recordValue(entry)?.message)).filter(Boolean)
+    : []
+  return errors.join(' · ') || 'Export validation failed'
 }

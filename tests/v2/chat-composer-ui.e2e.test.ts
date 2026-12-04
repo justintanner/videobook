@@ -1276,12 +1276,11 @@ describe('chat composer browser flow', () => {
       expect(await page.locator('.canonical-player').count()).toBe(0)
       await timeline.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
       await expect.poll(() => player.locator('footer span').first().textContent()).toBe('F30')
-      const exportCalls = observedCalls.filter((call) => call.name === 'plan_sequence_export').length
+      const exportCalls = observedCalls.filter((call) => call.name === 'enqueue_sequence_export').length
       await previewTimeline.getByRole('button', { name: 'Export', exact: true }).click()
       await fullscreenPreview.waitFor({ state: 'hidden', timeout: MCP_ROUNDTRIP_MS })
-      await expect.poll(() => observedCalls.filter((call) => call.name === 'plan_sequence_export').length, { timeout: MCP_ROUNDTRIP_MS }).toBeGreaterThan(exportCalls)
-      await page.getByRole('dialog', { name: 'Command plan review' }).waitFor({ state: 'visible', timeout: MCP_ROUNDTRIP_MS })
-      await page.keyboard.press('Escape')
+      await expect.poll(() => observedCalls.filter((call) => call.name === 'enqueue_sequence_export').length, { timeout: MCP_ROUNDTRIP_MS }).toBeGreaterThan(exportCalls)
+      expect(await page.locator('.confirm-sheet').count()).toBe(0)
       await dismissConfirmStatus(page)
       await collapseComposerDock(page)
       page.once('dialog', (dialog) => { void dialog.accept() })

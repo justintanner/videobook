@@ -353,9 +353,6 @@ describe('music video recovery and export in the browser', () => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await editor().locator('.music-video-header-actions').getByRole('button', { name: 'Export', exact: true }).click()
     await editor().waitFor({ state: 'detached' })
-    const review = page.getByRole('dialog', { name: 'Command plan review', exact: true })
-    await review.waitFor()
-    await review.getByRole('button', { name: /^Apply/ }).click()
     type Job = { type: string; state: string; error?: unknown; result?: { artifactId: string } }
     await expect.poll(async () => (await call<Job[]>('list_jobs')).find(job => job.type === 'export_sequence')?.state, { timeout: 90_000 }).toBe('done')
     const output = (await call<Job[]>('list_jobs')).find(job => job.type === 'export_sequence')!.result!.artifactId

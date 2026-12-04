@@ -332,7 +332,7 @@ import { resolveMusicVideoCommandAsset } from '@/videobook/music-video-command'
 import { composerGoal, goalGenerationMarks } from '@/videobook/goals'
 import { useVideoGoals } from '@/videobook/use-video-goals'
 import { parseSequenceSlashCommand } from '@/videobook/sequence-slash-command'
-import { parseExportSequenceCommand } from '@/videobook/export-sequence-command'
+import { exportValidationMessage, parseExportSequenceCommand } from '@/videobook/export-sequence-command'
 import { parseTrackAddCommand } from '@/videobook/track-add-command'
 import { resolvePlaySlot } from '@/videobook/play-command'
 import { useSubtitleEditor } from '@/videobook/useSubtitleEditor'
@@ -8813,24 +8813,18 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         const currentSequence = asSequence(await call('get_primary_sequence', { book_id: bookId }, { chat }))
         if (!currentSequence) return { ok: false, message: 'Load the primary sequence first.' }
         setSequence(currentSequence)
-        const value = await call('plan_sequence_export', {
+        const queued = await call('enqueue_sequence_export', {
           book_id: bookId,
-          source_surface: 'slash',
-          actor: 'videobook-user',
+          confirm: true,
           sequence_revision: currentSequence.revision,
           orientation,
           captions,
         }, { chat })
-        const invalid = recordValue(value)
-        if (invalid?.kind === 'invalid-export') {
-          const validation = recordValue(invalid.validation)
-          const errors = Array.isArray(validation?.errors)
-            ? validation.errors.map((entry) =>
-                asString(recordValue(entry)?.message)).filter(Boolean)
-            : []
-          return { ok: false, message: errors.join(' · ') || 'Export validation failed' }
-        }
-        return await previewCommandPlan(asCommandPlan(value), chat, commandPlanEditor('/export', [], restParts))
+        const invalidMessage = exportValidationMessage(queued)
+        if (invalidMessage) return { ok: false, message: invalidMessage }
+        await refreshBookData(bookId, notebook?.id, undefined, chat).catch(() => undefined)
+        presentChat(chat, () => setNotice('Export queued'))
+        return { ok: true, message: 'Export queued' }
       }
       const command = selectCommandForInput(commands, commandToken, resolvedRest)
       if (!command) return { ok: false, message: `Unknown command: ${commandToken}` }
