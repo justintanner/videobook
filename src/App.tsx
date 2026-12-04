@@ -11139,7 +11139,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       <>
           {screen === 'notebook' && (
             <>
-              <section className="canvas" style={notebookCanvasStyle}>
+              <section className="canvas" style={notebookCanvasStyle} data-composer-focus="return">
                 {!notebook ? (
                   <div className="canvas-empty-state">
                     <strong>No notebook available</strong>

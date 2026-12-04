@@ -5324,10 +5324,19 @@ describe('chat composer browser flow', () => {
         Math.max(paneNow.y + 2, scrollNow.y + 2, cellBox.y - 8),
       )
     }
+    const clickCanvasMargin = async () => {
+      const scrollNow = await page!.locator('.notebook-horizontal-scroll').boundingBox()
+      if (!scrollNow) throw new Error('Could not measure the canvas margin above the grid')
+      const x = scrollNow.x + scrollNow.width / 2
+      const y = scrollNow.y - 10
+      expect(await page!.evaluate(([px, py]) => document.elementFromPoint(px, py)?.matches('.canvas'), [x, y])).toBe(true)
+      await page!.mouse.click(x, y)
+    }
     for (const deselect of [
       () => input.click(),
       () => page!.locator('.topbar').click({ position: { x: 1, y: 1 } }),
       clickEmptyPane,
+      clickCanvasMargin,
     ]) {
       await deselect()
       await expect.poll(() => selected.count()).toBe(0)
