@@ -1,0 +1,103 @@
+.command-result {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  max-width: min(100%, 760px);
+  min-height: 40px;
+  margin: 0;
+  padding: 6px 4px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--control-fg);
+  background: var(--dock-card-bg);
+}
+
+.command-result .composer-history-kind {
+  flex: 0 0 auto;
+}
+
+.command-result-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: var(--dock-prose-font);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.command-result-error {
+  border-color: rgba(240, 126, 126, 0.45);
+  color: #f5a3a3;
+  background: rgba(240, 126, 126, 0.08);
+}
+
+.command-result-error .composer-history-kind {
+  color: #f5a3a3;
+}
+
+.command-result > .command-result-action {
+  flex: 0 0 auto;
+  color: #e1ffed;
+}
+
+.command-result-dismiss {
+  display: grid;
+  width: var(--dock-control-compact-h);
+  height: var(--dock-control-compact-h);
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.command-result-dismiss > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.command-result-dismiss:hover,
+.command-result-dismiss:focus-visible {
+  color: #e1ffed;
+  background: rgba(114, 231, 170, 0.1);
+}
+
+.command-result-error .command-result-dismiss:hover,
+.command-result-error .command-result-dismiss:focus-visible {
+  color: #f5a3a3;
+  background: rgba(240, 126, 126, 0.12);
+}
+
+.command-result-dismiss:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .command-result {
+    min-height: 52px;
+    padding: 4px 4px 4px 14px;
+    border-radius: 10px;
+  }
+
+  .command-result-dismiss > svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .command-result {
+    gap: 8px;
+    border-radius: 12px;
+  }
+
+  .command-result .composer-history-kind {
+    display: none;
+  }
+}

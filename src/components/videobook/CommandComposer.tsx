@@ -69,6 +69,7 @@ import {
   readStoredSpeakVoiceId,
   resolveSpeakVoiceId,
   speakExecuteContext,
+  speakVoiceView,
 } from '@/videobook/speak-preview'
 import { useVoicePreviewPlayer } from '@/videobook/voice-preview-player'
 import type { ElevenLabsVoicesState } from '@/videobook/use-elevenlabs-voices'
@@ -265,6 +266,7 @@ export function CommandComposer({
   const [selectedVoiceId, setSelectedVoiceId] = useState(
     () => readStoredSpeakVoiceId() ?? '',
   )
+  const [voiceCategory, setVoiceCategory] = useState('')
   const previewPlayer = useVoicePreviewPlayer()
   const [sending, setSending] = useState(false)
   const draftVersionRef = useRef(0)
@@ -428,6 +430,7 @@ export function CommandComposer({
   const dockIsOpen = dockRequestedOpen && !voiceStatusOnly
   const catalogVoices = voiceCatalog?.voices ?? []
   const activeVoiceId = resolveSpeakVoiceId(catalogVoices, selectedVoiceId)
+  const voiceView = speakVoiceView(catalogVoices, voiceCategory)
   const stopPreview = previewPlayer.stop
 
   useEffect(() => {
@@ -755,6 +758,18 @@ export function CommandComposer({
     }
   }
 
+  const chooseVoiceCategory = (category: string) => {
+    setVoiceCategory(category)
+    const shown = speakVoiceView(catalogVoices, category).voices
+    if (shown[0] && !shown.some((entry) => entry.voiceId === activeVoiceId)) selectVoice(shown[0].voiceId)
+  }
+
+  const closeSpeakPreview = () => {
+    previewPlayer.stop()
+    setDismissed(true)
+    focusInput()
+  }
+
   const toggleSelectedPreview = () => {
     const voice = catalogVoices.find((entry) => entry.voiceId === activeVoiceId)
     if (!voice?.previewUrl) return
@@ -834,7 +849,7 @@ export function CommandComposer({
       return
     }
     if (speakPreviewOpen) {
-      const action = handleSpeakPreviewKey(event, catalogVoices, activeVoiceId)
+      const action = handleSpeakPreviewKey(event, voiceView.voices, activeVoiceId)
       if (action.type !== 'ignore') event.preventDefault()
       if (action.type === 'select') {
         selectVoice(action.voiceId)
@@ -1035,7 +1050,7 @@ export function CommandComposer({
       {!hidden && !context && children}
 
       {actionDiscovery && <ComposerActionsPanel
-        actions={actionMatches} groups={actionGroups} group={actionGroup} context={actionContext}
+        actions={actionMatches} groups={actionGroups} group={actionGroup} query={actionQuery} context={actionContext}
         loading={actionStatus.loading} error={actionStatus.error} listId={actionListId} selectedIndex={activeActionIndex}
         onGroupChange={group => { setActionGroup(group); setSelectedIndex(0); focusInput() }}
         onClose={closeActionSearch} onSelect={acceptAction} />}
@@ -1044,6 +1059,7 @@ export function CommandComposer({
         <ComposerHistory
           rows={visibleHistoryRows}
           connected={connected}
+          assistantName={chatTitle}
           onDetailsChange={setActivityDetailsOpen}
           phase={voice?.phase}
           voicePresent={Boolean(voice)}
@@ -1054,6 +1070,25 @@ export function CommandComposer({
         </ComposerHistory>
       )}
       </div>
+
+      {speakPreviewOpen && (
+        <SpeakCommandPreview
+          voices={catalogVoices}
+          category={voiceView.category}
+          selectedVoiceId={activeVoiceId}
+          playingVoiceId={previewPlayer.playingVoiceId}
+          warning={voiceCatalog?.warning ?? null}
+          loading={voiceCatalog?.loading ?? false}
+          error={voiceCatalog?.error ?? null}
+          speakDisabled={inputDisabled || sending || !input.trim()}
+          onCategoryChange={chooseVoiceCategory}
+          onSelect={selectVoice}
+          onTogglePreview={(voiceId, previewUrl) => { voice?.stop(); previewPlayer.toggle(voiceId, previewUrl) }}
+          onRefresh={refreshVoiceCatalog}
+          onSpeak={() => { void execute() }}
+          onClose={closeSpeakPreview}
+        />
+      )}
 
       <form
         ref={commandRowRef}
@@ -1072,20 +1107,6 @@ export function CommandComposer({
           }
         }}
       >
-        {speakPreviewOpen && (
-          <SpeakCommandPreview
-            voices={catalogVoices}
-            selectedVoiceId={activeVoiceId}
-            playingVoiceId={previewPlayer.playingVoiceId}
-            status={voiceCatalog?.status ?? 'fallback'}
-            warning={voiceCatalog?.warning ?? null}
-            loading={voiceCatalog?.loading ?? false}
-            error={voiceCatalog?.error ?? null}
-            onSelect={selectVoice}
-            onTogglePreview={(voiceId, previewUrl) => { voice?.stop(); previewPlayer.toggle(voiceId, previewUrl) }}
-            onRefresh={refreshVoiceCatalog}
-          />
-        )}
         {!speakPreviewOpen && suggestions.length > 0 && (
           <div className="command-suggestions" id={`${suggestionId}-list`} role="listbox" aria-label="Command suggestions">
             {suggestions.map((suggestion, index) => (
@@ -1110,10 +1131,10 @@ export function CommandComposer({
           </div>
         )}
         <div className="command-actions-controls">
-          <button type="button" className="command-actions-toggle" aria-label="Open actions" aria-expanded={Boolean(actionDiscovery)}
+          <button type="button" className="command-actions-toggle dock-icon-button" aria-label="Open actions" aria-expanded={Boolean(actionDiscovery)}
             data-workspace-action-surface="button" aria-keyshortcuts="Control+Shift+K Meta+Shift+K"
             disabled={actionsDisabled || sending} onClick={actionDiscovery ? closeActionSearch : onOpenActions}>
-            <ListFilter size={14} aria-hidden="true" />
+            <ListFilter aria-hidden="true" />
           </button>
 
         </div>

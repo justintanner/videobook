@@ -1,14 +1,10 @@
-/* The composer's right-hand cluster: two split buttons on the actions button's
-   32px tier. The voice half is a phone plus its provider; the text half is the
-   send button plus the chat model. Every button keeps its aria-label, so no
-   state is named by colour or motion alone. */
 .composer-mode-switch {
   position: relative;
   display: flex;
   align-items: stretch;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  height: 32px;
+  height: var(--dock-control-h);
 }
 
 .command-composer .command-line-shell > .composer-mode-switch:has(.composer-engine-menu) {
@@ -28,7 +24,9 @@
   margin-left: -1px;
 }
 
-.composer-picker[data-open] { z-index: 3; }
+.composer-picker[data-open] {
+  z-index: 3;
+}
 
 .composer-mode-cell {
   position: relative;
@@ -38,12 +36,11 @@
   min-width: 0;
   height: 100%;
   box-sizing: border-box;
-  border: 1px solid rgba(114, 231, 170, 0.26);
-  color: #7fa992;
-  background: transparent;
+  border: 1px solid var(--control-border);
+  color: var(--control-fg);
+  background: var(--control-bg);
   font: inherit;
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: var(--dock-control-font);
   cursor: pointer;
   transition:
     color 160ms ease,
@@ -55,7 +52,7 @@
 .composer-mode-cell:not(:disabled):focus-visible {
   z-index: 1;
   border-color: var(--control-border-hover);
-  color: var(--control-fg);
+  color: var(--control-fg-hover);
   background: var(--control-bg-hover);
 }
 
@@ -72,41 +69,46 @@
 
 .composer-mode-picker {
   flex: 1 1 auto;
-  padding: 0 10px;
-  border-radius: 0 2px 2px 0;
-  color: var(--control-fg-hover);
+  padding: 0 10px 0 12px;
+  border-left-color: rgba(114, 231, 170, 0.28);
+  border-radius: 0 var(--dock-radius) var(--dock-radius) 0;
+}
+
+.composer-mode-picker > svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.composer-mode-picker > .composer-mode-chevron {
+  width: 14px;
+  height: 14px;
+  color: #7fa992;
 }
 
 .composer-mode-picker[aria-expanded='true'] {
   border-color: var(--green);
-  background: #103421;
+  background: rgba(114, 231, 170, 0.14);
 }
 
 .composer-mode-engine {
   min-width: 0;
   max-width: 132px;
   overflow: hidden;
-  font-size: 12px;
-  letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.composer-text-line > .command-send {
-  border-radius: 2px 0 0 2px;
-}
-
-.composer-text-line > .command-send + .composer-picker > .composer-mode-picker {
-  border-color: rgba(114, 231, 170, 0.32);
-}
-
-/* Off the phone, text is the mode you are in, so its half stays lit even while
-   there is nothing to send yet. */
 .composer-text-line[data-active] > .command-send {
-  z-index: 1;
   border-color: var(--green);
-  color: #8fffb8;
-  background: #0b3a22;
+  color: #b5f5d2;
+  background: rgba(50, 147, 91, 0.16);
+}
+
+.composer-text-line[data-active] > .command-send:not(:disabled):hover,
+.composer-text-line[data-active] > .command-send:not(:disabled):focus-visible {
+  color: #e1ffed;
+  background: var(--control-bg-hover);
 }
 
 .composer-text-line[data-active] > .command-send:disabled {
@@ -116,21 +118,35 @@
 
 .composer-text-line[data-active] > .composer-picker > .composer-mode-picker:not(:disabled) {
   border-color: var(--green);
-  background: #103421;
+  border-left-color: var(--control-border);
+  color: #b5f5d2;
 }
 
-/* The phone: a 32px square like the actions button. Off the hook it rings in
-   amber; on the line it stays lit green with a ring that breathes with the
-   microphone level; hovered on the line it turns over into a red hang-up. */
+.composer-text-line[data-active] > .composer-picker > .composer-mode-picker:not(:disabled):hover,
+.composer-text-line[data-active] > .composer-picker > .composer-mode-picker:not(:disabled):focus-visible {
+  border-color: var(--green);
+  color: #e1ffed;
+}
+
 .composer-phone {
   flex: 0 0 auto;
   justify-content: center;
-  width: 32px;
+  width: var(--dock-control-h);
   padding: 0;
-  border-radius: 2px 0 0 2px;
+  border-radius: var(--dock-radius) 0 0 var(--dock-radius);
+}
+
+.composer-voice-line[data-provider-in-menu] > .composer-picker {
+  display: none;
+}
+
+.composer-voice-line[data-provider-in-menu] > .composer-phone {
+  border-radius: var(--dock-radius);
 }
 
 .composer-phone-handset {
+  width: 15px;
+  height: 15px;
   transition: transform 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
@@ -147,9 +163,9 @@
 .composer-phone[data-voice-phase='connecting'],
 .composer-phone[data-voice-phase='connecting']:not(:disabled):hover {
   z-index: 1;
-  border-color: rgba(232, 176, 74, 0.8);
-  color: #f2c46a;
-  background: rgba(60, 46, 16, 0.55);
+  border-color: rgba(244, 183, 64, 0.6);
+  color: #f7cb6e;
+  background: rgba(244, 183, 64, 0.12);
 }
 
 .composer-phone[data-voice-phase='connecting'] .composer-phone-handset {
@@ -164,8 +180,8 @@
 .composer-phone[aria-pressed='true']:not([data-voice-phase='connecting']) {
   z-index: 1;
   border-color: var(--green);
-  color: #8fffb8;
-  background: #0b3a22;
+  color: #b5f5d2;
+  background: rgba(50, 147, 91, 0.16);
 }
 
 .composer-phone[aria-pressed='true']:not([data-voice-phase='connecting'])::after {
@@ -175,9 +191,9 @@
 
 .composer-phone[aria-pressed='true']:not([data-voice-phase='connecting']):hover,
 .composer-phone[aria-pressed='true']:not([data-voice-phase='connecting']):focus-visible {
-  border-color: rgba(240, 126, 126, 0.75);
-  color: #ff9b8a;
-  background: rgba(70, 20, 16, 0.6);
+  border-color: rgba(240, 126, 126, 0.6);
+  color: #f5a3a3;
+  background: rgba(240, 126, 126, 0.12);
 }
 
 .composer-phone[aria-pressed='true']:not([data-voice-phase='connecting']):hover .composer-phone-handset,
@@ -192,14 +208,14 @@
 }
 
 .composer-phone[data-voice-phase='review'] {
-  border-color: rgba(242, 220, 170, 0.62);
-  color: #f2dcaa;
-  background: rgba(60, 46, 16, 0.55);
+  border-color: rgba(244, 183, 64, 0.45);
+  color: #f7cb6e;
+  background: rgba(244, 183, 64, 0.1);
 }
 
 .composer-phone[data-voice-phase='error'] {
-  border-color: rgba(240, 126, 126, 0.5);
-  color: #ffae9f;
+  border-color: rgba(240, 126, 126, 0.45);
+  color: #f5a3a3;
 }
 
 @keyframes composer-phone-ring {
@@ -213,12 +229,6 @@
   100% { transform: scale(1.5); opacity: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .composer-phone-handset { transition: none; }
-  .composer-phone[data-voice-phase] .composer-phone-handset,
-  .composer-phone[data-voice-phase]::after { animation: none; }
-}
-
 .composer-engine-menu {
   position: absolute;
   right: 0;
@@ -226,25 +236,25 @@
   z-index: 30;
   width: min(336px, calc(100vw - 32px));
   margin: 0;
-  padding: 6px 0;
-  border: 1px solid var(--line-bright);
-  border-radius: 2px;
-  background: #04120c;
-  box-shadow: 0 -14px 30px rgba(0, 0, 0, 0.62);
+  padding: 6px;
+  border: 1px solid var(--dock-field-border);
+  border-radius: var(--dock-card-radius);
+  background: var(--dock-card-bg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58);
   list-style: none;
 }
 
 .composer-engine-group {
-  padding: 7px 14px 5px;
-  color: #7fa992;
-  font-size: 10px;
+  padding: 8px 8px 4px;
+  color: #6f9a82;
+  font-size: var(--dock-label-font);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .composer-engine-group:not(:first-child) {
-  margin-top: 5px;
-  padding-top: 11px;
+  margin-top: 6px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
@@ -253,10 +263,12 @@
   align-items: flex-start;
   gap: 10px;
   width: 100%;
+  min-height: var(--dock-control-h);
   box-sizing: border-box;
-  padding: 8px 14px;
+  padding: 8px;
   border: 0;
-  color: var(--ink);
+  border-radius: var(--dock-radius);
+  color: var(--control-fg);
   background: transparent;
   font: inherit;
   text-align: left;
@@ -264,7 +276,7 @@
 }
 
 .composer-engine-item[aria-checked='true'] {
-  background: rgba(47, 127, 82, 0.2);
+  background: rgba(114, 231, 170, 0.12);
 }
 
 .composer-engine-item:hover,
@@ -278,7 +290,7 @@
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 13px;
+  width: 14px;
   margin-top: 2px;
   color: var(--green);
 }
@@ -298,24 +310,69 @@
 }
 
 .composer-engine-head > strong {
-  color: var(--control-fg-hover);
-  font-size: 12px;
+  color: #e1ffed;
+  font-size: var(--dock-control-font);
   font-weight: 500;
 }
 
 .composer-engine-head > small {
   margin-left: auto;
   color: #7fa992;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .composer-engine-note {
-  color: #8fb9a1;
-  font-size: 10px;
-  line-height: 1.55;
+  color: #7fa992;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (pointer: coarse) {
+  .composer-phone-handset {
+    width: 18px;
+    height: 18px;
+  }
+
+  .composer-mode-picker {
+    padding: 0 12px 0 14px;
+  }
+
+  .composer-mode-picker > .composer-mode-chevron {
+    width: 16px;
+    height: 16px;
+  }
+
+  .composer-engine-head > small {
+    font-size: 12px;
+  }
+
+  .composer-engine-note {
+    font-size: 13px;
+  }
 }
 
 @media (max-width: 600px) {
-  .composer-mode-picker { gap: 6px; padding: 0 8px; }
-  .composer-mode-engine { max-width: 72px; }
+  .composer-mode-switch {
+    gap: 8px;
+  }
+
+  .composer-mode-picker {
+    gap: 6px;
+    padding: 0 10px;
+  }
+
+  .composer-mode-engine {
+    max-width: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-phone-handset {
+    transition: none;
+  }
+
+  .composer-phone[data-voice-phase] .composer-phone-handset,
+  .composer-phone[data-voice-phase]::after {
+    animation: none;
+  }
 }

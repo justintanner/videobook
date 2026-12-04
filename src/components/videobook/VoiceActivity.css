@@ -1,0 +1,60 @@
+.chat-voice-activity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: 6px;
+  max-width: min(100%, 760px);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--control-fg);
+  background: var(--dock-card-bg);
+}
+
+.chat-voice-activity > .chat-turn-status {
+  margin: 0;
+  font-size: 13px;
+}
+
+.chat-voice-error {
+  border-color: rgba(240, 126, 126, 0.45);
+  background: rgba(240, 126, 126, 0.08);
+}
+
+.chat-voice-error > .chat-turn-status,
+.chat-voice-error > .composer-history-kind {
+  color: #f5a3a3;
+}
+
+.voice-fallback {
+  color: #f7cb6e;
+  font-size: 12px;
+}
+
+.voice-fallback > summary {
+  cursor: pointer;
+}
+
+.voice-fallback > summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.voice-fallback > p {
+  margin: 4px 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .chat-voice-activity {
+    padding: 10px 14px;
+    border-radius: 10px;
+  }
+
+  .chat-voice-activity > .chat-turn-status,
+  .voice-fallback {
+    font-size: 14px;
+  }
+}

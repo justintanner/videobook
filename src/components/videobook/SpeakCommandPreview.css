@@ -1,0 +1,341 @@
+.command-composer > .speak-preview {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.speak-preview {
+  display: flex;
+  flex-direction: column;
+  max-height: min(468px, 46dvh);
+  overflow: hidden;
+}
+
+.speak-preview-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.speak-preview-filter {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.speak-preview-filter > button {
+  flex: 0 0 auto;
+}
+
+.speak-preview-refresh {
+  margin-left: auto;
+}
+
+.speak-preview-refresh > svg {
+  width: 13px;
+  height: 13px;
+}
+
+.speak-preview-status,
+.speak-preview-warning,
+.speak-preview-error {
+  flex: 0 0 auto;
+  margin: 8px 16px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.speak-preview-status {
+  color: #7fa992;
+}
+
+.speak-preview-warning {
+  color: #f7cb6e;
+}
+
+.speak-preview-error {
+  color: #f5a3a3;
+}
+
+.speak-preview-list {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 4px 16px;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.speak-preview-voice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.speak-preview-voice:hover {
+  background: var(--row-bg-hover);
+}
+
+.speak-preview-voice.selected {
+  border-color: rgba(114, 231, 170, 0.6);
+  background: rgba(114, 231, 170, 0.12);
+}
+
+.speak-preview-play {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(183, 148, 255, 0.45);
+  border-radius: 50%;
+  color: #d2bcff;
+  background: transparent;
+  cursor: pointer;
+}
+
+.speak-preview-play > svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+.speak-preview-voice[data-playing] .speak-preview-play {
+  background: rgba(183, 148, 255, 0.18);
+}
+
+.speak-preview-play:hover:not(:disabled),
+.speak-preview-play:focus-visible:not(:disabled) {
+  border-color: #b794ff;
+  background: rgba(183, 148, 255, 0.18);
+}
+
+.speak-preview-select {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.speak-preview-select > strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: #e1ffed;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speak-preview-badge {
+  max-width: 100%;
+  overflow: hidden;
+  color: #7fa992;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speak-preview-play:focus-visible,
+.speak-preview-select:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.speak-preview-play:disabled,
+.speak-preview-select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.speak-preview-bars {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+}
+
+.speak-preview-bars > i {
+  width: 3px;
+  height: 8px;
+  border-radius: 2px;
+  background: #b794ff;
+  animation: speak-preview-bar 900ms ease-in-out infinite alternate;
+}
+
+.speak-preview-bars > i:nth-child(2) {
+  height: 14px;
+  animation-delay: 150ms;
+}
+
+.speak-preview-bars > i:nth-child(3) {
+  height: 10px;
+  animation-delay: 300ms;
+}
+
+.speak-preview-bars > i:nth-child(4) {
+  height: 16px;
+  animation-delay: 450ms;
+}
+
+.speak-preview-bars > i:nth-child(5) {
+  height: 6px;
+  animation-delay: 600ms;
+}
+
+.speak-preview-footer .dock-footer-status {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--ink);
+}
+
+.speak-preview-footer strong {
+  color: #e1ffed;
+  font-weight: 600;
+}
+
+.speak-preview-bar {
+  flex: 0 0 auto;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--line);
+  background: #05150d;
+}
+
+@keyframes speak-preview-bar {
+  from { transform: scaleY(0.45); }
+  to { transform: scaleY(1); }
+}
+
+@media (pointer: coarse) {
+  .speak-preview {
+    max-height: min(556px, 54dvh);
+  }
+
+  .speak-preview-toolbar {
+    min-height: 64px;
+    padding: 0 4px 0 16px;
+  }
+
+  .speak-preview-refresh > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .speak-preview-list {
+    gap: 6px 16px;
+  }
+
+  .speak-preview-voice {
+    min-height: 60px;
+    padding: 0 10px;
+    border-radius: 8px;
+  }
+
+  .speak-preview-play {
+    width: 44px;
+    height: 44px;
+  }
+
+  .speak-preview-play > svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .speak-preview-select {
+    min-height: 44px;
+  }
+
+  .speak-preview-select > strong {
+    font-size: 15px;
+  }
+
+  .speak-preview-badge {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .speak-preview-toolbar {
+    padding: 10px 4px 10px 16px;
+  }
+
+  .speak-preview-filter {
+    display: flex;
+    flex: 1 1 auto;
+    width: auto;
+    height: auto;
+    gap: 8px;
+    padding: 0 24px 0 0;
+    border: 0;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+
+  .speak-preview-filter > button {
+    min-height: var(--dock-control-h);
+    padding: 0 16px;
+    border: 1px solid rgba(101, 190, 145, 0.28);
+    border-radius: 22px;
+  }
+
+  .speak-preview-filter > button[aria-pressed='true'] {
+    border-color: var(--green);
+  }
+
+  .speak-preview-refresh {
+    flex: 0 0 auto;
+    width: var(--dock-control-h);
+    padding: 0;
+  }
+
+  .speak-preview-refresh-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .speak-preview-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .speak-preview-voice {
+    min-height: 64px;
+    border-radius: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speak-preview-bars > i {
+    animation: none;
+  }
+}

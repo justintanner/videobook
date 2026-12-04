@@ -3,25 +3,32 @@
 }
 
 .command-rich-input {
+  position: relative;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--dock-control-h);
   max-height: min(180px, 28dvh);
+  box-sizing: border-box;
+  padding: calc((var(--dock-control-h) - 1.5em) / 2) 4px;
   overflow-y: auto;
   overflow-wrap: anywhere;
-  padding: 8px 0;
   outline: none;
-  color: #bce6cf;
-  font-size: 13px;
-  line-height: 1.6;
+  color: #e1ffed;
+  font-size: 14px;
+  line-height: 1.5;
   white-space: pre-wrap;
   cursor: text;
   caret-color: var(--green);
 }
 
 .command-rich-input[data-empty='true']::before {
-  float: left;
-  height: 0;
-  color: #6e9880;
+  position: absolute;
+  top: calc((var(--dock-control-h) - 1.5em) / 2);
+  right: 4px;
+  left: 4px;
+  overflow: hidden;
+  color: #7fa992;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
   content: attr(data-placeholder);
 }
@@ -39,10 +46,10 @@
   max-width: 100%;
   margin: 0 2px;
   padding: 2px 6px 2px 2px;
-  border: 1px solid rgba(114, 231, 170, 0.35);
-  border-radius: 5px;
-  background: #103421;
-  color: #c4ead5;
+  border: 1px solid rgba(99, 199, 216, 0.36);
+  border-radius: 4px;
+  color: var(--cyan);
+  background: rgba(99, 199, 216, 0.08);
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -71,4 +78,19 @@
 
 .composer-reference-address {
   font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .command-rich-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 600px) {
+  .command-rich-input {
+    overflow-x: auto;
+    font-size: 16px;
+    white-space: pre;
+    scrollbar-width: none;
+  }
 }

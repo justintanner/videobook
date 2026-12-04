@@ -15,6 +15,7 @@ import { composerActivityStatus } from '@/videobook/composer-status'
 import { usePhoneRing } from '@/videobook/use-phone-ring'
 import {
   chatModelMenu,
+  combineEngineMenus,
   engineMenuInitialIndex,
   engineMenuItems,
   engineMenuStep,
@@ -23,6 +24,7 @@ import {
   type EngineMenuChoice,
   type EngineMenuGroup,
 } from '@/videobook/composer-engine-menu'
+import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
 import './ComposerModeSwitch.css'
 
 // Two split buttons on the actions button's 32px tier. The voice half is a
@@ -59,7 +61,7 @@ interface EnginePickerProps {
   label: string
   menuLabel: string
   title?: string
-  name: string
+  name: string | null
   icon?: ReactNode
   groups: readonly EngineMenuGroup[]
   disabled: boolean
@@ -199,8 +201,8 @@ function EnginePicker({ label, menuLabel, title, name, icon, groups, disabled, v
       onClick={toggle}
     >
       {icon}
-      <span className="composer-mode-engine">{name}</span>
-      {!closed && <ChevronDown size={11} aria-hidden="true" />}
+      {name && <span className="composer-mode-engine">{name}</span>}
+      {(!closed || (!name && groups.length > 0)) && <ChevronDown className="composer-mode-chevron" aria-hidden="true" />}
     </button>
     {open && <EngineMenuList
       menuRef={menuRef}
@@ -236,7 +238,7 @@ function PhoneButton({ meterRef, phase, active, disabled, statusId, title, onTog
     title={title}
     onClick={onToggle}
   >
-    <Phone className="composer-phone-handset" size={15} aria-hidden="true" />
+    <Phone className="composer-phone-handset" aria-hidden="true" />
   </button>
 }
 
@@ -257,6 +259,7 @@ export function ComposerModeSwitch({
   onToggleVoice,
 }: ComposerModeSwitchProps) {
   const voiceStatusId = useId()
+  const compact = useConfirmSheetCompact()
   const meterRef = voice?.meterRef
   const voicePhase = voice?.phase ?? 'off'
   const voiceActive = Boolean(voice?.active)
@@ -272,20 +275,21 @@ export function ComposerModeSwitch({
     pendingReview: voice?.pendingReview,
   })
   const modelGroups = chatModelMenu({ chatModels, selectedModel, modelSelectable: !context })
+  const speechInChatMenu = compact && Boolean(voice) && !context
+  const chatGroups = speechInChatMenu ? combineEngineMenus([...modelGroups, ...speechMenu(voiceMode)]) : modelGroups
   const selectedModelOption = chatModels.find((model) => model.id === selectedModel) ?? chatModels[0]
   const engineName = context ? context.label : selectedModelOption?.label ?? selectedModel
   const engineTitle = context ? context.description : selectedModelOption?.description
 
-  const chooseModel = (choice: EngineMenuChoice) => {
+  const chooseEngine = (choice: EngineMenuChoice) => {
     if (choice.kind === 'model') onModelChange(choice.model)
+    else voice?.selectMode(choice.mode)
   }
   const callTitle = voiceTitle(voiceActive, voiceStatus.label, voiceEngineName, voice?.fallbackReason)
-  const chooseSpeech = (choice: EngineMenuChoice) => {
-    if (choice.kind === 'speech') voice?.selectMode(choice.mode)
-  }
 
   return <div className="composer-mode-switch" role="group" aria-label="Input mode">
-    {voice && meterRef && <div className="composer-mode-line composer-voice-line" role="group" aria-label="Voice call">
+    {voice && meterRef && <div className="composer-mode-line composer-voice-line" role="group" aria-label="Voice call"
+      data-provider-in-menu={speechInChatMenu || undefined}>
       <PhoneButton
         meterRef={meterRef}
         phase={voicePhase}
@@ -303,7 +307,7 @@ export function ComposerModeSwitch({
         groups={speechMenu(voiceMode)}
         disabled={sending}
         voicePhase={voicePhase}
-        onChoose={chooseSpeech}
+        onChoose={chooseEngine}
       />
       <span id={voiceStatusId} className="sr-only" role="status">{voiceStatus.label}</span>
     </div>}
@@ -317,13 +321,13 @@ export function ComposerModeSwitch({
       {sendButton}
       <EnginePicker
         label={context ? 'Composer context' : 'Chat model'}
-        menuLabel="Chat model"
+        menuLabel={speechInChatMenu ? 'Chat model and speech' : 'Chat model'}
         title={engineTitle}
-        name={engineName}
+        name={compact && !context ? null : engineName}
         icon={context ? <WandSparkles size={13} aria-hidden="true" /> : undefined}
-        groups={modelGroups}
+        groups={chatGroups}
         disabled={modelSelectionDisabled || sending}
-        onChoose={chooseModel}
+        onChoose={chooseEngine}
       />
     </div>
   </div>

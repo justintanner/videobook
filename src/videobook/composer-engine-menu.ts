@@ -90,6 +90,14 @@ export function speechMenu(voiceMode: VoiceMode): readonly EngineMenuGroup[] {
   return [{ id: 'speech', label: 'Speech', items: speechItems(voiceMode) }]
 }
 
+export function combineEngineMenus(groups: readonly EngineMenuGroup[]): readonly EngineMenuGroup[] {
+  const offsets = groups.map((_, index) => groups.slice(0, index).reduce((sum, group) => sum + group.items.length, 0))
+  return groups.map((group, index) => ({
+    ...group,
+    items: group.items.map((item) => ({ ...item, position: offsets[index]! + item.position })),
+  }))
+}
+
 export function engineMenuItems(groups: readonly EngineMenuGroup[]): readonly EngineMenuItem[] {
   return groups.flatMap((group) => group.items)
 }

@@ -1,5 +1,6 @@
 import { Volume2 } from 'lucide-react'
 import type { VoiceActivityFeedback } from '@/videobook/composer-status'
+import './VoiceActivity.css'
 
 export function VoiceActivity({
   feedback,
@@ -10,7 +11,7 @@ export function VoiceActivity({
 }) {
   return (
     <div
-      className={`chat-bubble chat-bubble-assistant chat-voice-activity${feedback.error ? ' chat-voice-error' : ''}`}
+      className={`chat-voice-activity${feedback.error ? ' chat-voice-error' : ''}`}
       aria-label="Voice activity"
     >
       <span className="composer-history-kind">VOICE</span>
@@ -27,8 +28,8 @@ export function VoiceActivity({
         </details>
       )}
       {feedback.playbackBlocked && (
-        <button className="voice-resume" type="button" onClick={onResumePlayback}>
-          <Volume2 size={14} aria-hidden="true" />Enable spoken replies
+        <button className="dock-button voice-resume" type="button" onClick={onResumePlayback}>
+          <Volume2 aria-hidden="true" />Enable spoken replies
         </button>
       )}
     </div>

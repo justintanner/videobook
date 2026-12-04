@@ -1,0 +1,321 @@
+.command-composer-dock-body > .composer-actions-panel {
+  position: static;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: min(180px, 28dvh);
+  max-height: min(420px, 52dvh);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.command-composer-dock-body > * + .composer-actions-panel {
+  border-top: 1px solid var(--line);
+}
+
+.composer-actions-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.composer-actions-category {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #6f9a82;
+  font-size: var(--dock-label-font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.composer-actions-panel .composer-actions-toolbar .composer-actions-category select {
+  width: 200px;
+  min-width: 0;
+  flex: 0 1 auto;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.composer-actions-chips,
+.composer-actions-hint-touch {
+  display: none;
+}
+
+.composer-actions-hint {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: #7fa992;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-actions-error {
+  margin: 8px 16px 0;
+  color: #f5a3a3;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.composer-actions-panel .workspace-actions-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 60dvh;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.composer-actions-panel .workspace-actions-list > button {
+  display: grid;
+  grid-template-columns: minmax(0, 436px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--control-fg);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-actions-panel .workspace-actions-list > button:hover {
+  background: var(--row-bg-hover);
+}
+
+.composer-actions-panel .workspace-actions-list > button.active {
+  border-color: rgba(114, 231, 170, 0.6);
+  background: rgba(114, 231, 170, 0.12);
+}
+
+.composer-actions-panel .workspace-actions-list > button:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+
+.composer-actions-panel .composer-action-identity {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.composer-action-identity > strong {
+  flex: 0 0 220px;
+  min-width: 0;
+  overflow: hidden;
+  color: #e1ffed;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-action-identity > code {
+  flex: 0 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  color: #b5f5d2;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-actions-panel .composer-action-description {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: 'Videobook Tile Sans', system-ui, sans-serif;
+  font-size: var(--dock-prose-font);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-actions-panel .composer-action-details {
+  font: inherit;
+  white-space: inherit;
+}
+
+.composer-actions-panel .composer-action-group {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid rgba(101, 190, 145, 0.28);
+  border-radius: 11px;
+  color: var(--ink);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.composer-actions-panel .composer-action-unavailable {
+  color: #f7cb6e;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.composer-actions-panel .composer-actions-empty {
+  margin: 8px 4px;
+  color: #7fa992;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+@media (pointer: coarse) {
+  .composer-actions-toolbar {
+    min-height: 64px;
+  }
+
+  .composer-actions-category,
+  .composer-actions-hint-keys {
+    display: none;
+  }
+
+  .composer-actions-chips {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+    padding: 10px 24px 10px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+
+  .composer-actions-chips > button {
+    min-height: var(--dock-control-h);
+    flex: 0 0 auto;
+    padding: 0 16px;
+    border-radius: 22px;
+  }
+
+  .composer-actions-hint-touch {
+    display: block;
+    flex: 0 0 auto;
+    font-size: 13px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+  .composer-actions-panel .workspace-actions-list > button {
+    grid-template-areas: 'identity trailing' 'detail detail';
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 4px 12px;
+    min-height: 64px;
+    padding: 8px 14px;
+    border-radius: 8px;
+  }
+
+  .composer-actions-panel .composer-action-identity {
+    grid-area: identity;
+    gap: 12px;
+  }
+
+  .composer-action-identity > strong {
+    flex: 0 1 auto;
+    font-size: 15px;
+  }
+
+  .composer-action-identity > code {
+    flex: 0 1 auto;
+    font-size: 13px;
+  }
+
+  .composer-actions-panel .composer-action-description {
+    grid-area: detail;
+  }
+
+  .composer-actions-panel .composer-action-group,
+  .composer-actions-panel .composer-action-unavailable {
+    grid-area: trailing;
+  }
+
+  .composer-actions-panel .composer-action-group {
+    height: auto;
+    padding: 0;
+    border: 0;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .composer-actions-toolbar {
+    padding: 0 16px;
+  }
+
+  .composer-actions-hint {
+    display: none;
+  }
+
+  .composer-actions-panel .composer-actions-toolbar .composer-actions-category select {
+    width: auto;
+    flex: 1 1 auto;
+  }
+
+  .composer-actions-chips {
+    flex: 1 1 auto;
+  }
+
+  .composer-actions-panel .workspace-actions-list > button {
+    grid-template-areas: 'identity' 'detail';
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 72px;
+    border-radius: 12px;
+  }
+
+  .composer-actions-panel .composer-action-description {
+    font-size: 14px;
+  }
+
+  .composer-actions-panel .composer-action-group {
+    display: none;
+  }
+
+  .composer-actions-panel .composer-action-unavailable {
+    grid-area: detail;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 600px), (max-height: 500px) {
+  .composer-actions-panel .composer-action-details,
+  .composer-actions-panel button:has(.composer-action-unavailable) .composer-action-description {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) {
+  .command-composer-dock-body > .composer-actions-panel {
+    max-height: min(280px, 48dvh);
+  }
+}

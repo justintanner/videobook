@@ -14,6 +14,8 @@ import {
   resolveSpeakVoiceId,
   speakCommandText,
   speakExecuteContext,
+  speakVoiceCategoryLabel,
+  speakVoiceView,
   SPEAK_PREVIEW_PREFILL,
 } from '../../src/videobook/speak-preview'
 import type { SpeakVoice } from '../../src/videobook/use-elevenlabs-voices'
@@ -62,6 +64,17 @@ describe('speak preview helpers', () => {
     expect(speakExecuteContext('/trim @a1', 'voice-b')).toBeUndefined()
   })
 
+  it('filters by category only when the catalog has categories that narrow it', () => {
+    expect(speakVoiceView(voices, '').categories).toEqual(['cloned', 'premade'])
+    expect(speakVoiceView(voices, 'cloned').voices.map((voice) => voice.voiceId)).toEqual(['voice-a'])
+    expect(speakVoiceView(voices, 'missing')).toMatchObject({ category: '', voices })
+    const uncategorized = voices.map(({ category: _category, ...voice }) => voice)
+    expect(speakVoiceView(uncategorized, '').categories).toEqual([])
+    const allCloned = voices.map((voice) => ({ ...voice, category: 'cloned' }))
+    expect(speakVoiceView(allCloned, 'cloned')).toMatchObject({ categories: [], category: '' })
+    expect(speakVoiceCategoryLabel('high_quality')).toBe('High quality')
+  })
+
   it('prefills /speak when no text is given and keeps other commands out of generation', () => {
     expect(resolveSpeakPreviewAction({
       text: '',
@@ -94,13 +107,16 @@ describe('SpeakCommandPreview panel', () => {
       voices,
       selectedVoiceId: 'voice-b',
       playingVoiceId: 'voice-a',
-      status: 'fallback',
       warning: 'ELEVENLABS_API_KEY is not configured; showing configured custom IDs and generic fallback IDs.',
       loading: false,
       error: null,
+      speakDisabled: false,
+      onCategoryChange: () => undefined,
       onSelect: () => undefined,
       onTogglePreview: () => undefined,
       onRefresh: () => undefined,
+      onSpeak: () => undefined,
+      onClose: () => undefined,
     }))
 
     expect(html).toContain('data-testid="speak-command-preview"')
@@ -116,6 +132,55 @@ describe('SpeakCommandPreview panel', () => {
     expect(html).toContain('ELEVENLABS_API_KEY is not configured')
     expect(html).toContain('Bella')
     expect(html).toContain('↑↓ voice')
+  })
+
+  it('docks as a panel with its own header, filter, voice rows and footer', () => {
+    const html = renderToStaticMarkup(createElement(SpeakCommandPreview, {
+      voices,
+      category: 'premade',
+      selectedVoiceId: 'voice-b',
+      playingVoiceId: 'voice-b',
+      warning: null,
+      loading: false,
+      error: null,
+      speakDisabled: false,
+      onCategoryChange: () => undefined,
+      onSelect: () => undefined,
+      onTogglePreview: () => undefined,
+      onRefresh: () => undefined,
+      onSpeak: () => undefined,
+      onClose: () => undefined,
+    }))
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+
+    expect(html).toMatch(/^<section class="speak-preview dock-panel" aria-label="Voices"/u)
+    expect(header).toContain('dock-badge-audio')
+    expect(header).toContain('>VOICES<')
+    expect(header).toContain('>ElevenLabs</h2>')
+    expect(header).toContain('class="dock-primary"')
+    expect(header).toContain('Speak <kbd>↵</kbd>')
+    expect(header.indexOf('class="dock-primary"')).toBeLessThan(header.indexOf('class="dock-close"'))
+    expect(html).toContain('role="group" aria-label="Voice category"')
+    expect(html).toContain('aria-pressed="false">All · 3</button>')
+    expect(html).toContain('aria-pressed="true">Premade</button>')
+    expect(html).toContain('role="listbox" aria-label="ElevenLabs voices"')
+    expect(html).toContain('data-voice-id="voice-b"')
+    expect(html).not.toContain('data-voice-id="voice-a"')
+    expect(html).toContain('aria-label="Pause Bella"')
+    expect(html).toContain('class="speak-preview-bars"')
+    expect(html).toContain('class="dock-footer speak-preview-footer"')
+    expect(html).toContain('Speaks with <strong>Bella</strong>')
+    expect(html).not.toContain('Loading voices…')
+  })
+
+  it('styles the voice panel on the dock tokens with violet previews', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/components/videobook/SpeakCommandPreview.css'), 'utf8')
+    const index = readFileSync(resolve(import.meta.dirname, '../../src/index.css'), 'utf8')
+    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));')
+    expect(css).toMatch(/\.speak-preview-play \{[^}]*border: 1px solid rgba\(183, 148, 255, 0\.45\);[^}]*border-radius: 50%;/u)
+    expect(css).toMatch(/\.speak-preview-badge \{[^}]*font-size: 11px;[^}]*text-transform: uppercase;/u)
+    expect(css).not.toMatch(/font-size: (?:9|10)px/u)
+    expect(index).not.toContain('.speak-preview')
   })
 
   it('shows a loading state before any voices arrive', () => {
@@ -246,6 +311,8 @@ describe('CommandComposer /voices prefill', () => {
     expect(html).toContain('Ada')
     expect(html).toContain('Refresh voices')
     expect(html).toContain('>/speak </div>')
+    expect(html.indexOf('data-testid="speak-command-preview"')).toBeLessThan(html.indexOf('<form'))
+    expect(html.indexOf('data-testid="speak-command-preview"')).toBeGreaterThan(html.indexOf('class="command-composer-dock-body"'))
     expect(html).not.toContain('speak-backdrop')
     expect(html).not.toContain('Speak dialog')
   })
