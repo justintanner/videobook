@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { GripVertical, Scissors } from 'lucide-react'
+import { GripVertical } from 'lucide-react'
 import type { AutoEditAnchors, AutoEditCue, AutoEditSections } from '../../../../server/src/auto-edit/style'
 import {
   AUTO_EDIT_ANCHOR_INFO,
@@ -19,7 +19,6 @@ import {
   type AutoEditTrimEdge,
 } from '@/videobook/auto-edit-review'
 import { AutoEditFilmstrip } from './AutoEditFilmstrip'
-import { AutoEditTrimField } from './AutoEditTrimField'
 
 interface AutoEditTimelineProps {
   items: readonly AutoEditLaneItem[]
@@ -47,7 +46,6 @@ interface AutoEditTimelineProps {
   onCloseMarkers: () => void
   onTrim: (edge: AutoEditTrimEdge, seconds: number) => void
   onInspectEdge: (edge: AutoEditTrimEdge) => void
-  onSetEdgeToPlayhead: (edge: AutoEditTrimEdge) => void
 }
 
 const DRAG_THRESHOLD_PX = 3
@@ -269,7 +267,7 @@ function TrimHandle({
       onClick={() => { if (drag.takeClick()) onInspectEdge(edge) }}
       onKeyDown={onKeyDown}
     >
-      <span><GripVertical size={13} aria-hidden="true" />{edge.side === 'start' ? 'Start' : 'End'}</span>
+      <span className="auto-edit-trim-tab"><GripVertical size={12} aria-hidden="true" /></span>
     </button>
   )
 }
@@ -306,7 +304,7 @@ function SourceLane(props: Pick<
           const cut = anchors.cuts[index]!
           return <span key={cut.start} className="auto-edit-source-cut" style={spanStyle(at(cut.start), at(cut.end) - at(cut.start))} />
         })}
-        <span className="auto-edit-trim-outline" style={spanStyle(start, end - start)} />
+        <span className="auto-edit-trim-outline" data-tone={item?.tone} style={spanStyle(start, end - start)} />
         {selectedMarker && (
           <span className="auto-edit-source-line" style={spanStyle(at(autoEditAnchorSeconds(anchors, selectedMarker)))} />
         )}
@@ -327,7 +325,6 @@ export function AutoEditTimeline(props: AutoEditTimelineProps) {
     durationSeconds,
     totalSeconds,
     item,
-    edges,
     selectedMarker,
     disabled,
     onSelectAnchor,
@@ -393,25 +390,6 @@ export function AutoEditTimeline(props: AutoEditTimelineProps) {
           ))}
         </div>
       </div>
-      {item && edges.length > 0 && (
-        <div className="auto-edit-trim-controls" role="group" aria-label={`Trim ${item.label}`}>
-          <div className="auto-edit-trim-heading">
-            <h3><Scissors size={14} aria-hidden="true" /> Trim {item.label}</h3>
-            <span>Drag a handle or enter a source time.</span>
-          </div>
-          {edges.map((edge) => (
-            <AutoEditTrimField
-              key={`${item.key}-${edge.key}`}
-              edge={edge}
-              clip={item.label}
-              fps={props.fps}
-              disabled={disabled}
-              onTrim={props.onTrim}
-              onSetToPlayhead={props.onSetEdgeToPlayhead}
-            />
-          ))}
-        </div>
-      )}
       <details className="auto-edit-all-markers" onToggle={(event) => {
         if (!event.currentTarget.open) props.onCloseMarkers()
       }}>

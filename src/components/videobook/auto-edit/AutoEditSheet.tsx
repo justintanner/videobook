@@ -184,9 +184,10 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
   }
 
   const bodyStyle = { '--auto-edit-aspect': `${source.width / source.height}` } as CSSProperties
+  const orientation = source.height > source.width ? 'portrait' : 'landscape'
 
   return (
-    <div className="auto-edit-body" style={bodyStyle}>
+    <div className="auto-edit-body" data-orientation={orientation} style={bodyStyle}>
       <AutoEditPreview
         key={target.artifactId}
         plan={plan}
@@ -239,7 +240,6 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
           onDragAnchor={dragAnchor}
           onCloseMarkers={() => setSelectedMarker(null)}
           onTrim={trimEdge}
-          onSetEdgeToPlayhead={(edge) => trimEdge(edge, readSourceTimeRef.current())}
           onInspectEdge={(edge) => {
             setSelectedMarker(null)
             focusAnchor(edge.key)
@@ -255,6 +255,7 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
           />
           <AutoEditInspector
             item={item}
+            edges={edges}
             selectedMarker={selectedMarker}
             anchors={anchors}
             items={items}
@@ -263,6 +264,8 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
             disabled={disabled}
             onNudgeAnchor={nudgeAnchor}
             onSetToPlayhead={(key) => dragAnchor(key, readSourceTimeRef.current())}
+            onTrim={trimEdge}
+            onSetEdgeToPlayhead={(edge) => trimEdge(edge, readSourceTimeRef.current())}
             onRemoveCut={removeCut}
             onRemoveItem={removeItem}
           />
@@ -303,10 +306,24 @@ function PresetPicker({ editor }: { editor: AutoEditEditor }) {
   )
 }
 
-function sourceSummary(source: AutoEditSource, plan: SegmentPlan | null): string {
+function SourceSummary({ source, plan }: { source: AutoEditSource; plan: SegmentPlan | null }) {
   const rate = Number(source.fps.toFixed(2))
-  const edit = plan ? ` → ${autoEditPlanDurationSeconds(plan).toFixed(2)}s edit` : ''
-  return `${source.width}×${source.height} · ${source.duration.toFixed(2)}s · ${rate} fps${edit}`
+  return (
+    <span className="auto-edit-summary">
+      <span className="auto-edit-summary-frame">{`${source.width}×${source.height} · `}</span>
+      {`${source.duration.toFixed(2)}s`}
+      <span className="auto-edit-summary-frame">{` · ${rate} fps`}</span>
+      {plan && (
+        <>
+          {' → '}
+          <strong>
+            {`${autoEditPlanDurationSeconds(plan).toFixed(2)}s`}
+            <span className="auto-edit-summary-frame"> edit</span>
+          </strong>
+        </>
+      )}
+    </span>
+  )
 }
 
 export function AutoEditSheet({
@@ -338,10 +355,11 @@ export function AutoEditSheet({
       busy={state.rendering}
       busyLabel="Rendering the edit…"
       effect={{ label: 'Renders to a new cell', tone: 'default' }}
+      cost={<><strong>Free</strong><span>· local render</span></>}
       headerActions={state.source ? (
         <>
           <PresetPicker editor={editor} />
-          <span className="auto-edit-summary">{sourceSummary(state.source, state.plan)}</span>
+          <SourceSummary source={state.source} plan={state.plan} />
         </>
       ) : null}
       validation={{ blocking, notice: state.changes[0] ?? null }}

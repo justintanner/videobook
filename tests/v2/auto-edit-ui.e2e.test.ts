@@ -392,11 +392,12 @@ describe('auto-edit review sheet in the browser', () => {
     await page.keyboard.press('Tab')
     const afterRenderFocus = await sheet().evaluate((el) => ({
       inside: el.contains(document.activeElement),
-      tag: document.activeElement?.tagName ?? '',
+      inBody: el.querySelector('.confirm-sheet-body')?.contains(document.activeElement) ?? false,
       text: (document.activeElement?.textContent ?? '').trim(),
     }))
     expect(afterRenderFocus.inside).toBe(true)
-    expect(afterRenderFocus.text).toContain('Cancel')
+    expect(afterRenderFocus.inBody).toBe(true)
+    expect(afterRenderFocus.text).toBe('Edit')
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     const bodyTabFocus = await sheet().evaluate((el) => ({
@@ -420,7 +421,12 @@ describe('auto-edit review sheet in the browser', () => {
     const renderBox = await renderBtn.boundingBox()
     const cancelBox = await cancelBtn.boundingBox()
     expect(renderBox && cancelBox).toBeTruthy()
-    expect(renderBox!.x + renderBox!.width <= cancelBox!.x + 1 || renderBox!.y + renderBox!.height <= cancelBox!.y + 1).toBe(true)
+    const apart = renderBox!.x + renderBox!.width <= cancelBox!.x + 1
+      || cancelBox!.x + cancelBox!.width <= renderBox!.x + 1
+      || renderBox!.y + renderBox!.height <= cancelBox!.y + 1
+      || cancelBox!.y + cancelBox!.height <= renderBox!.y + 1
+    expect(apart).toBe(true)
+    expect(await sheet().getByRole('combobox').isVisible()).toBe(true)
     await page.setViewportSize({ width: 1440, height: 1000 })
     await expect.poll(() => sheet().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 

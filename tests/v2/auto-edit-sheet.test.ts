@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -7,6 +8,23 @@ import { AutoEditBody, AutoEditSheet } from '@/components/videobook/auto-edit/Au
 import { buildAutoEditSegmentRanges } from '@/videobook/auto-edit-preview'
 import { buildAutoEditLaneItems, buildAutoEditTimelineLayout } from '@/videobook/auto-edit-review'
 import type { AutoEditEditor, AutoEditState } from '@/videobook/useAutoEdit'
+
+const css = readFileSync(new URL('../../src/components/videobook/auto-edit/AutoEditSheet.css', import.meta.url), 'utf8')
+const palette = readFileSync(new URL('../../docs/palette.md', import.meta.url), 'utf8')
+
+function rgbTriples(text: string): string[] {
+  const hexes = [...text.matchAll(/#([0-9a-f]{6})\b/gi)].map((match) => {
+    const value = match[1]!
+    return [0, 2, 4].map((at) => Number.parseInt(value.slice(at, at + 2), 16)).join(',')
+  })
+  const rgbas = [...text.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((match) => `${match[1]},${match[2]},${match[3]}`)
+  return [...hexes, ...rgbas]
+}
+
+function offPalette(sheet: string): string[] {
+  const allowed = new Set([...rgbTriples(palette), '0,0,0'])
+  return [...new Set(rgbTriples(sheet))].filter((triple) => !allowed.has(triple))
+}
 
 const SOURCE: SegmentSource = {
   artifactId: '0195a000-0000-7000-8000-000000000010',
@@ -155,11 +173,35 @@ describe('AutoEditSheet server render', () => {
     expect(html).toContain('Edit · Crash replay')
     expect(html).toContain('>EDIT<')
     expect(html).toMatch(/<select[^>]*><option value="crash_replay" selected="">Crash replay<\/option><option value="learned-1">Smart Local<\/option><\/select>/)
-    expect(html).toContain('1080×1920 · 10.00s · 30 fps → ')
+    expect(html.replace(/<[^>]+>/g, '')).toMatch(/1080×1920 · 10\.00s · 30 fps → [\d.]+s edit/)
+    expect(html).toContain('<span class="auto-edit-summary-frame">1080×1920 · </span>10.00s<span class="auto-edit-summary-frame"> · 30 fps</span>')
+    expect(html).toMatch(/<span class="confirm-sheet-cost"><strong>Free<\/strong><span>· local render<\/span><\/span>/)
 
     const renderPos = html.indexOf('Render <kbd>↵</kbd>')
     const cancelPos = html.indexOf('Cancel <kbd>Esc</kbd>')
     expect(cancelPos).toBeGreaterThan(-1)
     expect(renderPos).toBeGreaterThan(cancelPos)
+  })
+
+  it('keeps the selected segment, its trim fields and the preset together at every size', () => {
+    const editor = makeEditor({ anchors: { ...FIXED_ANCHORS, cuts: [{ start: 2, end: 2.5 }] } })
+    const html = renderToStaticMarkup(createElement(AutoEditSheet, { editor, applyFormId: 'composer-form', onClose: () => undefined }))
+    const selected = html.indexOf('aria-label="Selected"')
+    expect(selected).toBeGreaterThan(html.indexOf('aria-label="Timeline"'))
+    expect(html.indexOf('aria-label="Trim Cold open"')).toBeGreaterThan(selected)
+    expect(html).toContain('<label class="auto-edit-trim-label"')
+    expect(html).toContain('>Start (source)</label>')
+    expect(html).toContain('class="auto-edit-mode confirm-segmented"')
+    expect(html).toContain('class="auto-edit-stage confirm-stage"')
+    expect(html).toContain('data-orientation="portrait"')
+    expect(html.indexOf('aria-label="Back one frame"')).toBeLessThan(html.indexOf('aria-label="Play"'))
+
+    expect(css).not.toContain('.confirm-sheet-head')
+    expect(css).not.toMatch(/@media \(max-width: (760|900)px\)/)
+    expect(css).toMatch(/@media \(max-width: 600px\) \{[\s\S]*\.auto-edit-body \{\s*grid-template-columns: minmax\(0, 1fr\);/)
+    expect(css).toMatch(/@media \(pointer: coarse\) \{[\s\S]*\.auto-edit-body \.auto-edit-icon-button \{\s*width: 44px;\s*height: 44px;/)
+    expect(css).toMatch(/grid-template-rows: auto minmax\(0, 1fr\) auto 8px;/)
+    expect(css).not.toMatch(/font-size: (8|9|10)px/)
+    expect(offPalette(css)).toEqual([])
   })
 })

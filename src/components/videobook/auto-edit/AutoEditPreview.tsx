@@ -18,6 +18,8 @@ import { graphicsFocusPoint } from '@/videobook/graphics-pointer'
 
 export type AutoEditPreviewMode = 'plan' | 'source'
 
+const FOCUS_LABEL_FLIP_AT = 0.62
+
 export interface AutoEditSeekCommand {
   nonce: number
   kind: 'segment' | 'source' | 'source-current'
@@ -398,13 +400,13 @@ export function AutoEditPreview({
           </filter>
         </defs>
       </svg>
-      <div className="auto-edit-mode" role="group" aria-label="Preview mode">
+      <div className="auto-edit-mode confirm-segmented" role="group" aria-label="Preview mode">
         <button type="button" aria-pressed={mode === 'plan'} title="Play the edit" onClick={() => onModeChange('plan')}>Edit</button>
         <button type="button" aria-pressed={mode === 'source'} title="Play the source clip" onClick={() => onModeChange('source')}>Source</button>
       </div>
       <div className="auto-edit-stage-frame">
         <div
-          className="auto-edit-stage"
+          className="auto-edit-stage confirm-stage"
           style={stageStyle}
           data-playing={playing ? 'true' : 'false'}
           onClick={handleStageClick}
@@ -435,6 +437,7 @@ export function AutoEditPreview({
           <span
             className="auto-edit-focus-dot"
             aria-hidden="true"
+            data-flip={focusPoint.x > FOCUS_LABEL_FLIP_AT ? 'true' : undefined}
             style={{ left: `${focusPoint.x * 100}%`, top: `${focusPoint.y * 100}%` }}
           >
             <span className="auto-edit-focus-label">{`subject · ${focusLabel}`}</span>
@@ -442,19 +445,19 @@ export function AutoEditPreview({
         </div>
       </div>
       <div className="auto-edit-transport">
-        <button type="button" className="auto-edit-icon-button" aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+        <button type="button" className="auto-edit-icon-button auto-edit-step-back" aria-label="Back one frame" onClick={() => stepFrames(-1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+        <button type="button" className="auto-edit-icon-button auto-edit-play" aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
           {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+        </button>
+        <button type="button" className="auto-edit-icon-button auto-edit-step-forward" aria-label="Forward one frame" onClick={() => stepFrames(1)}>
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
         <output className="auto-edit-clock">
           <strong ref={clockMainRef}>{`0.00 / ${totalDuration.toFixed(2)}s`}</strong>
           <span ref={clockSubRef} />
         </output>
-        <button type="button" className="auto-edit-icon-button" aria-label="Back one frame" onClick={() => stepFrames(-1)}>
-          <ChevronLeft size={16} aria-hidden="true" />
-        </button>
-        <button type="button" className="auto-edit-icon-button" aria-label="Forward one frame" onClick={() => stepFrames(1)}>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
         <input
           ref={rangeInputRef}
           key={mode}
