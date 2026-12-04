@@ -9,6 +9,7 @@ import type { ServerCommand } from '../lib/command-registry'
 export type ActionChoice = {
   value: string
   label: string
+  address?: string
   detail?: string
   group?: string
   available?: boolean

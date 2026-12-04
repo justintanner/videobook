@@ -14,8 +14,6 @@ const TONE_BY_GROUP: Readonly<Partial<Record<ActionGroup, DockTone>>> = {
 
 const GENERATED_MEDIA = /^generate_(audio|image|video)$/u
 
-const ADDRESS = /^@[a-z]+\d+/u
-
 function generatedMedia(action: WorkspaceAction): string | null {
   if (action.generation?.mediaType) return action.generation.mediaType
   return action.handler.kind === 'tool' ? GENERATED_MEDIA.exec(action.handler.tool)?.[1] ?? null : null
@@ -42,5 +40,5 @@ export function workspaceActionAddress(
   const value = values[argument]
   if (typeof value !== 'string' || !value) return null
   const choice = workspaceActionChoices(action, context, values)[argument]?.find((entry) => entry.value === value)
-  return choice ? ADDRESS.exec(choice.label)?.[0] ?? null : null
+  return choice?.address ?? null
 }

@@ -497,6 +497,14 @@
     min-width: 0;
   }
 
+  .dock-header-titled:has(> .dock-header-extras) > .dock-header-spacer {
+    display: none;
+  }
+
+  .dock-header:has(> .dock-header-extras) > .dock-title {
+    flex: 1 1 0;
+  }
+
   .dock-header:has(> .dock-header-extras) {
     flex-wrap: wrap;
     row-gap: 8px;

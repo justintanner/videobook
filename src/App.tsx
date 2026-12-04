@@ -10311,10 +10311,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         value: asset.artifactId,
         label: cell ? `${notebookGridTag(cell.slot)} · ${asset.label}` : asset.label,
         detail: asset.type,
+        ...(cell ? { address: notebookGridTag(cell.slot) } : {}),
       }
     })
     const cellChoices: ActionChoice[] = notebook?.cells.map((cell) => ({
-      value: cell.id, label: `${notebookGridTag(cell.slot)} · ${cell.label ?? cell.type}`,
+      value: cell.id, label: `${notebookGridTag(cell.slot)} · ${cell.label ?? cell.type}`, address: notebookGridTag(cell.slot),
     })) ?? []
     const trackChoices: ActionChoice[] = sequence?.tracks.map((track) => ({ value: track.trackId, label: track.name, detail: track.kind })) ?? []
     const clipChoices: ActionChoice[] = sequence?.clips.map((clip) => ({

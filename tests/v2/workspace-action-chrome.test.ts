@@ -28,7 +28,7 @@ const context: WorkspaceActionContext = {
   notebookId: 'notebook-1',
   choices: {
     asset_id: [
-      { value: 'image-1', label: '@a2 · Still', detail: 'image' },
+      { value: 'image-1', label: '@a2 · Still', detail: 'image', address: '@a2' },
       { value: 'video-1', label: 'Unplaced clip', detail: 'video' },
     ],
   },

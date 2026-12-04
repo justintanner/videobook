@@ -230,7 +230,13 @@
   font-size: 11px;
 }
 
-.dock-panel :is(input[type='text'], input[type='number'], input[type='url'], input[type='search'], input[type='datetime-local'], select, textarea) {
+.dock-panel input[type='text'],
+.dock-panel input[type='number'],
+.dock-panel input[type='url'],
+.dock-panel input[type='search'],
+.dock-panel input[type='datetime-local'],
+.dock-panel select,
+.dock-panel textarea {
   width: 100%;
   min-width: 0;
   min-height: var(--dock-control-h);
