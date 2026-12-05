@@ -1,4 +1,3 @@
-import { recordProviderRefusal } from "./provider-refusal.js";
 import { sweepHarCaptures } from "./har-retention.js";
 import { appendDiagnostic, registerDiagnosticName } from "./diagnostics.js";
 import {
@@ -12,7 +11,6 @@ import {
 } from "videobook-engine";
 import { activeBookEngine, withBookContext } from "./book-context.js";
 import { engineHasActiveWork, hasOpenChainsValue } from "./book-probe.js";
-import { settleFinishedUsage } from "./provider-usage.js";
 import { bookManager } from "./engine.js";
 import { ensureJobHandlersLoaded } from "./jobs/index.js";
 import { runWithJobDeadline } from "./job-deadline.js";
@@ -269,6 +267,7 @@ async function tickProviderPoll(info: RunnerInfo): Promise<void> {
       "./jobs/image-subjects.js"
     );
     await reconcileImageSubjectJobFailures(info.engine, info.bookId);
+    const { settleFinishedUsage } = await import("./provider-usage.js");
     await settleFinishedUsage(info.engine);
     if (info.pollAbort.signal.aborted) return;
     const pending = info.engine.jobs.pending.findAll();
@@ -662,6 +661,7 @@ async function dispatchFailure(
   job?: Job,
 ): Promise<void> {
   const model = job?.payload.model ?? job?.payload.modelId;
+  const { recordProviderRefusal } = await import("./provider-refusal.js");
   const refusal = await recordProviderRefusal(engine, assetId, cause, typeof model === "string" ? model : undefined);
   const info = refusal ?? { message: cause instanceof Error ? cause.message : String(cause) };
   if (lease?.kind === "owner") {
