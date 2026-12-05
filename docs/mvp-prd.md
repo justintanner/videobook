@@ -458,7 +458,7 @@ parsing requirement are fixed.
 | VB-AI-005 | P0 | Every generated output is a new artifact with prompt, provider, model, inputs, cost when known, job, and parent action provenance. |
 | VB-AI-006 | P0 | Provider failure preserves the plan and lets the user retry, switch an allowed provider/model, or omit the generation step. |
 | VB-AI-007 | P1 | An evaluator can compare alternative rough cuts or generations side by side without adding all candidates to the primary sequence. |
-| VB-AI-008 | P1 | The graphics credit is filled for free from the downloaded video's platform and uploader. Headline options and a translation of the headline each come from one paid model call, made only when the operator asks; neither starts transcription or analysis, and nothing is applied until an option is picked. A layer that covers a face or on-screen text already found is flagged without a model call, and finding it a clear spot needs a paid vision check only for frames not yet checked. A goal short's burned title options come from one paid model call (asked again once when an answer breaks the title rules), made only when the operator clicks Write title after seeing its estimate. |
+| VB-AI-008 | P1 | The graphics credit is filled for free from the downloaded video's platform and uploader. Headline options and a translation of the headline each come from one paid model call, made only when the operator asks; neither starts transcription or analysis, and nothing is applied until an option is picked. A layer that covers a face or on-screen text already found is flagged without a model call, and finding it a clear spot needs a paid vision check only for frames not yet checked. |
 
 ### 12.7 Export
 
@@ -471,7 +471,7 @@ parsing requirement are fixed.
 | VB-EXP-005 | P0 | A final artifact records the exact sequence revision, renderer version, render settings, input object hashes, and output object hash. |
 | VB-EXP-006 | P0 | A successful export is playable inside Videobook and can be revealed/downloaded without a watermark. |
 | VB-EXP-007 | P1 | Batch export creates multiple orientations from one revision with per-orientation reframe overrides. |
-| VB-EXP-008 | P1 | `/watermark` and `apply_watermark` build the watermark as graphics layers from the platform's watermark profile or its saved watermark template and burn it through the graphics renderer. The QR code is off by default; when included, it still decodes to the profile URL. Goal finishing also burns the short's typed or approved Thai title and English line when the watermark template has a headline. |
+| VB-EXP-008 | P1 | `/watermark` and `apply_watermark` build the watermark as graphics layers from the platform's watermark profile or its saved watermark template and burn it through the graphics renderer. The QR code is off by default; when included, it still decodes to the profile URL. |
 
 ## 13. Search quality contract
 

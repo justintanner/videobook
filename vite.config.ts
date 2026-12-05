@@ -40,12 +40,6 @@ function clientManualChunk(id: string): string | undefined {
     return 'confirm-bodies'
   }
   if (
-    id.includes('/src/components/videobook/Goal')
-    || id.includes('/src/components/videobook/SimpleGoal')
-  ) {
-    return 'goal-ui'
-  }
-  if (
     id.includes('/src/components/videobook/WorkspaceActionSheet')
     || id.includes('/src/components/videobook/WorkspaceGenerationModelField')
     || id.includes('/src/components/videobook/WorkspaceActionField')

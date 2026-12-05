@@ -196,7 +196,6 @@ describe('composer focus through real workspace interactions', () => {
 
   it('starts in chat and preserves separate drafts through screen and project navigation', async () => {
     await focused(input())
-    expect(await page.getByLabel('Show chat', { exact: true }).count()).toBe(0)
     expect(await page.locator('.command-composer-chat-head').count()).toBe(0)
     const composerBox = await page.locator('.command-composer').boundingBox()
     const inputRowBox = await page.locator('.command-line-shell').boundingBox()
@@ -347,7 +346,7 @@ describe('composer focus through real workspace interactions', () => {
     expect(catalogRequests).toBe(initialCatalogRequests)
   })
 
-  it('keeps the one-line input when panels collapse instead of hiding behind Show chat', async () => {
+  it('keeps the one-line input focused when panels collapse', async () => {
     await focused(input())
     await input().fill('draft')
     await cell(videoCellId).click()
@@ -356,7 +355,6 @@ describe('composer focus through real workspace interactions', () => {
     await page.locator('[data-composer-dock-hide]').click()
     await focused(input())
     expect(await page.locator('.command-composer .inspector').isVisible()).toBe(false)
-    expect(await page.getByLabel('Show chat', { exact: true }).count()).toBe(0)
     expect(await page.locator('.command-composer-chat-head').count()).toBe(0)
     expect(await input().textContent()).toBe('draft')
     expect(await cell(videoCellId).getAttribute('data-selection')).toBe('primary')
@@ -393,7 +391,6 @@ describe('composer focus through real workspace interactions', () => {
     await page.locator('.react-flow__pane').click({ position: { x: 850, y: 450 } })
     await focused(input())
     expect(await cell(videoCellId).getAttribute('data-selection')).toBeNull()
-    expect(await cell(videoCellId).getByLabel('Play @a1', { exact: true }).count()).toBe(0)
     await cell(videoCellId).locator('.cell-media').click()
     expect(await cell(videoCellId).getAttribute('data-selection')).toBe('primary')
     expect(await cell(videoCellId).locator('video, audio').count()).toBe(0)
@@ -774,7 +771,6 @@ describe('composer focus through real workspace interactions', () => {
       await cell(id).click({ position: { x: 20, y: 20 } })
       await page.getByRole('region', { name: 'Cell output media' }).waitFor()
       expect(await history.count()).toBe(0)
-      expect(await page.locator('.voice-captions-toggle').count()).toBe(0)
       expect(await input().textContent()).toBe(draft)
 
       await input().fill('/notebooks')

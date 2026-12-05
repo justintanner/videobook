@@ -82,12 +82,6 @@ figcaption {
   --accent: #9aa89f ;
 }
 
-.goal {
-  --accent: #b9a9f2;
-  --mark: #b9a9f2;
-  --radius: 6px ;
-}
-
 .gen {
   border-style: dashed;
 }
@@ -118,10 +112,6 @@ figcaption {
 .tile.failed {
   --mark: #ef4444;
   border-color: #ef444488;
-}
-
-.goal.failed {
-  --mark: #b9a9f2 ;
 }
 
 .tile header {
@@ -360,7 +350,7 @@ figcaption {
   background: #05150d;
 }
 
-.dock i,.progress {
+.dock i {
   display: block;
   height: 3px;
   margin-bottom: 5px;
@@ -369,7 +359,7 @@ figcaption {
   overflow: hidden;
 }
 
-.dock i::after,.progress i {
+.dock i::after {
   content: '';
   display: block;
   height: 100%;
@@ -422,7 +412,7 @@ figcaption {
   font-style: normal;
 }
 
-.summary,.plan {
+.summary {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -430,13 +420,10 @@ figcaption {
   min-height: 0;
   padding: 12px 22px;
   overflow: hidden;
-}
-
-.summary {
   justify-content: center;
 }
 
-.summary strong,.plan strong {
+.summary strong {
   color: #d8f0e2;
   font-size: 13px;
 }
@@ -447,7 +434,7 @@ figcaption {
   font-size: 11px;
 }
 
-.shots,.steps {
+.shots {
   display: grid;
   gap: 5px;
 }
@@ -463,65 +450,6 @@ figcaption {
   min-height: 24px;
   border-top: 1px solid #72e7aa30;
   color: #91bea3;
-}
-
-.plan {
-  gap: 6px;
-  padding: 2px 22px 10px;
-}
-
-.plan strong {
-  font-size: 12px;
-}
-
-.skeleton {
-  display: grid;
-  gap: 6px;
-}
-
-.skeleton i {
-  display: block;
-  height: 9px;
-  border-radius: 3px;
-  background: #72e7aa1a;
-}
-
-.steps {
-  flex: 1;
-  align-content: start;
-  gap: 4px;
-}
-
-.step {
-  display: grid;
-  gap: 6px;
-  grid-template-columns: 1.6em minmax(0,1fr) auto;
-  line-height: 1.5;
-}
-
-.step span,.step small {
-  color: #8fb7a0;
-}
-
-.step small {
-  font: inherit;
-}
-
-.step .live {
-  color: #72e7aa;
-}
-
-.progress {
-  flex: none;
-  margin: auto 0 0;
-}
-
-.goal .flag {
-  height: 18px;
-  border: 1px solid #9a8dc055;
-  border-radius: 12px;
-  background: transparent;
-  clip-path: none;
 }
 
 .empty .icon {
@@ -586,8 +514,4 @@ figcaption {
   border: 1px solid #ca6666;
   background: #46191a;
   text-transform: uppercase;
-}
-
-.goal .flag {
-  color: #ddd4ff;
 }

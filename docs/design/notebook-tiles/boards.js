@@ -6,7 +6,6 @@ const paths = {
   character: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   analyze: 'M2 12h5l3-9 4 18 3-9h5',
   analysis: 'M8 3C3 3 8 11 3 12c5 1 0 9 5 9m8-18c5 0 0 8 5 9-5 1 0 9-5 9',
-  goal: 'M4 22V3c6-4 10 4 16 0v11c-6 4-10-4-16 0',
   empty: 'M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z M19 2v4m-2-2h4',
 }
 function icon(name) {
@@ -69,21 +68,6 @@ function analysis(count = 0, json = false, open = false) {
   const list = count ? `<div class="shots">${shots.join('')}</div>` : ''
   const overflow = count > 3 ? `<span>+${count - 3} more</span>` : ''
   return `<div class="summary"><div><strong>${title}</strong>${duration}</div>${list}${overflow}${json ? disclosure : ''}</div>`
-}
-
-function plan(phase, percent, rows = []) {
-  const planning = phase === 'Planning'
-  const title = planning ? 'Planning your short' : 'Last light at the pier'
-  const note = { Review: 'Review the plan', Failed: 'Open to retry', Complete: 'Short ready · 0:12' }[phase] ?? ''
-  const steps = rows.map((state, index) => {
-    const tone = state === '✓ Done' || state === '● 0:08' ? 'live' : ''
-    return `<div class="step"><span>0${index + 1}</span>${shotNames[index]}<small class="${tone}">${state}</small></div>`
-  })
-  const body = planning
-    ? '<span>Follow the last ferry into the harbor.</span><div class="skeleton">' +
-      '<i style="width:88%"></i><i style="width:72%"></i><i style="width:80%"></i></div>'
-    : `<div class="steps">${steps.join('')}</div><span>${note}</span>`
-  return `<div class="plan"><strong>${title}</strong>${body}<div class="progress"><i style="width:${percent}%"></i></div></div>`
 }
 
 const specimen = (title, body, options = {}) => ({ title, body, ...options })
@@ -162,14 +146,6 @@ const boards = [
     specimen('Structured output', analysis(1, true)),
     specimen('JSON expanded', analysis(1, true, true)),
   ]],
-  ['Goal', 'goal', 'goal', 'The purple corner identifies the goal. Numbered shot rows sit above the progress rail.', [
-    specimen('Planning', plan('Planning', 0), { flag: 'Planning' }),
-    specimen('Plan review', plan('Review', 0, ['Planned', 'Planned', 'Planned']), { flag: 'Review' }),
-    specimen('Shots running', plan('Running', 33, ['✓ Done', '● 0:08', 'Waiting']), { flag: 'Running' }),
-    specimen('Later shots waiting', plan('Running', 66, ['✓ Done', '✓ Done', 'Waiting']), { flag: 'Running' }),
-    specimen('Shot failed', plan('Failed', 33, ['✓ Done', 'Failed', 'Waiting']), { frame: 'failed', flag: 'Failed' }),
-    specimen('Short complete', plan('Complete', 100, ['✓ Done', '✓ Done', '✓ Done']), { flag: 'Complete' }),
-  ]],
 ]
 
 function renderBoard([name, family, symbol, description, states]) {
@@ -177,8 +153,7 @@ function renderBoard([name, family, symbol, description, states]) {
   const specimens = states.map(({ title, body, frame = '', input, output, flag, version }) => {
     const inputRoute = input ? `<span class="route">${input}</span>` : ''
     const outputRoute = output ? `<span class="route out">${output}</span>` : ''
-    const setting = version ?? (name === 'Goal' && flag !== 'Planning' ? '3 clips · 12s　9:16' : '')
-    const settings = setting ? `<span class="settings">${setting}</span>` : ''
+    const settings = version ? `<span class="settings">${version}</span>` : ''
     const header = `<header>${icon(symbol)}${name.toUpperCase()}${settings}</header>`
     const status = flag ? `<span class="flag">${flag}</span>` : ''
     const footer = '<footer><strong class="address">@b1</strong><span class="spacer"></span>' +

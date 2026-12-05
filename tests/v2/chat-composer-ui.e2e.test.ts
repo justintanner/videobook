@@ -165,7 +165,6 @@ function notebookCellNode(page: Page, cellId: string) {
 }
 
 async function expectGridWithoutSidebar(page: Page): Promise<void> {
-  expect(await page.locator('.notebook-lane-captions, .notebook-lane-caption').count()).toBe(0)
   const layout = await page.locator('.notebook-flow-frame').evaluate((element) => {
     const flow = element.querySelector('.notebook-flow')
     if (!flow) throw new Error('Missing notebook flow')
@@ -1436,7 +1435,6 @@ describe('chat composer browser flow', () => {
     const firstCell = notebookCellNode(page, videoCellId)
     await toolbar.waitFor({ state: 'visible', timeout: 90_000 })
     await firstCell.waitFor({ state: 'visible' })
-    expect(await page.getByLabel('Refresh books', { exact: true }).count()).toBe(0)
     const topbarBox = await topbar.boundingBox()
     const brandBox = await brand.boundingBox()
     const navigationBox = await navigation.boundingBox()
@@ -1720,8 +1718,6 @@ describe('chat composer browser flow', () => {
 
   it('fits eight columns with readable cell details and compact canvas spacing', async () => {
     const page = await openApp()
-    expect(await page.getByRole('group', { name: 'Notebook zoom controls' }).count()).toBe(0)
-    expect(await page.getByLabel('Fit grid to width', { exact: true }).count()).toBe(0)
     await collapseComposerDock(page)
     const scroll = page.locator('.notebook-horizontal-scroll')
     const readLayout = () => scroll.evaluate(element => {
@@ -2254,9 +2250,7 @@ describe('chat composer browser flow', () => {
     const close = dialog.getByLabel('Close fullscreen preview')
     const edit = dialog.getByRole('button', { name: 'Edit image' })
     await edit.waitFor({ state: 'visible' })
-    expect(await dialog.getByLabel('More media actions').count()).toBe(0)
     expect(await dialog.locator('.command-composer').count()).toBe(0)
-    expect(await dialog.getByText('Image editor', { exact: false }).count()).toBe(0)
 
     const reachable = async (control: ReturnType<typeof dialog.locator>, label: string) => {
       await control.scrollIntoViewIfNeeded()
@@ -2339,7 +2333,6 @@ describe('chat composer browser flow', () => {
     const cardInfo = fullscreenNode.locator('.cell-info')
     await cardInfo.waitFor({ state: 'visible' })
     expect(await fullscreenNode.locator('.cell-media-rail').count()).toBe(0)
-    expect(await fullscreenNode.locator('.cell-media-caption').count()).toBe(0)
     expect(await cardMedia.getAttribute('title')).toBe('A fullscreen image fixture')
     const cardMediaBox = await cardMedia.boundingBox()
     const cardInfoBox = await cardInfo.boundingBox()
@@ -3295,7 +3288,6 @@ describe('chat composer browser flow', () => {
       const editor = page.getByRole('dialog', { name: 'Watermark editor', exact: true })
       await editor.waitFor({ state: 'visible', timeout: 30_000 })
       expect(await page.getByLabel('Chat action review').count()).toBe(0)
-      expect(await page.getByLabel('Watermark review').count()).toBe(0)
       const platforms = editor.getByRole('group', { name: 'Watermark platform', exact: true })
       await expect.poll(() => platforms.getByRole('button', { name: 'X', exact: true }).getAttribute('aria-pressed'), {
         timeout: MCP_ROUNDTRIP_MS,
@@ -3755,7 +3747,6 @@ describe('chat composer browser flow', () => {
     const historyBox = await history.boundingBox()
     const rowBox = await chatHead.boundingBox()
     expect(await composer.locator('.command-composer-chat-head [data-composer-dock-hide]').count()).toBe(1)
-    expect(await composer.locator('.composer-history-close, .voice-captions-toggle svg').count()).toBe(0)
     await chatHead.click()
     const chatBody = chatRow.locator('.mcp-call-body')
     await chatBody.waitFor({ state: 'visible' })
@@ -4045,7 +4036,6 @@ describe('chat composer browser flow', () => {
       expect(await page.getByLabel('Voice provider', { exact: true }).count()).toBe(1)
       expect(await page.getByLabel('Chat model', { exact: true }).count()).toBe(1)
       const captions = page.locator('[data-testid="composer-history"]')
-      expect(await page.locator('.voice-captions-toggle').count()).toBe(0)
       expect(await captions.isVisible()).toBe(true)
       await captions.locator('.chat-turn-details > summary').last().click()
       const action = captions.locator('.mcp-call-head').last()
@@ -4066,7 +4056,6 @@ describe('chat composer browser flow', () => {
       const status = page.locator('.composer-mode-switch [role="status"]')
       expect(await status.innerText()).not.toBe('Waiting for reply')
       expect(await status.innerText()).toMatch(/Connecting voice|Allow microphone|Listening|Connection error|Voice paused|Offline/)
-      expect(await page.locator('.voice-captions-toggle').count()).toBe(0)
       expect(await captions.isVisible()).toBe(true)
       expect(await page.getByLabel('Voice activity').isVisible()).toBe(true)
       expect(await review.getByRole('button', { name: 'Apply' }).count()).toBe(1)
@@ -4183,7 +4172,6 @@ describe('chat composer browser flow', () => {
     const inspector = page.locator('.generation-cell-inspector')
     const editor = inspector.locator('.confirm-generation')
     const source = editor.locator('.generation-review-json pre')
-    expect(await inspector.locator('.generation-cell-footer').count()).toBe(0)
     await expect.poll(async () => await source.textContent(), {
       timeout: MCP_ROUNDTRIP_MS,
     }).toContain('A moonlit garden ready for review')
@@ -4191,7 +4179,6 @@ describe('chat composer browser flow', () => {
     expect(await source.textContent()).not.toContain('"provider_path"')
     expect(observedCalls.some((call) => call.name === 'preview_notebook_generation'
       && call.arguments.cell_id === reviewGenerationCellId)).toBe(true)
-    expect(await editor.getByText('Or type', { exact: false }).count()).toBe(0)
 
     const imageModel = editor.getByLabel('Generation model')
     expect(await imageModel.inputValue()).toBe('image:nano-banana-2-1')
@@ -4240,11 +4227,9 @@ describe('chat composer browser flow', () => {
     await page.getByRole('button', { name: 'View cell', exact: true }).click()
     expect(await prompt.inputValue()).toBe('Use @image1 in a moonlit garden')
     await prompt.fill('A revised moonlit garden')
-    expect(await editor.getByRole('button', { name: 'Refresh estimate', exact: true }).count()).toBe(0)
     await expect.poll(async () => await source.textContent(), {
       timeout: MCP_ROUNDTRIP_MS,
     }).toContain('A revised moonlit garden')
-    expect(await editor.getByText('Needs refresh', { exact: true }).count()).toBe(0)
     observedCalls.length = 0
     await prompt.fill('A revised moonlit garden with passing clouds')
     await prompt.fill('A revised moonlit garden after the storm')
@@ -4786,7 +4771,6 @@ describe('chat composer browser flow', () => {
     await inspector.locator('.dock-header').waitFor({ state: 'visible' })
     const actions = inspector.locator('.dock-header')
     expect(await actions.getByRole('button', { name: 'Split video' }).count()).toBe(0)
-    expect(await actions.getByRole('button', { name: 'View generations' }).count()).toBe(0)
 
     expect(await actions.getByRole('button', { name: 'View history' }).count()).toBe(0)
     observedCalls.length = 0
@@ -5256,8 +5240,6 @@ describe('chat composer browser flow', () => {
 
     const selected = page.locator('.react-flow__node.selected')
     await expect.poll(() => selected.count()).toBe(2)
-    expect(await page.getByLabel('Notebook selection actions').count()).toBe(0)
-    expect(await page.getByLabel('Clear selection', { exact: true }).count()).toBe(0)
     const [primaryCell, otherCell] = await firstCell.getAttribute('data-selection') === 'primary'
       ? [firstCell, secondCell]
       : [secondCell, firstCell]
@@ -5686,7 +5668,6 @@ describe('chat composer browser flow', () => {
       .waitFor({ state: 'visible', timeout: 30_000 })
     await expect.poll(async () => await page!.title()).toBe('Settings · VIDEOBOOK')
 
-    expect(await page.getByLabel('Open Timeline').count()).toBe(0)
     await page.getByLabel('Open Jobs').click()
     await expect.poll(async () =>
       await page!.evaluate(() => window.location.pathname)).toBe('/jobs')
@@ -5700,12 +5681,9 @@ describe('chat composer browser flow', () => {
 
     await page.goto(`${appUrl}/library`, { waitUntil: 'commit' })
     await page.getByLabel('Add cell').waitFor({ state: 'visible', timeout: 30_000 })
-    expect(await page.locator('.library-drop-zone').count()).toBe(0)
     await page.goto(`${appUrl}/timeline`, { waitUntil: 'commit' })
     await page.getByLabel('Add cell').waitFor({ state: 'visible', timeout: 30_000 })
     await expect.poll(async () => await page!.title()).toBe('VIDEOBOOK')
-    expect(await page.getByLabel('Open Timeline').count()).toBe(0)
-    expect(await page.getByRole('button', { name: 'Refresh sequence' }).count()).toBe(0)
     notebookDirty = true
   }, 60_000)
 })

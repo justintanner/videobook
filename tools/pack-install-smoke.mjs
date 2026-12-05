@@ -29,7 +29,7 @@ const DENIED_PATHS = [
   /\.(test|e2e\.test)\.js$/,
   /\.d\.ts$/,
   /\.map$/,
-  /^dist\/(test-client|test-goals|test-media-fixtures|test-fetch-guard|screenshot|cli)\.js$/,
+  /^dist\/(test-client|test-media-fixtures|test-fetch-guard|screenshot|cli)\.js$/,
   /^dist\/quiet-probes\//,
   /^dist\/tools\/xai-realtime-endpoint\.js$/,
   /^dist\/fixtures\//,

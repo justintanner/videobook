@@ -836,7 +836,7 @@ passes compare the host.
 `@apicity/kie` 0.19.0 changes two schema defaults, and Videobook fills omitted
 fields from the schema because `buildWireRequest` sends the parsed request.
 Each field was audited across the catalog entry, `list_generation_models`
-and the job paths (`generate_video`, notebook cells, goal plans, chains and
+and the job paths (`generate_video`, notebook cells, chains and
 chat routing, which drops unrequested settings so the defaults apply).
 
 - `bytedance/seedance-2-5` `generate_audio` now defaults to `false`; KIE's
@@ -844,8 +844,8 @@ chat routing, which drops unrequested settings so the defaults apply).
   `true`: the catalog entry spreads `LIGHTNING_VIDEO_OPTIONS`, whose
   `generate_audio: true` is a Videobook product setting, so every catalog
   request (text, frames, references and the v2v edit) still sends `true`,
-  and the option still describes `true`. Goal plans and the notebook
-  animate branch already set the field explicitly. Nothing changes for
+  and the option still describes `true`. The notebook
+  animate branch already sets the field explicitly. Nothing changes for
   users.
 - `grok-imagine-video-1-5-preview` `nsfw_checker` now defaults to `false`,
   the default KIE's docs and live model schema give, and Videobook follows it.
