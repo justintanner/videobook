@@ -240,7 +240,14 @@ describe('subtitle editor in the composer', () => {
     expect((await draft()).document.phrases[1].positions).toEqual({ '9:16': 0.25 })
 
     expect((await draft(secondId)).status).toBe('needs_prepare')
-    await command('/subs @a2')
+    await Promise.all([
+      page.waitForRequest((request) => {
+        if (request.method() !== 'POST' || !request.url().endsWith('/mcp')) return false
+        return toolCalls(request.postDataJSON()).some(({ name, arguments: args }) =>
+          name === 'caption_video' && args.op === 'prepare' && args.asset_id === secondId)
+      }, { timeout: testBudget(30_000) }),
+      command('/subs @a2'),
+    ])
     await command('/subs @a1')
     await expect.poll(() => word('rode').isVisible(), { timeout: 30_000 }).toBe(true)
     expect(await word('สวน').count()).toBe(0)

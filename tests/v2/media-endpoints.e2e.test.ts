@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Client } from '@modelcontextprotocol/client'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
-import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { callTool } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -25,28 +25,12 @@ const MCP_ROUNDTRIP_MS = 15_000
 
 describe('media endpoints over HTTP MCP', () => {
   let rootDir: string
-  let server: StartedServer | undefined
   let client: Client
   let bookId: string
   let base: string
 
-  beforeEach(async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-media-endpoints-'))
-    server = await startServer(rootDir)
-    base = server.url.replace('/mcp', '')
-    client = new Client({ name: 'media-endpoints-e2e', version: '1' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'],
-      versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await client.connect(new StreamableHTTPClientTransport(new URL(server.url)))
-    const book = await callTool<{ bookId: string }>(client, 'create_book', { name: 'Media endpoint fixture' })
-    bookId = book.bookId
-  })
-
-  afterEach(async () => {
-    await client?.close()
-    await stopServer(server)
-    await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
+  useHttpBook('media-endpoints-e2e', (httpBook) => {
+    ({ rootDir, baseUrl: base, client, bookId } = httpBook)
   })
 
   const call = <T>(name: string, args: Record<string, unknown> = {}) => callTool<T>(client, name, { book_id: bookId, ...args })

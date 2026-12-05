@@ -1,15 +1,15 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Client } from '@modelcontextprotocol/client'
 import { v7 as uuidv7 } from 'uuid'
 import { MVP_CONTRACT_VERSION, type EditIntent, type EditOperation, type Sequence, type SequenceClip } from 'videobook-engine'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { parseExportSequenceCommand } from '../../src/videobook/export-sequence-command.js'
-import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { callTool } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -22,26 +22,13 @@ interface TimelineResult {
 
 describe('timeline endpoints over HTTP MCP', () => {
   let rootDir: string
-  let server: StartedServer | undefined
+  let base: string
   let client: Client
   let bookId: string
   let fixtureId = 0
 
-  beforeEach(async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-endpoints-'))
-    server = await startServer(rootDir)
-    client = new Client({ name: 'timeline-endpoints-e2e', version: '1' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'],
-      versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await client.connect(new StreamableHTTPClientTransport(new URL(server.url)))
-    bookId = (await callTool<{ bookId: string }>(client, 'create_book', { name: 'Timeline fixture' })).bookId
-  })
-
-  afterEach(async () => {
-    await client?.close()
-    await stopServer(server)
-    await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
+  useHttpBook('timeline-endpoints-e2e', (httpBook) => {
+    ({ rootDir, baseUrl: base, client, bookId } = httpBook)
   })
 
   const call = <T>(name: string, args: Record<string, unknown> = {}) => callTool<T>(client, name, { book_id: bookId, ...args })
@@ -183,7 +170,7 @@ describe('timeline endpoints over HTTP MCP', () => {
     await call('enqueue_sequence_export', { ...settings, sequence_revision: validation.revision, confirm: true })
     await idle()
     const output = (await jobs()).find((job) => job.type === 'export_sequence')!.result!.artifactId
-    const response = await fetch(`${server!.url.replace('/mcp', '')}/files/${bookId}/${output}/original.mp4`)
+    const response = await fetch(`${base}/files/${bookId}/${output}/original.mp4`)
     expect(response.status).toBe(200)
     const exported = join(rootDir, 'timeline-export.mp4')
     await writeFile(exported, Buffer.from(await response.arrayBuffer()))
@@ -225,7 +212,7 @@ describe('timeline endpoints over HTTP MCP', () => {
     await call('enqueue_sequence_export', { ...settings, sequence_revision: validation.revision, confirm: true })
     await idle()
     const output = (await jobs()).find((job) => job.type === 'export_sequence')!.result!.artifactId
-    const response = await fetch(`${server!.url.replace('/mcp', '')}/files/${bookId}/${output}/original.mp4`)
+    const response = await fetch(`${base}/files/${bookId}/${output}/original.mp4`)
     expect(response.status).toBe(200)
     const path = join(rootDir, 'export.mp4')
     await writeFile(path, Buffer.from(await response.arrayBuffer()))
