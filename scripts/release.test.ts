@@ -1,15 +1,15 @@
 import { execFile } from 'node:child_process'
-import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { testBudget } from '../server/src/test-budget.js'
 
 const execFileAsync = promisify(execFile)
 const VERSION = '1.2.3'
 const NOTES = '- Cleaned up after the GitHub release\n'
-const roots: string[] = []
+let suiteRoot: string
 
 const FAKE_NPM = `#!/bin/sh
 case "$1" in
@@ -35,6 +35,11 @@ done
 exit "$FAKE_GH_STATUS"
 `
 
+interface ReleaseFixture {
+  root: string
+  repo: string
+}
+
 type ReleaseRun = { code: number; stdout: string; stderr: string; notes: string | null; leftovers: string[] }
 
 function gitFreeEnv(): NodeJS.ProcessEnv {
@@ -50,9 +55,7 @@ async function executable(path: string, body: string): Promise<void> {
   await chmod(path, 0o755)
 }
 
-async function publishedRepository(): Promise<{ root: string; repo: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'vb-release-'))
-  roots.push(root)
+async function seedPublishedRepository(root: string): Promise<void> {
   const repo = join(root, 'repo')
   await Promise.all(['repo/scripts', 'repo/server', 'bin', 'tmp'].map((dir) => mkdir(join(root, dir), { recursive: true })))
   await copyFile('scripts/release.mjs', join(repo, 'scripts', 'release.mjs'))
@@ -67,17 +70,22 @@ async function publishedRepository(): Promise<{ root: string; repo: string }> {
   await git(repo, 'config', 'user.email', 'release@example.test')
   await git(repo, 'config', 'user.name', 'Release test')
   await git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'Previous release')
-  await git(repo, 'remote', 'add', 'origin', join(root, 'origin.git'))
+  await git(repo, 'remote', 'add', 'origin', '../origin.git')
   await git(repo, 'push', '--quiet', 'origin', 'main:stable')
   await git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'Prepare next release')
   await git(repo, 'add', '.')
   await git(repo, 'commit', '--quiet', '-m', `Release ${VERSION}`)
   await git(repo, 'tag', `v${VERSION}`)
   await git(repo, 'push', '--quiet', 'origin', 'main')
-  return { root, repo }
 }
 
-async function runRelease({ root, repo }: { root: string; repo: string }, ghStatus = 0): Promise<ReleaseRun> {
+async function publishedRepository(): Promise<ReleaseFixture> {
+  const root = await mkdtemp(join(suiteRoot, 'case-'))
+  await cp(join(suiteRoot, 'published'), root, { recursive: true })
+  return { root, repo: join(root, 'repo') }
+}
+
+async function runRelease({ root, repo }: ReleaseFixture, ghStatus = 0): Promise<ReleaseRun> {
   const env = {
     ...gitFreeEnv(),
     PATH: [join(root, 'bin'), process.env.PATH ?? ''].join(delimiter),
@@ -94,9 +102,12 @@ async function runRelease({ root, repo }: { root: string; repo: string }, ghStat
 }
 
 describe('release --push', () => {
-  afterEach(async () => {
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+  beforeAll(async () => {
+    suiteRoot = await mkdtemp(join(tmpdir(), 'vb-release-'))
+    await seedPublishedRepository(join(suiteRoot, 'published'))
   })
+
+  afterAll(() => rm(suiteRoot, { recursive: true, force: true }))
 
   it('removes the release notes directory after creating the GitHub release', async () => {
     const run = await runRelease(await publishedRepository())
