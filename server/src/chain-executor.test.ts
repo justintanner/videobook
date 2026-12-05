@@ -116,6 +116,21 @@ describe("chain executor failure policy", () => {
     expect(calls).toEqual(artifactIds);
   });
 
+  it("cancels a saved goal chain before dispatching its remaining steps", async () => {
+    const finished = await run();
+    const store = engine.settings.get<{ runs: Record<string, ChainRunRecord>; requestIndex: Record<string, string> }>(RUNS_KEY)!;
+    const legacy = {
+      ...finished, status: "accepted" as const, goalOrigins: { [LABELS[0]!]: { goalId: "retired" } },
+      steps: finished.steps.map(step => ({ ...step, status: "pending" as const, outputs: null })),
+    };
+    expect(engine.settings.set(RUNS_KEY, { ...store, runs: { [legacy.chainId]: legacy } }).ok).toBe(true);
+    calls.length = 0;
+    resumeOpenChains(engine, lookup);
+    const resumed = await waitForChainRun(engine, legacy.chainId, testBudget(15_000));
+    expect(resumed.status).toBe("cancelled");
+    expect(calls).toEqual([]);
+  });
+
   it("never sends a failed step again when an unfinished run resumes", async () => {
     failing.add(artifactIds[0]!);
     const finished = await run(true);

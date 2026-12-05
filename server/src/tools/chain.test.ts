@@ -429,7 +429,7 @@ describe("chain MCP tool", () => {
     expect(publicSteps(secondApproval)[1]?.status).toBe("failed");
   });
 
-  it("leaves the remembered generation models alone when a chain step generates, as goal runs do", async () => {
+  it("leaves the remembered generation models alone when a chain step generates", async () => {
     await setupBook("model-memory");
     const savedKey = process.env.KIE_API_KEY;
     process.env.KIE_API_KEY = "test-key";

@@ -12,8 +12,6 @@ import { notebookCellFingerprint } from "./jobs/run-notebook.js";
 import { tryResolveModel } from "./media/descriptor.js";
 import { generationLabel } from "./artifact-label.js";
 import type { ChainPlacementKind, PinnedChainTarget } from "./chain-plan.js";
-import { arrangeGoalNotebook } from "./notebook-goal-layout.js";
-import type { GoalGenerationOrigin } from "./goal-generation-provenance.js";
 
 export type ChainGenerationPlacement = {
   producerCellId: string;
@@ -31,7 +29,6 @@ export type ChainGenerationPlacementInput = {
   artifactId: string;
   runId: string;
   pins: readonly PinnedChainTarget[];
-  goalOrigin?: GoalGenerationOrigin;
 };
 
 function producerModel(params: Record<string, unknown>) {
@@ -124,7 +121,6 @@ async function placeGeneration(input: ChainGenerationPlacementInput): Promise<Ch
         inputs: {
           ...producerSettings(input.params),
           chainRunId: input.runId,
-          ...(input.goalOrigin ? { goalOrigin: input.goalOrigin } : {}),
         },
       });
       const provenance = anchors.map(({ anchor, pin }) =>
@@ -145,15 +141,15 @@ async function placeGeneration(input: ChainGenerationPlacementInput): Promise<Ch
         artifactId: input.artifactId,
         state: "awaiting-output",
       });
-      const arranged = arrangeGoalNotebook(allocated.document);
-      produced.producer = arranged.cells.find(cell => cell.id === producer.id)!;
+      const document = allocated.document;
+      produced.producer = document.cells.find(cell => cell.id === producer.id)!;
       produced.outputCellId = allocated.outputCell.id;
       return {
-        ...arranged,
+        ...document,
         execution: {
-          ...(arranged.execution ?? {}),
+          ...(document.execution ?? {}),
           [input.placement === "generate_audio" ? producer.id : allocated.outputCell.id]: {
-            fingerprint: notebookCellFingerprint(arranged, produced.producer),
+            fingerprint: notebookCellFingerprint(document, produced.producer),
             status: "awaiting-output",
             runId: input.runId,
             providerArtifactId: input.artifactId,

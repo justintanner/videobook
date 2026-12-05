@@ -49,7 +49,7 @@ export function workspaceActionsDef(getTools: () => readonly ToolDef[]): ToolDef
     schema: {
       query: z.string().optional().describe("Words that must all appear in an action's title, command, description or keywords"),
       group: z.enum(ACTION_GROUPS).optional(),
-      ids: z.array(z.string()).optional().describe("Action ids such as tool.trim_video or command.goal"),
+      ids: z.array(z.string()).optional().describe("Action ids such as tool.trim_video or command.notebook"),
       detail: z.enum(["summary", "full"]).optional(),
     },
     handler: async (args) => {

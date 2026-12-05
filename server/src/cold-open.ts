@@ -1,8 +1,7 @@
 import { join } from "node:path";
 import { findCanonicalMediaFile } from "./original-media-file.js";
-import type { Engine, NotebookCell, NotebookDocument, NotebookGridSlot } from "videobook-engine";
+import type { Engine } from "videobook-engine";
 import { coldOpenRangeError } from "./cold-open-model.js";
-import { placeAfterArtifact } from "./notebook-placement.js";
 
 export async function coldOpenSource(engine: Engine, artifactId: string, expectedHash?: string) {
   const artifact = engine.artifacts.get(artifactId);
@@ -23,8 +22,4 @@ export async function coldOpenSource(engine: Engine, artifactId: string, expecte
   const error = coldOpenRangeError(0, durationSeconds, durationSeconds);
   if (error) throw new Error(error);
   return { artifact: artifact.value, file, manifest: manifest.value, path: join(manifest.value.path, file.name), durationSeconds, fps };
-}
-
-export function coldOpenDestination(notebook: NotebookDocument, sourceArtifactId: string): { cells: NotebookCell[]; slot: NotebookGridSlot } {
-  return placeAfterArtifact(notebook, sourceArtifactId, "The notebook needs one empty cell for the cold-open copy.");
 }

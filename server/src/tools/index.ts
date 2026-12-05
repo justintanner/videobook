@@ -86,7 +86,6 @@ import { getGenerationHarDef } from "./get-generation-har.js";
 import { concatImagesDef } from "./concat-images.js";
 import { chatDef } from "./chat.js";
 import { chainDef } from "./chain.js";
-import { goalDefs } from "./goal.js";
 import { getTimelineDef } from "./get-timeline.js";
 import { setTimelineDef } from "./edit-timeline.js";
 import { exportAssetFileDef } from "./export-asset-file.js";
@@ -317,7 +316,6 @@ export function getAllToolDefs(
     concatImagesDef(engine),
     chatDef(engine),
     chainDef(engine),
-    ...goalDefs(engine),
     exportAssetFileDef(engine),
     exportTranscriptSrtDef(engine),
     recordPromptDef(engine),

@@ -25,7 +25,7 @@ you press Render: into a new connected cell by default, or in place.
   cell menu: each video keeps its typed text, credit, handle and frame, and
   **Render into new cells** makes a new cell per video.
 - **Watermark.** `/watermark @a1` opens the editor on the platform's watermark
-  look. `apply_watermark` and `/goal` finishing burn the saved watermark
+  look. `apply_watermark` burns the saved watermark
   template through the same renderer.
 
 `render_video` draws no overlay image and no graphics: put graphics on a video

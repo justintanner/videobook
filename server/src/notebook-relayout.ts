@@ -1,7 +1,6 @@
 import type { Engine, NotebookDocument } from "videobook-engine";
 import { NOTEBOOK_GRID_ROW_COUNT } from "videobook-engine/notebook-grid";
 import { ensureGenerationMediaOutputs } from "./notebook-cell-outputs.js";
-import { arrangeGoalNotebook } from "./notebook-goal-layout.js";
 import { arrangeNotebookRounds } from "./notebook-rounds-arrange.js";
 
 function arrangeRounds(document: NotebookDocument): NotebookDocument {
@@ -23,9 +22,7 @@ export function relayoutNotebookDocument(
   document: NotebookDocument,
 ): NotebookDocument {
   const migrated = ensureGenerationMediaOutputs(engine, document);
-  return migrated.cells.some((cell) => cell.type === "goal")
-    ? arrangeGoalNotebook(migrated)
-    : arrangeRounds(migrated);
+  return arrangeRounds(migrated);
 }
 
 export function notebookDocumentsEqual(

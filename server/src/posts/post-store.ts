@@ -70,10 +70,6 @@ function captureLineage(notebook: NotebookDocument, source: NotebookCell): PostD
       const parent = notebook.cells.find((item) => item.id === cell.inputs?.[name]);
       if (parent) visit(parent);
     }
-    if (typeof cell.inputs?.goalId === "string") {
-      const goal = notebook.cells.find((item) => item.type === "goal" && item.inputs?.goalId === cell.inputs?.goalId);
-      if (goal) visit(goal);
-    }
     const artifactIds = ["sourceArtifactId", "source_asset_id", "first_asset_id", "second_asset_id", "additional_asset_ids", "sourceArtifactIds", "image_asset_ids"].flatMap((name) => {
       const value = cell.inputs?.[name];
       return typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];

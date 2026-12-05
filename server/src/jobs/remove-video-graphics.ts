@@ -55,7 +55,7 @@ export function registerRemoveVideoGraphicsJobs(engine: Engine): void {
   });
 }
 
-export async function runCleanupRequest(engine: Engine, bookId: string, request: CleanupRequest, ctx: JobHandlerContext) {
+async function runCleanupRequest(engine: Engine, bookId: string, request: CleanupRequest, ctx: JobHandlerContext) {
   const reviewedSource = async () => {
     const source = await cleanupSource(engine, request.sourceArtifactId);
     if (source.mediaHash !== request.sourceHash) throw new Error("The video changed after review. Reopen the remover and review again.");

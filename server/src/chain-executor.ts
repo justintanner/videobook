@@ -1,16 +1,15 @@
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import type { Engine } from "videobook-engine";
-import { notebookGridTag, notebookOccupiedSlots, NOTEBOOK_GRID_CAPACITY } from "videobook-engine/notebook-grid";
+import { notebookOccupiedSlots, NOTEBOOK_GRID_CAPACITY } from "videobook-engine/notebook-grid";
 import type { ToolDef, ToolResult } from "./tools/tool-def.js";
 import { queue, waitForJob } from "./queue.js";
 import { placeChainGeneration } from "./chain-generation.js";
 import { buildChainStepReview, type ChainStepReview } from "./chain-step-review.js";
 import type { AwaitNotebookOutputPayload } from "./jobs/run-notebook.js";
-import { failNotebookProviderOutput, reconcileAwaitingNotebookOutputs } from "./jobs/run-notebook.js";
+import { failNotebookProviderOutput } from "./jobs/run-notebook.js";
 import { tryResolveModel } from "./media/descriptor.js";
 import { withBookContext } from "./book-context.js";
-import type { GoalGenerationOrigin } from "./goal-generation-provenance.js";
 import {
   isChainRef,
   preflightChainPlan,
@@ -54,7 +53,6 @@ type ChainRunStatus =
   | "interrupted";
 
 export type ChainApprovalActor = "chat" | "voice" | "api";
-type ChainPlanApproval = { actor: ChainApprovalActor; goalOrigins?: Record<string, GoalGenerationOrigin> };
 
 type ChainStepApproval = {
   approvedAt: string;
@@ -96,7 +94,6 @@ export type ChainRunRecord = {
   effect: "read" | "mutation" | "generation";
   awaitingStepId: string | null;
   continueOnFailure?: boolean;
-  goalOrigins?: Record<string, GoalGenerationOrigin>;
 };
 
 type ChainStore = {
@@ -157,51 +154,6 @@ function saveRun(engine: Engine, run: ChainRunRecord): ChainRunRecord {
 
 export function getChainRun(engine: Engine, chainId: string): ChainRunRecord | null {
   return readStore(engine).runs[chainId] ?? null;
-}
-
-export async function recoverAutomaticChainOutput(engine: Engine, chainId: string): Promise<boolean> {
-  const run = getChainRun(engine, chainId);
-  const step = run?.steps[0];
-  if (!run?.notebookId || run.steps.length !== 1 || !step || !run.goalOrigins?.[step.id]?.automation
-    || run.status === "completed" || run.status === "cancelled") return false;
-  const artifactId = step.outputs?.asset_id;
-  if (typeof artifactId !== "string") return false;
-  try {
-    let cellId = typeof step.outputs?.cell_id === "string" ? step.outputs.cell_id : null;
-    if (cellId === null) {
-      const spec = supportedChainTool(step.tool);
-      if (!spec?.placement) throw new Error("The saved generation has no recoverable placement.");
-      const placement = await placeChainGeneration({ engine, notebookId: run.notebookId, tool: step.tool, placement: spec.placement,
-        params: applyPins(step.params, step.pins), artifactId, runId: `${chainId}:${step.id}`, pins: step.pins, goalOrigin: run.goalOrigins[step.id] });
-      cellId = placement.outputCellId;
-      step.outputs = { ...step.outputs, cell_id: cellId, address: placement.address };
-      saveRun(engine, { ...run, updatedAt: nowIso() });
-    }
-    const notebook = engine.notebooks.read(run.notebookId);
-    if (!notebook.ok) throw new Error(notebook.error.message);
-    const cell = notebook.value.cells.find(value => value.id === cellId);
-    const state = notebook.value.execution?.[cellId];
-    if (!cell || state?.runId !== `${chainId}:${step.id}`) throw new Error("The saved generation placement changed. Review its existing take before continuing.");
-    if (state.status === "awaiting-output") {
-      await reconcileAwaitingNotebookOutputs(engine, run.bookId);
-      return true;
-    }
-    if (state.status === "error") throw new Error(state.error || "The recovered generation failed.");
-    if (state.status !== "completed" || !state.outputArtifactId) throw new Error("The recovered generation has no completed output.");
-    const status = await engine.status.get(state.outputArtifactId);
-    if (!status.ok) throw new Error(status.error.message);
-    if (status.value === "error") throw new Error("The recovered output is no longer ready. Review its existing take before continuing.");
-    if (status.value !== "ready") return true;
-    step.status = "completed";
-    step.error = null;
-    step.outputs = { ...step.outputs, asset_id: state.outputArtifactId, cell_id: cellId, address: notebookGridTag(cell.slot), status: "completed" };
-    saveRun(engine, { ...run, status: "completed", error: null, awaitingStepId: null, updatedAt: nowIso() });
-  } catch (error) {
-    step.status = "failed";
-    step.error = error instanceof Error ? error.message : String(error);
-    saveRun(engine, { ...run, status: "failed", error: step.error, awaitingStepId: null, updatedAt: nowIso() });
-  }
-  return false;
 }
 
 function findChainRunByRequestId(
@@ -494,7 +446,6 @@ async function completeGeneration(
     artifactId,
     runId,
     pins: context.pins,
-    goalOrigin: getChainRun(engine, context.chainId)?.goalOrigins?.[context.stepId],
   });
   const awaitJobId = `chain-await-${context.chainId}-${context.stepId}-${artifactId}`;
   const awaiting: AwaitNotebookOutputPayload = {
@@ -661,7 +612,7 @@ async function dispatchStep(
 ): Promise<{ outputs: Record<string, unknown>; childJobIds: string[] }> {
   if (signal.aborted) throw new Error("Cancelled");
   const result = await withBookContext({ bookId: context.bookId, engine, operation: step.tool, runId: `${context.chainId}:${step.id}`,
-    ...(context.notebookId ? { notebookId: context.notebookId } : {}), goalOrigin: getChainRun(engine, context.chainId)?.goalOrigins?.[step.id],
+    ...(context.notebookId ? { notebookId: context.notebookId } : {}),
   }, () => prepared.def.handler(prepared.params));
   if (result.isError) {
     const text = result.content.find((entry) => entry.type === "text")?.text;
@@ -708,7 +659,6 @@ async function dispatchStep(
 function recordFromPlan(
   plan: ChainPreflightPlan,
   chainId: string,
-  approvedPlan?: ChainPlanApproval,
 ): ChainRunRecord {
   const timestamp = nowIso();
   return {
@@ -717,7 +667,6 @@ function recordFromPlan(
     bookId: plan.bookId,
     notebookId: plan.notebookId,
     requestId: plan.requestId,
-    ...(approvedPlan?.goalOrigins ? { goalOrigins: approvedPlan.goalOrigins } : {}),
     fingerprint: plan.fingerprint,
     status: "accepted",
     createdAt: timestamp,
@@ -738,12 +687,7 @@ function recordFromPlan(
       autoApply: step.autoApply,
       effect: step.effect,
       requiresApproval: step.requiresApproval,
-      approval: approvedPlan && step.requiresApproval ? {
-        approvedAt: timestamp,
-        actor: approvedPlan.actor,
-        estimateUsd: null,
-        estimateUnavailable: true,
-      } : null,
+      approval: null,
       review: null,
     })),
     ...(plan.continueOnFailure ? { continueOnFailure: true } : {}),
@@ -885,7 +829,6 @@ function acceptChainRun(
   engine: Engine,
   plan: ChainPreflightPlan,
   lookup: ToolLookup,
-  approvedPlan?: ChainPlanApproval,
 ): ChainRunRecord {
   if (plan.requestId) {
     const existing = findChainRunByRequestId(engine, plan.bookId, plan.requestId);
@@ -901,7 +844,7 @@ function acceptChainRun(
       return existing;
     }
   }
-  const run = recordFromPlan(plan, uuidv7(), approvedPlan);
+  const run = recordFromPlan(plan, uuidv7());
   saveRun(engine, run);
   resumeRun(engine, run, plan, lookup);
   return run;
@@ -913,6 +856,10 @@ function resumeRun(
   plan: ChainPreflightPlan,
   lookup: ToolLookup,
 ): void {
+  if ("goalOrigins" in run) {
+    cancelChainRun(engine, run.chainId);
+    return;
+  }
   // A run parked on a review is resumed only by approveChainStep, which clears
   // the marker first.
   if (inflight.has(run.chainId) || isSettled(run.status) || run.awaitingStepId) return;
@@ -1119,11 +1066,10 @@ export async function preflightAndAccept(
   input: unknown,
   context: ChainPreflightContext,
   lookup: ToolLookup,
-  approvedPlan?: ChainPlanApproval,
 ): Promise<ChainRunRecord> {
   const preflight = await preflightChainPlan(input, context);
   if (!preflight.ok) {
     throw new Error(preflight.error);
   }
-  return acceptChainRun(context.engine, preflight.plan, lookup, approvedPlan);
+  return acceptChainRun(context.engine, preflight.plan, lookup);
 }

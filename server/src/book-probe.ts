@@ -50,8 +50,6 @@ interface ProbeRow {
   scheduled_posts_json: unknown;
   trending_schedule_json: unknown;
   chains_json: unknown;
-  goals_v2_json: unknown;
-  goals_v1_json: unknown;
   automation_paused_json: unknown;
 }
 
@@ -110,8 +108,6 @@ const PROBE_SQL = `SELECT
   (SELECT value_json FROM runtime_settings WHERE key = 'application.scheduled_posts.v1') AS scheduled_posts_json,
   (SELECT value_json FROM runtime_settings WHERE key = 'trending.schedule.v1') AS trending_schedule_json,
   (SELECT value_json FROM runtime_settings WHERE key = 'application.chain-runs.v1') AS chains_json,
-  (SELECT value_json FROM runtime_settings WHERE key = 'application.goals.v2') AS goals_v2_json,
-  (SELECT value_json FROM runtime_settings WHERE key = 'application.goals.v1') AS goals_v1_json,
   (SELECT value_json FROM runtime_settings WHERE key = ?) AS automation_paused_json`;
 
 function parseJson(raw: unknown): unknown {
@@ -140,21 +136,6 @@ export function hasOpenChainsValue(value: unknown): boolean {
     const status = (run as { status?: unknown }).status;
     if (typeof status === "string" && !TERMINAL_CHAIN_STATUSES.has(status)) {
       return true;
-    }
-  }
-  return false;
-}
-
-function hasRunningGoalAutomationValue(
-  goalsV2: unknown,
-  goalsV1?: unknown,
-): boolean {
-  for (const store of [goalsV2, goalsV1]) {
-    if (!store || typeof store !== "object") continue;
-    for (const goal of Object.values(store as Record<string, unknown>)) {
-      if (!goal || typeof goal !== "object") continue;
-      const automation = (goal as { automation?: { status?: unknown } }).automation;
-      if (automation?.status === "running") return true;
     }
   }
   return false;
@@ -210,8 +191,6 @@ export async function probeBookRoot(
     const scheduledPosts = parseJson(row.scheduled_posts_json);
     const trendingSchedule = parseJson(row.trending_schedule_json);
     const chains = parseJson(row.chains_json);
-    const goalsV2 = parseJson(row.goals_v2_json);
-    const goalsV1 = parseJson(row.goals_v1_json);
     const automationPaused = parseJson(row.automation_paused_json) === true;
     const hasPendingWork = Boolean(
       row.has_active_jobs
@@ -221,8 +200,7 @@ export async function probeBookRoot(
       || row.has_queued_plans
       || row.has_pending_usage
       || row.has_analyzing_subjects
-      || hasOpenChainsValue(chains)
-      || hasRunningGoalAutomationValue(goalsV2, goalsV1),
+      || hasOpenChainsValue(chains),
     );
     return {
       kind: "indexed",
@@ -257,12 +235,6 @@ export function engineHasActiveWork(engine: Engine): boolean {
   const views = engine.jobs.artifactWork.list();
   if (views.ok && views.value.some((view) => view.status === "working")) return true;
   if (hasOpenChainsValue(engine.settings.get("application.chain-runs.v1"))) return true;
-  if (hasRunningGoalAutomationValue(
-    engine.settings.get("application.goals.v2"),
-    engine.settings.get("application.goals.v1"),
-  )) {
-    return true;
-  }
   if (engine.usage.recent(200).some((entry) =>
     entry.status === "pending" && entry.externalId !== null && entry.artifactId !== null)) {
     return true;

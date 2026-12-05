@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createEngine } from "videobook-engine";
 
 import { getAllToolDefs } from "./index.js";
@@ -17,11 +18,20 @@ describe("Videobook MCP parity", () => {
   it("registers unique canonical and notebook-native tools", async () => {
     root = await mkdtemp(join(tmpdir(), "videobook-parity-"));
     const fs = createEngine({ durableWrites: false, rootDir: root, initialBookName: "parity" });
-    const names = getAllToolDefs(fs).map((definition) => definition.name);
+    const tools = getAllToolDefs(fs);
+    const names = tools.map((definition) => definition.name);
+    const bookId = fs.book.get().bookId;
     fs.close();
 
-    expect(names).toHaveLength(207);
-    expect(new Set(names).size).toBe(207);
+    const createCell = tools.find(tool => tool.name === "create_notebook_cell")!;
+    const acceptsCell = (type: string) => z.object(createCell.schema).safeParse({
+      book_id: bookId, notebook_id: bookId, cell: { type, slot: { row: 0, column: 0 } },
+    }).success;
+    expect(acceptsCell("image")).toBe(true);
+    expect(acceptsCell("goal")).toBe(false);
+    expect(names).not.toContain("video_goal");
+    expect(names).toHaveLength(206);
+    expect(new Set(names).size).toBe(206);
     expect(names).toEqual(
       expect.arrayContaining([
         "edit_video",
@@ -56,7 +66,6 @@ describe("Videobook MCP parity", () => {
         "retry_job",
         "list_cell_generations",
         "chain",
-        "video_goal",
         "create_entity",
         "list_entities",
         "get_entity",

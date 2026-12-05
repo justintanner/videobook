@@ -202,6 +202,24 @@ describe("generic media generation", () => {
     for (const completed of polled.completed) await waitForJob(completed.jobId, testBudget(30_000));
   }
 
+  it("stops retired automation and preserves a manually approved queued generation", async () => {
+    const accepted = toolJson(await client.callTool({
+      name: "generate_image",
+      arguments: { book_id: engine.book.get().bookId, model: "kie:flux-3/klein-text-to-image", prompt: "a fox" },
+    }));
+    const assetId = String(accepted.asset_id);
+    const job = queuedJob(assetId);
+    const automatic = { ...job, goalOrigin: { goalId: "retired", automation: { id: "automatic", reservationId: "reserved" } } };
+    const manual = { ...job, goalOrigin: { goalId: "retired" } };
+    const context = await ownerContext(assetId);
+    await expect(runGenerateMedia(engine, automatic, context)).rejects.toThrow("retired goal");
+    expect(requests).toHaveLength(0);
+    expect(await runGenerateMedia(engine, manual, context)).toMatchObject({ status: "pending" });
+    const saved = await engine.metadata.artifacts.read(assetId, "generation-request");
+    expect(saved.ok && saved.value).toEqual(job);
+    expect((await engine.metadata.artifacts.read(assetId, "goal-generation-lineage")).ok).toBe(false);
+  });
+
   it("lists catalog models by media and operation", async () => {
     const all = toolJson(await client.callTool({ name: "list_generation_models", arguments: {} })) as { models: Array<{ id: string; media: string; operations: string[] }> };
     expect(all.models.some((model) => model.id === "kie:bytedance/seedance-2-5")).toBe(true);

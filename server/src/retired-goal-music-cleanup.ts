@@ -3,7 +3,7 @@ import { currentCatalogRows } from "./catalog-rows.js";
 import type { DiagnosticFields } from "./diagnostics.js";
 import { logger } from "./logger.js";
 
-const COMPLETED = "application.cleanups.goals-music.v1";
+const COMPLETED = "application.cleanups.goals-music.v2";
 const RETIRED_COMPONENTS = ["goal-source-evidence", "goal-output-quality"];
 const RETIRED_SETTING_PREFIXES = [
   "goal.assembly.", "goal.reference.", "goal.quality.attempt.",

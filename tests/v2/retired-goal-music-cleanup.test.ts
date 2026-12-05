@@ -1,14 +1,12 @@
-import { mkdtemp, rename, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "@dolthub/doltlite";
-import { createEngine, type Engine, type Result } from "videobook-engine";
+import { createEngine, type Engine, type NotebookCell, type NotebookEdge, type Result } from "videobook-engine";
 import { expect, it, onTestFinished } from "vitest";
 import { BookManager } from "../../server/src/book-manager.js";
-import { sweepGoalAutomation } from "../../server/src/goal-automation.js";
 import { configureLoggerForTests, resetLoggerForTests } from "../../server/src/logger.js";
 import { testBudget } from "../../server/src/test-budget.js";
-import { loadLegacyGoalFixture } from "../../server/src/test-legacy-goals.js";
 
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(result.error.message);
@@ -37,7 +35,7 @@ async function unmarkedBook() {
 
 it("opens an unmarked plain book and changes only its cleanup flag", async () => {
   const { seed, books, bookId, stage } = await unmarkedBook();
-  const marker = "application.cleanups.goals-music.v1";
+  const marker = "application.cleanups.goals-music.v2";
   expect(seed.settings.get(marker)).toBeNull();
   expect(seed.settings.get("application.goals.v1")).toBeNull();
   const notebook = value(await seed.notebooks.create("Ordinary notebook"));
@@ -97,10 +95,26 @@ async function seedOutputs(engine: Engine) {
   return { notebookId: notebook.id, outputs, keptEdge };
 }
 
-it("lazily removes retired goal and music data once and preserves media, wires and slots", async () => {
+it.each([false, true])("cleans retired data once and preserves media, wires and slots (previous v1 cleanup: %s)", async (previouslyCleaned) => {
   const { seed, books, bookId, stage } = await unmarkedBook();
+  if (previouslyCleaned) value(seed.settings.set("application.cleanups.goals-music.v1", true));
   const legacy = value(await seed.notebooks.create("Legacy"));
-  await loadLegacyGoalFixture(seed, legacy.id, "v1-completed");
+  const raw = await readFile(new URL("./fixtures/retired-goal-v1.json", import.meta.url), "utf8");
+  const fixture = JSON.parse(raw) as {
+    bookId: string; notebookId: string; artifacts: { kind: string; artifactId: string; label: string }[];
+  };
+  let mapped = raw.replaceAll(fixture.bookId, bookId).replaceAll(fixture.notebookId, legacy.id);
+  for (const artifact of fixture.artifacts) {
+    const { artifactId } = value(await seed.artifacts.create(artifact.kind, artifact.label));
+    mapped = mapped.replaceAll(artifact.artifactId, artifactId);
+  }
+  const saved = JSON.parse(mapped) as {
+    cells: NotebookCell[]; edges: NotebookEdge[]; store: string; goalId: string; record: unknown;
+    chainRuns: Record<string, unknown>;
+  };
+  value(await seed.notebooks.write({ ...legacy, cells: saved.cells, edges: saved.edges }));
+  value(seed.settings.set(saved.store, { [saved.goalId]: saved.record }));
+  value(seed.settings.set("application.chain-runs.v1", { runs: saved.chainRuns, requestIndex: {} }));
   const before = value(seed.notebooks.read(legacy.id));
   const goalIds = new Set(before.cells.filter((cell) => cell.type === "goal").map((cell) => cell.id));
   expect(goalIds.size).toBeGreaterThan(0);
@@ -148,7 +162,7 @@ it("lazily removes retired goal and music data once and preserves media, wires a
   expect(engine.settings.get(mixedIndex)).toEqual(ordinaryEntries);
   expect(engine.settings.get(goalOnlyIndex)).toBeNull();
   for (const key of keptSettings) expect(engine.settings.get(key)).toEqual({ key });
-  expect(engine.settings.get("application.cleanups.goals-music.v1")).toBe(true);
+  expect(engine.settings.get("application.cleanups.goals-music.v2")).toBe(true);
 
   const cleaned = value(engine.notebooks.read(legacy.id));
   expect(cleaned.cells).toEqual(before.cells.filter((cell) => !goalIds.has(cell.id)));
@@ -180,7 +194,7 @@ it("lazily removes retired goal and music data once and preserves media, wires a
   const reopened = value(await books.ensure(bookId)).engine;
   expect(reopened.head).toBe(head);
   expect(value(await reopened.metadata.book.read(rhythmKey))).toEqual({ writtenAfterCleanup: true });
-  expect(reopened.settings.get("application.cleanups.goals-music.v1")).toBe(true);
+  expect(reopened.settings.get("application.cleanups.goals-music.v2")).toBe(true);
   expect(value(reopened.notebooks.read(notebookId))).toEqual(current);
 }, testBudget(60_000));
 
@@ -213,7 +227,7 @@ it.each(["application.goals.v2", "application.goals.v1"])("keeps the book closed
   try {
     await stored.ready;
     expect(stored.settings.get(key)).toEqual({});
-    expect(stored.settings.get("application.cleanups.goals-music.v1")).toBeNull();
+    expect(stored.settings.get("application.cleanups.goals-music.v2")).toBeNull();
     expect(stored.settings.get("application.goal.remix-preferences.v1")).toEqual({ keepUntilRetry: true });
     expect(value(stored.notebooks.read(notebook.id))).toEqual(before);
   } finally {
@@ -221,11 +235,11 @@ it.each(["application.goals.v2", "application.goals.v1"])("keeps the book closed
   }
   editCatalog(root, "DROP TRIGGER refuse_store");
   const { engine } = value(await books.ensure(bookId));
-  expect(engine.settings.get("application.cleanups.goals-music.v1")).toBe(true);
+  expect(engine.settings.get("application.cleanups.goals-music.v2")).toBe(true);
   expect(value(engine.notebooks.read(notebook.id)).cells).toEqual([]);
 }, testBudget(60_000));
 
-it("opens after a refused cell deletion, stops the automation sweep and retries on reopen", async () => {
+it("opens after a refused cell deletion and retries on reopen", async () => {
   const { seed, books, bookId, root, stage } = await unmarkedBook();
   const notebook = value(await seed.notebooks.create("Running automation"));
   const cell = seed.notebooks.createCell({ type: "goal", slot: { row: 0, column: 0 } });
@@ -246,14 +260,13 @@ it("opens after a refused cell deletion, stops the automation sweep and retries 
   expect(failures).toEqual([expect.objectContaining({ bookId, cellId: cell.id, notebookId: notebook.id })]);
   expect(engine.settings.get("application.goals.v2")).toBeNull();
   expect(engine.settings.get("application.goals.v1")).toBeNull();
-  expect(engine.settings.get("application.cleanups.goals-music.v1")).toBeNull();
+  expect(engine.settings.get("application.cleanups.goals-music.v2")).toBeNull();
   expect(value(engine.notebooks.read(notebook.id))).toEqual(before);
-  await sweepGoalAutomation(engine);
   expect(engine.jobs.queue.list()).toEqual([]);
   await books.close();
 
   editCatalog(root, "DROP TRIGGER refuse_cell");
   const reopened = value(await books.ensure(bookId)).engine;
   expect(value(reopened.notebooks.read(notebook.id)).cells).toEqual([]);
-  expect(reopened.settings.get("application.cleanups.goals-music.v1")).toBe(true);
+  expect(reopened.settings.get("application.cleanups.goals-music.v2")).toBe(true);
 }, testBudget(60_000));

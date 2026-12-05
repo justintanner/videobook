@@ -31,7 +31,7 @@ import {
 import { createFal } from "../usage-providers.js";
 import { testBudget } from "../test-budget.js";
 import { createTestClient } from "../test-client.js";
-import { redirectFalStorage } from "../test-short-stub.js";
+import { redirectFalStorage } from "../test-redirect-fal-storage.js";
 import { pollPendingProviderTasks } from "./reconcile-project-work.js";
 import {
   adaptCommandArgs,

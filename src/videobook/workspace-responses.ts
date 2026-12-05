@@ -895,7 +895,6 @@ export function asCommands(value: unknown): ServerCommand[] {
       const item = recordValue(entry)
       return item !== null
         && typeof item.command === 'string'
-        && item.command !== '/goal'
         && typeof item.description === 'string'
     })
     : []

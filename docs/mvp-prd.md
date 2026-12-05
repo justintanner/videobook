@@ -471,7 +471,7 @@ parsing requirement are fixed.
 | VB-EXP-005 | P0 | A final artifact records the exact sequence revision, renderer version, render settings, input object hashes, and output object hash. |
 | VB-EXP-006 | P0 | A successful export is playable inside Videobook and can be revealed/downloaded without a watermark. |
 | VB-EXP-007 | P1 | Batch export creates multiple orientations from one revision with per-orientation reframe overrides. |
-| VB-EXP-008 | P1 | `/watermark`, `apply_watermark`, and goal finishing build the watermark as graphics layers from the platform's watermark profile or its saved watermark template and burn it through the graphics renderer. The QR code is off by default; when included, it still decodes to the profile URL. Goal finishing also burns the short's typed or approved Thai title and English line when the watermark template has a headline. |
+| VB-EXP-008 | P1 | `/watermark` and `apply_watermark` build the watermark as graphics layers from the platform's watermark profile or its saved watermark template and burn it through the graphics renderer. The QR code is off by default; when included, it still decodes to the profile URL. Goal finishing also burns the short's typed or approved Thai title and English line when the watermark template has a headline. |
 
 ## 13. Search quality contract
 

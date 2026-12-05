@@ -100,7 +100,7 @@ export function diagnosticErrorCode(error: unknown): string {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLEANUP_KEYS = new Set([
   "notebooks", "artifact_metadata", "book_metadata", "runtime_settings", "goal-generation-lineage",
-  "application.goal.remix-preferences.v1", "application.cleanups.goals-music.v1",
+  "application.goal.remix-preferences.v1", "application.cleanups.goals-music.v2",
 ]);
 const CLEANUP_FAMILIES = new Set([
   "goal.assembly", "goal.reference", "goal.quality.attempt", "analysis.goal-source-evidence",

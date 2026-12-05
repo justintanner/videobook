@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { findPrimaryMediaFile, type Engine } from "videobook-engine";
 import { FFMPEG, runFfmpeg } from "../ffmpeg.js";
-import { indexedRenderRequests, renderRequestFingerprint, writeRenderSetting } from "../render-requests.js";
+import { renderRequestFingerprint } from "../render-requests.js";
 import { cleanupMethodSchema, cleanupRegionsSchema, type CleanupMethod, type CleanupRegion } from "./model.js";
 import { cleanupSource } from "./source.js";
 
@@ -28,32 +28,17 @@ export function cleanupContentKey(sourceHash: string, method: CleanupMethod, reg
     method === "lama" ? "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6" : "ffmpeg-delogo", masks]);
 }
 
-export async function cleanupCandidate(engine: Engine, artifactId: string, sourceHash: string) {
+export async function isReusableCleanupCopy(engine: Engine, artifactId: string, sourceHash: string) {
   const file = await engine.files.read(artifactId, "video-cleanup.json");
-  if (!file.ok) return null;
+  if (!file.ok) return false;
   let json: unknown;
-  try { json = JSON.parse(file.value.toString()); } catch { return null; }
+  try { json = JSON.parse(file.value.toString()); } catch { return false; }
   const parsed = provenanceSchema.safeParse(json);
-  if (!parsed.success || parsed.data.sourceHash !== sourceHash) return null;
-  const provenance = parsed.data;
+  if (!parsed.success || parsed.data.sourceHash !== sourceHash) return false;
+  if (parsed.data.version !== CLEANUP_RENDER_VERSION || !parsed.data.outputHash) return false;
   const manifest = await engine.files.manifest(artifactId);
   const media = manifest.ok ? findPrimaryMediaFile(manifest.value.files, "video") : null;
-  if (!media || provenance.outputHash && media.objectHash !== provenance.outputHash) return null;
-  const identity = cleanupContentKey(sourceHash, provenance.method, provenance.regions);
-  const reviewed = typeof engine.settings.get<unknown>(`video-cleanup.review.${identity}.${media.objectHash}`) === "string";
-  return { artifactId, mediaHash: media.objectHash, method: provenance.method, regions: provenance.regions, identity, reviewed,
-    reusable: provenance.version === CLEANUP_RENDER_VERSION && provenance.outputHash === media.objectHash };
-}
-
-export async function cleanupCandidates(engine: Engine, sourceArtifactId: string, sourceHash: string) {
-  const ids = indexedRenderRequests(engine, `video-cleanup.requests.${sourceArtifactId}`).slice(-100);
-  const artifacts = new Set<string>();
-  for (const id of ids) {
-    const request = engine.settings.get<{ outputArtifactId?: string }>(`video-cleanup.request.${id}`);
-    if (request?.outputArtifactId) artifacts.add(request.outputArtifactId);
-  }
-  const candidates = await Promise.all([...artifacts].map(id => cleanupCandidate(engine, id, sourceHash)));
-  return candidates.filter(candidate => candidate !== null).slice(-30);
+  return parsed.data.outputHash === media?.objectHash;
 }
 
 export async function validateCleanupCopy(engine: Engine, sourceArtifactId: string, artifactId: string, sourceHash: string, signal: AbortSignal) {
@@ -72,8 +57,4 @@ export async function validateCleanupCopy(engine: Engine, sourceArtifactId: stri
     if (original !== copy) throw new Error("The cleaned copy's audio differs from the original. Use a cleanup that preserves the source audio.");
   }
   return prepared;
-}
-
-export function reviewCleanupCopy(engine: Engine, identity: string, mediaHash: string): void {
-  writeRenderSetting(engine, `video-cleanup.review.${identity}.${mediaHash}`, new Date().toISOString());
 }

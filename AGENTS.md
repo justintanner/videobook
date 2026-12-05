@@ -52,7 +52,7 @@ Other scripts are in `package.json`. When the client and the server both changed
 - The user-facing handle of a cell is its grid address, `@a1` to `@bl8` (rows a-z, aa-az, ba-bl; columns 1-8).
 - Normalize a project name with `videobook-engine/book-slug` (lowercase ASCII, single hyphens) before saving it or checking that it is unique.
 - In generation prompts, name connected inputs by slot (`@image1`, `@video1`, `@audio1`, `@firstframe`, `@lastframe`; `server/src/generation-input-mentions.ts`), not by grid address, so that moving a cell never changes a prompt.
-- Place new notebook cells with the helpers in `server/src/notebook-rounds-placement.ts` (goal notebooks: `server/src/notebook-goal-layout.ts`) instead of scanning the grid.
+- Place new notebook cells with the helpers in `server/src/notebook-rounds-placement.ts` instead of scanning the grid.
 
 ## Server
 

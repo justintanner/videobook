@@ -15,10 +15,8 @@
     "src/test-content-store.ts",
     "src/test-exit-proxy.ts",
     "src/test-fetch-guard.ts",
-    "src/test-goals.ts",
-    "src/test-legacy-goals.ts",
     "src/test-media-fixtures.ts",
-    "src/test-short-stub.ts",
+    "src/test-redirect-fal-storage.ts",
     "src/tools/xai-realtime-endpoint.ts"
   ]
 }

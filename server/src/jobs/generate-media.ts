@@ -8,7 +8,6 @@ import { withQuotedEstimate } from "../provider-usage.js";
 import { registerJobHandler, type JobHandlerContext } from "../queue.js";
 import { assertProviderPayload } from "../provider-prompt-transform.js";
 import { requireApiKey } from "../api-key.js";
-import { guardGoalSubmission } from "../goal-automation-guard.js";
 import { isDubVideoModel } from "../dub-video.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
 import { resolveModel } from "../media/descriptor.js";
@@ -17,7 +16,6 @@ import { applyPromptDialect } from "../media/prompt-dialects.js";
 import { checkSeedanceEditSource, checkInsertVideoTiming, checkReframeVideoGeometry, checkRefDurations, resolveRefInput, uploadFieldRefs, uploadRefs, type ResolvedRefs } from "../media/refs.js";
 import { kieTaskSourceCostHints } from "../media/kie-task-source.js";
 import { resolveGenerationSource } from "../media/generation-source.js";
-import { assertGoalLineageCurrent, generationReferenceSnapshot, type GoalGenerationLineage, type GoalGenerationOrigin } from "../goal-generation-provenance.js";
 import { adapterFor } from "../media/adapters/index.js";
 import { completeMediaGeneration } from "../media/complete.js";
 import type { FieldRefs, MediaRefs, ResolvedModel } from "../media/types.js";
@@ -44,7 +42,6 @@ export type GenerateMediaJob = {
   skipAssetTagging?: boolean;
   noProviderRetry?: boolean;
   trendingRemake?: boolean;
-  goalOrigin?: GoalGenerationOrigin;
   quotedEstimate?: CostEstimate;
 };
 
@@ -107,13 +104,6 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   const adapter = adapterFor(model);
   requireApiKey(adapter.envKey);
   await engine.metadata.artifacts.write(job.assetId, "generation-request", job);
-  const lineageRefs = { ...job.refs, ...Object.fromEntries(Object.entries(job.fieldRefs ?? {}).map(([field, ids]) => [`field:${field}`, ids])) };
-  const lineage: GoalGenerationLineage | null = job.goalOrigin ? { version: 1, origin: job.goalOrigin, references: await generationReferenceSnapshot(engine, lineageRefs) } : null;
-  if (lineage) {
-    const written = await engine.metadata.artifacts.write(job.assetId, "goal-generation-lineage", lineage);
-    if (!written.ok) throw new Error(written.error.message);
-    await assertGoalLineageCurrent(engine, lineage);
-  }
   const fieldIds = Object.values(job.fieldRefs ?? {}).flatMap((ids) => ids ?? []);
   const prompt = job.prompt === undefined ? undefined : applyPromptDialect(model.entry.dialect, job.prompt, job.refs, fieldIds);
   const sourceError = (await checkInsertVideoTiming(engine, model, job.refs, job.options))
@@ -123,10 +113,8 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   if (sourceError) throw new Error(sourceError);
   const source = await resolveGenerationSource(engine, model, job.refs, job.options);
   if (!source.ok) throw new Error(source.error);
-  await guardGoalSubmission(engine, job, false);
   const uploaded = await uploadRefs(engine, adapter, model, source.refs, ctx.signal);
   const fieldUrls = await uploadFieldRefs(engine, adapter, model, job.fieldRefs ?? {}, uploaded, ctx.signal);
-  if (lineage) await assertGoalLineageCurrent(engine, lineage);
   ctx.signal.throwIfAborted();
   const refs = { ...uploaded, sourceVideoIds: [...source.sourceVideoIds, ...uploaded.sourceVideoIds] };
   const built = buildWireRequest(model, { prompt, refUrls: refs.urls, fieldUrls, ...(job.refParams ? { refParams: job.refParams } : {}), options: { ...job.options, ...source.options }, mode: job.mode });
@@ -136,7 +124,6 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   if (!stored.ok && job.trendingRemake) throw new Error(stored.error.message);
   const meta = { ...generationMeta(job, model, refs), ...(await replaceAudioMeta(engine, job.replaceAudioWith)) };
   const costHints = { ...await generationSourceCostHints(engine, refs, job), ...source.costHints };
-  await guardGoalSubmission(engine, job, true);
   ctx.signal.throwIfAborted();
   const submit = () => adapter.submit(built.request, {
     engine,
@@ -147,7 +134,7 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
     assetDir: job.assetDir,
     meta,
     costHints,
-    ...(job.noProviderRetry || job.goalOrigin?.creativeRetries === 0 ? { creativeRetries: 0 } : {}),
+    ...(job.noProviderRetry ? { creativeRetries: 0 } : {}),
   });
   const result = job.quotedEstimate
     ? await withQuotedEstimate(job.quotedEstimate, submit)
@@ -159,6 +146,13 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
 }
 
 export async function runGenerateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext): Promise<Record<string, unknown>> {
+  if ("goalOrigin" in job) {
+    const { goalOrigin, ...mediaJob } = job;
+    if (goalOrigin && typeof goalOrigin === "object" && "automation" in goalOrigin && goalOrigin.automation) {
+      throw new Error("This automatic generation belongs to a retired goal.");
+    }
+    job = mediaJob;
+  }
   const parent = currentBookContext();
   const runId = job.runId ?? parent?.runId;
   const notebookId = job.notebookId ?? parent?.notebookId;

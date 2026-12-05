@@ -14,7 +14,6 @@ export const WORKSPACE_UI_ROUTES: Readonly<Record<UiActionId, UiRoute>> = {
   open_actions: { kind: 'existing' },
   switch_book: { kind: 'existing' },
   open_projects: { kind: 'existing' },
-  start_goal: { kind: 'existing' },
   open_edit: { kind: 'existing' },
   open_watermark: { kind: 'existing' },
   speak_preview: { kind: 'existing' },

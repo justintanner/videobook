@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/client";
 import type { Engine } from "videobook-engine";
-import { preflightAndAccept, waitForChainRun, type ChainRunRecord } from "./chain-executor.js";
+import { approveChainStep, preflightAndAccept, waitForChainRun, type ChainRunRecord } from "./chain-executor.js";
 import { createEngineForTest } from "./engine.js";
 import { configureProviderEndpoints } from "./media/endpoints.js";
 import { configureProviderPollDriverForTests, resetProviderPollDriverForTests } from "./queue.js";
@@ -94,6 +94,7 @@ describe("notebook chain generation outcome", () => {
 
   async function generateInChain(): Promise<ChainRunRecord> {
     const defs = getAllToolDefs(engine);
+    const lookup = (name: string) => defs.find((def) => def.name === name);
     const accepted = await preflightAndAccept({
       action: "run", version: 1, book_id: bookId, notebook_id: notebookId, request_id: `outcome-${requests}-${Date.now()}`,
       steps: [{ id: "image", tool: "generate_image", params: { model: `fal:${ENDPOINT}`, prompt: "a red fox in the snow", options: { image_size: "square_hd" } } }],
@@ -102,7 +103,10 @@ describe("notebook chain generation outcome", () => {
       toolSchemas: new Map(defs.map((def) => [def.name, def.schema])),
       autoApplyTools: new Set(),
       effectForTool: () => "generation",
-    }, (name) => defs.find((def) => def.name === name), { actor: "chat" });
+    }, lookup);
+    const waiting = await waitForChainRun(engine, accepted.chainId, testBudget(60_000));
+    expect(waiting.status, waiting.error ?? "").toBe("awaiting-approval");
+    approveChainStep(engine, accepted.chainId, "image", "chat", lookup);
     return waitForChainRun(engine, accepted.chainId, testBudget(60_000));
   }
 

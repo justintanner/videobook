@@ -68,11 +68,7 @@ export function asWorkspaceActionCatalog(value: unknown): WorkspaceActionCatalog
   if (!Array.isArray(catalog?.actions) || !Array.isArray(catalog.tools)) {
     throw new Error('The action catalog could not be loaded. Reconnect and try again.')
   }
-  const { actions, tools } = value as WorkspaceActionCatalog
-  return {
-    actions: actions.filter(action => action.command !== '/goal'),
-    tools: tools.filter(entry => entry.tool !== 'video_goal'),
-  }
+  return value as WorkspaceActionCatalog
 }
 
 export function workspaceActionCommands(actions: readonly WorkspaceAction[], existing: readonly ServerCommand[]): ServerCommand[] {

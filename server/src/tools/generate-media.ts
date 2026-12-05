@@ -164,7 +164,6 @@ export async function enqueueMediaGeneration(
     ...(context?.attemptId ? { generationId: context.attemptId } : {}),
     ...(context?.notebookId ? { notebookId: context.notebookId } : {}),
     ...(context?.cellId ? { cellId: context.cellId } : {}),
-    ...(context?.goalOrigin ? { goalOrigin: context.goalOrigin } : {}),
     model: model.id,
     bookId: String(args.book_id),
     assetId: artifactId,
@@ -177,7 +176,7 @@ export async function enqueueMediaGeneration(
     ...(optionalString(args.mode) ? { mode: optionalString(args.mode)! } : {}),
     ...(optionalString(args.replace_audio_with) ? { replaceAudioWith: optionalString(args.replace_audio_with)! } : {}),
     ...(overrides?.quotedEstimate ? { quotedEstimate: overrides.quotedEstimate } : {}),
-    ...(model.media === "video" && (args.transcribe === false || context?.goalOrigin?.transcribe === false && args.transcribe !== true) ? { transcribe: false as const } : {}),
+    ...(model.media === "video" && args.transcribe === false ? { transcribe: false as const } : {}),
   };
   await queue.enqueue(jobId, job);
   return { ok: true, assetId: artifactId, jobId, model: model.id };

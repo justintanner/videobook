@@ -109,14 +109,13 @@ describe("Post publication records", () => {
     expect(listPosts(engine)).toHaveLength(1);
   });
 
-  it("captures implicit producer and goal ancestry without graph edges", async () => {
-    const goal = engine.notebooks.createCell({ type: "goal", slot: { row: 0, column: 0 }, prompt: "Teach courage through a skating dog", inputs: { goalId: notebook.id } });
-    const idea = { ...notebook.cells[0]!, inputs: { goalId: notebook.id } };
+  it("captures implicit producer ancestry without graph edges", async () => {
+    const idea = notebook.cells[0]!;
     source = { ...source, inputs: { producerCellId: idea.id } };
-    value(await engine.notebooks.write({ ...notebook, cells: [goal, idea, source], edges: [] }));
+    value(await engine.notebooks.write({ ...notebook, cells: [idea, source], edges: [] }));
     const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id });
     expect(post.definition).toMatchObject({ platform: "tiktok", delivery: "icloud" });
-    expect(post.definition.lineage.map(cell => cell.prompt).filter(Boolean)).toEqual(["Teach courage through a skating dog", "A dog learns to skate"]);
+    expect(post.definition.lineage.map(cell => cell.prompt).filter(Boolean)).toEqual(["A dog learns to skate"]);
   });
 
   it("keeps the delivered platform and caption when undo restores an earlier draft", async () => {

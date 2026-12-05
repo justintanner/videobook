@@ -23,7 +23,7 @@ import { listPosts } from "../../server/src/posts/post-store.js";
 import { configureProviderPollDriverForTests, enqueueOptions, pauseBookQueueForTests, queue, resetProviderPollDriverForTests, setEngineRoot, setProviderPollTickHookForTests } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { copyVideoFixture } from "../../server/src/test-media-fixtures.js";
-import { redirectFalStorage } from "../../server/src/test-short-stub.js";
+import { redirectFalStorage } from "../../server/src/test-redirect-fal-storage.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { declinesTranscription } from "../../server/src/transcript-components.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";

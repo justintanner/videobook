@@ -8,6 +8,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- Removed the `video_goal` tool, the `/goal` command and the background jobs for planning, generating and finishing goal videos. Books cleaned by an earlier release are cleaned once more on open to remove goal data added since then.
 - Removed goal creation, goal cells, goal review panels and goal progress messages from the notebook and composer.
 - Removed the music video editor, `/music-video`, music drafts, beat analysis and sequence rhythm settings. The fullscreen timeline still supports clip editing, waveform display and export.
 

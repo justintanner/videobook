@@ -8,7 +8,7 @@ import { queue } from "../queue.js";
 import { indexedRenderRequests, indexRenderRequest, renderDestination, renderNotebookTarget, renderRequestFingerprint, renderRequestRunning, renderRequestStatus, writeRenderSetting } from "../render-requests.js";
 import { cleanupMethodSchema, cleanupRegionsSchema, cleanupSampleTimes, validateCleanupRegions, type CleanupMethod, type CleanupRegion } from "./model.js";
 import { cleanupModelStatus } from "./models.js";
-import { canonicalCleanupRegions, cleanupCandidate, cleanupContentKey } from "./prepared.js";
+import { canonicalCleanupRegions, isReusableCleanupCopy, cleanupContentKey } from "./prepared.js";
 import { placeRenderedCell, sourceCellPlacement } from "../jobs/_render-output.js";
 
 export const CLEANUP_DETECTION = { component: "video-cleanup-detection", version: 1, jobType: "detect_video_graphics" };
@@ -55,7 +55,7 @@ export function forgetCleanupState(engine: Engine, artifactId: string): void {
   engine.settings.delete(`video-cleanup.requests.${artifactId}`);
 }
 
-export function cleanupDestination(notebook: NotebookDocument, sourceArtifactId: string) {
+function cleanupDestination(notebook: NotebookDocument, sourceArtifactId: string) {
   return renderDestination(notebook, sourceArtifactId,
     (cell) => cell.type === "video" && cell.inputs?.sourceOperation === "remove_video_graphics" && cell.inputs.sourceArtifactId === sourceArtifactId,
     "The notebook needs an empty cell for the cleaned copy.");
@@ -115,7 +115,7 @@ export async function completeCleanupRender(engine: Engine, bookId: string, requ
 
 export async function requestCleanupRender(engine: Engine, bookId: string, assetId: string, input: {
   requestId: string; sourceHash: string; notebookId: string | null; method: CleanupMethod; regions: CleanupRegion[];
-}, executionJobId?: number) {
+}) {
   const contentKey = cleanupContentKey(input.sourceHash, input.method, input.regions);
   return withNotebookMutation(`video-cleanup-request:${bookId}:${input.requestId}`, () => withNotebookMutation(`video-cleanup:${bookId}:${contentKey}`, async () => {
     const source = await cleanupSource(engine, assetId);
@@ -128,8 +128,8 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
       if (!engine.artifacts.get(existing.outputArtifactId).ok) throw new Error("The cleaned copy was deleted. Start a new request.");
       if (!existing.completedHash && renderRequestRunning(engine, existing) && engine.jobs.queue.get(existing.jobId!)?.state !== "done") return cleanupRenderStatus(engine, existing);
       if (existing.completedHash || engine.jobs.queue.get(existing.jobId!)?.state === "done") {
-        const candidate = await cleanupCandidate(engine, existing.outputArtifactId, input.sourceHash);
-        if (!candidate?.reusable) throw new Error("The cleaned copy changed after rendering. Start a new request.");
+        const reusable = await isReusableCleanupCopy(engine, existing.outputArtifactId, input.sourceHash);
+        if (!reusable) throw new Error("The cleaned copy changed after rendering. Start a new request.");
         return cleanupRenderStatus(engine, existing);
       }
     }
@@ -143,8 +143,7 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
     const cached = cachedId ? readCleanupRequest(engine, cachedId) : null;
     if (cached && cached.requestId !== input.requestId && (cached.completedHash || renderRequestRunning(engine, cached))) {
       const completed = Boolean(cached.completedHash) || engine.jobs.queue.get(cached.jobId!)?.state === "done";
-      const candidate = completed ? await cleanupCandidate(engine, cached.outputArtifactId, input.sourceHash) : null;
-      if (!completed || candidate?.reusable) {
+      if (!completed || await isReusableCleanupCopy(engine, cached.outputArtifactId, input.sourceHash)) {
         const alias = { ...cached, ...input, ...target, placementWarning: target.placementWarning, fingerprint, sourceArtifactId: assetId, contentKey, progressRequestId: cached.progressRequestId ?? cached.requestId };
         if (completed) await placeCleanupCopy(engine, alias);
         writeRenderSetting(engine, `video-cleanup.request.${input.requestId}`, alias);
@@ -164,7 +163,7 @@ export async function requestCleanupRender(engine: Engine, bookId: string, asset
     indexRenderRequest(engine, `video-cleanup.requests.${outputArtifactId}`, input.requestId);
     const cleared = await engine.jobs.failures.clear(outputArtifactId);
     if (!cleared.ok) throw new Error(cleared.error.message);
-    const jobId = executionJobId ?? (await queue.enqueue(`video-cleanup:${input.requestId}`, { type: "remove_video_graphics", bookId, assetId: outputArtifactId, requestId: input.requestId })).id;
+    const jobId = (await queue.enqueue(`video-cleanup:${input.requestId}`, { type: "remove_video_graphics", bookId, assetId: outputArtifactId, requestId: input.requestId })).id;
     const queued = { ...request, jobId };
     writeRenderSetting(engine, `video-cleanup.request.${input.requestId}`, queued);
     writeRenderSetting(engine, `video-cleanup.content.${contentKey}`, input.requestId);
