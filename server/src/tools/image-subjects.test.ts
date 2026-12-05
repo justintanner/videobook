@@ -1,11 +1,11 @@
 import { computeEstimate } from "@apicity/cost";
 import type { Client } from "@modelcontextprotocol/client";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { v7 as uuidv7 } from "uuid";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import type { Engine } from "videobook-engine";
 import { GrokImagineImage2ImageEditRequestSchema, MediaGenerationRequestSchema } from "@apicity/kie/zod";
 import {
@@ -42,7 +42,7 @@ import {
 } from "../jobs/image-subjects.js";
 import { seedreamRegionReplacementRequest } from "../jobs/_image-edit-adapter.js";
 import { runNotebookCell, reconcileAwaitingNotebookOutputs } from "../jobs/run-notebook.js";
-import { createEngineForTest } from "../engine.js";
+import { closeEngineForTest, createEngineForTest } from "../engine.js";
 import {
   DEFAULT_IMAGE_EDIT_MODEL_ID,
   IMAGE_EDIT_MODELS,
@@ -284,13 +284,31 @@ function stubCatalogEditProviders(edited: Buffer) {
 }
 
 describe("image subject tools", () => {
+  const it = test.extend("withSubjectMap", true);
+  const emptyBookTest = test.extend("withSubjectMap", false);
+  let templateDir: string;
+  let preparedSource: Awaited<ReturnType<typeof seedSource>>;
   let tempDir: string;
   let client: Client;
   let engine: Engine;
   let bookId: string;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
+    templateDir = await mkdtemp(join(tmpdir(), "videobook-image-subjects-template-"));
+    const template = createEngineForTest(templateDir);
+    try {
+      await template.ready;
+      preparedSource = await seedSource(template);
+    } finally {
+      closeEngineForTest(templateDir, template);
+    }
+  });
+
+  afterAll(() => rm(templateDir, { recursive: true, force: true, maxRetries: 3 }));
+
+  it.beforeEach(async ({ withSubjectMap }) => {
     tempDir = await mkdtemp(join(tmpdir(), "videobook-image-subjects-"));
+    if (withSubjectMap) await cp(templateDir, tempDir, { recursive: true });
     client = await createTestClient(tempDir);
     engine = createEngineForTest(tempDir);
     await engine.ready;
@@ -302,7 +320,11 @@ describe("image subject tools", () => {
     await rm(tempDir, { recursive: true, force: true, maxRetries: 3 });
   });
 
-  async function createSource(): Promise<{
+  function copySource() {
+    return { ...preparedSource, map: structuredClone(preparedSource.map), original: Buffer.from(preparedSource.original) };
+  }
+
+  async function seedSource(engine: Engine): Promise<{
     artifactId: string;
     objectHash: string;
     map: ImageSubjectMapReadyV1;
@@ -422,7 +444,7 @@ describe("image subject tools", () => {
   }
 
   it.each(["upload", "grok-generation"] as const)("analyzes a %s and submits the matched mask to segment-edit", async (origin) => {
-    const source = await createSource();
+    const source = copySource();
     if (origin === "grok-generation") {
       await engine.metadata.artifacts.write(source.artifactId, "generation-payload", {
         model: "grok-imagine-image-2-0/text-to-image",
@@ -477,7 +499,7 @@ describe("image subject tools", () => {
   });
 
   it.each([false, true])("resumes a submitted URL-based map when the segment task fails = %s", async (fails) => {
-    const source = await createSource();
+    const source = copySource();
     const jobId = `resume-segment-map-${source.artifactId}`;
     await writeImageSubjectMapRecord(engine, {
       version: 1, status: "analyzing", artifactId: source.artifactId, objectHash: source.objectHash,
@@ -504,7 +526,7 @@ describe("image subject tools", () => {
   });
 
   it("routes selected exact_edit subjects to Grok segment-edit and otherwise Seedream", async () => {
-    const source = await createSource();
+    const source = copySource();
     expect(imageSubjectEditRoute(source.map, ["person"])).toBe("semantic");
     const exactMap: ImageSubjectMapReadyV1 = {
       ...source.map,
@@ -578,7 +600,7 @@ describe("image subject tools", () => {
     }
   });
 
-  it("rejects cropped layers that have no valid placement box", async () => {
+  emptyBookTest("rejects cropped layers that have no valid placement box", async () => {
     const artifact = await engine.artifacts.create({ kind: "image", label: "Malformed" });
     if (!artifact.ok) throw new Error(artifact.error.message);
     const sourceImage = await solidPng(100, 100, { r: 0, g: 0, b: 0 });
@@ -633,7 +655,7 @@ describe("image subject tools", () => {
   });
 
   it("rejects duplicate subject identifiers and z-indexes", async () => {
-    const source = await createSource();
+    const source = copySource();
     const duplicate = {
       ...source.map,
       subjects: [
@@ -656,7 +678,7 @@ describe("image subject tools", () => {
   });
 
   it("reuses cached and in-flight analysis but force-retries a ready or failed map", async () => {
-    const source = await createSource();
+    const source = copySource();
     expect(reuseImageSubjectAnalysis(source.map, source.objectHash, false, false)).toBe(true);
     expect(reuseImageSubjectAnalysis(source.map, source.objectHash, true, false)).toBe(false);
     const analyzing = {
@@ -751,7 +773,7 @@ describe("image subject tools", () => {
   });
 
   it("exposes the persisted start time while the matching analysis job is active", async () => {
-    const source = await createSource();
+    const source = copySource();
     const jobId = "active-subject-analysis";
     const startedAt = "2026-08-17T07:10:00.000Z";
     await writeImageSubjectMapRecord(engine, {
@@ -793,7 +815,7 @@ describe("image subject tools", () => {
   });
 
   it("projects orphaned and terminal analysis records without mutating metadata", async () => {
-    const source = await createSource();
+    const source = copySource();
     const getMap = async () => resultJson(await client.callTool({
       name: "get_image_subject_map",
       arguments: {
@@ -898,7 +920,7 @@ describe("image subject tools", () => {
   });
 
   it("prevents stale analysis handlers from publishing over a newer marker", async () => {
-    const source = await createSource();
+    const source = copySource();
     const staleJobId = "stale-analysis";
     const currentJobId = "current-analysis";
     await writeImageSubjectMapRecord(engine, {
@@ -945,7 +967,7 @@ describe("image subject tools", () => {
   });
 
   it("marks lease-expired analysis records failed so a deterministic retry can start", async () => {
-    const source = await createSource();
+    const source = copySource();
     const jobId = "expired-subject-analysis";
     await writeImageSubjectMapRecord(engine, {
       version: IMAGE_SUBJECT_MAP_VERSION,
@@ -1017,7 +1039,7 @@ describe("image subject tools", () => {
     ));
   });
 
-  it("persists semantic edit tasks while analysis jobs do not replay", async () => {
+  emptyBookTest("persists semantic edit tasks while analysis jobs do not replay", async () => {
     const output = await engine.artifacts.create({ kind: "image", label: "Replay" });
     if (!output.ok) throw new Error(output.error.message);
     const request = {
@@ -1087,7 +1109,7 @@ describe("image subject tools", () => {
     }
   });
 
-  it("resumes an exact edit task stored under segment-edit or the old image-edit id", async () => {
+  emptyBookTest("resumes an exact edit task stored under segment-edit or the old image-edit id", async () => {
     const output = await engine.artifacts.create({ kind: "image", label: "Exact replay" });
     if (!output.ok) throw new Error(output.error.message);
     const input = {
@@ -1126,7 +1148,7 @@ describe("image subject tools", () => {
   });
 
   it("terminalizes notebook edit cells when a replayable job exhausts its lease", async () => {
-    const source = await createSource();
+    const source = copySource();
     const output = await engine.artifacts.create({ kind: "image", label: "Interrupted edit" });
     if (!output.ok) throw new Error(output.error.message);
     const jobId = "expired-subject-edit";
@@ -1281,7 +1303,7 @@ describe("image subject tools", () => {
   });
 
   it("returns the cached map and rejects stale source hashes", async () => {
-    const source = await createSource();
+    const source = copySource();
     const result = await client.callTool({
       name: "get_image_subject_map",
       arguments: {
@@ -1314,7 +1336,7 @@ describe("image subject tools", () => {
   });
 
   it("removes selected subjects into a connected non-destructive image output", async () => {
-    const source = await createSource();
+    const source = copySource();
     const result = await client.callTool({
       name: "edit_image_subjects",
       arguments: {
@@ -1402,7 +1424,7 @@ describe("image subject tools", () => {
   });
 
   it("refuses to treat a published-post tile as the image-subject source cell", async () => {
-    const source = await createSource();
+    const source = copySource();
     const notebook = engine.notebooks.read(source.notebookId);
     if (!notebook.ok) throw new Error(notebook.error.message);
     const published = engine.notebooks.createCell({
@@ -1447,7 +1469,7 @@ describe("image subject tools", () => {
     const originalKey = process.env.KIE_API_KEY;
     process.env.KIE_API_KEY = "test-key";
     try {
-      const source = await createSource();
+      const source = copySource();
       const left = await engine.artifacts.create({ kind: "image", label: "Actor A" });
       const right = await engine.artifacts.create({ kind: "image", label: "Actor B" });
       if (!left.ok || !right.ok) throw new Error("Failed to create replacement artifacts");
@@ -1543,7 +1565,7 @@ describe("image subject tools", () => {
     const originalKey = process.env.KIE_API_KEY;
     process.env.KIE_API_KEY = "test-key";
     try {
-      const source = await createSource();
+      const source = copySource();
       const tooMany = Array.from(
         { length: SEEDREAM_PRO_I2I_MAX_IMAGE_URLS },
         (_, index) => ({
@@ -1575,7 +1597,7 @@ describe("image subject tools", () => {
   });
 
   it("rejects model selection on subject removal", async () => {
-    const source = await createSource();
+    const source = copySource();
     const result = await client.callTool({
       name: "edit_image_subjects",
       arguments: {
@@ -1596,7 +1618,7 @@ describe("image subject tools", () => {
   });
 
   it("rejects unknown models as isError content", async () => {
-    const source = await createSource();
+    const source = copySource();
     const result = await client.callTool({
       name: "edit_image_subjects",
       arguments: {
@@ -1618,7 +1640,7 @@ describe("image subject tools", () => {
     const originalFalKey = process.env.FAL_API_KEY;
     delete process.env.FAL_API_KEY;
     try {
-      const source = await createSource();
+      const source = copySource();
       const result = await client.callTool({
         name: "edit_image_subjects",
         arguments: {
@@ -1655,7 +1677,7 @@ describe("image subject tools", () => {
       return guardedFetch(input, init);
     }) as typeof fetch;
     try {
-      const source = await createSource();
+      const source = copySource();
       const edit = async (model?: string) => {
         const result = await client.callTool({
           name: "edit_image_subjects",
@@ -1707,7 +1729,7 @@ describe("image subject tools", () => {
     const originalFalKey = process.env.FAL_API_KEY;
     process.env.FAL_API_KEY = "test-key";
     try {
-      const source = await createSource();
+      const source = copySource();
       const result = await client.callTool({
         name: "edit_image_subjects",
         arguments: {
@@ -1743,7 +1765,7 @@ describe("image subject tools", () => {
       process.env.FAL_API_KEY = "test-key";
       const restoreCatalogKeys = setProviderKeys(CATALOG_EDIT_KEYS, "test-key");
       try {
-        const source = await createSource();
+        const source = copySource();
         const result = await client.callTool({
           name: "edit_image_subjects",
           arguments: {
@@ -1823,7 +1845,7 @@ describe("image subject tools", () => {
       return new Response("unexpected provider call", { status: 418 });
     }) as typeof fetch;
     try {
-      const source = await createSource();
+      const source = copySource();
       const result = await client.callTool({
         name: "edit_image_subjects",
         arguments: {
@@ -1879,7 +1901,7 @@ describe("image subject tools", () => {
       const edited = await solidPng(100, 100, { r: 240, g: 200, b: 10 });
       const stub = stubCatalogEditProviders(edited);
       try {
-        const source = await createSource();
+        const source = copySource();
         const replacement = await engine.artifacts.create({ kind: "image", label: "Actor" });
         if (!replacement.ok) throw new Error(replacement.error.message);
         const replacementWrite = await engine.files.write(replacement.value.artifactId, "original.png",
@@ -1949,7 +1971,7 @@ describe("image subject tools", () => {
     const originalKey = process.env.KIE_API_KEY;
     process.env.KIE_API_KEY = "test-key";
     try {
-      const source = await createSource();
+      const source = copySource();
       await writeImageSubjectMapRecord(engine, {
         version: IMAGE_SUBJECT_MAP_VERSION,
         artifactId: source.artifactId,
@@ -2013,7 +2035,7 @@ describe("image subject tools", () => {
   });
 
   it("rejects region boxes outside the image and incompatible operations before enqueueing", async () => {
-    const source = await createSource();
+    const source = copySource();
     const args = {
       book_id: bookId,
       notebook_id: source.notebookId,
@@ -2038,7 +2060,7 @@ describe("image subject tools", () => {
     const originalKey = process.env.KIE_API_KEY;
     process.env.KIE_API_KEY = "test-key";
     try {
-      const source = await createSource();
+      const source = copySource();
       await writeImageSubjectMapRecord(engine, {
         version: IMAGE_SUBJECT_MAP_VERSION,
         artifactId: source.artifactId,
@@ -2112,7 +2134,7 @@ describe("image subject tools", () => {
     const originalKey = process.env.KIE_API_KEY;
     process.env.KIE_API_KEY = "test-key";
     try {
-      const source = await createSource();
+      const source = copySource();
       const result = await client.callTool({
         name: "edit_image_subjects",
         arguments: {
@@ -2206,7 +2228,7 @@ describe("image subject tools", () => {
       const qwenEntry = catalog.models.find((model) => model.id === "alibaba/qwen-image-3/edit");
       expect(qwenEntry?.max_input_images).toBe(3);
 
-      const source = await createSource();
+      const source = copySource();
       const edit = await client.callTool({
         name: "edit_image_subjects",
         arguments: {
@@ -2256,7 +2278,7 @@ describe("image subject tools", () => {
 
 describe("image subject request and parsing helpers", () => {
 
-  it("parses Seedream layers and normalizes documented 0-1000 boxes", () => {
+  test("parses Seedream layers and normalizes documented 0-1000 boxes", () => {
     const result = parseSeedreamLayerResult(JSON.stringify({
       layers_data: [
         { url: "https://example.test/base.png", z_index: 0 },
@@ -2293,7 +2315,7 @@ describe("image subject request and parsing helpers", () => {
     }))).toThrow("no identifiable base layer");
   });
 
-  it("preserves zero-based Grok segment indexes for exact edit", () => {
+  test("preserves zero-based Grok segment indexes for exact edit", () => {
     expect(grokMaskIndex(0)).toBe(0);
     expect(grokMaskIndex(1)).toBe(1);
     expect(grokMaskIndex(-1)).toBeUndefined();
@@ -2366,7 +2388,7 @@ describe("image subject request and parsing helpers", () => {
       .toThrow("nonnegative mask indexes");
   });
 
-  it("uses the JPEG layer request and a persisted absolute analysis deadline", () => {
+  test("uses the JPEG layer request and a persisted absolute analysis deadline", () => {
     const startedAt = "2026-08-17T07:00:00.000Z";
     const request = seedreamLayerDecompositionRequest(
       "https://example.test/source.jpg",
@@ -2382,7 +2404,7 @@ describe("image subject request and parsing helpers", () => {
     );
   });
 
-  it("retries with an element-selection prompt on Seedream too-complex rejections", () => {
+  test("retries with an element-selection prompt on Seedream too-complex rejections", () => {
     // Exact failMsg observed from Seedream (surfaced via
     // subjectAnalysisProviderFailureMessage) for busy scenes under automatic
     // element detection.
@@ -2412,7 +2434,7 @@ describe("image subject request and parsing helpers", () => {
     expect(constrained.input.size).toBe("2K");
   });
 
-  it("selects an explicit paygate-priced size tier from source dimensions", () => {
+  test("selects an explicit paygate-priced size tier from source dimensions", () => {
     // "auto" has no paygate rate; the request must always carry a priced tier.
     expect(seedreamLayerDecompositionSize(1024, 768)).toBe("1K");
     expect(seedreamLayerDecompositionSize(1280, 1280)).toBe("1K");
@@ -2427,7 +2449,7 @@ describe("image subject request and parsing helpers", () => {
     ).input.size).toBe("1K");
   });
 
-  it("builds a Seedream 5 Pro replacement request with the base image first", () => {
+  test("builds a Seedream 5 Pro replacement request with the base image first", () => {
     const request = seedreamRegionReplacementRequest({
       imageUrls: [
         "https://example.test/base.png",
