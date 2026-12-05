@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { SCHEMA_VERSION } from "videobook-engine/catalog-metadata";
+import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
 import { redirectConsoleToStderr } from "./stdio-guard.js";
 import {
   CliUsageError,
@@ -11,13 +12,10 @@ import {
 
 type RunnableCli = Exclude<ParsedCli, { command: "version" } | { command: "help" }>;
 
-const MCP_PROTOCOL_VERSION = "2026-07-28";
-
 function versionLine(): string {
   const require = createRequire(import.meta.url);
-  const own = require("../../package.json") as { version: string };
   const engine = require("videobook-engine/package.json") as { version: string };
-  return `videobook ${own.version} (engine ${engine.version}, schema ${SCHEMA_VERSION}, mcp ${MCP_PROTOCOL_VERSION})`;
+  return `videobook ${SERVER_VERSION} (engine ${engine.version}, schema ${SCHEMA_VERSION}, mcp ${MCP_PROTOCOL_VERSION})`;
 }
 
 function parseOrReport(argv: string[]): ParsedCli | number {

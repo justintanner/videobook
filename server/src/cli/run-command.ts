@@ -5,10 +5,8 @@ import type { RunFlags } from "./args.js";
 import { onePasswordWarnings } from "./key-report.js";
 import { gcLibraryCatalogs } from "../catalog-gc.js";
 import { bookManager, scopedEngine } from "../engine.js";
-import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../server.js";
+import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
 import { inspectServerOwner, type ServerOwner } from "../server-lock.js";
-import { startServer, type RunningServer } from "../serve.js";
-import { getAllToolDefs } from "../tools/index.js";
 
 interface OwnerSession {
   client: Client;
@@ -55,7 +53,8 @@ function refuseUnresponsive(owner: ServerOwner): void {
 }
 
 async function temporaryOwner(): Promise<OwnerSession> {
-  const running: RunningServer = await startServer({ port: 0, ui: false });
+  const { startServer } = await import("../serve.js");
+  const running = await startServer({ port: 0, ui: false });
   for (const warning of onePasswordWarnings()) process.stderr.write(`videobook: ${warning}\n`);
   await running.ready;
   const client = await connect(running.mcpUrl);
@@ -215,7 +214,8 @@ function listingFromJsonSchema(tool: Tool): ToolListing {
   };
 }
 
-function localListings(): ToolListing[] {
+async function localListings(): Promise<ToolListing[]> {
+  const { getAllToolDefs } = await import("../tools/index.js");
   return getAllToolDefs(scopedEngine, bookManager).map((def) => {
     const schema = z.object(def.schema).toJSONSchema() as { required?: string[] };
     const required = new Set(schema.required ?? []);
@@ -229,9 +229,8 @@ function localListings(): ToolListing[] {
   });
 }
 
-async function ownerListings(owner: ServerOwner): Promise<ToolListing[] | null> {
-  if (owner.kind !== "running") return null;
-  const client = await connect(`${owner.record.url}/mcp`);
+async function ownerListings(ownerUrl: string): Promise<ToolListing[]> {
+  const client = await connect(`${ownerUrl}/mcp`);
   try {
     return (await client.listTools()).tools.map(listingFromJsonSchema);
   } finally {
@@ -248,7 +247,7 @@ function renderListing(listing: ToolListing): string {
 export async function runToolsCommand(): Promise<number> {
   const owner = await inspectServerOwner(bookManager.rootDir);
   refuseUnresponsive(owner);
-  const listings = await ownerListings(owner) ?? localListings();
+  const listings = owner.kind === "running" ? await ownerListings(owner.record.url) : await localListings();
   for (const listing of listings) process.stdout.write(`${renderListing(listing)}\n`);
   return 0;
 }

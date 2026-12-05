@@ -4,9 +4,9 @@ import { onePasswordSummary, onePasswordWarnings } from "./key-report.js";
 import { connectUpstream, createRelayServer } from "./mcp-relay.js";
 import { bookManager, scopedEngine } from "../engine.js";
 import { logger } from "../logger.js";
-import { createServer, serverInstructions } from "../server.js";
+import { serverInstructions } from "../mcp-server-info.js";
 import { ServerAlreadyRunningError, inspectServerOwner, type ServerLockRecord } from "../server-lock.js";
-import { startServer, type RunningServer } from "../serve.js";
+import type { RunningServer } from "../serve.js";
 
 function stdinEnded(): Promise<number> {
   return new Promise((resolveEnd) => {
@@ -47,6 +47,7 @@ async function relayTo(owner: ServerLockRecord): Promise<number> {
 }
 
 async function startOwner(port: number): Promise<RunningServer> {
+  const { startServer } = await import("../serve.js");
   try {
     return await startServer({ port, ui: true });
   } catch (error) {
@@ -57,6 +58,7 @@ async function startOwner(port: number): Promise<RunningServer> {
 }
 
 async function serveInProcess(running: RunningServer): Promise<number> {
+  const { createServer } = await import("../server.js");
   const instructions = serverInstructions(running.url);
   const handle = serveStdio(() => createServer(scopedEngine, bookManager, { instructions }), { onerror: reportStdioError });
   process.stderr.write(`videobook mcp: serving stdio; web UI and HTTP MCP at ${running.url}/ for library ${running.libraryDir}\n`);

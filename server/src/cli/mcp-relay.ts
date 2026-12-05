@@ -6,7 +6,7 @@ import {
   type JsonSchemaType,
   type ServerContext,
 } from "@modelcontextprotocol/server";
-import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../server.js";
+import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
 
 const RELAYED_CALL_TIMEOUT_MS = 30 * 60_000;
 

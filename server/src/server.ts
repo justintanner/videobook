@@ -3,27 +3,17 @@ import {
   McpServer,
   type McpHttpHandler,
 } from "@modelcontextprotocol/server";
-import { createRequire } from "node:module";
 import type { Engine } from "videobook-engine";
 import type { BookManager } from "./book-manager.js";
 import { registerAllTools } from "./tools/index.js";
 import { bookManager, scopedEngine as defaultFs } from "./engine.js";
 import { allowsHttpRequest } from "./http-access.js";
+import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "./mcp-server-info.js";
 
-export const MCP_PROTOCOL_VERSION = "2026-07-28";
-export const SERVER_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
+export { MCP_PROTOCOL_VERSION, SERVER_VERSION, serverInstructions } from "./mcp-server-info.js";
 
 interface CreateServerOptions {
   instructions?: string;
-}
-
-export function serverInstructions(baseUrl: string): string {
-  return [
-    "Videobook is a local-first notebook for AI video creation.",
-    `Tools return media as paths such as /files/<bookId>/<artifactId>/<name>; fetch them from ${baseUrl}.`,
-    `The web UI for this library is at ${baseUrl}/.`,
-    "Generation and rendering run as queued jobs; follow them with list_jobs or wait_for_asset_ready.",
-  ].join(" ");
 }
 
 export function createServer(
