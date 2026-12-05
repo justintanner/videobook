@@ -2057,13 +2057,6 @@ textarea:focus-visible {
   --route-slot-ink: #d6ccff;
 }
 
-.cell-route-segment[data-family='goal'] {
-  --route-hue: #b9a9f2;
-  --route-ink: #ddd4ff;
-  --route-slot: rgba(185, 169, 242, 0.2);
-  --route-slot-ink: #d6ccff;
-}
-
 .cell-route-badge[data-tone='image'] {
   --route-frame: #63c7d8;
 }
@@ -2075,10 +2068,6 @@ textarea:focus-visible {
 
 .cell-route-badge[data-tone='audio'] {
   --route-frame: #b794ff;
-}
-
-.cell-route-badge[data-tone='goal'] {
-  --route-frame: #b9a9f2;
 }
 
 .cell-route-badge[data-tone='data'] {
@@ -2211,11 +2200,6 @@ textarea:focus-visible {
 .cell-family-image::before {
   border-color: #63c7d8;
   border-top-left-radius: 12px;
-}
-
-.cell-family-goal::before {
-  border-color: #b9a9f2;
-  border-top-left-radius: 6px;
 }
 
 .cell-family-audio::before {
@@ -3508,23 +3492,6 @@ textarea:focus-visible {
   content: '·';
 }
 
-.cell-goal-mark {
-  gap: calc(4px * var(--notebook-detail-scale, 1));
-  height: calc(17px * var(--notebook-detail-scale, 1));
-  font-size: calc(10px * var(--notebook-detail-scale, 1));
-  padding: 0 calc(12px * var(--notebook-detail-scale, 1)) 0 calc(6px * var(--notebook-detail-scale, 1));
-  color: #1a1433;
-  background: #b9a9f2;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 6px * var(--notebook-detail-scale, 1)) 50%, 100% 100%, 0 100%);
-}
-
-.cell-aspect-ratio + .cell-goal-mark::before {
-  content: none;
-}
-
 /* The badge rail: what the media is, on one line under the picture rather
    than over it. Floating it top right meant it wrapped to two or three rows
    on a portrait frame and covered whatever the frame was of. A single strip
@@ -4703,20 +4670,6 @@ textarea:focus-visible {
   }
 }
 
-.goal-panel > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 40px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
-  background: #05150d;
-  color: #6f9a82;
-  font-size: 10px;
-  letter-spacing: 0.15em;
-  line-height: 1;
-}
-
 .inspector-cell-title {
   display: flex;
   height: 30px;
@@ -4755,42 +4708,11 @@ textarea:focus-visible {
   line-height: 1;
 }
 
-.goal-panel > header button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  color: #7fa992;
-  background: transparent;
-  cursor: pointer;
-  line-height: 0;
-}
-
-.goal-panel > header .dock-close {
-  width: auto;
-  padding: 0 10px;
-}
-
 .inspector-header-actions {
   display: flex;
   height: 30px;
   align-items: center;
   gap: 2px;
-}
-
-.goal-panel > header .inspector-generation-header-actions > button {
-  display: inline-flex;
-  gap: 8px;
-  width: auto;
-  min-height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  background: rgba(25, 79, 49, 0.32);
-  font-size: 11px;
-  line-height: 1;
 }
 
 .inspector-generation-header-actions {

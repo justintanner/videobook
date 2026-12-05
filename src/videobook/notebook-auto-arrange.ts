@@ -1,6 +1,5 @@
 import type { NotebookDocument } from 'videobook-engine'
 import { NOTEBOOK_GRID_ROW_COUNT } from 'videobook-engine/notebook-grid'
-import { arrangeGoalNotebook } from '../../server/src/notebook-goal-layout'
 import { arrangeNotebookRounds } from '../../server/src/notebook-rounds-arrange'
 
 interface NotebookAutoArrangeAssignment {
@@ -48,19 +47,6 @@ export function planNotebookArrangement(
       'Cannot auto-arrange a notebook with duplicate cell IDs.',
     )
   }
-  if (document.cells.some(cell => cell.type === 'goal')) {
-    try {
-      const arranged = arrangeGoalNotebook(document)
-      return {
-        ok: true,
-        rowCount: Math.max(...arranged.cells.map(cell => cell.slot.row + 1)),
-        slots: arranged.cells.map(cell => ({ id: cell.id, ...cell.slot })),
-      }
-    } catch (error) {
-      return failure('capacity', error instanceof Error ? error.message : String(error))
-    }
-  }
-
   const arranged = arrangeNotebookRounds(document)
   if (!arranged.ok) {
     return failure(

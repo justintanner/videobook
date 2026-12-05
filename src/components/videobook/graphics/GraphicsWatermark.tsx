@@ -7,8 +7,8 @@ const PLATFORMS: readonly WatermarkPlatform[] = ['tiktok', 'x']
 
 function burnsLine(label: string, saved: string | null): string {
   return saved
-    ? `Goal finishing and apply_watermark burn your saved ${label} watermark, “${saved}”.`
-    : `Goal finishing and apply_watermark burn the ${label} profile’s watermark.`
+    ? `The apply_watermark tool burns your saved ${label} watermark, “${saved}”.`
+    : `The apply_watermark tool burns the ${label} profile’s watermark.`
 }
 
 export function GraphicsWatermark({ editor, read, platform, disabled }: {

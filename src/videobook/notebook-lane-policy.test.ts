@@ -46,7 +46,6 @@ describe('notebook lane family policy', () => {
     expect(notebookTypeLane('generate_audio')).toBe('gen')
     expect(notebookTypeLane('generate_image')).toBe('gen')
     expect(notebookTypeLane('generate_video')).toBe('gen')
-    expect(notebookTypeLane('goal')).toBe('gen')
     expect(notebookTypeLane('concat')).toBe('video')
     expect(notebookTypeLane('splice')).toBe('video')
     expect(notebookTypeLane('split_video')).toBe('video')

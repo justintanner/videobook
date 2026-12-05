@@ -167,12 +167,12 @@ describe('watermark in the graphics editor', () => {
     expect(tiktok).toContain('aria-pressed="true">TikTok</button>')
     expect(tiktok).toContain('aria-pressed="false">X</button>')
     expect(tiktok).toContain('>Save as default watermark</button>')
-    expect(tiktok).toContain('Goal finishing and apply_watermark burn the TikTok profile’s watermark.')
+    expect(tiktok).toContain('The apply_watermark tool burns the TikTok profile’s watermark.')
     expect(tiktok).not.toContain('Use the profile’s look')
 
     const x = renderPanel(editorFor(watermarkTarget({ platform: 'x' }), watermarkRead('x', { templateName: 'Brand' })), 'x')
     expect(x).toContain('aria-pressed="true">X</button>')
-    expect(x).toContain('Goal finishing and apply_watermark burn your saved X watermark, “Brand”.')
+    expect(x).toContain('The apply_watermark tool burns your saved X watermark, “Brand”.')
     expect(x).toContain('>Use the profile’s look</button>')
   })
 

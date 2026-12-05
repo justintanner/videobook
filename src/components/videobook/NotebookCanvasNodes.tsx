@@ -60,7 +60,6 @@ import {
   GenerationCatalogContext,
   CellContextMenuContext,
   cellContextMenuId,
-  GoalMarksContext,
   TimelineContext,
 } from '@/components/videobook/notebook-canvas-context'
 import {
@@ -131,7 +130,6 @@ function CellIcon({ kind }: { kind: NotebookCellType }) {
   if (kind === 'analysis') return <Braces size={14} />
   if (kind === 'character') return <CircleDot size={14} />
   if (kind === 'post') return <Flag size={14} />
-  if (kind === 'goal') return <Flag size={14} />
   return <Film size={14} />
 }
 
@@ -560,7 +558,6 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const primaryCellId = useContext(PrimaryCellContext)
   const generationCatalog = useContext(GenerationCatalogContext)
   const contextMenu = useContext(CellContextMenuContext)
-  const goalMark = useContext(GoalMarksContext).get(id) ?? null
   const updateNodeInternals = useUpdateNodeInternals()
   const primarySelected = selected && primaryCellId === id
   const mediaUrl = data.asset?.mediaUrl
@@ -857,7 +854,6 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
           icon={<CellRoleIcon data={data} generationCell={generationCell} />}
           onRoute={Boolean(data.onRoute)}
           draggableAddress={Boolean(inputKind)}
-          goalMark={goalMark}
           flag={flagInHeader ? flag : null}
           version={versionedOutput ? { active: activeOutputVersion, total: outputVersions.length } : null}
           action={headerAction}

@@ -4,11 +4,18 @@ import { buildWorkspaceActionCatalog } from '../../server/src/workspace-action-c
 import { getCanonicalCommands } from '../../server/src/tools/commands'
 import { getAllToolDefs } from '../../server/src/tools/index'
 import { commandOpensPreviewForm, commandRunsAsPreview, fillDirectTarget } from './command-interaction'
-import { workspaceActionLoadsOnOpen } from './workspace-actions'
+import { asWorkspaceActionCatalog, workspaceActionLoadsOnOpen } from './workspace-actions'
+import { asCommands } from './workspace-responses'
 
 describe('slash command interaction dispatch', () => {
-  const { actions } = buildWorkspaceActionCatalog(getAllToolDefs(scopedEngine), getCanonicalCommands())
+  const commands = getCanonicalCommands()
+  const { actions } = asWorkspaceActionCatalog(buildWorkspaceActionCatalog(getAllToolDefs(scopedEngine), commands))
   const action = (command: string) => actions.find((entry) => entry.command === command)!
+
+  it('omits the retired goal from slash suggestions and the Actions launcher', () => {
+    expect(asCommands(commands).map(entry => entry.command)).not.toContain('/goal')
+    expect(actions.map(entry => entry.command)).not.toContain('/goal')
+  })
 
   it('opens a preview card for a bare preview command and never for a direct one', () => {
     expect(commandOpensPreviewForm(action('/describe'), '')).toBe(true)

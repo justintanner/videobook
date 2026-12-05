@@ -164,7 +164,6 @@ const notebookCellTypes = new Set<string>([
   'concat',
   'splice',
   'timeline',
-  'goal',
   'post',
 ] satisfies NotebookCellType[])
 
@@ -452,6 +451,7 @@ export function asNotebook(value: unknown): NotebookSnapshot | null {
       return parsed ? [parsed] : []
     })
     : []
+  const cellIds = new Set(cells.map(cell => cell.id))
   const edges = Array.isArray(item.edges)
     ? item.edges.flatMap((edge) => {
       const parsed = recordValue(edge)
@@ -459,7 +459,7 @@ export function asNotebook(value: unknown): NotebookSnapshot | null {
       const source = parsed && asString(parsed.source)
       const target = parsed && asString(parsed.target)
       const targetInput = parsed && asString(parsed.targetInput ?? parsed.target_input)
-      return edgeId && source && target && targetInput
+      return edgeId && source && cellIds.has(source) && target && cellIds.has(target) && targetInput
         ? [{ id: edgeId, source, target, targetInput }]
         : []
     })
@@ -895,6 +895,7 @@ export function asCommands(value: unknown): ServerCommand[] {
       const item = recordValue(entry)
       return item !== null
         && typeof item.command === 'string'
+        && item.command !== '/goal'
         && typeof item.description === 'string'
     })
     : []

@@ -34,7 +34,7 @@ The client draws the same structure (`src/components/videobook/NotebookWired.css
 
 Timeline clip waveforms use the processed audio peaks. The browser maps the visible source range through trim, speed and reverse playback in `server/src/audio/clip-waveform.ts`. Clip edits in the fullscreen timeline use sequence frames.
 
-Goal notebooks stay on `server/src/notebook-goal-layout.ts`. New placement code should call the layout/placement helpers rather than scanning the grid itself.
+The client uses the wired-stage layout for every notebook. The server still handles legacy goal layout in `server/src/notebook-goal-layout.ts`. New placement code should call the layout/placement helpers rather than scanning the grid itself.
 
 When `video_graphics`, `caption_video`, `edit_video` or `remove_video_graphics` renders a copy, an explicit `notebook_id` selects its destination. Otherwise the request uses the active notebook if it contains the source, then the sole notebook containing it. The render returns the output cell ID and grid address. If no notebook qualifies or several qualify without an active match, the rendered asset remains in the book and the completed result carries a placement warning. `placeRenderedCell` (`server/src/jobs/_render-output.ts`) and `duplicate_asset` (`server/src/tools/duplicate-asset.ts`) record `inputs.sourceCellId` on the derived cell and append a typed `NotebookEdge` (`subtitles`, `graphics`, `edit`, `cleanup`, `copy`) from its source cell idempotently; `src/videobook/notebook-route-tags.ts` and `src/videobook/notebook-wiring.ts` also backfill read-time parent links, wires and step roles (`Subtitles`, `Graphics`, `Edit`, `Clean OSG`, `Copy`) for legacy `sourceArtifactId`-only cells.
 

@@ -62,7 +62,6 @@ const derivedStepByOperation: Readonly<Record<string, string>> = {
   edit_video: 'Edit',
   render_auto_edit: 'Edit',
   remove_video_graphics: 'Clean OSG',
-  goal_prepare: 'Clean OSG',
   duplicate_asset: 'Copy',
 }
 

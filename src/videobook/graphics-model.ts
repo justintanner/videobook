@@ -226,9 +226,9 @@ function copyMessage(value: unknown): string {
 
 function watermarkMessage(op: 'save_watermark' | 'set_watermark_template', value: unknown, platform: WatermarkPlatform): string {
   const label = WATERMARK_PLATFORM_LABELS[platform]
-  if (op === 'set_watermark_template') return `Goal finishing and apply_watermark burn the ${label} profile’s watermark again.`
+  if (op === 'set_watermark_template') return `The apply_watermark tool burns the ${label} profile’s watermark again.`
   const name = templateResultSchema.parse(value).template?.name ?? `${label} watermark`
-  return `Saved as the default ${label} watermark (“${name}”). Goal finishing and apply_watermark burn it from now on.`
+  return `Saved as the default ${label} watermark (“${name}”). The apply_watermark tool burns it from now on.`
 }
 
 export function graphicsTemplateMessage(op: GraphicsTemplateOp, value: unknown, options: { name?: string; overwrite?: boolean; platform?: WatermarkPlatform } = {}): string {
