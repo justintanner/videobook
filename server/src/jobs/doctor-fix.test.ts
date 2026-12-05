@@ -138,7 +138,9 @@ describe("doctor tool", () => {
       // This fixture owns its leases. A background reaper must not turn the
       // oldest churn rows into runnable jobs while doctor compacts the catalog.
       await stopBookQueue(bookId);
-      for (let index = 0; index < 2_000; index += 1) {
+      const catalog = join(tempDir, "data", "videobook.db");
+      const initialBytes = (await stat(catalog)).size;
+      for (let index = 0; index < 16; index += 1) {
         fs.jobs.queue.enqueue({
           type: "doctor-gc-churn",
           payload: { index },
@@ -147,8 +149,8 @@ describe("doctor tool", () => {
         const leased = fs.jobs.queue.dequeue(1, 30_000);
         if (leased) fs.jobs.queue.heartbeat(leased.id, leased.fence, 30_000);
       }
-      const catalog = join(tempDir, "data", "videobook.db");
       const bytesBefore = (await stat(catalog)).size;
+      expect(bytesBefore).toBeGreaterThan(initialBytes);
       const res = await client.callTool({
         name: "doctor",
         arguments: { book_id: bookId, gc: true },

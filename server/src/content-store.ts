@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-import { createB2 } from "./usage-providers.js";
+import { createB2 } from "./b2-provider.js";
 import { B2Error } from "@apicity/b2";
 import type { ContentStore } from "videobook-engine";
 

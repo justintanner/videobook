@@ -1,4 +1,3 @@
-import { bundle } from "@remotion/bundler";
 import { fileURLToPath } from "node:url";
 import { dirname, extname, join } from "node:path";
 
@@ -10,15 +9,11 @@ const REMOTION_ENTRY = join(
 );
 const REMOTION_PUBLIC_DIR = join(REMOTION_DIR, "public");
 
-let bundleLocation: string | null = null;
 let bundlePromise: Promise<string> | null = null;
 
-export async function getSharedBundleLocation(): Promise<string> {
-  if (bundleLocation) return bundleLocation;
-
-  if (bundlePromise) return bundlePromise;
-
-  bundlePromise = bundle({
+async function buildSharedBundle(): Promise<string> {
+  const { bundle } = await import("@remotion/bundler");
+  return bundle({
     entryPoint: REMOTION_ENTRY,
     publicDir: REMOTION_PUBLIC_DIR,
     webpackOverride: (config) => ({
@@ -31,11 +26,11 @@ export async function getSharedBundleLocation(): Promise<string> {
         },
       },
     }),
-  }).then((location) => {
-    bundleLocation = location;
-    bundlePromise = null;
-    return location;
-  }).catch((err) => {
+  });
+}
+
+export function getSharedBundleLocation(): Promise<string> {
+  bundlePromise ??= buildSharedBundle().catch((err) => {
     bundlePromise = null;
     throw err;
   });

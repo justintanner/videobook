@@ -76,7 +76,7 @@ The worker checks the fal key before paying for candidate understanding. An HTTP
 
 Test budgets scale with host load through `server/src/test-budget.ts`. `vitest.config.ts` multiplies `testTimeout` (real-media and FFmpeg tests), `hookTimeout` (fixture setup) and the `expect.poll` timeout (probe/poll) by one factor per run and hands that factor to every worker. Any other budget (a test or hook timeout, a poll timeout, a job or chain wait, a deadline, a subprocess timeout) goes through `testBudget(ms)` instead of a bare literal. Latency assertions stay fixed.
 
-Test engines lazily build one closed catalog template per suite run. Workers copy it into independent writable roots and assign fresh book, sequence and track IDs.
+Test engines lazily build one closed catalog template per suite run. Workers copy it into independent writable roots and assign fresh book, sequence and track IDs. The crop and audio extraction suites each upload and process their source video once through MCP, then close the book and give each test a writable copy.
 
 The factor is 1 on GitHub Actions; locally it is (1-minute load average + workers) / cores, from 1 to 6. `VIDEOBOOK_TEST_TIME_SCALE` overrides it.
 

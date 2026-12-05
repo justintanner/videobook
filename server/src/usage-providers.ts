@@ -6,7 +6,6 @@ import { createFreeMediaUpload as freemediaupload } from "@apicity/free-media-up
 import { createKimiCoding as kimicoding } from "@apicity/kimicoding";
 import { createXOAuth as xoauth } from "@apicity/x";
 import { createX as x } from "@apicity/x";
-import { createB2 as b2 } from "@apicity/b2";
 import { createOpenAi as openai } from "@apicity/openai";
 import { createXai as xai } from "@apicity/xai";
 import { createKie as kie, uploadFile as kieUpload, submitMediaJob as submitKieMediaJob } from "@apicity/kie";
@@ -74,10 +73,6 @@ export function createGoogle(options: Parameters<typeof google>[0]): ReturnType<
 
 export function createGoogleFlow(options: Parameters<typeof googleflow>[0]): ReturnType<typeof googleflow> {
   return capturedProvider("googleflow", (fetch) => googleflow({ ...options, fetch }), providerUsageFetch("googleflow", options.fetch));
-}
-
-export function createB2(options: Parameters<typeof b2>[0]): ReturnType<typeof b2> {
-  return capturedProvider("b2", (fetch) => b2({ ...options, fetch }), options?.fetch);
 }
 
 export function createX(options: Parameters<typeof x>[0]): ReturnType<typeof x> {

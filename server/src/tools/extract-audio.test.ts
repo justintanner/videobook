@@ -1,62 +1,42 @@
 import { describe, it, expect, afterEach, beforeEach, beforeAll, afterAll } from "vitest";
-import { mkdtemp, rm, stat, readFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, stat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "videobook-engine";
 import { createEngineForTest } from "../engine.js";
 import { createTestClient } from "../test-client.js";
-import { queue, waitForJob } from "../queue.js";
+import { waitForJob } from "../queue.js";
 import { probeVideo } from "../ffmpeg.js";
-import { COMMON_VIDEO_FIXTURES, copyVideoFixture } from "../test-media-fixtures.js";
+import { COMMON_VIDEO_FIXTURES, materializeVideoFixture } from "../test-media-fixtures.js";
+import { seedUploadedVideoBook } from "../fixtures/uploaded-video.js";
+import { testBudget } from "../test-budget.js";
 import type { Client } from "@modelcontextprotocol/client";
 
 type TextContent = Array<{ type: string; text: string }>;
 
-async function generateTestVideo(outputPath: string): Promise<void> {
-  await copyVideoFixture(COMMON_VIDEO_FIXTURES.extractAudio, outputPath);
-}
-
-async function generateVideoNoAudio(outputPath: string): Promise<void> {
-  await copyVideoFixture(COMMON_VIDEO_FIXTURES.extractAudioSilent, outputPath);
-}
-
-async function uploadVideo(
-  client: Client,
-  bookId: string,
-  videoPath: string,
-): Promise<{ assetId: string; path: string }> {
-  const data = (await readFile(videoPath)).toString("base64");
-  const result = await client.callTool({
-    name: "upload_file",
-    arguments: { book_id: bookId, filename: "original.mp4", data },
-  });
-  return JSON.parse((result.content as TextContent)[0].text);
-}
-
 describe("extract_audio tool", () => {
   let client: Client;
   let tempDir: string;
-  let videoPath: string;
+  let fixtureDir: string;
+  let assetId: string;
+  let bookId: string;
   let fs: Engine;
 
   beforeAll(async () => {
-    await queue.start();
-  });
+    fixtureDir = await mkdtemp(join(tmpdir(), "videocity-extract-audio-fixture-"));
+    const video = await materializeVideoFixture(COMMON_VIDEO_FIXTURES.extractAudio);
+    ({ assetId, bookId } = await seedUploadedVideoBook(fixtureDir, video));
+  }, testBudget(60_000));
 
   afterAll(async () => {
-    await queue.stop();
+    await rm(fixtureDir, { recursive: true, force: true, maxRetries: 3 });
   });
 
   beforeEach(async () => {
     tempDir = await mkdtemp(join(tmpdir(), "videocity-extract-audio-test-"));
-    videoPath = join(tempDir, "test-source.mp4");
-    await generateTestVideo(videoPath);
+    await cp(fixtureDir, tempDir, { recursive: true });
     fs = createEngineForTest(tempDir);
     client = await createTestClient(tempDir);
-    await client.callTool({
-      name: "create_project",
-      arguments: { book_id: "audio-proj" },
-    });
   });
 
   afterEach(async () => {
@@ -65,13 +45,11 @@ describe("extract_audio tool", () => {
   });
 
   it("extracts audio as a new audio asset", async () => {
-    const uploaded = await uploadVideo(client, "audio-proj", videoPath);
-
     const result = await client.callTool({
       name: "extract_audio",
       arguments: {
-        asset_id: uploaded.assetId,
-        book_id: "audio-proj",
+        asset_id: assetId,
+        book_id: bookId,
       },
     });
 
@@ -79,7 +57,7 @@ describe("extract_audio tool", () => {
     const parsed = JSON.parse((result.content as TextContent)[0].text);
     const audioArtifact = fs.artifacts.get(parsed.audio_asset_id);
     expect(audioArtifact.ok && audioArtifact.value.kind).toBe("audio");
-    expect(parsed.source_video).toBe(uploaded.assetId);
+    expect(parsed.source_video).toBe(assetId);
     expect(parsed.status).toBe("enqueued");
 
     await waitForJob(parsed.job_id);
@@ -87,7 +65,7 @@ describe("extract_audio tool", () => {
     // Verify the audio file exists and is non-empty
     const manifest = await client.callTool({
       name: "asset_manifest",
-      arguments: { asset_id: parsed.audio_asset_id, book_id: "audio-proj" },
+      arguments: { asset_id: parsed.audio_asset_id, book_id: bookId },
     });
     const manifestData = JSON.parse((manifest.content as TextContent)[0].text);
     const mp3File = manifestData.files.find((f: { name: string }) => f.name === "original.mp3");
@@ -108,7 +86,7 @@ describe("extract_audio tool", () => {
       name: "extract_audio",
       arguments: {
         asset_id: "vid-does-not-exist",
-        book_id: "audio-proj",
+        book_id: bookId,
       },
     });
 
@@ -119,7 +97,7 @@ describe("extract_audio tool", () => {
     const data = Buffer.from("fake-png-data").toString("base64");
     const uploadResult = await client.callTool({
       name: "upload_file",
-      arguments: { book_id: "audio-proj", filename: "photo.png", data },
+      arguments: { book_id: bookId, filename: "photo.png", data },
     });
     const uploaded = JSON.parse((uploadResult.content as TextContent)[0].text);
 
@@ -127,7 +105,7 @@ describe("extract_audio tool", () => {
       name: "extract_audio",
       arguments: {
         asset_id: uploaded.assetId,
-        book_id: "audio-proj",
+        book_id: bookId,
       },
     });
 
@@ -137,13 +115,11 @@ describe("extract_audio tool", () => {
   });
 
   it("returns error when video has no audio stream", async () => {
-    const noAudioPath = join(tempDir, "no-audio.mp4");
-    await generateVideoNoAudio(noAudioPath);
-
-    const data = (await readFile(noAudioPath)).toString("base64");
+    const noAudioPath = await materializeVideoFixture(COMMON_VIDEO_FIXTURES.extractAudioSilent);
+    const data = await readFile(noAudioPath, "base64");
     const uploadResult = await client.callTool({
       name: "upload_file",
-      arguments: { book_id: "audio-proj", filename: "original.mp4", data },
+      arguments: { book_id: bookId, filename: "original.mp4", data },
     });
     const uploaded = JSON.parse((uploadResult.content as TextContent)[0].text);
 
@@ -151,7 +127,7 @@ describe("extract_audio tool", () => {
       name: "extract_audio",
       arguments: {
         asset_id: uploaded.assetId,
-        book_id: "audio-proj",
+        book_id: bookId,
       },
     });
 
@@ -161,13 +137,11 @@ describe("extract_audio tool", () => {
   });
 
   it("writes native original metadata", async () => {
-    const uploaded = await uploadVideo(client, "audio-proj", videoPath);
-
     const result = await client.callTool({
       name: "extract_audio",
       arguments: {
-        asset_id: uploaded.assetId,
-        book_id: "audio-proj",
+        asset_id: assetId,
+        book_id: bookId,
       },
     });
 
@@ -180,62 +154,60 @@ describe("extract_audio tool", () => {
       duration: number;
     }>(parsed.audio_asset_id, "original");
     expect(origin.ok && origin.value.origin).toBe("extract_audio");
-    expect(origin.ok && origin.value.source_asset).toBe(uploaded.assetId);
+    expect(origin.ok && origin.value.source_asset).toBe(assetId);
     expect(origin.ok && typeof origin.value.duration).toBe("number");
     expect(origin.ok && origin.value.duration).toBeGreaterThan(0);
   });
 
   describe("destination mode", () => {
     it("preserves an existing destination lease when another extraction owns its lock", async () => {
-      const uploaded = await uploadVideo(client, "audio-proj", videoPath);
       await expect.poll(() => fs.jobs.queue.list().every((job) => ["done", "failed", "aborted"].includes(job.state))).toBe(true);
-      const manifest = await fs.files.manifest(uploaded.assetId);
+      const manifest = await fs.files.manifest(assetId);
       expect(manifest.ok).toBe(true);
       if (!manifest.ok) return;
-      const original = await fs.files.read(uploaded.assetId, "original.mp4");
-      const owner = fs.jobs.artifactWork.begin(uploaded.assetId, { kind: "extract", ownerKind: "job", durationMs: 120_000 });
+      const original = await fs.files.read(assetId, "original.mp4");
+      const owner = fs.jobs.artifactWork.begin(assetId, { kind: "extract", ownerKind: "job", durationMs: 120_000 });
       expect(owner).toBeTruthy();
       if (!owner) return;
       expect((await fs.jobs.locks.acquire(manifest.value.path, { durationMs: 120_000 })).ok).toBe(true);
-      const before = fs.jobs.artifactWork.read(uploaded.assetId);
+      const before = fs.jobs.artifactWork.read(assetId);
       try {
         const result = await client.callTool({ name: "extract_audio", arguments: {
-          asset_id: uploaded.assetId, book_id: "audio-proj",
-          destination: { asset_id: uploaded.assetId, filename: "locked.mp3" },
+          asset_id: assetId, book_id: bookId,
+          destination: { asset_id: assetId, filename: "locked.mp3" },
         } });
         expect(result.isError).toBe(true);
         expect((result.content as TextContent)[0].text).toContain("locked");
-        expect(fs.jobs.artifactWork.read(uploaded.assetId)).toEqual(before);
-        expect(await fs.files.read(uploaded.assetId, "original.mp4")).toEqual(original);
+        expect(fs.jobs.artifactWork.read(assetId)).toEqual(before);
+        expect(await fs.files.read(assetId, "original.mp4")).toEqual(original);
       } finally {
         fs.jobs.locks.release(manifest.value.path);
-        fs.jobs.artifactWork.complete(uploaded.assetId, owner.ownerId);
+        fs.jobs.artifactWork.complete(assetId, owner.ownerId);
       }
     });
 
     it("writes mp3 as a sibling file inside an existing asset", async () => {
-      const uploaded = await uploadVideo(client, "audio-proj", videoPath);
       // Use the source asset itself as destination — `original.mp4` is a
       // pre-existing file; the new sibling `s1.mp3` won't collide.
       const result = await client.callTool({
         name: "extract_audio",
         arguments: {
-          asset_id: uploaded.assetId,
-          book_id: "audio-proj",
-          destination: { asset_id: uploaded.assetId, filename: "s1.mp3" },
+          asset_id: assetId,
+          book_id: bookId,
+          destination: { asset_id: assetId, filename: "s1.mp3" },
         },
       });
 
       expect(result.isError).toBeFalsy();
       const parsed = JSON.parse((result.content as TextContent)[0].text);
       expect(parsed.status).toBe("completed");
-      expect(parsed.destination.asset_id).toBe(uploaded.assetId);
+      expect(parsed.destination.asset_id).toBe(assetId);
       expect(parsed.destination.filename).toBe("s1.mp3");
       expect(parsed.audio_asset_id).toBeUndefined();
 
       const manifest = await client.callTool({
         name: "asset_manifest",
-        arguments: { asset_id: uploaded.assetId, book_id: "audio-proj" },
+        arguments: { asset_id: assetId, book_id: bookId },
       });
       const manifestData = JSON.parse((manifest.content as TextContent)[0].text);
       const mp3 = (manifestData.files as Array<{ name: string }>).find((f) => f.name === "s1.mp3");
@@ -245,13 +217,12 @@ describe("extract_audio tool", () => {
     });
 
     it("rejects when destination filename already exists", async () => {
-      const uploaded = await uploadVideo(client, "audio-proj", videoPath);
       const result = await client.callTool({
         name: "extract_audio",
         arguments: {
-          asset_id: uploaded.assetId,
-          book_id: "audio-proj",
-          destination: { asset_id: uploaded.assetId, filename: "original.mp4" },
+          asset_id: assetId,
+          book_id: bookId,
+          destination: { asset_id: assetId, filename: "original.mp4" },
         },
       });
 
@@ -260,12 +231,11 @@ describe("extract_audio tool", () => {
     });
 
     it("rejects when destination asset does not exist", async () => {
-      const uploaded = await uploadVideo(client, "audio-proj", videoPath);
       const result = await client.callTool({
         name: "extract_audio",
         arguments: {
-          asset_id: uploaded.assetId,
-          book_id: "audio-proj",
+          asset_id: assetId,
+          book_id: bookId,
           destination: { asset_id: "vid-does-not-exist", filename: "s1.mp3" },
         },
       });
@@ -275,15 +245,12 @@ describe("extract_audio tool", () => {
     });
 
     it("clips to range when provided so per-scene mp3s stay short", async () => {
-      // generateTestVideo produces a 2s source. Clip the middle 0.5s and
-      // verify the resulting mp3 reflects that, not the full source length.
-      const uploaded = await uploadVideo(client, "audio-proj", videoPath);
       const result = await client.callTool({
         name: "extract_audio",
         arguments: {
-          asset_id: uploaded.assetId,
-          book_id: "audio-proj",
-          destination: { asset_id: uploaded.assetId, filename: "s1-range.mp3" },
+          asset_id: assetId,
+          book_id: bookId,
+          destination: { asset_id: assetId, filename: "s1-range.mp3" },
           range: { start_s: 0.5, duration_s: 0.5 },
         },
       });
@@ -292,7 +259,7 @@ describe("extract_audio tool", () => {
 
       const manifest = await client.callTool({
         name: "asset_manifest",
-        arguments: { asset_id: uploaded.assetId, book_id: "audio-proj" },
+        arguments: { asset_id: assetId, book_id: bookId },
       });
       const manifestData = JSON.parse((manifest.content as TextContent)[0].text);
       const mp3Path = join(manifestData.path, "s1-range.mp3");
