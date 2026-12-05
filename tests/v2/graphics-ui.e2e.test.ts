@@ -1161,11 +1161,11 @@ describe('graphics editor in the composer', () => {
 
     await panel().getByRole('button', { name: 'Save as default watermark', exact: true }).click()
     await expect.poll(() => panel().getByRole('status').textContent(), { timeout: testBudget(15_000) })
-      .toBe('Saved as the default X watermark (“X watermark”). Goal finishing and apply_watermark burn it from now on.')
+      .toBe('Saved as the default X watermark (“X watermark”). The apply_watermark tool burns it from now on.')
     expect((await readWatermark('x')).watermark).toMatchObject({ template_name: 'X watermark' })
-    await expect.poll(async () => (await panel().textContent()) ?? '').toContain('burn your saved X watermark, “X watermark”.')
+    await expect.poll(async () => (await panel().textContent()) ?? '').toContain('The apply_watermark tool burns your saved X watermark, “X watermark”.')
     await panel().getByRole('button', { name: 'Use the profile’s look', exact: true }).click()
-    await expect.poll(() => panel().getByRole('status').textContent(), { timeout: testBudget(15_000) }).toBe('Goal finishing and apply_watermark burn the X profile’s watermark again.')
+    await expect.poll(() => panel().getByRole('status').textContent(), { timeout: testBudget(15_000) }).toBe('The apply_watermark tool burns the X profile’s watermark again.')
     expect((await readWatermark('x')).watermark?.template_id).toBeNull()
 
     await platform('TikTok').click()

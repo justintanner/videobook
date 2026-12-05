@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Ellipsis, Flag, Layers2 } from 'lucide-react'
+import { Ellipsis, Layers2 } from 'lucide-react'
 import type { NotebookCellFamily } from '@/videobook/notebook-cell-types'
 import type { NotebookCellRole } from '@/videobook/notebook-cell-role'
 import type { CellStateFlag } from '@/videobook/cell-state-flag'
@@ -27,7 +27,6 @@ interface CellHeaderProps {
   icon: ReactNode
   onRoute: boolean
   draggableAddress: boolean
-  goalMark: string | null
   flag: CellStateFlag | null
   version: CellHeaderVersion | null
   action: ReactNode
@@ -53,16 +52,6 @@ function VersionCount({ version }: { version: CellHeaderVersion | null }) {
     >
       <Layers2 size={12} aria-hidden="true" />
       v{version.active}/{version.total}
-    </span>
-  )
-}
-
-function GoalMark({ mark }: { mark: string | null }) {
-  if (!mark) return null
-  return (
-    <span className="cell-goal-mark" title={`Goal ${mark}`}>
-      <Flag size={9} strokeWidth={2.4} aria-hidden="true" />
-      {mark.split(' · ')[0]}
     </span>
   )
 }
@@ -142,7 +131,6 @@ export function CellHeader({
   icon,
   onRoute,
   draggableAddress,
-  goalMark,
   flag,
   version,
   action,
@@ -154,7 +142,6 @@ export function CellHeader({
         {icon}
         <span className="cell-node-role-label">{role.label}</span>
       </span>
-      <GoalMark mark={goalMark} />
       <span className="cell-node-header-end">
         {action}
         <VersionCount version={version} />

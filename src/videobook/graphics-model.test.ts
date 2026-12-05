@@ -535,9 +535,9 @@ describe('graphics watermark mode', () => {
     expect(graphicsRenderQueuedMessage('new', { label: 'red light', address: null, watermark })).toMatch(/watermarked copy of red light/u)
     const saved = { template: { id: 'w1', name: 'TikTok watermark', updated_at: 'now' }, watermark: { platform: 'tiktok', template_id: 'w1' } }
     expect(graphicsTemplateMessage('save_watermark', saved, { platform: 'tiktok' }))
-      .toBe('Saved as the default TikTok watermark (“TikTok watermark”). Goal finishing and apply_watermark burn it from now on.')
+      .toBe('Saved as the default TikTok watermark (“TikTok watermark”). The apply_watermark tool burns it from now on.')
     expect(graphicsTemplateMessage('set_watermark_template', { watermark: { platform: 'x', template_id: null } }, { platform: 'x' }))
-      .toBe('Goal finishing and apply_watermark burn the X profile’s watermark again.')
+      .toBe('The apply_watermark tool burns the X profile’s watermark again.')
   })
 })
 

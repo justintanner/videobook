@@ -126,10 +126,9 @@ import {
   stripNotebookMentions,
 } from 'videobook-engine/notebook-mentions'
 import {
-  firstEmptyNotebookGridSlot,
   notebookCellOccupiedSlots,
 } from 'videobook-engine/notebook-grid'
-import { resolveGeneratedVideoArtifact, resolveNotebookCellArtifactId } from 'videobook-engine/notebook-media-artifact'
+import { resolveGeneratedVideoArtifact } from 'videobook-engine/notebook-media-artifact'
 import {
   adaptCommandArgs,
   applyInjectedCommandArgs,
@@ -340,8 +339,6 @@ import type {
 } from '@/videobook/command-plan'
 import { useLastWorkSlot } from '@/videobook/last-work-slot'
 import { useNotebookViewport } from '@/videobook/useNotebookViewport'
-import { composerGoal, goalGenerationMarks } from '@/videobook/goals'
-import { useVideoGoals } from '@/videobook/use-video-goals'
 import { exportValidationMessage, parseExportSequenceCommand } from '@/videobook/export-sequence-command'
 import { parseTrackAddCommand } from '@/videobook/track-add-command'
 import { resolvePlaySlot } from '@/videobook/play-command'
@@ -652,10 +649,6 @@ import {
   type NotebookSnapshot,
 } from '@/videobook/workspace-responses'
 import { CellNode, TimelineNode } from '@/components/videobook/NotebookCanvasNodes'
-import { GoalCellNode } from '@/components/videobook/GoalCellNode'
-import { GoalComposerStatus } from '@/components/videobook/GoalComposerStatus'
-import type { CharacterInputs } from '@/components/videobook/GoalCharacterReferences'
-import { GoalPanel, GoalPanelPlaceholder } from '@/components/videobook/GoalPanel'
 import {
   CellContextMenuContext,
   cellContextMenuId,
@@ -663,9 +656,6 @@ import {
   CellActionsContext,
   type CellActionsContextValue,
   GenerationCatalogContext,
-  GoalMarksContext,
-  GoalTileContext,
-  GoalMediaContext,
   MediaSlotContext,
   PrimaryCellContext,
   TimelineContext,
@@ -1014,7 +1004,7 @@ type WorkspaceActionSheetState = {
   reviewing?: boolean
 }
 type WorkspaceActionRun = WorkspaceActionResult & { close?: boolean }
-const nodeTypes = { cell: CellNode, timeline: TimelineNode, goal: GoalCellNode }
+const nodeTypes = { cell: CellNode, timeline: TimelineNode }
 const edgeTypes = { wired: WiredEdge }
 const flowProOptions = { hideAttribution: true }
 const notebookDefaultEdgeOptions = { selectable: false }
@@ -1551,33 +1541,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setNotice,
   })
 
-  const goalScope = useMemo(
-    () => bookId && notebook ? { bookId, notebookId: notebook.id } : null,
-    [bookId, notebook],
-  )
-  const {
-    goals: goalSnapshots,
-    events: goalEvents,
-    accept: acceptGoals,
-    refresh: refreshGoals,
-    act: actOnGoal,
-    writeTitle: writeGoalTitle,
-  } = useVideoGoals(call, goalScope)
-  const goalCellIds = useMemo(
-    () => new Set((notebook?.cells ?? []).filter((cell) => cell.type === 'goal').map((cell) => cell.id)),
-    [notebook],
-  )
-  const visibleGoals = useMemo(
-    () => goalSnapshots.filter((goal) => goalCellIds.has(goal.cellId)),
-    [goalCellIds, goalSnapshots],
-  )
-  const goalTiles = useMemo(
-    () => new Map(visibleGoals.map((goal) => [goal.cellId, goal] as const)),
-    [visibleGoals],
-  )
-  const goalMarks = useMemo(() => goalGenerationMarks(visibleGoals), [visibleGoals])
-  const activeComposerGoal = composerGoal(visibleGoals)
-
   const imageEditModels = useImageEditModels({
     callTool: call,
     ready: mcp.state === 'ready',
@@ -1939,8 +1902,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     refresh: async (isCurrent) => {
       if (mcp.state !== 'ready' || !notebook || activeMcpCallsRef.current.size > 0) return
       const fetchedAt = performance.now()
-      const listGoals = goalCellIds.size > 0 || goalSnapshots.length > 0
-      const [notebookResult, assetResult, jobResult, sequenceResult, goalResult] = await Promise.allSettled([
+      const [notebookResult, assetResult, jobResult, sequenceResult] = await Promise.allSettled([
         call('get_notebook', {
           book_id: bookId,
           notebook_id: notebook.id,
@@ -1955,14 +1917,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         notebook.cells.some((cell) => cell.type === 'timeline')
           ? call('get_primary_sequence', { book_id: bookId }, { background: true })
           : Promise.resolve(null),
-        listGoals
-          ? call('video_goal', { book_id: bookId, notebook_id: notebook.id, action: 'list' }, { background: true })
-          : Promise.resolve(null),
       ])
       if (!isCurrent() || activeMcpCallsRef.current.size > 0) return
-      if (goalResult.status === 'fulfilled' && goalResult.value) {
-        acceptGoals({ bookId, notebookId: notebook.id }, goalResult.value)
-      }
       if (fetchedAt < watchSnapshotClockRef.current) return
       if (notebookResult.status !== 'fulfilled'
         || assetResult.status !== 'fulfilled'
@@ -3653,51 +3609,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     saveValue(`videobook.active-notebook:${targetBookId}`, nextNotebook.id)
     applyNotebook(nextNotebook, nextAssets, nextJobs, targetBookId)
     resumeMediaProcessingWatches(targetBookId, nextNotebook, nextAssets)
-    if (nextNotebook.cells.some((cell) => cell.type === 'goal')) {
-      void refreshGoals({ bookId: targetBookId, notebookId: nextNotebook.id }).catch(() => undefined)
-    }
     return nextNotebook
-  }, [applyNotebook, call, refreshGoals, resumeMediaProcessingWatches])
-
-  const openGoalTile = (cellId: string) => {
-    showScreen('notebook')
-    openCellInspector(cellId)
-    revealNotebookCanvasCell(cellId)
-  }
-
-  const startGoal = async (brief = '', chat?: ChatExecution): Promise<ComposerOutcome> => {
-    if (!bookId || !notebook) return { ok: false, message: 'Open a notebook first.' }
-    if (!brief) {
-      if (!activeComposerGoal) {
-        return { ok: false, message: 'Describe the short, for example /goal he waits for a bus in the rain' }
-      }
-      openGoalTile(activeComposerGoal.cellId)
-      return { ok: true, message: `Opened goal ${activeComposerGoal.address ?? ''}`.trim() }
-    }
-    const scope = { bookId, notebookId: notebook.id }
-    const goal = await actOnGoal(scope, { action: 'create', brief, request_id: uuidv7() }, chat)
-    if (watchScopeRef.current.bookId !== scope.bookId || watchScopeRef.current.notebookId !== scope.notebookId || chat?.isCurrent() === false) {
-      return { ok: true, message: 'Goal saved in its notebook.' }
-    }
-    await refreshBookData(scope.bookId, scope.notebookId, undefined, chat)
-    presentCreatedCells([goal.cellId], chat)
-    openGoalTile(goal.cellId)
-    const where = goal.address ?? 'a new tile'
-    return { ok: true, message: goal.status === 'planning' ? `Planning your short in ${where}` : `Your short in ${where} is ready to review` }
-  }
-
-  const runGoalAction = async (args: Record<string, unknown>) => {
-    if (!goalScope) throw new Error('Open the goal notebook first.')
-    const scope = goalScope
-    const goal = await actOnGoal(scope, args)
-    if (args.action !== 'approve' && args.action !== 'regenerate' && args.action !== 'revise' && args.action !== 'retry') return goal
-    const before = notebook
-    const refreshed = await refreshBookData(scope.bookId, scope.notebookId)
-    if (watchScopeRef.current.bookId === scope.bookId && watchScopeRef.current.notebookId === scope.notebookId) {
-      presentCreatedCells(notebookCreatedCellIds(before, refreshed))
-    }
-    return goal
-  }
+  }, [applyNotebook, call, resumeMediaProcessingWatches])
 
   const updateFullscreenSubjectMap = useCallback((
     key: string,
@@ -8425,7 +8338,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       const commandToken = canonicalCommandToken(commands, rawCommandToken)
       const rest = restParts.join(' ')
       if (commandToken === '/download' && /^https?:\/\//iu.test(restParts[0] ?? '')) return await executeCommand(`/import ${rest}`, context, chat)
-      if (commandToken === '/goal') return await startGoal(rest, chat)
       if (commandToken.toLowerCase() === '/actions') {
         await openWorkspaceActions(undefined, undefined, rest, undefined, chat)
         return { ok: true, message: 'Actions opened' }
@@ -9252,7 +9164,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     : null
   const contextMenuGenerationTypesFor = (
     sourceCellIds: readonly string[],
-  ): ContextMenuGenerationCellType[] => notebook && contextMenuCell && contextMenuCell.type !== 'goal'
+  ): ContextMenuGenerationCellType[] => notebook && contextMenuCell
     ? (['generate_video', 'generate_image'] as const).filter((cellType) => {
         try {
           planContextMenuGeneration({
@@ -9311,7 +9223,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
     contextMenuActions.push({
       id: 'inspect',
-      label: contextMenuCell.type === 'goal' ? 'Open goal' : 'Edit cell',
+      label: 'Edit cell',
       icon: 'inspect',
     })
     if (contextMenuRunAction) {
@@ -10458,64 +10370,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       {mediaLibraryContent}
     </div>
   ) : null
-  const selectedGoal = selectedNotebookCell?.type === 'goal' ? goalTiles.get(selectedNotebookCell.id) ?? null : null
-  const characterInputs: CharacterInputs | undefined = selectedGoal && !selectedGoal.legacy && selectedGoal.shortPlan?.version === 5 && selectedGoal.shortPlan.remix && notebook ? {
-    images: notebook.cells.flatMap(cell => {
-      const id = resolveNotebookCellArtifactId(notebook, cell)
-      const asset = id && assetById.get(id)
-      if (!asset || asset.type !== 'image' || !asset.objectHash) return []
-      return [{ kind: 'image', artifactId: asset.artifactId, cellId: cell.id, address: notebookGridTag(cell.slot), label: asset.label, objectHash: asset.objectHash }]
-    }),
-    importFiles: async (files, add) => {
-      if (!bookId || !notebook) throw new Error('Open a notebook to add character images.')
-      const scope = { bookId, notebookId: notebook.id }
-      const current = () => watchScopeRef.current.bookId === bookId && watchScopeRef.current.notebookId === notebook.id
-      const occupied = [...notebookOccupiedSlots]
-      const cells = new Map(notebook.cells.flatMap(cell => cell.outputArtifactId ? [[cell.outputArtifactId, cell.id] as const] : []))
-      try {
-        for (const file of files) {
-          if (!current()) break
-          const { artifactRef } = await resolveMediaFileArtifact(file, 'image')
-          let cellId = cells.get(artifactRef)
-          if (!cellId) {
-            const slot = firstEmptyNotebookGridSlot(occupied)
-            cellId = await attachArtifactToNewMediaCell(scope, artifactRef, 'image', slot, false)
-            occupied.push(slot)
-            cells.set(artifactRef, cellId)
-          }
-          add({ cellId, artifactId: artifactRef })
-        }
-      } finally {
-        await refreshBookData(bookId, notebook.id, current)
-      }
-    },
-  } : undefined
-  const goalDockContent = !timelinePreviewOpen && selectedNotebookCell?.type === 'goal' ? (
-    selectedGoal ? (
-      <GoalPanel
-        key={selectedGoal.goalId}
-        goal={selectedGoal}
-        characterInputs={characterInputs}
-        connected={mcp.state === 'ready'}
-        onAction={runGoalAction}
-        onWriteTitle={() => writeGoalTitle(selectedGoal.goalId)}
-        onSelectCell={openCellInspector}
-        resolveAsset={(artifactId) => assetById.get(artifactId) ?? null}
-        onPreviewCell={(cellId) => {
-          const cell = notebook?.cells.find((candidate) => candidate.id === cellId)
-          const asset = cell?.outputArtifactId ? assetById.get(cell.outputArtifactId) : null
-          if (cell && asset) openMediaFullscreen(cell, asset)
-        }}
-      />
-    ) : <GoalPanelPlaceholder />
-  ) : null
   const inputFocusBackCellId = selectedNotebookCell
     ? inputFocusBackTarget(inputFocusTrail, selectedNotebookCell.id)
     : null
   const inputFocusBackCell = inputFocusBackCellId
     ? notebook?.cells.find((candidate) => candidate.id === inputFocusBackCellId) ?? null
     : null
-  const notebookDockContent = libraryDockContent ?? goalDockContent ?? (!timelinePreviewOpen && selectedCell && selectedNotebookCell && selectedNotebookCell.type !== 'timeline' ? (
+  const notebookDockContent = libraryDockContent ?? (!timelinePreviewOpen && selectedCell && selectedNotebookCell && selectedNotebookCell.type !== 'timeline' ? (
     <div
       className={[
         'composer-notebook-dock',
@@ -10806,9 +10667,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           <PrimaryCellContext.Provider value={selectedCellId}>
                             <GenerationCatalogContext.Provider value={generationCatalogByModel}>
                               <CellContextMenuContext.Provider value={cellContextMenuContextValue}>
-                                <GoalTileContext.Provider value={goalTiles}>
-                                <GoalMediaContext.Provider value={assetById}>
-                                <GoalMarksContext.Provider value={goalMarks}>
                                 <ReactFlow<CanvasNode, NotebookFlowEdge>
                           className={`notebook-flow${selectedCellId ? '' : ' notebook-flow-at-rest'}${movingCellId ? ' notebook-flow-moving' : ''}`}
                       nodes={canvasPresentationNodes}
@@ -10996,9 +10854,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               />
                             )}
                                 </ReactFlow>
-                                </GoalMarksContext.Provider>
-                                </GoalMediaContext.Provider>
-                                </GoalTileContext.Provider>
                               </CellContextMenuContext.Provider>
                             </GenerationCatalogContext.Provider>
                           </PrimaryCellContext.Provider>
@@ -11179,7 +11034,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
       <CommandComposer
         chatTurns={chatTurns}
-        goalEvents={goalEvents}
         previewTurnId={previewTurnId}
         connected={mcp.state === 'ready' && online}
         onBeginTurn={beginComposerTurn}
@@ -11190,13 +11044,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         onDockOpenChange={setComposerDockOpen}
         contextualContent={notebookDockContent}
         contextualHasHeader={Boolean(notebookDockContent)}
-        goalStatus={activeComposerGoal ? (
-          <GoalComposerStatus
-            goal={activeComposerGoal}
-            disabled={mcp.state !== 'ready'}
-            onOpen={() => openGoalTile(activeComposerGoal.cellId)}
-          />
-        ) : null}
         commands={composerCommands}
         references={composerReferenceMap}
         actions={workspaceActions}

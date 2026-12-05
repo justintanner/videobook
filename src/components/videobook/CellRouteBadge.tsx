@@ -4,7 +4,6 @@ import {
   AudioLines,
   Circle,
   Diamond,
-  Flag,
   Play,
   Sparkle,
 } from 'lucide-react'
@@ -21,7 +20,6 @@ function RouteFamilyIcon({ family }: { family: NotebookCellFamily }) {
   if (family === 'video') return <Play fill="currentColor" strokeWidth={0} />
   if (family === 'image') return <Diamond fill="currentColor" strokeWidth={0} />
   if (family === 'audio') return <AudioLines strokeWidth={2.6} />
-  if (family === 'goal') return <Flag fill="currentColor" strokeWidth={2} />
   return <Circle fill="currentColor" strokeWidth={0} />
 }
 

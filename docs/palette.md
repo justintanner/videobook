@@ -38,7 +38,6 @@ Each accent has one meaning. On the notebook board a medium keeps its color on c
 | Cyan `--cyan` | `#63c7d8` | `#a3e3ee` | Video, references and addresses in the dock |
 | Amber | `#f4b740` | `#f7cb6e` | Images, attention, warnings |
 | Violet | `#b794ff` | `#d2bcff` | Audio |
-| Lavender | `#b9a9f2` | `#c9bdf7` | Goals |
 | Pink | `#e58ac2` | `#f0b3d8` | Review, snap guides |
 | Red `--danger` | `#f07e7e` | `#f5a3a3` | Errors and destructive actions |
 

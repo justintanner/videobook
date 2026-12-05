@@ -214,9 +214,9 @@ export function notebookNodes(document: NotebookDocument): Array<Node<NotebookCe
     const takeCount = takeCounts.get(cell.id)
     return {
       id: cell.id,
-      type: cell.type === 'timeline' || cell.type === 'goal' ? cell.type : 'cell',
+      type: cell.type === 'timeline' ? 'timeline' : 'cell',
       ...(cell.type === 'timeline' ? { dragHandle: '.notebook-timeline-header', connectable: false } : {}),
-      ...(['goal', 'post'].includes(cell.type) ? { connectable: false } : {}),
+      ...(cell.type === 'post' ? { connectable: false } : {}),
       position: notebookGridPosition(cell.slot),
       data: {
         kind: cell.type,

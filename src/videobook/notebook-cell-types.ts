@@ -41,30 +41,24 @@ const mediaPresentationCellTypes = new Set<string>([
 
 const mediaWorkCellTypes = new Set<string>(mediaWorkCellTypeValues)
 
-export type NotebookCellFamily = 'audio' | 'data' | 'gen' | 'goal' | 'image' | 'video'
+export type NotebookCellFamily = 'audio' | 'data' | 'gen' | 'image' | 'video'
 
-const cellFamilyByType: Record<NotebookCellType, NotebookCellFamily> = {
-  analysis: 'data',
-  analyze: 'data',
+const cellFamilyByType: Partial<Record<NotebookCellType, NotebookCellFamily>> = {
   audio: 'audio',
-  character: 'data',
   concat: 'video',
   extract_audio: 'audio',
   generate_audio: 'gen',
   generate_image: 'gen',
   generate_video: 'gen',
-  goal: 'goal',
   image: 'image',
-  post: 'data',
   prompt: 'gen',
   splice: 'video',
-  timeline: 'data',
   split_video: 'video',
   video: 'video',
 }
 
 export function notebookCellFamily(type: NotebookCellType): NotebookCellFamily {
-  return cellFamilyByType[type]
+  return cellFamilyByType[type] ?? 'data'
 }
 
 export function isNotebookGenerationCellType(

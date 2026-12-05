@@ -44,7 +44,7 @@ describe('cell route badges', () => {
     const many = renderToStaticMarkup(createElement(CellRouteBadge, {
       direction: 'outgoing',
       badge: notebookOutgoingRouteBadge([
-        { address: '@b1', tokens: [], type: 'goal' },
+        { address: '@b1', tokens: [], type: 'image' },
         { address: '@b2', tokens: ['image1'], type: 'generate_image' },
       ]),
     }))
@@ -55,7 +55,7 @@ describe('cell route badges', () => {
 
     expect(many).toContain('cell-route-arrow')
     expect(many).not.toContain('data-tone')
-    expect(many).toContain('data-family="goal"><span class="cell-route-address">b1</span></span>')
+    expect(many).toContain('data-family="image"><span class="cell-route-address">b1</span></span>')
     expect(many).toContain('data-family="gen"><span class="cell-route-address">b2</span></span>')
     expect(single).toContain('data-family="gen"><span class="cell-route-address">b4</span></span>')
     expect(single).not.toContain('cell-route-slot')

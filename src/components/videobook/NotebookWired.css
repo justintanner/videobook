@@ -344,20 +344,6 @@
   box-shadow: 0 0 0 calc(2.5px * var(--s)) rgba(114, 231, 170, 0.16);
 }
 
-.notebook-flow .cell-goal-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 calc(5px * var(--s));
-  border-radius: 4px;
-  color: #c9bdf7;
-  background: rgba(185, 169, 242, 0.14);
-  font-family: 'Videobook Tile Mono', 'JetBrains Mono', ui-monospace, monospace;
-  font-size: calc(10px * var(--s));
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .notebook-flow .cell-node-header .cell-version-count {
   min-width: 0;
   height: calc(18px * var(--s));

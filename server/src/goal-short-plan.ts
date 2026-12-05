@@ -175,7 +175,7 @@ const rulesSchema = z.object({
   silence: z.string().trim().min(1),
 }).strict();
 
-export const SHORT_FINISH_TITLE_LIMITS = {
+const SHORT_FINISH_TITLE_LIMITS = {
   headline: { name: "The burned title", characters: MAX_GRAPHICS_TEXT_LENGTH, lines: 3 },
   secondary: { name: "The English line", characters: MAX_GRAPHICS_TEXT_LENGTH, lines: 2 },
 } as const;

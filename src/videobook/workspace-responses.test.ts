@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { asJobs } from './workspace-responses'
+import { asJobs, asNotebook } from './workspace-responses'
+
+describe('asNotebook', () => {
+  it('keeps output cells and their connections when an older server returns a goal', () => {
+    const snapshot = asNotebook({
+      id: 'book-notebook', name: 'Short', createdAt: '2026-01-01T00:00:00Z',
+      cells: [
+        { id: 'brief', type: 'goal', slot: { row: 0, column: 0 } },
+        { id: 'clip', type: 'video', slot: { row: 1, column: 0 } },
+        { id: 'post', type: 'post', slot: { row: 2, column: 0 } },
+      ],
+      edges: [
+        { id: 'generated', source: 'brief', target: 'clip', targetInput: 'video1' },
+        { id: 'reference', source: 'clip', target: 'brief', targetInput: 'video1' },
+        { id: 'posted', source: 'clip', target: 'post', targetInput: 'video1' },
+      ],
+    })
+    expect(snapshot?.cells.map(cell => cell.id)).toEqual(['clip', 'post'])
+    expect(snapshot?.edges.map(edge => edge.id)).toEqual(['posted'])
+  })
+})
 
 describe('asJobs', () => {
   it('keeps the usage totals list_jobs attaches to a job and drops malformed ones', () => {
