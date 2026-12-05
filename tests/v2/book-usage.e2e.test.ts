@@ -15,6 +15,7 @@ import { scopedBookEngine } from '../../server/src/book-context'
 import { testBudget } from '../../server/src/test-budget'
 import { availablePort, startProcess, stopProcess, waitForHttp, toolCalls, requestBody } from './e2e-harness'
 import type { StartedProcess } from './e2e-harness'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const FAL_AVERAGE_WARNING = "fal pricing estimate for 'minimax/h3-max/extend-video' is fal's historical average per call x 1; it ignores this request's payload"
 const COST_VIEWPORTS = [[1474, 810], [1280, 720], [1024, 600]] as const
@@ -127,8 +128,8 @@ describe('book usage counter in the real browser', () => {
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Missing MCP port')
     appUrl = `http://127.0.0.1:${await availablePort()}`
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', new URL(appUrl).port, '--strictPort'], {
-      ...process.env, VIDEOBOOK_SERVER_URL: `http://127.0.0.1:${address.port}`, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+    vite = startProcess(await browserPreviewArgs(new URL(appUrl).port), {
+      ...process.env, VIDEOBOOK_SERVER_URL: `http://127.0.0.1:${address.port}`,
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })

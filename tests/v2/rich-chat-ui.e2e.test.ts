@@ -12,6 +12,7 @@ import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { ObservedToolCall, StartedProcess } from './e2e-harness.js'
 import { testBudget } from '../../server/src/test-budget.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -73,7 +74,7 @@ describe('rich chat references with real notebook media', () => {
       ...process.env, ...Object.fromEntries(MANAGED_ENV_KEYS.map(key => [key, ''])),
       PORT: String(mcpPort), VIDEOBOOK_LIBRARY_DIR: join(rootDir, 'books'),
       VIDEOBOOK_APP_STATE_PATH: join(rootDir, 'runtime/app-state.json'),
-      VIDEOBOOK_ENV_PATH: join(rootDir, '.env'), VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+      VIDEOBOOK_ENV_PATH: join(rootDir, '.env'),
     }
     await writeFile(env.VIDEOBOOK_ENV_PATH, '')
     server = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)
@@ -106,7 +107,7 @@ describe('rich chat references with real notebook media', () => {
     const secondNotebookId = String(record(Array.isArray(secondNotebooks) ? secondNotebooks[0] : null)?.id)
     secondImageId = String(record(await call('upload_file', { book_id: secondBookId, filename: 'other.png', data: imageData }))?.assetId)
     await call('create_notebook_cell', { book_id: secondBookId, notebook_id: secondNotebookId, cell: { type: 'image', slot: { row: 0, column: 0 }, output_artifact_id: secondImageId } })
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], { ...env, VIDEOBOOK_SERVER_URL: origin })
+    vite = startProcess(await browserPreviewArgs(vitePort), { ...env, VIDEOBOOK_SERVER_URL: origin })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
   }, 60_000)

@@ -13,6 +13,7 @@ import { registerMediaProbe } from '../../server/src/notebook-media-ops.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { availablePort, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
 type PostWire = { id: string; address: string; definition: { caption: string } }
@@ -95,7 +96,7 @@ describe('Post delivery review in the chat composer', () => {
     post = (await call<{ post: PostWire }>('post', { to: 'draft', notebook_id: notebookId, source_cell_id: sourceCellId, platform: 'tiktok', text: 'Draft caption' })).post
     const vitePort = await availablePort()
     const appUrl = `http://127.0.0.1:${vitePort}`
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], { ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0' })
+    vite = startProcess(await browserPreviewArgs(vitePort), { ...env, VIDEOBOOK_SERVER_URL: origin })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })

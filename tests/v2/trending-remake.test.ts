@@ -22,6 +22,7 @@ import { configureProviderEndpoints } from "../../server/src/media/endpoints.js"
 import { listPosts } from "../../server/src/posts/post-store.js";
 import { configureProviderPollDriverForTests, enqueueOptions, pauseBookQueueForTests, queue, resetProviderPollDriverForTests, setEngineRoot, setProviderPollTickHookForTests } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
+import { copyVideoFixture } from "../../server/src/test-media-fixtures.js";
 import { redirectFalStorage } from "../../server/src/test-short-stub.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { declinesTranscription } from "../../server/src/transcript-components.js";
@@ -253,18 +254,10 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
   return stub;
 }
 
-async function makeTestMp4(dir: string, name: string, durationSec: number, color: string, fps = 12): Promise<Buffer> {
-  const path = join(dir, `${name}.mp4`);
-  await runFfmpeg([
-    "-y",
-    "-f", "lavfi", "-i", `color=c=${color}:s=144x256:r=${fps}:d=${durationSec}`,
-    "-f", "lavfi", "-i", `anullsrc=r=44100:cl=mono:d=${durationSec}`,
-    "-shortest",
-    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "64k",
-    "-movflags", "+faststart",
-    path,
-  ]);
+async function solidClip(path: string, durationSec: number, color: string, fps = 4): Promise<Buffer> {
+  await copyVideoFixture({
+    width: 144, height: 256, durationSec, fps, source: "color", color, audio: { frequency: 0 },
+  }, path);
   return readFile(path);
 }
 
@@ -350,9 +343,9 @@ describe("trending nightly HeyGen remake", () => {
   beforeAll(async () => {
     fixturesDir = await mkdtemp(join(tmpdir(), "trending-remake-fixtures-"));
     [media15, media21, output15, characterPng] = await Promise.all([
-      makeTestMp4(fixturesDir, "clip15", 15, "navy"),
-      makeTestMp4(fixturesDir, "clip21", 21, "teal", 21),
-      makeTestMp4(fixturesDir, "output15", 15, "olive"),
+      solidClip(join(fixturesDir, "clip15.mp4"), 15, "navy"),
+      solidClip(join(fixturesDir, "clip21.mp4"), 21, "teal", 21),
+      solidClip(join(fixturesDir, "output15.mp4"), 15, "olive"),
       makeTestPng(),
     ]);
     stub = await startProviderStub({ output15, broken: Buffer.from("unplayable output") });

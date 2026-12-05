@@ -15,6 +15,7 @@ import type { StartedProcess } from './e2e-harness.js'
 import type { WorkspaceActionCatalog } from '../../server/src/workspace-action-contract.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { testBudget } from '../../server/src/test-budget.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -128,8 +129,8 @@ describe('workspace action launcher with real endpoints', () => {
     await call('create_notebook_cell', { notebook_id: notebookId, cell: { type: 'video', slot: { row: 0, column: 0 }, output_artifact_id: videoId } })
     await call('create_notebook_cell', { notebook_id: notebookId, cell: { type: 'image', slot: { row: 0, column: 1 }, output_artifact_id: imageId } })
     catalog = await call('list_workspace_actions', { detail: 'full' }) as WorkspaceActionCatalog
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
-      ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+    vite = startProcess(await browserPreviewArgs(vitePort), {
+      ...env, VIDEOBOOK_SERVER_URL: origin,
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
@@ -936,8 +937,8 @@ describe('built-in sound preview and apply without provider credentials', () => 
         return assets.find(asset => asset.artifact_id === assetId)?.status
       }
       await expect.poll(status, { timeout: testBudget(60_000) }).toBe('ready')
-      localVite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
-        ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+      localVite = startProcess(await browserPreviewArgs(vitePort), {
+        ...env, VIDEOBOOK_SERVER_URL: origin,
       })
       await waitForHttp(appUrl, localVite, 200)
       localBrowser = await chromium.launch({ headless: true })
@@ -1046,8 +1047,8 @@ describe('local zoom picked on the Actions sheet preview', () => {
         return assets.find(asset => asset.artifact_id === assetId)?.status
       }
       await expect.poll(status, { timeout: testBudget(60_000) }).toBe('ready')
-      localVite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
-        ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+      localVite = startProcess(await browserPreviewArgs(vitePort), {
+        ...env, VIDEOBOOK_SERVER_URL: origin,
       })
       await waitForHttp(appUrl, localVite, 200)
       localBrowser = await chromium.launch({ headless: true })

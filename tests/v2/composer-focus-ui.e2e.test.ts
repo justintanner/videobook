@@ -19,6 +19,7 @@ import {
   waitForHttp,
 } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -149,14 +150,9 @@ describe('composer focus through real workspace interactions', () => {
       cell: { type: 'generate_image', slot: { row: 0, column: 1 }, prompt: 'A red cube' },
     }))
     generationCellId = String(generation?.id ?? '')
-    vite = startProcess([
-      'node_modules/vite/bin/vite.js', '--host', '127.0.0.1',
-      '--port', String(vitePort), '--strictPort',
-    ], {
+    vite = startProcess(await browserPreviewArgs(vitePort), {
       ...env,
       VIDEOBOOK_SERVER_URL: origin,
-      VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'),
-      VIDEOBOOK_VITE_HMR: '0',
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
@@ -510,14 +506,19 @@ describe('composer focus through real workspace interactions', () => {
           const audioBox = audio?.getBoundingClientRect()
           const waveformBox = waveform?.getBoundingClientRect()
           const rowStyle = getComputedStyle(row)
-          const rowHeight = row.clientHeight - parseFloat(rowStyle.paddingTop)
-            - parseFloat(rowStyle.paddingBottom)
           const stacked = rowStyle.gridTemplateColumns.trim().split(/\s+/).length === 1
+          const headerHeight = header.getBoundingClientRect().height
+          const padding = parseFloat(rowStyle.paddingTop) + parseFloat(rowStyle.paddingBottom)
+          const dockContentHeight = box.height - headerHeight - padding
+          const availableHeight = stacked ? dockContentHeight : row.clientHeight - padding
+          const inputCard = row.querySelector('.inspector-input-focus')?.getBoundingClientRect()
           return {
             clipped: wrapper.scrollHeight > wrapper.clientHeight + 1,
             oversized: box.height > 360.5,
-            previewFits: audio || stacked ? previewBox.height <= rowHeight + 1
-              : Math.abs(previewBox.height - rowHeight) <= 1,
+            previewFits: audio || stacked ? previewBox.height > 0 && previewBox.height <= availableHeight + 1
+              : Math.abs(previewBox.height - availableHeight) <= 1,
+            inputCardFits: !inputCard || innerWidth < 1024
+              || Math.abs(inputCard.height - Math.max(60, (dockContentHeight - 8) / 2)) <= 1,
             audioFits: !audioBox || Boolean(waveformBox
               && waveformBox.top >= previewBox.top
               && waveformBox.bottom <= audioBox.top
@@ -528,7 +529,7 @@ describe('composer focus through real workspace interactions', () => {
               || Boolean((audio || stacked) && actionBox.top >= previewBox.bottom),
             actionsReachable: (actionBox.top >= box.top && actionBox.bottom <= box.bottom)
               || isScrolledWithinDock(actions, element),
-            headerHeight: Math.round(header.getBoundingClientRect().height),
+            headerHeight: Math.round(headerHeight),
             headerToken: Math.round(parseFloat(getComputedStyle(element).getPropertyValue('--dock-header-h'))),
             horizontalOverflow: metadata.scrollWidth > metadata.clientWidth + 1,
           }
@@ -536,6 +537,7 @@ describe('composer focus through real workspace interactions', () => {
           clipped: false,
           oversized: false,
           previewFits: true,
+          inputCardFits: true,
           audioFits: true,
           actionsOutsidePreview: true,
           actionsReachable: true,
@@ -565,9 +567,6 @@ describe('composer focus through real workspace interactions', () => {
           expect(firstThumb!.height).toBeGreaterThan(40)
           expect(secondThumb!.height).toBeGreaterThan(40)
           if (viewport.width >= 1024) {
-            const previewHeight = (await dock.locator('.inspector-cell-preview').boundingBox())!.height
-            const card = (await dock.locator('.inspector-input-focus').first().boundingBox())!
-            expect(card.height).toBeCloseTo(Math.max(60, (previewHeight - 8) / 2), 0)
             expect(secondThumb!.x).toBeCloseTo(firstThumb!.x, 1)
             expect(secondThumb!.y).toBeGreaterThanOrEqual(firstThumb!.y + firstThumb!.height)
           }

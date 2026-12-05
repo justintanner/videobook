@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { readFile } from "node:fs/promises";
 import sharp from "sharp";
-import { probeImage, cropToFill, cropRegion } from "./image.js";
+import { probeImage, cropToFill, cropRegion, decodeHeicToPng } from "./image.js";
 
 async function createTestPng(width: number, height: number): Promise<Buffer> {
   return sharp({
@@ -23,35 +24,25 @@ describe("image utilities", () => {
     expect(result.height).toBe(20);
   });
 
-  it("cropToFill returns a buffer with target dimensions", async () => {
-    const buf = await createTestPng(100, 200);
-    const cropped = await cropToFill(buf, 50, 50);
+  it.each([
+    [100, 200, 50, 50],
+    [80, 60, 30, 20],
+    [10, 10, 50, 30],
+  ])("crops %ix%i to a %ix%i JPEG", async (width, height, targetWidth, targetHeight) => {
+    const cropped = await cropToFill(await createTestPng(width, height), targetWidth, targetHeight);
     expect(Buffer.isBuffer(cropped)).toBe(true);
-    expect(cropped.length).toBeGreaterThan(0);
+    expect(await sharp(cropped).metadata()).toMatchObject({ format: "jpeg", width: targetWidth, height: targetHeight });
   });
 
-  it("probeImage on cropToFill result returns target dimensions", async () => {
-    const buf = await createTestPng(100, 200);
-    const cropped = await cropToFill(buf, 50, 50);
-    const result = await probeImage(cropped);
-    expect(result.width).toBe(50);
-    expect(result.height).toBe(50);
-  });
-
-  it("cropToFill handles non-square targets", async () => {
-    const buf = await createTestPng(80, 60);
-    const cropped = await cropToFill(buf, 30, 20);
-    const result = await probeImage(cropped);
-    expect(result.width).toBe(30);
-    expect(result.height).toBe(20);
-  });
-
-  it("cropToFill with upscale target", async () => {
-    const buf = await createTestPng(10, 10);
-    const cropped = await cropToFill(buf, 50, 30);
-    const result = await probeImage(cropped);
-    expect(result.width).toBe(50);
-    expect(result.height).toBe(30);
+  it("decodes the HEIC portrait to PNG and rejects corrupt input", async () => {
+    const file = await readFile(new URL("../../tests/fixtures/images/portrait.heic", import.meta.url));
+    const png = await decodeHeicToPng(file);
+    expect(await sharp(png).metadata()).toMatchObject({ format: "png", width: 64, height: 96 });
+    const pixels = await sharp(png).removeAlpha().raw().toBuffer();
+    expect(pixels[0]).toBeGreaterThan(240);
+    expect(pixels[2]).toBeLessThan(15);
+    expect(pixels.at(-1)).toBeGreaterThan(240);
+    await expect(decodeHeicToPng(Buffer.from("broken HEIC"))).rejects.toThrow();
   });
 
   it("cropRegion extracts normalized rect and resizes to target", async () => {

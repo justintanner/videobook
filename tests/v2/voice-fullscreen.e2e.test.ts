@@ -12,6 +12,7 @@ import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { XaiRealtimeEndpoint } from '../../server/src/tools/xai-realtime-endpoint.js'
 import { availablePort, resultValue, startProcess, stopProcess, waitForHttp } from './e2e-harness'
 import type { StartedProcess } from './e2e-harness'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const execFileAsync = promisify(execFile)
 const MCP_ROUNDTRIP_MS = 15_000
@@ -100,8 +101,8 @@ describe('voice opens a cell fullscreen in the real browser', () => {
     imageArtifactId = await uploadToCell('image', 'voice-image.png', image, 6)
     const silencePath = join(root, 'silence.wav')
     await execFileAsync(FFMPEG, ['-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=mono', '-t', '5', silencePath])
-    const vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', new URL(appUrl).port, '--strictPort'], {
-      ...process.env, VIDEOBOOK_SERVER_URL: serverUrl, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+    const vite = startProcess(await browserPreviewArgs(new URL(appUrl).port), {
+      ...process.env, VIDEOBOOK_SERVER_URL: serverUrl,
     })
     processes.push(vite)
     await waitForHttp(appUrl, vite, 200)

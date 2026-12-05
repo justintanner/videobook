@@ -45,8 +45,10 @@
     "test:clean-install": "npm run test:pack-install --",
     "pretest:e2e": "playwright install chromium",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:voice:live": "VIDEOBOOK_RUN_VOICE_LIVE=1 vitest run --config vitest.voice.config.ts",
-    "test:image-edit:live": "vitest run --config vitest.image-edit-live.config.ts",
+    "test:models": "vitest run --config vitest.models.config.ts",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "test:voice:live": "vitest run --config vitest.live.config.ts tests/v2/voice-chat.live.test.ts",
+    "test:image-edit:live": "vitest run --config vitest.live.config.ts server/src/jobs/_image-edit-adapter.live.test.ts",
     "test:watch": "vitest"
   },
   "dependencies": {

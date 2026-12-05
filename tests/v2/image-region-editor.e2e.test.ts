@@ -23,6 +23,7 @@ import { failPendingTaskAndLog } from '../../server/src/jobs/task-failure.js'
 import { abortActiveBookJobsForTests, pauseBookQueueForTests, queue, setEngineRoot } from '../../server/src/queue.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { ObservedToolCall, StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 describe('drawn region image editor through real MCP', () => {
   let rootDir = ''
@@ -106,11 +107,9 @@ describe('drawn region image editor through real MCP', () => {
       }))
       if (column === 0) sourceCellId = String(cell?.id ?? '')
     }
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
+    vite = startProcess(await browserPreviewArgs(vitePort), {
       ...env,
       VIDEOBOOK_SERVER_URL: origin,
-      VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'),
-      VIDEOBOOK_VITE_HMR: '0',
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })

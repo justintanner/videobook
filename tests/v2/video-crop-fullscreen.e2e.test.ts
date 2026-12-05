@@ -13,6 +13,7 @@ import { testBudget } from '../../server/src/test-budget.js'
 import { extractVideoPoster } from '../../server/src/video-poster.js'
 import { availablePort, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { ObservedToolCall, StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
 
@@ -74,7 +75,7 @@ describe('cropping a video from the fullscreen viewer', () => {
     await waitForHttp(`${origin}/healthz`, server, 200)
     const vitePort = await availablePort()
     const appUrl = `http://127.0.0.1:${vitePort}`
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], { ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0' })
+    vite = startProcess(await browserPreviewArgs(vitePort), { ...env, VIDEOBOOK_SERVER_URL: origin })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })

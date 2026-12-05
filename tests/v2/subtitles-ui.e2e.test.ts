@@ -16,6 +16,7 @@ import { extractVideoPoster } from '../../server/src/video-poster.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { availablePort, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
 const SHOTS = process.env.VIDEOBOOK_E2E_SHOTS ?? null
@@ -141,7 +142,7 @@ describe('subtitle editor in the composer', () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`)))
     const vitePort = await availablePort()
     appUrl = `http://127.0.0.1:${vitePort}`
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], { ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0' })
+    vite = startProcess(await browserPreviewArgs(vitePort), { ...env, VIDEOBOOK_SERVER_URL: origin })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })

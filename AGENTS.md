@@ -17,6 +17,8 @@ Rules for coding agents working in the Videobook repository.
 | `npx vitest run <file>` | One test file; add `-t "<test name>"` to select tests by name |
 | `npm run test:ci` | The suite as CI runs it: the parallel suite, then the two smooth-scene-concat files and the lazy book lifecycle file serially |
 | `npm run test:e2e` | End-to-end tests (`vitest.e2e.config.ts`) |
+| `npm run test:models` | Local inference checks with the visual search and video cleanup models installed |
+| `npm run test:live` | Paid provider checks with exported credentials |
 | `npm run check:dead-code` | Knip check for unused files, exports and dependencies |
 | `npm run build` | Lint, type-check and build the web UI into `server/ui/` |
 | `npm run build:server` | Compile the server into `server/dist/` |

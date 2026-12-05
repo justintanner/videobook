@@ -14,6 +14,7 @@ import { seedMixedStatusCatalog } from './library-browse-fixture.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, waitForHttp } from './e2e-harness.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -101,8 +102,8 @@ describe('Library in the chat composer', () => {
     const notebooks = await call('list_notebooks')
     notebookId = String(record(Array.isArray(notebooks) ? notebooks[0] : null)?.id ?? '')
     expect(notebookId).not.toBe('')
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
-      ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+    vite = startProcess(await browserPreviewArgs(vitePort), {
+      ...env, VIDEOBOOK_SERVER_URL: origin,
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })

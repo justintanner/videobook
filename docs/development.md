@@ -122,6 +122,14 @@ npm run build
 npm run build:server
 ```
 
+`npm test` discovers integration tests under `src/`, `server/src/`, `extension/src/`, `scripts/` and `tests/`. Use `npm run test:e2e` for `*.e2e.test.ts` browser and end-to-end checks. Both commands run offline.
+
+When running multiple files, full-application browser tests build the current UI into a temporary directory the first time a worker needs it. Later tests on that worker reuse the bundle. Watch reruns rebuild it. A single test file uses Vite's development server to avoid the build. Each fixture connects to its own test library.
+
+`npm run test:models` runs `*.model.test.ts` against the installed visual search model and video cleanup models (PaddleOCR and LaMa). It requires Playwright Chromium. Prepare the visual model with `npm run prepare:search-models -- --download --models visual` and install the cleanup models from the video graphics remover.
+
+`npm run test:live` runs `*.live.test.ts` against paid providers using exported API keys. Pass a file path after `--` to select a check. The prompt rewrite uses OpenAI. Image edit runs each adapter whose provider key is present. Voice uses OpenAI or xAI, and the fallback check requires xAI.
+
 The pack-and-install gate exports the current commit into a temporary directory, runs `npm ci`, checks that the engine comes from npm, builds and packs the `videobook` package, and checks the tarball's size and contents. It then installs the tarball globally into a temporary prefix and checks that every dependency with an install script is on the documented `--allow-scripts` list, that one Sharp copy loads, and that `videobook --version` and `videobook doctor` pass. It prints the installed footprint and the largest packages. It runs `videobook serve --headless` (health, MCP book creation/listing, the library lock, graceful shutdown), `videobook serve` (web UI shell, assets, deep links), and `videobook mcp` over stdio. Finally it repeats the install with install scripts skipped and expects `doctor` to name the `--allow-scripts` remedy, the bundled ffprobe to run, and yt-dlp to resolve from `PATH` or `VIDEOBOOK_YTDLP_PATH`. It uses an isolated data home and caches without provider credentials. `npm run test:pack-install -- --worktree` validates pending changes; `--npm12` also checks npm 12's strict install-script policy; `--artifact-dir <dir>` keeps the tested tarball. `npm run test:clean-install` is an alias.
 
 ## Releases

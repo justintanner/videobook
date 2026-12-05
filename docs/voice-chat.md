@@ -229,12 +229,13 @@ npx vitest run --config vitest.e2e.config.ts tests/v2/voice-chat.e2e.test.ts
 op run --env-file=.env.tpl -- npm run test:voice:live
 VIDEOBOOK_VOICE_TEST_MODE=xai op run --env-file=.env.tpl -- npm run test:voice:live
 VIDEOBOOK_VOICE_TEST_MODE=xai VIDEOBOOK_VOICE_TEST_PREVIEW=1 op run --env-file=.env.tpl -- npm run test:voice:live -- -t 'captures real'
-VIDEOBOOK_VOICE_TEST_OPENAI_UNAVAILABLE=1 op run --env-file=.env.tpl -- npm run test:voice:live -- -t 'captures real|cancels Auto'
+VIDEOBOOK_VOICE_TEST_OPENAI_UNAVAILABLE=1 op run --env-file=.env.tpl -- npm run test:voice:live -- -t 'captures real'
+op run --env-file=.env.tpl -- npm run test:live -- tests/v2/voice-chat-fallback.live.test.ts
 VIDEOBOOK_VOICE_TEST_MODE=openai VIDEOBOOK_VOICE_BENCHMARK_TURNS=20 op run --env-file=.env.tpl -- npm run test:voice:live -- -t 'captures real'
 VIDEOBOOK_VOICE_TEST_MODE=openai VIDEOBOOK_VOICE_MODEL=gpt-realtime-2.1-mini VIDEOBOOK_VOICE_BENCHMARK_TURNS=20 op run --env-file=.env.tpl -- npm run test:voice:live -- -t 'captures real'
 ```
 
-The browser fixture defaults to installed Chrome. `PLAYWRIGHT_CHANNEL` selects a
+The offline browser fixture uses Playwright Chromium. Live voice checks default to installed Chrome. `PLAYWRIGHT_CHANNEL` selects a
 different installed Chromium channel. Artifacts go to ignored `test-results/voice/`;
 benchmark filenames include the model and turn count so a smoke run does not replace
 a longer measurement. The committed [measurement record](voice-latency.json) contains

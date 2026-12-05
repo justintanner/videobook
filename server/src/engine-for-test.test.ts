@@ -1,22 +1,16 @@
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEngine } from "videobook-engine";
 import type { Engine } from "videobook-engine";
-import { v7 as uuidv7 } from "uuid";
 import { closeEngineForTest, createEngineForTest } from "./engine.js";
-import { testCatalogCommitMessages } from "./test-engine-catalog.js";
 
 type Row = Record<string, unknown>;
 interface TestCatalog {
-  exec(sql: string): void;
   prepare(sql: string): {
     all(...values: unknown[]): Row[];
-    get(...values: unknown[]): Row | undefined;
-    run(...values: unknown[]): unknown;
   };
-  doltStatus(): Array<{ table_name: string; status: string }>;
   doltLog(): Array<{ message: string; committer: string; committer_email: string }>;
 }
 
@@ -32,41 +26,6 @@ function tableNames(db: TestCatalog): string[] {
       }
       return name;
     });
-}
-
-function previousCloneIdentity(engine: Engine): void {
-  const db = catalog(engine);
-  const tables = tableNames(db).map((name) => ({
-    name,
-    columns: db.prepare(`PRAGMA table_info("${name}")`).all().map((row) => row.name),
-  }));
-  const replace = (column: string, from: unknown): void => {
-    const to = uuidv7();
-    for (const table of tables) {
-      if (table.columns.includes(column)) {
-        db.prepare(`UPDATE "${table.name}" SET "${column}" = ? WHERE "${column}" = ?`).run(to, from);
-      }
-    }
-  };
-  const createdAt = Date.now();
-  db.exec("PRAGMA foreign_keys = OFF");
-  try {
-    for (const row of db.prepare("SELECT track_id FROM sequence_tracks").all()) replace("track_id", row.track_id);
-    for (const row of db.prepare("SELECT sequence_id FROM sequences").all()) replace("sequence_id", row.sequence_id);
-    for (const row of db.prepare("SELECT book_id FROM book").all()) replace("book_id", row.book_id);
-    db.prepare("UPDATE book SET created_at = ?").run(createdAt);
-    db.prepare("UPDATE sequences SET created_at = ?").run(createdAt);
-  } finally {
-    db.exec("PRAGMA foreign_keys = ON");
-  }
-  const staged = new Set<string>();
-  for (const entry of db.doltStatus()) {
-    if (entry.status === "ignored" || staged.has(entry.table_name)) continue;
-    staged.add(entry.table_name);
-    db.prepare("SELECT dolt_add(?) AS result").get(entry.table_name);
-  }
-  db.prepare("SELECT dolt_commit('--amend', '-m', ?, '--author', ?) AS hash")
-    .get("Initialize Videobook book", "Videobook <videobook@localhost>");
 }
 
 function catalogRows(engine: Engine): Record<string, unknown> {
@@ -131,11 +90,12 @@ describe("createEngineForTest", () => {
     expect(leftIntegrity.tableRowCounts).toEqual(freshIntegrity.tableRowCounts);
     expect(leftIntegrity.doltStatus).toEqual([]);
     expect(freshIntegrity.doltStatus).toEqual([]);
-    expect(testCatalogCommitMessages(left)).toEqual(testCatalogCommitMessages(fresh));
-    expect(testCatalogCommitMessages(fresh)).toEqual([
-      "Initialize Videobook book",
-      "Initialize data repository",
-    ]);
+    expect(catalogRows(left)).toEqual(catalogRows(fresh));
+    const commits = (engine: Engine) => catalog(engine).doltLog().map(({ message, committer, committer_email }) =>
+      ({ message, committer, committer_email }));
+    expect(commits(left)).toEqual(commits(fresh));
+    expect(commits(left).map(commit => commit.message)).toEqual(["Initialize Videobook book", "Initialize data repository"]);
+    expect(catalog(left).prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(leftIntegrity.logCount).toBe(freshIntegrity.logCount);
     expect(left.book.get().name).toBe(fresh.book.get().name);
 
@@ -178,32 +138,5 @@ describe("createEngineForTest", () => {
     expect(reopened.catalogIntegrity().doltStatus).toEqual([]);
     expect(reopened.catalogIntegrity().logCount).toBe(2);
     closeEngineForTest(dir, reopened);
-  });
-
-  it("matches every catalog row and commit author from the previous clone path", async () => {
-    const templateDir = freshRoot();
-    const previousDir = freshRoot();
-    const optimizedDir = freshRoot();
-    const template = createEngine({ rootDir: templateDir, initialBookName: "test-book", durableWrites: false });
-    await template.ready;
-    template.close();
-    cpSync(templateDir, previousDir, { recursive: true });
-    const previous = createEngine({ rootDir: previousDir, initialBookName: "test-book", durableWrites: false });
-    previousCloneIdentity(previous);
-    const optimized = createEngineForTest(optimizedDir);
-    try {
-      await Promise.all([previous.ready, optimized.ready]);
-      expect(catalogRows(optimized)).toEqual(catalogRows(previous));
-      const commits = (engine: Engine) => catalog(engine).doltLog().map(({ message, committer, committer_email }) =>
-        ({ message, committer, committer_email }));
-      expect(commits(optimized)).toEqual(commits(previous));
-      expect(catalog(optimized).doltStatus()).toEqual([]);
-      expect(catalog(previous).doltStatus()).toEqual([]);
-      expect(catalog(optimized).prepare("PRAGMA foreign_key_check").all()).toEqual([]);
-      expect(optimized.book.get().bookId).not.toBe(previous.book.get().bookId);
-    } finally {
-      previous.close();
-      closeEngineForTest(optimizedDir, optimized);
-    }
   });
 });

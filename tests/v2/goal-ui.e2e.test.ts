@@ -31,9 +31,8 @@ import { readTaggingSettings, writeTaggingSettings } from '../../server/src/tag-
 import type { GoalSnapshot, ShortGoalSnapshot } from '../../server/src/tools/goal.js'
 import { availablePort, resultValue, startProcess, stopProcess, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
-const live = process.env.VIDEOBOOK_RUN_MODEL_E2E === '1'
-const scenario = live ? it.skip : it
 const TITLE_OPTIONS = [
   { headline: 'รอรถเมล์กลางฝน', secondary: 'Waiting for the bus in the rain' },
   { headline: 'ฝนตกแต่รถเมล์ไม่มา', secondary: 'The rain came, the bus did not' },
@@ -77,11 +76,7 @@ describe('goal mode in the browser', () => {
   }
 
   beforeAll(async () => {
-    if (live) {
-      if (!process.env.OPENAI_API_KEY) throw new Error('Live goal verification requires OPENAI_API_KEY')
-    } else {
-      process.env.OPENAI_API_KEY = 'test-goal-browser'
-    }
+    process.env.OPENAI_API_KEY = 'test-goal-browser'
     root = await mkdtemp(join(tmpdir(), 'videobook-goal-ui-'))
     const port = await availablePort()
     const origin = `http://127.0.0.1:${port}`
@@ -117,24 +112,14 @@ describe('goal mode in the browser', () => {
     registerAllJobHandlers(engine)
     await setEngineRoot(book.value.rootDir, engine)
     for (const [column, background] of ['#cf593b', '#2878b4'].entries()) {
-      const character = column === 0
-        ? '<ellipse cx="128" cy="147" rx="57" ry="69" fill="#ed8a32"/><circle cx="128" cy="85" r="48" fill="#ed8a32"/><path d="M172 82 l32 16 -32 14" fill="#e5bf39"/><circle cx="139" cy="77" r="5"/><path d="M85 117 h85 v19 h-85z M133 135 l24 43 h-23 l-12-43" fill="#c84235"/><path d="M98 210 v21 m48-21 v21" stroke="#574228" stroke-width="8"/>'
-        : '<rect x="75" y="105" width="108" height="110" rx="12" fill="#357fbb"/><rect x="69" y="42" width="120" height="87" rx="9" fill="#58a1cb"/><circle cx="103" cy="79" r="9"/><circle cx="155" cy="79" r="9"/><path d="M101 105 h53" stroke="#d8efff" stroke-width="8"/><path d="M71 128 h118 v17 h-118z M145 144 l17 40 h-25 l-8-40" fill="#e6c13c"/><path d="M99 211 v22 m58-22 v22" stroke="#38556e" stroke-width="12"/>'
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#f5ead9"/>${character}</svg>`
-      const bytes = live ? await sharp(Buffer.from(svg)).png().toBuffer()
-        : await sharp({ create: { width: 96, height: 128, channels: 3, background } }).png().toBuffer()
+      const bytes = await sharp({ create: { width: 96, height: 128, channels: 3, background } }).png().toBuffer()
       const asset = await call<{ assetId: string }>('upload_file', { filename: `character-${column + 1}.png`, data: bytes.toString('base64') })
       await call('create_notebook_cell', { cell: { type: 'image', slot: { row: 0, column }, output_artifact_id: asset.assetId } })
     }
-    if (live) {
-      const bytes = await readFile(new URL('../fixtures/goals/astronaut.png', import.meta.url))
-      const asset = await call<{ assetId: string }>('upload_file', { filename: 'portrait-reference.png', data: bytes.toString('base64') })
-      await call('create_notebook_cell', { cell: { type: 'image', slot: { row: 0, column: 2 }, output_artifact_id: asset.assetId } })
-    }
     const vitePort = await availablePort()
     appUrl = `http://127.0.0.1:${vitePort}`
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
-      ...process.env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+    vite = startProcess(await browserPreviewArgs(vitePort), {
+      ...process.env, VIDEOBOOK_SERVER_URL: origin,
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
@@ -143,7 +128,7 @@ describe('goal mode in the browser', () => {
     page.setDefaultNavigationTimeout(testBudget(30_000))
     page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(id => localStorage.setItem('videobook.active-book', id), bookId)
-    await page.goto(appUrl)
+    await page.goto(appUrl, { waitUntil: 'domcontentloaded' })
   }, testBudget(60_000))
 
   afterAll(async () => {
@@ -156,8 +141,7 @@ describe('goal mode in the browser', () => {
     }
     await queue.stop()
     await books?.close()
-    if (live) console.info(JSON.stringify({ preservedGoalBook: bookId, root, notebookId }))
-    else await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
     for (const [key, value] of Object.entries(previousKeys)) {
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
@@ -178,7 +162,7 @@ describe('goal mode in the browser', () => {
     await queue.startBook(bookId)
   })
 
-  scenario('makes a short from /goal without a mention: frame, clip, one continuation and finish with a written title', async () => {
+  it('makes a short from /goal without a mention: frame, clip, one continuation and finish with a written title', async () => {
     for (const goal of (await goals()).goals) {
       if (goal.status !== 'cancelled' && !goal.dismissedAt) await call('video_goal', { action: 'dismiss', goal_id: goal.goalId })
     }
@@ -299,7 +283,7 @@ describe('goal mode in the browser', () => {
   }, testBudget(600_000))
 
 
-  scenario('keeps a saved version 5 remix working through replacement, twist, video and finish', async () => {
+  it('keeps a saved version 5 remix working through replacement, twist, video and finish', async () => {
     for (const goal of (await goals()).goals) {
       if (goal.status !== 'cancelled' && !goal.dismissedAt) await call('video_goal', { action: 'dismiss', goal_id: goal.goalId })
     }
@@ -457,7 +441,7 @@ describe('goal mode in the browser', () => {
     }
   }, testBudget(600_000))
 
-  scenario('reviews the retained action on desktop and mobile before assembling the source montage', async () => {
+  it('reviews the retained action on desktop and mobile before assembling the source montage', async () => {
     const fixtures = await mkdtemp(join(tmpdir(), 'videobook-goal-action-ui-'))
     await copyVideoFixture({ width: 180, height: 320, durationSec: 6, fps: 12, source: 'color', color: 'green', audio: false }, join(fixtures, 'source.mp4'))
     await copyVideoFixture({ width: 180, height: 320, durationSec: 3, fps: 12, source: 'color', color: 'yellow', audio: false }, join(fixtures, 'clip.mp4'))
@@ -598,7 +582,7 @@ describe('goal mode in the browser', () => {
     }
   }, testBudget(240_000))
 
-  scenario('prepares and reuses a reviewed source with the shared mask editor on desktop and mobile', async () => {
+  it('prepares and reuses a reviewed source with the shared mask editor on desktop and mobile', async () => {
     const fixtures = await mkdtemp(join(tmpdir(), 'videobook-goal-preparation-ui-'))
     try {
       for (const goal of (await goals()).goals) {
@@ -672,7 +656,7 @@ describe('goal mode in the browser', () => {
     }
   }, testBudget(180_000))
 
-  scenario('shows goals from an earlier /goal as read-only summaries whose outputs open their cells', async () => {
+  it('shows goals from an earlier /goal as read-only summaries whose outputs open their cells', async () => {
     const image = await sharp({ create: { width: 90, height: 160, channels: 3, background: '#7a6a4f' } }).png().toBuffer()
     const fixtures = await mkdtemp(join(tmpdir(), 'videobook-goal-legacy-media-'))
     try {

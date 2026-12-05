@@ -17,6 +17,7 @@ import { extractVideoPoster } from '../../server/src/video-poster.js'
 import { CLEANUP_DETECTION, cleanupDetectionKey } from '../../server/src/video-cleanup/service.js'
 import { cleanupSource } from '../../server/src/video-cleanup/source.js'
 import { availablePort, resultValue, startProcess, stopProcess, waitForHttp, type StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
 const REAL_MODELS = process.env.VIDEOBOOK_RUN_CLEANUP_MODELS === '1'
@@ -73,7 +74,7 @@ describe('local video graphics remover', () => {
     client = new Client({ name: 'cleanup-ui', version: '1' }, { capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } } })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`)))
     const vitePort = await availablePort(), appUrl = `http://127.0.0.1:${vitePort}`
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], { ...env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0' })
+    vite = startProcess(await browserPreviewArgs(vitePort), { ...env, VIDEOBOOK_SERVER_URL: origin })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })

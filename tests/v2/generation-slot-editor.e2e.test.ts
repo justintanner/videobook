@@ -11,6 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { selectGenerationAction } from './generation-picker-e2e'
+import { browserPreviewArgs } from './browser-preview.js'
 
 type StartedProcess = { child: ChildProcess; output: string[] }
 type Edge = { id: string; source: string; target: string; targetInput: string }
@@ -140,11 +141,9 @@ describe('generation slot editor in the browser', () => {
     editId = (await call<{ id: string }>('create_notebook_cell', {
       cell: { type: 'generate_image', slot: { row: 2, column: 0 }, prompt: 'Swap the sky', provider: 'kie', model: 'kie:qwen2-1/image-to-image', operation: 'edit_image', tool: 'generate_image' },
     })).id
-    vite = startProcess([join(process.cwd(), 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort)], {
+    vite = startProcess(await browserPreviewArgs(vitePort), {
       ...process.env,
       VIDEOBOOK_SERVER_URL: origin,
-      VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'),
-      VIDEOBOOK_VITE_HMR: '0',
     })
     await waitForHttp(`http://127.0.0.1:${vitePort}`, vite)
     browser = await chromium.launch({ headless: true })

@@ -16,15 +16,10 @@ export default defineConfig({
   },
   test: {
     globalSetup: ['./vitest.global-setup.ts'],
-    // Independent of the root suite: Chromium + FFmpeg E2E files contend for
-    // GPU/CPU, so cap at 2 local workers rather than inheriting root maxWorkers=4.
     fileParallelism: true,
     maxWorkers: 2,
     env: { VIDEOBOOK_TEST_TIME_SCALE: String(TEST_TIME_SCALE) },
-    include: [
-      'tests/v2/**/*.e2e.test.ts',
-      'server/src/**/*.e2e.test.ts',
-    ],
+    include: ['{src,server/src,extension/src,tests,scripts}/**/*.e2e.test.{ts,tsx}'],
     setupFiles: ['./vitest.setup.ts'],
     // Same silencing policy as the root suite (vb-2ky4.5).
     silent: 'passed-only',

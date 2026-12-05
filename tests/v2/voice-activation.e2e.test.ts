@@ -11,6 +11,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { XaiRealtimeEndpoint } from '../../server/src/tools/xai-realtime-endpoint.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const execFileAsync = promisify(execFile)
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -87,7 +88,7 @@ describe('voice activation line in the real browser', () => {
     result(await client.callTool({ name: 'create_book', arguments: { name: 'voice-activation' } }))
     await client.close()
     stage('book created')
-    start(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(appPort), '--strictPort'], { ...process.env, VIDEOBOOK_SERVER_URL: serverUrl, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0' })
+    start(await browserPreviewArgs(appPort), { ...process.env, VIDEOBOOK_SERVER_URL: serverUrl })
     await waitFor(async () => (await fetch(appUrl)).status === 200)
     stage('vite ready')
     const silencePath = join(root, 'silence.wav')

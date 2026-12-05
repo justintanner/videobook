@@ -1,6 +1,6 @@
-import { cpSync, existsSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { v7 as uuidv7 } from "uuid";
 import { createEngine } from "videobook-engine";
 
@@ -25,7 +25,6 @@ interface CatalogStatusEntry {
 interface CatalogDb {
   exec: (sql: string) => void;
   prepare: (sql: string) => CatalogStatement;
-  doltLog: () => Array<{ message: string }>;
   doltStatus: () => CatalogStatusEntry[];
 }
 
@@ -57,22 +56,31 @@ function catalogDatabase(engine: ReturnType<typeof createEngine>): CatalogDb {
   return opened.context.store.db;
 }
 
-export function testCatalogCommitMessages(engine: ReturnType<typeof createEngine>): string[] {
-  return catalogDatabase(engine).doltLog().map((entry) => entry.message);
-}
-
 function ensureTestBookTemplate(): string {
   if (testBookTemplateRoot) return testBookTemplateRoot;
-  const root = mkdtempSync(join(tmpdir(), "videobook-test-book-"));
-  const engine = createEngine({
-    durableWrites: false,
-    rootDir: root,
-    initialBookName: "test-book",
-  });
-  void engine.ready.catch(() => undefined);
-  engine.close();
-  testBookTemplateRoot = root;
-  return root;
+  const shared = process.env.VIDEOBOOK_TEST_CATALOG_TEMPLATE;
+  if (shared && existsSync(shared)) {
+    testBookTemplateRoot = shared;
+    return shared;
+  }
+  if (shared) mkdirSync(dirname(shared), { recursive: true });
+  const staging = mkdtempSync(shared ? `${shared}-` : join(tmpdir(), "videobook-test-book-"));
+  try {
+    const engine = createEngine({ rootDir: staging, initialBookName: "test-book", durableWrites: false });
+    void engine.ready.catch(() => undefined);
+    engine.close();
+    if (shared) {
+      try {
+        renameSync(staging, shared);
+      } catch (error) {
+        if (!existsSync(shared)) throw error;
+      }
+    }
+    testBookTemplateRoot = shared ?? staging;
+    return testBookTemplateRoot;
+  } finally {
+    if (testBookTemplateRoot !== staging) rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 function catalogTables(db: CatalogDb): CatalogTable[] {

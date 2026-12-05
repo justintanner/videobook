@@ -9,6 +9,7 @@ import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { availablePort, record, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
 import { testBudget } from '../../server/src/test-budget.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 const REGISTERED_CREDENTIALS = 23
@@ -41,8 +42,6 @@ describe('Settings through the real application', () => {
       VIDEOBOOK_ENV_PATH: join(rootDir, '.env'),
       VIDEOBOOK_LIBRARY_DIR: join(rootDir, 'books'),
       VIDEOBOOK_APP_STATE_PATH: join(rootDir, 'runtime/app-state.json'),
-      VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'),
-      VIDEOBOOK_VITE_HMR: '0',
     }
     await writeFile(env.VIDEOBOOK_ENV_PATH, '')
     server = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)
@@ -54,7 +53,7 @@ describe('Settings through the real application', () => {
     })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`)))
     bookId = String(record(await call('create_book', { name: 'settings-project' }))?.bookId)
-    vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'], {
+    vite = startProcess(await browserPreviewArgs(vitePort), {
       ...env, VIDEOBOOK_SERVER_URL: origin,
     })
     await waitForHttp(appUrl, vite, 200)

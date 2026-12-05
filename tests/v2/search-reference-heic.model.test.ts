@@ -13,13 +13,15 @@ import { registerPrepareSearchReferenceJob } from '../../server/src/jobs/prepare
 import { queue, setEngineRoot } from '../../server/src/queue.js'
 import { searchReferenceStore } from '../../server/src/search-reference-store.js'
 import type { SearchReferenceDescriptor } from '../../server/src/search-reference-store.js'
-import { availablePort, resultValue, startProcess, stopProcess, waitForHttp } from './e2e-harness'
-import type { StartedProcess } from './e2e-harness'
+import { testBudget } from '../../server/src/test-budget.js'
+import { availablePort, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness'
+import type { ObservedToolCall, StartedProcess } from './e2e-harness'
+import { browserPreviewArgs } from './browser-preview.js'
 
-const timeout = 60_000
+const timeout = testBudget(60_000)
 const fixturePath = new URL('../fixtures/images/portrait.heic', import.meta.url)
 
-describe.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('HEIC temporary reverse search with the local model', () => {
+describe('HEIC temporary reverse search with the local model', () => {
   it('keeps original fingerprints for staged and managed images and cleans uploads on success and decode failure', async () => {
     const root = await mkdtemp(join(tmpdir(), 'videobook-heic-reference-job-'))
     const books = new BookManager({ libraryDir: join(root, 'books') })
@@ -87,7 +89,7 @@ describe.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('HEIC temporary reve
       await books.close()
       await rm(root, { recursive: true, force: true })
     }
-  }, 120_000)
+  }, testBudget(120_000))
 
   describe('browser uploads', () => {
     let root: string
@@ -100,7 +102,7 @@ describe.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('HEIC temporary reve
     let cellId: string
     let assetId: string
     let fixture: Buffer
-    let originalAssets: string[]
+    const observedCalls: ObservedToolCall[] = []
     const processes: StartedProcess[] = []
 
     async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
@@ -124,6 +126,7 @@ describe.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('HEIC temporary reve
       const appUrl = `http://127.0.0.1:${await availablePort()}`
       const server = startProcess(['--import', 'tsx', 'server/src/index.ts'], {
         ...process.env, PORT: new URL(serverUrl).port, TMPDIR: join(root, 'tmp'),
+        VIDEOBOOK_ENV_PATH: join(root, 'empty.env'),
         VIDEOBOOK_MODEL_DOWNLOAD: 'disabled',
         B2_ACCESS_KEY_ID: '', B2_BUCKET: '', B2_ENDPOINT: '', B2_REGION: '', B2_SECRET_ACCESS_KEY: '',
         VIDEOBOOK_LIBRARY_DIR: join(root, 'books'), VIDEOBOOK_APP_STATE_PATH: join(root, 'app-state.json'),
@@ -145,36 +148,66 @@ describe.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('HEIC temporary reve
         const jobs = await call<Array<{ state: string }>>('list_jobs', { job_ids: repair.jobs.map(job => job.jobId) })
         expect(jobs.map(job => job.state)).toEqual(repair.jobs.map(() => 'done'))
       }, { timeout })
-      originalAssets = await assetIds()
-      const vite = startProcess(['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', new URL(appUrl).port, '--strictPort'], {
-        ...process.env, VIDEOBOOK_SERVER_URL: serverUrl, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0',
+      const vite = startProcess(await browserPreviewArgs(new URL(appUrl).port), {
+        ...process.env, VIDEOBOOK_SERVER_URL: serverUrl,
       })
       processes.push(vite)
       await waitForHttp(appUrl, vite, 200)
       browser = await chromium.launch({ headless: true })
       page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
-      await page.goto(appUrl)
+      page.on('request', (request) => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === '/mcp') {
+          observedCalls.push(...toolCalls(request.postDataJSON()))
+        }
+      })
+      await page.goto(appUrl, { waitUntil: 'domcontentloaded', timeout })
       await page.locator(`.react-flow__node[data-id="${cellId}"]`).waitFor({ state: 'visible', timeout })
-    }, 120_000)
+    }, testBudget(120_000))
 
     afterAll(async () => {
       await browser?.close()
       await client?.close()
       for (const process of processes.reverse()) await stopProcess(process)
       if (root) await rm(root, { recursive: true, force: true, maxRetries: 3 })
-    }, 60_000)
+    }, timeout)
 
     afterEach(async ({ task }) => {
       if (task.result?.state === 'fail' && page && !page.isClosed()) console.error(await page.locator('body').innerText())
     })
 
+    async function openLibrary() {
+      await page.locator(`.react-flow__node[data-id="${cellId}"] .cell-media-slot-library`).click()
+      const library = page.getByRole('region', { name: 'Choose image media' })
+      await library.waitFor({ state: 'visible', timeout })
+      return library
+    }
+
+    it('repairs missing Similar coverage through the docked Library and finds the source', async () => {
+      const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: 'blue' } }).png().toBuffer()
+      const uploaded = await call<{ assetId: string }>('upload_file', { filename: 'repair.png', data: png.toString('base64') })
+      const library = await openLibrary()
+      const source = library.locator('.media-library-asset').filter({ has: page.locator(`img[src*="/${uploaded.assetId}/"]`) })
+      observedCalls.length = 0
+      await source.getByRole('button', { name: 'Similar', exact: true }).click()
+      const warning = library.locator('.media-library-warning').filter({ hasText: 'missing from Similar search' })
+      await warning.waitFor({ state: 'visible', timeout })
+      expect(observedCalls.some(call => call.name === 'prepare_search_reference')).toBe(true)
+      expect(observedCalls.some(call => call.name === 'search_library_assets' && typeof call.arguments.reference_id === 'string')).toBe(true)
+      await library.getByRole('button', { name: 'Index missing media' }).click()
+      await warning.waitFor({ state: 'hidden', timeout })
+      expect(observedCalls.map(call => call.name)).toEqual(expect.arrayContaining(['repair_library_search_indexes', 'list_jobs']))
+      await expect.poll(() => library.locator('.media-library-results').getAttribute('aria-busy'), { timeout }).toBe('false')
+      expect(await library.locator('.media-library-asset').first().locator('img').getAttribute('src')).toContain(`/${uploaded.assetId}/`)
+      await library.getByRole('tab', { name: 'Like an image' }).press('Escape')
+      await library.waitFor({ state: 'hidden' })
+    }, testBudget(120_000))
+
     it.each([
       { surface: 'picker', filename: 'reference.HEIC', release: 'clear' },
       { surface: 'drop', filename: 'reference.heif', release: 'close' },
     ])('prepares $filename through $surface without MIME metadata and releases it on $release', async ({ surface, filename, release }) => {
-      await page.locator(`.react-flow__node[data-id="${cellId}"] .cell-node`).click({ button: 'right' })
-      await page.getByRole('menuitem', { name: 'Choose media' }).click()
-      const library = page.getByRole('region', { name: 'Choose image media' })
+      const originalAssets = await assetIds()
+      const library = await openLibrary()
       await library.getByRole('tab', { name: 'Like an image' }).click()
       const reference = library.locator('.reverse-search-reference')
       expect(await reference.locator('input[type="file"]').getAttribute('accept')).toContain('.heic,.heif')
@@ -217,9 +250,10 @@ describe.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('HEIC temporary reve
       await library.waitFor({ state: 'hidden' })
       await expect.poll(async () => (await fetch(`${serverUrl}${descriptor.preview_url}`)).status, { timeout }).toBe(404)
       await expect(call('search_library_assets', { kinds: ['image'], reference_id: descriptor.reference_id })).rejects.toThrow('expired or was released')
-    }, 120_000)
+    }, testBudget(120_000))
 
     it('rejects corrupt HEIC and cleans the upload without adding library assets', async () => {
+      const originalAssets = await assetIds()
       const query = new URLSearchParams({ filename: 'broken.heic', bookId, kind: 'image' })
       const response = await fetch(`${serverUrl}/api/search-references?${query}`, { method: 'POST', body: 'broken HEIC' })
       expect(response.status).toBe(400)

@@ -26,6 +26,7 @@ import { testBudget } from '../../server/src/test-budget.js'
 import { extractVideoPoster } from '../../server/src/video-poster.js'
 import { availablePort, resultValue, startProcess, stopProcess, toolCalls, waitForHttp } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
 
@@ -208,8 +209,8 @@ describe('auto-edit review sheet in the browser', () => {
     const vitePort = await availablePort()
     appUrl = `http://127.0.0.1:${vitePort}`
     vite = startProcess(
-      ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(vitePort), '--strictPort'],
-      { ...process.env, VIDEOBOOK_SERVER_URL: origin, VIDEOBOOK_VITE_CACHE_DIR: join(root, 'vite-cache'), VIDEOBOOK_VITE_HMR: '0' },
+      await browserPreviewArgs(vitePort),
+      { ...process.env, VIDEOBOOK_SERVER_URL: origin },
     )
     await waitForHttp(appUrl, vite, 200)
 

@@ -76,6 +76,8 @@ The worker checks the fal key before paying for candidate understanding. An HTTP
 
 Test budgets scale with host load through `server/src/test-budget.ts`. `vitest.config.ts` multiplies `testTimeout` (real-media and FFmpeg tests), `hookTimeout` (fixture setup) and the `expect.poll` timeout (probe/poll) by one factor per run and hands that factor to every worker. Any other budget (a test or hook timeout, a poll timeout, a job or chain wait, a deadline, a subprocess timeout) goes through `testBudget(ms)` instead of a bare literal. Latency assertions stay fixed.
 
+Test engines lazily build one closed catalog template per suite run. Workers copy it into independent writable roots and assign fresh book, sequence and track IDs.
+
 The factor is 1 on GitHub Actions; locally it is (1-minute load average + workers) / cores, from 1 to 6. `VIDEOBOOK_TEST_TIME_SCALE` overrides it.
 
 Workers are 2 on GitHub Actions; locally cores − 2 (at most 8), minus two for each full multiple of the core count in the 1-minute load average, never below 2. `VIDEOBOOK_TEST_WORKERS` overrides them; set it instead of `--maxWorkers` so the factor counts the same workers. The serial phase of `test:ci` runs the two smooth-scene-concat files and the lazy book lifecycle file one at a time. This gives the 400-book startup check its own worker without competing test files during the five-second measurement. When sharding on a shared host, pass all three `--exclude` flags from `package.json` to `vitest run --shard=i/N` and run the serial phase once after all shards finish.

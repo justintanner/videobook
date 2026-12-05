@@ -18,6 +18,7 @@ import {
   waitForHttp,
 } from './e2e-harness.js'
 import type { StartedProcess } from './e2e-harness.js'
+import { browserPreviewArgs } from './browser-preview.js'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -112,14 +113,9 @@ describe('empty notebook start tiles', () => {
     await promisify(execFile)(FFMPEG, [
       '-y', '-f', 'lavfi', '-i', 'color=c=0x48b26f:s=96x64', '-frames:v', '1', imagePath,
     ])
-    vite = startProcess([
-      'node_modules/vite/bin/vite.js', '--host', '127.0.0.1',
-      '--port', String(vitePort), '--strictPort',
-    ], {
+    vite = startProcess(await browserPreviewArgs(vitePort), {
       ...env,
       VIDEOBOOK_SERVER_URL: origin,
-      VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'),
-      VIDEOBOOK_VITE_HMR: '0',
     })
     await waitForHttp(appUrl, vite, 200)
     browser = await chromium.launch({ headless: true })

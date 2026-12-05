@@ -5,32 +5,8 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { createEngine } from "videobook-engine";
 import type { Engine } from "videobook-engine";
-import { isPlaceholderApiKey } from "../api-key.js";
+import { getApiKey } from "../api-key.js";
 import { IMAGE_EDIT_ADAPTERS } from "./_image-edit-adapter.js";
-
-/**
- * Live per-model image-edit submissions. Consumes provider credits, so it is a
- * manual run only: `npm run test:image-edit:live` with the provider keys
- * (KIE_API_KEY, FAL_API_KEY, MACHGEN_API_KEY, WAVESPEED_API_KEY, NUNCHUX_API_KEY)
- * exported. Each model gates on its own provider key; models without a key skip.
- */
-function live(key: string): boolean {
-  const value = process.env[key];
-  return !!value && !isPlaceholderApiKey(value);
-}
-
-const EDIT_PROMPTS: Record<string, string> = {
-  "nano-banana-2-1": "Change the entire image to a uniform deep blue color",
-  "seedream/5-pro-image-to-image": "Change the entire image to a uniform deep blue color",
-  "gpt-image-2-5-flare-image-to-image": "Change the entire image to a uniform deep blue color",
-  "gpt-image-2-5-sunburst-image-to-image": "Change the entire image to a uniform deep blue color",
-  "gpt-image-2-image-to-image": "Change the entire image to a uniform deep blue color",
-  "fal-ai/nano-banana-pro/edit": "Change the entire image to a uniform deep blue color",
-  "fal-ai/nano-banana-2/edit": "Change the entire image to a uniform deep blue color",
-  "alibaba/qwen-image-3/edit": "Change the entire image to a uniform deep blue color",
-  "fal-ai/wan/v2.7/edit": "Solid deep blue",
-};
-
 
 async function makeEngine(): Promise<{ engine: Engine; dispose: () => Promise<void> }> {
   const tempDir = await mkdtemp(join(tmpdir(), "videobook-image-edit-live-"));
@@ -41,6 +17,7 @@ async function makeEngine(): Promise<{ engine: Engine; dispose: () => Promise<vo
   return {
     engine,
     dispose: async () => {
+      engine.close();
       await rm(tempDir, { recursive: true, force: true });
     },
   };
@@ -57,11 +34,14 @@ async function makeSourceArtifact(engine: Engine): Promise<string> {
   return source.value.artifactId;
 }
 
-for (const adapter of IMAGE_EDIT_ADAPTERS) {
-  const providerLive = live(adapter.envKey);
+const LIVE_ADAPTERS = IMAGE_EDIT_ADAPTERS.filter((adapter) => getApiKey(adapter.envKey));
+if (LIVE_ADAPTERS.length === 0) {
+  throw new Error(`Set at least one provider key: ${[...new Set(IMAGE_EDIT_ADAPTERS.map((adapter) => adapter.envKey))].join(", ")}`);
+}
 
-  describe.skipIf(!providerLive)(`image edit adapter live: ${adapter.id}`, () => {
-    it("submits a semantic edit and returns a normalized image buffer", { timeout: 600_000 }, async () => {
+for (const adapter of LIVE_ADAPTERS) {
+  describe(`image edit adapter live: ${adapter.id}`, () => {
+    it("submits a semantic edit and returns a normalized image buffer", async () => {
       const { engine, dispose } = await makeEngine();
       try {
         const sourceArtifactId = await makeSourceArtifact(engine);
@@ -71,7 +51,7 @@ for (const adapter of IMAGE_EDIT_ADAPTERS) {
         const url = await adapter.uploadAsset(engine, sourceArtifactId, "source.png");
         const request = adapter.buildSemanticRequest({
           imageUrls: [url],
-          prompt: EDIT_PROMPTS[adapter.id] ?? "Change the entire image to a uniform deep blue color",
+          prompt: "Make the entire image solid deep blue",
           width: 64,
           height: 64,
         });

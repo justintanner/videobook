@@ -20,6 +20,7 @@ import {
   type ObservedToolCall,
   type StartedProcess,
 } from './e2e-harness'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -136,12 +137,8 @@ describe('extract audio composer flow', () => {
     await client.close()
 
     viteProcess = startProcess(
-      [
-        join(process.cwd(), 'node_modules/vite/bin/vite.js'),
-        '--host', '127.0.0.1',
-        '--port', String(vitePort),
-      ],
-      { ...process.env, VIDEOBOOK_SERVER_URL: mcpOrigin, VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache') },
+      await browserPreviewArgs(vitePort),
+      { ...process.env, VIDEOBOOK_SERVER_URL: mcpOrigin },
     )
     await waitForHttp(appUrl, viteProcess, 200)
     browser = await chromium.launch({ headless: true })

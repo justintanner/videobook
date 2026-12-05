@@ -20,6 +20,7 @@ import {
   type StartedProcess,
 } from "./e2e-harness.js";
 import { testBudget } from "../../server/src/test-budget.js";
+import { browserPreviewArgs } from "./browser-preview.js";
 
 const BOOK = '<img src=x onerror="window.__xssBook=1"><i>hostile book</i>';
 const BOOK_SLUG = "img-src-x-onerror-window-xssbook-1-i-hostile-book-i";
@@ -181,14 +182,8 @@ describe("hostile search content across browser surfaces", () => {
     await client.close();
 
     viteProcess = startProcess(
-      [
-        join(process.cwd(), "node_modules/vite/bin/vite.js"),
-        "--host",
-        "127.0.0.1",
-        "--port",
-        String(vitePort),
-      ],
-      { ...process.env, VIDEOBOOK_SERVER_URL: mcpOrigin, VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, "vite-cache") },
+      await browserPreviewArgs(vitePort),
+      { ...process.env, VIDEOBOOK_SERVER_URL: mcpOrigin },
     );
     await waitForHttp(appUrl, viteProcess, 200);
     browser = await chromium.launch({ headless: true });

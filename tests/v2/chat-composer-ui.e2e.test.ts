@@ -17,6 +17,7 @@ import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { selectGenerationAction } from './generation-picker-e2e'
+import { browserPreviewArgs } from './browser-preview.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -635,12 +636,10 @@ describe('chat composer browser flow', () => {
     }
     await client.close()
     viteProcess = startProcess(
-      [join(process.cwd(), 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort)],
+      await browserPreviewArgs(vitePort),
       {
         ...process.env,
         VIDEOBOOK_SERVER_URL: mcpOrigin,
-        VIDEOBOOK_VITE_CACHE_DIR: join(rootDir, 'vite-cache'),
-        VIDEOBOOK_VITE_HMR: '0',
       },
     )
     await waitForHttp(appUrl, viteProcess, 200)
@@ -4089,6 +4088,7 @@ describe('chat composer browser flow', () => {
       await expect.poll(() => composer.evaluate((element) => element.getBoundingClientRect().height))
         .toBeCloseTo(originalPaneHeight - 48, 0)
       const originalReviewHeight = await review.evaluate((element) => element.getBoundingClientRect().height)
+      await expect.poll(() => logHandle.getAttribute('aria-valuenow')).toBe(String(Math.round(originalReviewHeight)))
       await logHandle.press('ArrowUp')
       await expect.poll(() => review.evaluate((element) => element.getBoundingClientRect().height))
         .toBeCloseTo(originalReviewHeight - 24, 0)
@@ -4812,47 +4812,6 @@ describe('chat composer browser flow', () => {
     await actions.getByRole('button', { name: 'View cell' }).click()
     await history.waitFor({ state: 'hidden' })
   }, 60_000)
-
-  it.runIf(process.env.VIDEOBOOK_RUN_MODEL_E2E === '1')('repairs missing Similar coverage through the docked Library and finds the source', async () => {
-    if (!page) throw new Error('Browser page was not initialized')
-    const client = new Client({ name: 'search-repair-ui', version: '1.0.0' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'],
-      versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
-    let assetId = ''
-    try {
-      const uploaded = record(resultValue(await client.callTool({ name: 'upload_file', arguments: {
-        book_id: bookId, filename: 'repair-ui.png',
-        data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC',
-      } })))
-      assetId = String(uploaded?.assetId)
-    } finally { await client.close() }
-    await openApp()
-    const target = notebookCellNode(page, imageCellId)
-    await target.waitFor({ state: 'visible' })
-    await target.click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Choose media' }).click()
-    const library = page.getByRole('region', { name: 'Choose image media' })
-    await library.waitFor({ state: 'visible' })
-    const repair = library.getByRole('button', { name: 'Index missing media' })
-    await repair.waitFor({ state: 'visible', timeout: 30_000 })
-    const before = observedCalls.length
-    await repair.click()
-    await expect.poll(async () => observedCalls.slice(before).some((call) => call.name === 'repair_library_search_indexes'), { timeout: 30_000 }).toBe(true)
-    await library.locator('.media-library-warning').filter({ hasText: 'missing from Similar search' }).waitFor({ state: 'hidden', timeout: 60_000 })
-    expect(observedCalls.slice(before).some((call) => call.name === 'list_jobs')).toBe(true)
-    const source = library.locator('.media-library-asset').filter({ has: page.locator(`img[src*="/${assetId}/"]`) })
-    await source.getByRole('button', { name: 'Similar', exact: true }).click()
-    await expect.poll(async () => observedCalls.slice(before).some((call) => call.name === 'prepare_search_reference'), { timeout: 30_000 }).toBe(true)
-    await expect.poll(async () => observedCalls.slice(before).some((call) => call.name === 'search_library_assets' && typeof call.arguments.reference_id === 'string'), { timeout: 30_000 }).toBe(true)
-    await expect.poll(async () => await library.locator('.media-library-results').getAttribute('aria-busy'), { timeout: 60_000 }).toBe('false')
-    expect(await library.locator('.media-library-asset').count()).toBeGreaterThan(0)
-    expect(await library.locator('.media-library-asset').first().locator('img').getAttribute('src')).toContain(`/${assetId}/`)
-    if (process.env.VIDEOBOOK_E2E_SCREENSHOT) await page.screenshot({ path: process.env.VIDEOBOOK_E2E_SCREENSHOT, fullPage: true })
-    await library.getByLabel('Search library', { exact: true }).press('Escape')
-    await library.waitFor({ state: 'hidden' })
-  })
 
   it('opens a complete context menu from every cell tile with delete last', async () => {
     if (!page) throw new Error('Browser page was not initialized')
