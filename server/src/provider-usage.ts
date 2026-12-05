@@ -5,18 +5,18 @@ import type { CostEstimate, EstimateRequest, ModelPricing, CostHints, CostActual
 import type { Engine, UsageEntry, UsageInput } from "videobook-engine";
 import { modelEntry } from "./media/catalog.js";
 import type { Media } from "./media/types.js";
-import {
-  estimateFalBilledUnits,
-  estimateFalRequest,
-  FAL_HISTORICAL_ESTIMATE_SOURCE,
-  historicalAverageWarnings,
-  LOWER_BOUND_ESTIMATE_SOURCE,
-  lowerBoundWarnings,
-} from "./media/cost.js";
 import { falErrorDetail, falRefusalCategories } from "./jobs/_fal-shared.js";
 import { currentBookContext } from "./book-context.js";
 import { installedPackageVersion } from "./package-version.js";
-import { httpDotPath, usageQuote, type UsageQuote } from "./usage-quote.js";
+import {
+  FAL_HISTORICAL_ESTIMATE_SOURCE,
+  historicalAverageWarnings,
+  httpDotPath,
+  LOWER_BOUND_ESTIMATE_SOURCE,
+  lowerBoundWarnings,
+  usageQuote,
+} from "./usage-quote.js";
+import type { UsageQuote } from "./usage-quote.js";
 
 const COST_PACKAGE_VERSION = installedPackageVersion("@apicity/cost");
 
@@ -182,9 +182,13 @@ function catalogQuote(estimate: CostEstimate): UsageQuote | null {
 async function priceRequest(provider: Provider, model: string, payload: RecordValue, endpoint: string | undefined, hints?: CostHints, baseURL?: string): Promise<PricedRequest> {
   try {
     const request: EstimateRequest = { provider, payload, baseURL, ...(endpoint ? { endpoint } : {}), ...(hints ? { costHints: hints } : {}) };
-    const estimate = provider === "fal" && endpoint
-      ? await estimateFalRequest(endpoint, payload, hints)
-      : cost.estimate(request);
+    let estimate: CostEstimate;
+    if (provider === "fal" && endpoint) {
+      const { estimateFalRequest } = await import("./media/cost.js");
+      estimate = await estimateFalRequest(endpoint, payload, hints);
+    } else {
+      estimate = cost.estimate(request);
+    }
     const quote = catalogQuote(estimate);
     if (!quote) {
       return { ...unknownPrice(estimate.warnings.length ? estimate.warnings : ["Waiting for reported token usage"]), quote: null };
@@ -411,6 +415,7 @@ function falNotBilledReason(exchange: ProviderExchange): string {
 
 async function nothingBilledUsd(model: string): Promise<number | null> {
   if (!isFalDynamicPricingEndpoint(model)) return 0;
+  const { estimateFalRequest } = await import("./media/cost.js");
   const estimate = await estimateFalRequest(model, {}, undefined, 0);
   return estimate.source === "free" ? estimate.usd : null;
 }
@@ -469,6 +474,7 @@ async function observedPatch(engine: Engine, entry: UsageEntry | UsageInput, exc
   const notBilled = await falNotBilledPatch(exchange, status, entry.model);
   if (notBilled) return notBilled;
   if (exchange.provider === "fal" && actual.usage.billableUnits !== undefined && actual.statedUsd === null) {
+    const { estimateFalBilledUnits } = await import("./media/cost.js");
     const estimate = await estimateFalBilledUnits(entry.model, actual.usage.billableUnits);
     if (estimate && estimate.warnings.length === 0) {
       actual.usd = estimate.usd;

@@ -9,6 +9,17 @@ export interface UsageQuote {
   capture?: HarCallEstimate;
 }
 
+export function historicalAverageWarnings(warnings: readonly string[]): boolean {
+  return warnings.length > 0 && warnings.every((warning) => warning.includes("historical average per call"));
+}
+
+export function lowerBoundWarnings(warnings: readonly string[]): boolean {
+  return warnings.length > 0 && warnings.every((warning) => warning.includes("this estimate is a lower bound"));
+}
+
+export const FAL_HISTORICAL_ESTIMATE_SOURCE = "fal-historical-average";
+export const LOWER_BOUND_ESTIMATE_SOURCE = "lower-bound";
+
 export function httpDotPath(pathname: string): string {
   return pathname.replace(/^\/+/u, "").replaceAll("/", ".");
 }

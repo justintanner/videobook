@@ -19,6 +19,13 @@ import { isAlibabaVideoModel } from "./alibaba.js";
 import { buildWireRequest, type WireRequestInput } from "./request.js";
 import type { ResolvedModel } from "./types.js";
 
+export {
+  FAL_HISTORICAL_ESTIMATE_SOURCE,
+  historicalAverageWarnings,
+  LOWER_BOUND_ESTIMATE_SOURCE,
+  lowerBoundWarnings,
+} from "../usage-quote.js";
+
 export type GenerationEstimate =
   | { ok: true; estimate: CostEstimate; request: Record<string, unknown> }
   | { ok: false; error: string };
@@ -73,17 +80,6 @@ function currentFalEstimator(): FalEstimator | null {
   liveEstimator = falPricingEstimator(apiKey);
   return liveEstimator;
 }
-
-export function historicalAverageWarnings(warnings: readonly string[]): boolean {
-  return warnings.length > 0 && warnings.every((warning) => warning.includes("historical average per call"));
-}
-
-export function lowerBoundWarnings(warnings: readonly string[]): boolean {
-  return warnings.length > 0 && warnings.every((warning) => warning.includes("this estimate is a lower bound"));
-}
-
-export const FAL_HISTORICAL_ESTIMATE_SOURCE = "fal-historical-average";
-export const LOWER_BOUND_ESTIMATE_SOURCE = "lower-bound";
 
 const unconfiguredFalPricing: FalEstimator = () => Promise.reject(new Error("FAL_ADMIN_API_KEY is not set"));
 
