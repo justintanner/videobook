@@ -323,12 +323,13 @@ describe("segment plan rendering", () => {
       segments: [{ id: "slow-abort", role: "crash", startFrame: 0, endFrame: 120, speed: 0.25, motion: "flow", audio: "mute" }],
     };
     const midOut = join(dir, "aborted-mid.mp4");
-    const timer = setTimeout(() => midController.abort(new Error("stopped mid-encode")), 50);
-    try {
-      await expect(renderSegmentPlan(slowPlan, silentClip, midOut, midController.signal)).rejects.toThrow();
-    } finally {
-      clearTimeout(timer);
-    }
-    await expect(access(midOut)).rejects.toThrow();
+    const render = renderSegmentPlan(slowPlan, silentClip, midOut, midController.signal);
+    await Promise.all([
+      expect(render).rejects.toThrow("stopped mid-encode"),
+      expect.poll(() => access(midOut), { interval: 10, timeout: testBudget(10_000) })
+        .toBeUndefined()
+        .finally(() => midController.abort(new Error("stopped mid-encode"))),
+    ]);
+    await expect(access(midOut)).rejects.toMatchObject({ code: "ENOENT" });
   }, testBudget(60_000));
 });

@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { addAbortListener } from "node:events";
 import { promisify } from "node:util";
 import * as fsp from "node:fs/promises";
 import { logger } from "./logger.js";
@@ -329,12 +330,15 @@ export async function runFfmpeg(
 ): Promise<void> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_FFMPEG_TIMEOUT_MS;
   try {
-    await execFileAsync(FFMPEG, withQuietFfmpegArgs(args), {
+    options.signal?.throwIfAborted();
+    const command = execFileAsync(FFMPEG, withQuietFfmpegArgs(args), {
       encoding: "utf8",
       killSignal: "SIGKILL",
-      signal: options.signal,
       timeout: timeoutMs,
     });
+    const abortListener = options.signal && addAbortListener(options.signal, () => command.child.kill("SIGKILL"));
+    await command.finally(() => abortListener?.[Symbol.dispose]());
+    options.signal?.throwIfAborted();
   } catch (error) {
     const interruption = interruptionMessage("ffmpeg", error, options, timeoutMs);
     if (interruption) throw new Error(interruption);

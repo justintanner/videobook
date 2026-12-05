@@ -3,6 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { promisify } from "node:util";
 import {
   FFMPEG,
@@ -173,6 +175,28 @@ describe("runFfmpeg", () => {
     await expect(
       runFfmpeg(["-i", "/nonexistent/file.mp4", "-y", "/tmp/out.mp4"]),
     ).rejects.toThrow("ffmpeg failed");
+  });
+
+  it("waits for the encoder to close before reporting cancellation", async () => {
+    const controller = new AbortController();
+    const children = channel("child_process");
+    let closed = false;
+    const observe = (message: unknown) => {
+      const { process: child } = message as { process: ChildProcess };
+      child.once("close", () => {
+        if (child.spawnfile === FFMPEG) closed = true;
+      });
+    };
+
+    children.subscribe(observe);
+    try {
+      const encoding = runFfmpeg(["-f", "lavfi", "-i", "color", "-f", "null", "-"], { signal: controller.signal });
+      controller.abort(new Error("stop encoding"));
+      await expect(encoding).rejects.toThrow("ffmpeg cancelled: stop encoding");
+      expect(closed).toBe(true);
+    } finally {
+      children.unsubscribe(observe);
+    }
   });
 
   it("terminates ffmpeg when its process deadline expires", async () => {
