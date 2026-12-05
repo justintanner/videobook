@@ -1,12 +1,12 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { v7 as uuidv7 } from 'uuid'
 import { type Sequence } from 'videobook-engine'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { BookManager } from '../../server/src/book-manager.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { seedMixedStatusCatalog } from './library-browse-fixture.js'
@@ -167,6 +167,7 @@ describe('library endpoints over HTTP MCP', () => {
 })
 
 describe('library browse status over HTTP MCP', () => {
+  let catalogDir: string
   let rootDir: string
   let server: StartedServer | undefined
   let client: Client
@@ -175,44 +176,54 @@ describe('library browse status over HTTP MCP', () => {
   let thisCatalog: Awaited<ReturnType<typeof seedMixedStatusCatalog>>
   let otherCatalog: Awaited<ReturnType<typeof seedMixedStatusCatalog>>
 
-  beforeEach(async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-library-browse-'))
+  beforeAll(async () => {
+    catalogDir = await mkdtemp(join(tmpdir(), 'videobook-library-browse-catalog-'))
     const books = new BookManager({
-      libraryDir: join(rootDir, 'books'),
+      libraryDir: catalogDir,
       objectPrefix: 'test-objects',
     })
-    await books.ready()
-    const createdThis = await books.create('this-book')
-    const createdOther = await books.create('other-book')
-    if (!createdThis.ok || !createdOther.ok) {
-      throw new Error('Could not seed browse books')
+    try {
+      await books.ready()
+      const createdThis = await books.create('this-book')
+      const createdOther = await books.create('other-book')
+      if (!createdThis.ok || !createdOther.ok) {
+        throw new Error('Could not seed browse books')
+      }
+      const thisManaged = books.get(createdThis.value.bookId)
+      const otherManaged = books.get(createdOther.value.bookId)
+      if (!thisManaged.ok || !otherManaged.ok) {
+        throw new Error('Could not open seeded browse books')
+      }
+      thisBook = createdThis.value.bookId
+      otherBook = createdOther.value.bookId
+      thisCatalog = await seedMixedStatusCatalog(thisManaged.value.engine, {
+        ready: 16,
+        error: 110,
+        processing: 110,
+      })
+      otherCatalog = await seedMixedStatusCatalog(otherManaged.value.engine, {
+        ready: 10,
+        error: 70,
+        processing: 60,
+      })
+      const source = await thisManaged.value.engine.files.read(thisCatalog.ready[0]!, 'original.png')
+      if (!source.ok) throw new Error(source.error.message)
+      for (const id of [thisCatalog.error[0]!, thisCatalog.processing[0]!]) {
+        const written = await thisManaged.value.engine.files.write(id, 'original.png', source.value)
+        if (!written.ok) throw new Error(written.error.message)
+      }
+      expect(thisManaged.value.engine.jobs.artifactWork.read(thisCatalog.processing[0]!))
+        .toMatchObject({ ok: true, value: { status: 'working', ownerKind: 'job' } })
+    } finally {
+      await books.close()
     }
-    const thisManaged = books.get(createdThis.value.bookId)
-    const otherManaged = books.get(createdOther.value.bookId)
-    if (!thisManaged.ok || !otherManaged.ok) {
-      throw new Error('Could not open seeded browse books')
-    }
-    thisBook = createdThis.value.bookId
-    otherBook = createdOther.value.bookId
-    thisCatalog = await seedMixedStatusCatalog(thisManaged.value.engine, {
-      ready: 16,
-      error: 110,
-      processing: 110,
-    })
-    otherCatalog = await seedMixedStatusCatalog(otherManaged.value.engine, {
-      ready: 10,
-      error: 70,
-      processing: 60,
-    })
-    const source = await thisManaged.value.engine.files.read(thisCatalog.ready[0]!, 'original.png')
-    if (!source.ok) throw new Error(source.error.message)
-    for (const id of [thisCatalog.error[0]!, thisCatalog.processing[0]!]) {
-      const written = await thisManaged.value.engine.files.write(id, 'original.png', source.value)
-      if (!written.ok) throw new Error(written.error.message)
-    }
-    expect(thisManaged.value.engine.jobs.artifactWork.read(thisCatalog.processing[0]!))
-      .toMatchObject({ ok: true, value: { status: 'working', ownerKind: 'job' } })
-    await books.close()
+  })
+
+  afterAll(() => rm(catalogDir, { recursive: true, force: true, maxRetries: 3 }))
+
+  beforeEach(async () => {
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-library-browse-'))
+    await cp(catalogDir, join(rootDir, 'books'), { recursive: true })
     server = await startServer(rootDir)
     client = new Client({ name: 'library-browse-e2e', version: '1' }, {
       capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
