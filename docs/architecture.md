@@ -78,6 +78,8 @@ Test budgets scale with host load through `server/src/test-budget.ts`. `vitest.c
 
 Test engines lazily build one closed catalog template per suite run. Workers copy it into independent writable roots and assign fresh book, sequence and track IDs. The crop and audio extraction suites each upload and process their source video once through MCP, then close the book and give each test a writable copy.
 
+Nightly remake tests seed each research run in its own library. They copy a closed control book with its character image and, for the default date, an empty day book. The schedule configuration case starts with an empty library.
+
 The factor is 1 on GitHub Actions; locally it is (1-minute load average + workers) / cores, from 1 to 6. `VIDEOBOOK_TEST_TIME_SCALE` overrides it.
 
 Workers are 2 on GitHub Actions; locally cores − 2 (at most 8), minus two for each full multiple of the core count in the 1-minute load average, never below 2. `VIDEOBOOK_TEST_WORKERS` overrides them; set it instead of `--maxWorkers` so the factor counts the same workers. The serial phase of `test:ci` runs the two smooth-scene-concat files and the lazy book lifecycle file one at a time. This gives the 400-book startup check its own worker without competing test files during the five-second measurement. When sharding on a shared host, pass all three `--exclude` flags from `package.json` to `vitest run --shard=i/N` and run the serial phase once after all shards finish.

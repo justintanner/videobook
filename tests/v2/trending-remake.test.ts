@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -28,7 +28,7 @@ import { trendingResearchDef } from "../../server/src/tools/trending-research.js
 import { declinesTranscription } from "../../server/src/transcript-components.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { buildDayBook } from "../../server/src/trending/day-book.js";
-import { readRuns, readSchedule, updateRun, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
+import { dayBookSlug, readRuns, readSchedule, updateRun, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
 import { remakeTrending, type RunnerUpDownloader } from "../../server/src/trending/remake.js";
 import { generationReceipt, remakeSpend } from "../../server/src/trending/remake-spend.js";
 import { estimateUnderstandingPass } from "../../server/src/trending/remake-analysis.js";
@@ -323,7 +323,9 @@ function rejectedDecision(reason: string, overrides: Record<string, unknown> = {
 }
 
 describe("trending nightly HeyGen remake", () => {
+  const defaultDate = "2026-12-03";
   let fixturesDir = "";
+  let libraryFixture: { dir: string; controlId: string; dayId: string; characterId: string };
   let media15: Buffer;
   let media21: Buffer;
   let output15: Buffer;
@@ -332,6 +334,7 @@ describe("trending nightly HeyGen remake", () => {
 
   let root = "";
   let books: BookManager;
+  let librarySeeded: boolean;
   let restoreEndpoints: (() => void) | undefined;
   let restoreStorage: (() => void) | undefined;
   const savedEnv = {
@@ -348,6 +351,17 @@ describe("trending nightly HeyGen remake", () => {
       solidClip(join(fixturesDir, "output15.mp4"), 15, "olive"),
       makeTestPng(),
     ]);
+    const dir = join(fixturesDir, "library");
+    const template = new BookManager({ libraryDir: dir });
+    try {
+      const control = await ensureControlBook(template, baseSchedule);
+      const characterId = await seedCharacterImage(control.engine);
+      const day = await template.create(dayBookSlug(baseSchedule.country, defaultDate));
+      if (!day.ok) throw new Error(day.error.message);
+      libraryFixture = { dir, controlId: control.bookId, dayId: day.value.bookId, characterId };
+    } finally {
+      await template.close();
+    }
     stub = await startProviderStub({ output15, broken: Buffer.from("unplayable output") });
   }, testBudget(90_000));
 
@@ -360,6 +374,7 @@ describe("trending nightly HeyGen remake", () => {
     stub.reset();
     root = await mkdtemp(join(tmpdir(), "trending-remake-"));
     books = new BookManager({ libraryDir: root });
+    librarySeeded = false;
     process.env.OPENAI_API_KEY = "offline-openai-remake-key";
     process.env.FAL_API_KEY = "offline-fal-remake-key";
     process.env.VIDEOBOOK_HAR_CAPTURE = "off";
@@ -409,7 +424,14 @@ describe("trending nightly HeyGen remake", () => {
     runnersUp?: RankedVideo[];
     ownHandle?: string;
   }) {
-    const date = input.date ?? "2026-12-03";
+    const date = input.date ?? defaultDate;
+    const firstRun = !librarySeeded;
+    if (firstRun) {
+      const { controlId, dayId, dir } = libraryFixture;
+      const bookIds = date === defaultDate ? [controlId, dayId] : [controlId];
+      for (const id of bookIds) await cp(join(dir, id), join(root, id), { recursive: true });
+      librarySeeded = true;
+    }
     const schedule: TrendingSchedule = {
       ...baseSchedule,
       ranking: "authentic",
@@ -417,7 +439,7 @@ describe("trending nightly HeyGen remake", () => {
       substituteFailures: true,
     };
     const control = await ensureControlBook(books, schedule);
-    const characterArtifactId = await seedCharacterImage(control.engine);
+    const characterArtifactId = firstRun ? libraryFixture.characterId : await seedCharacterImage(control.engine);
     const updatedSchedule: TrendingSchedule = {
       ...schedule,
       ...(input.remakeEnabled !== false ? {
