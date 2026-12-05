@@ -1,13 +1,13 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Client } from '@modelcontextprotocol/client'
 import sharp from 'sharp'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
-import { appendAudioClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { appendAudioClip, callTool } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -18,27 +18,15 @@ interface Job { id: number; state: string; error?: unknown }
 
 describe('notebook extraction endpoints over HTTP MCP', () => {
   let rootDir: string
-  let server: StartedServer | undefined
+  let base: string
   let client: Client
   let bookId: string
   let notebookId: string
   let serial = 0
 
-  beforeEach(async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-notebook-extraction-http-'))
-    server = await startServer(rootDir)
-    client = new Client({ name: 'notebook-extraction-http-e2e', version: '1' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await client.connect(new StreamableHTTPClientTransport(new URL(server.url)))
-    bookId = (await callTool<{ bookId: string }>(client, 'create_book', { name: 'Notebook extraction fixtures' })).bookId
+  useHttpBook('notebook-extraction-http-e2e', async (httpBook) => {
+    ({ rootDir, baseUrl: base, client, bookId } = httpBook)
     notebookId = (await call<Notebook>('create_notebook', { name: 'Extract media' })).id
-  })
-
-  afterEach(async () => {
-    await client?.close()
-    await stopServer(server)
-    await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
   })
 
   const call = <T>(name: string, args: Record<string, unknown> = {}) => callTool<T>(client, name, { book_id: bookId, ...args })
@@ -57,7 +45,7 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
     expect(current.filter((job) => job.state !== 'done'), JSON.stringify(current)).toEqual([])
   }
   const bytes = async (id: string, filename: string) => {
-    const response = await fetch(`${server!.url.replace('/mcp', '')}/files/${bookId}/${id}/${filename}`)
+    const response = await fetch(`${base}/files/${bookId}/${id}/${filename}`)
     expect(response.status).toBe(200)
     return Buffer.from(await response.arrayBuffer())
   }

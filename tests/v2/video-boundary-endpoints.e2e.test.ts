@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Client } from '@modelcontextprotocol/client'
 import sharp from 'sharp'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, FFPROBE, probeVideo } from '../../server/src/ffmpeg.js'
-import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { callTool } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -17,25 +17,13 @@ interface Asset { artifact_id: string; media_url: string | null; duration: numbe
 
 describe('video boundary endpoints over HTTP MCP', () => {
   let rootDir: string
-  let server: StartedServer | undefined
+  let base: string
   let client: Client
   let bookId: string
   let serial = 0
 
-  beforeEach(async () => {
-    rootDir = await mkdtemp(join(tmpdir(), 'videobook-video-boundaries-http-'))
-    server = await startServer(rootDir)
-    client = new Client({ name: 'video-boundaries-http-e2e', version: '1' }, {
-      capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
-    })
-    await client.connect(new StreamableHTTPClientTransport(new URL(server.url)))
-    bookId = (await callTool<{ bookId: string }>(client, 'create_book', { name: 'Video boundary fixtures' })).bookId
-  })
-
-  afterEach(async () => {
-    await client?.close()
-    await stopServer(server)
-    await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
+  useHttpBook('video-boundaries-http-e2e', (httpBook) => {
+    ({ rootDir, baseUrl: base, client, bookId } = httpBook)
   })
 
   const call = <T>(name: string, args: Record<string, unknown> = {}) => callTool<T>(client, name, { book_id: bookId, ...args })
@@ -54,7 +42,7 @@ describe('video boundary endpoints over HTTP MCP', () => {
   }
   const asset = async (id: string) => (await call<{ assets: Asset[] }>('list_assets')).assets.find((item) => item.artifact_id === id)!
   const bytes = async (id: string, filename: string) => {
-    const response = await fetch(`${server!.url.replace('/mcp', '')}/files/${bookId}/${id}/${filename}`)
+    const response = await fetch(`${base}/files/${bookId}/${id}/${filename}`)
     expect(response.status).toBe(200)
     return Buffer.from(await response.arrayBuffer())
   }

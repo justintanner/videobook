@@ -78,6 +78,8 @@ Test budgets scale with host load through `server/src/test-budget.ts`. `vitest.c
 
 Test engines lazily build one closed catalog template per suite run. Workers copy it into independent writable roots and assign fresh book, sequence and track IDs. The crop and audio extraction suites each upload and process their source video once through MCP, then close the book and give each test a writable copy.
 
+The notebook extraction, transform and video boundary HTTP suites start one real server per file. Each case creates its own MCP client, book and scratch directory, then removes the book and directory during cleanup.
+
 Nightly remake tests seed each research run in its own library. They copy a closed control book with its character image and, for the default date, an empty day book. The schedule configuration case starts with an empty library.
 
 The factor is 1 on GitHub Actions; locally it is (1-minute load average + workers) / cores, from 1 to 6. `VIDEOBOOK_TEST_TIME_SCALE` overrides it.
