@@ -238,7 +238,7 @@ describe('Post delivery review in the chat composer', () => {
     const downloadIndex = menuNames.findIndex(name => name.trim() === 'Download')
     expect(iphoneIndex).toBeGreaterThanOrEqual(0)
     expect(downloadIndex).toBeGreaterThan(iphoneIndex)
-    await page.getByRole('menuitem', { name: 'Edit cell', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Inspect cell', exact: true }).click()
     const inspector = page.getByRole('region', { name: 'Post details' })
     await inspector.waitFor({ state: 'visible' })
     expect(await inspector.evaluate(root => [root, ...root.querySelectorAll('.post-main, .post-rail')].filter(box => box.scrollHeight > box.clientHeight).map(box => box.className))).toEqual([])

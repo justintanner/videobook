@@ -175,7 +175,7 @@ describe('Move to slot wiring', () => {
   it('offers Move to slot in the cell menu with the move icon', () => {
     const html = renderToStaticMarkup(createElement(NotebookCellContextMenu, {
       actions: [
-        { id: 'inspect', label: 'Edit cell', icon: 'inspect' },
+        { id: 'inspect', label: 'Inspect cell', icon: 'inspect' },
         { id: 'move', label: 'Move to slot', icon: 'move' },
         { id: 'move-busy', label: 'Move to slot', icon: 'move', disabled: true },
       ],

@@ -10,7 +10,7 @@ describe('cell context menu layout in Chromium', () => {
       import { createRoot } from 'react-dom/client';
       import { NotebookCellContextMenu } from './src/components/videobook/NotebookCellContextMenu.tsx';
       const initial = [
-        { id: 'inspect', label: 'Edit cell', icon: 'inspect' },
+        { id: 'inspect', label: 'Inspect cell', icon: 'inspect' },
         { id: 'source', label: 'View source', icon: 'source' },
       ];
       function Harness() {

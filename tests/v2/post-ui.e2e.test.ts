@@ -98,7 +98,7 @@ describe('Post cells from clip to publication in the browser', () => {
     const collapse = page.locator('[data-composer-dock-hide]')
     if (await collapse.isVisible()) await collapse.click()
     await page.locator(`.react-flow__node[data-id="${created[0]!.id}"] .cell-node`).click({ button: 'right', timeout: 30_000 })
-    await page.getByRole('menuitem', { name: 'Edit cell', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Inspect cell', exact: true }).click()
     const inspector = page.getByRole('region', { name: 'Post details' })
     await inspector.waitFor({ state: 'visible', timeout: 30_000 })
     await inspector.getByLabel('Instagram', { exact: true }).check()

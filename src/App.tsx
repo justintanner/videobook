@@ -9223,7 +9223,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
     contextMenuActions.push({
       id: 'inspect',
-      label: 'Edit cell',
+      label: 'Inspect cell',
       icon: 'inspect',
     })
     if (contextMenuRunAction) {

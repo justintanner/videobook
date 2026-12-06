@@ -4678,7 +4678,7 @@ describe('chat composer browser flow', () => {
     await target.click({ button: 'right' })
     const menu = page.getByRole('menu', { name: `Cell actions for ${address}` })
     await menu.waitFor({ state: 'visible' })
-    await menu.getByRole('menuitem', { name: 'Edit cell' }).click()
+    await menu.getByRole('menuitem', { name: 'Inspect cell' }).click()
 
     const inspector = page.locator('.composer-notebook-dock.inspector')
     const tags = inspector.getByRole('region', { name: 'Asset tags' })
@@ -4727,7 +4727,7 @@ describe('chat composer browser flow', () => {
     await collapseComposerDock(page)
     await target.click({ button: 'right' })
     await page.getByRole('menu', { name: `Cell actions for ${address}` })
-      .getByRole('menuitem', { name: 'Edit cell' }).click()
+      .getByRole('menuitem', { name: 'Inspect cell' }).click()
     const reopened = inspector.getByRole('region', { name: 'Asset tags' })
     await reopened.waitFor({ state: 'visible' })
     await expect.poll(async () =>
@@ -4765,7 +4765,7 @@ describe('chat composer browser flow', () => {
     await target.click({ button: 'right' })
     const menu = page.getByRole('menu', { name: `Cell actions for ${address}` })
     await menu.waitFor({ state: 'visible' })
-    await menu.getByRole('menuitem', { name: 'Edit cell' }).click()
+    await menu.getByRole('menuitem', { name: 'Inspect cell' }).click()
 
     const inspector = page.locator('.composer-notebook-dock.inspector')
     await inspector.locator('.dock-header').waitFor({ state: 'visible' })
@@ -4822,7 +4822,7 @@ describe('chat composer browser flow', () => {
     const itemLabels = (await menu.getByRole('menuitem').allTextContents())
       .map((label) => label.replace('⌫', '').trim())
     const requiredLabels = [
-      'Edit cell',
+      'Inspect cell',
       'Generate',
       'Delete cell',
     ]
@@ -4896,7 +4896,7 @@ describe('chat composer browser flow', () => {
     await videoMenu.waitFor({ state: 'visible' })
     expect((await videoMenu.getByRole('menuitem').allTextContents())
       .map((label) => label.replace('⌫', '').trim())).toEqual([
-      'Edit cell',
+      'Inspect cell',
       'Post…',
       'Open media',
       'Subtitles',
@@ -4958,7 +4958,7 @@ describe('chat composer browser flow', () => {
     await duplicateMenu.waitFor({ state: 'visible' })
     expect((await duplicateMenu.getByRole('menuitem').allTextContents())
       .map((label) => label.replace('⌫', '').trim())).toEqual([
-      'Edit cell',
+      'Inspect cell',
       'Post…',
       'Open media',
       'Generate video',
@@ -5087,7 +5087,7 @@ describe('chat composer browser flow', () => {
     await emptyMediaMenu.waitFor({ state: 'visible' })
     expect((await emptyMediaMenu.getByRole('menuitem').allTextContents())
       .map((label) => label.replace('⌫', '').trim())).toEqual([
-      'Edit cell',
+      'Inspect cell',
       'Choose media',
       'Move to slot',
       'Delete cell',

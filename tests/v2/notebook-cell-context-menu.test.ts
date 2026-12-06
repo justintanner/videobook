@@ -9,7 +9,7 @@ import {
 const actions: NotebookCellContextAction[] = [
   {
     id: 'inspect',
-    label: 'Edit cell',
+    label: 'Inspect cell',
     icon: 'inspect',
   },
   {

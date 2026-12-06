@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The cell menu item Edit cell is renamed Inspect cell. It still opens the cell inspector.
+
 ## [0.11.0] - 2026-12-06
 
 ### Removed
