@@ -27,7 +27,7 @@ describe('frontier model picker', () => {
     expect(initialGenerationSelection({ type: 'generate_image', model: flare.model }, actions)?.model).toBe(flare.model)
   })
 
-  it('ranks HeyGen video endpoints and ranks Kling 4 only on the 2026-11-30 reference board it holds', () => {
+  it('ranks HeyGen video endpoints and ranks Kling 4 only on the 2026-12-04 reference board it holds', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
@@ -78,8 +78,8 @@ describe('frontier model picker', () => {
     const choices = actions.map(action => ({ value: action.model, label: action.title, available: action.model !== sunburst.model, frontier: action.frontier }))
     const text = generationModelChoices(choices, 'image', { operation: 'text_to_image' })
     const edit = generationModelChoices(choices, 'image', { operation: 'edit_image' })
-    expect(text.find(choice => choice.value === nano.model)?.detail).toContain('Elo 1175')
-    expect(edit.find(choice => choice.value === nano.model)?.detail).toContain('Elo 1152')
+    expect(text.find(choice => choice.value === nano.model)).toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#10 · /u), detail: expect.stringContaining('Elo 1172') })
+    expect(edit.find(choice => choice.value === nano.model)).toMatchObject({ group: 'Other models', detail: expect.not.stringContaining('Elo') })
     const html = renderToStaticMarkup(createElement(WorkspaceActionField, {
       name: 'model', schema: { type: 'string' }, value: nano.model,
       choices: { model: text }, onChange: () => undefined,
@@ -112,8 +112,8 @@ describe('frontier model picker', () => {
     expect(html).toContain('optgroup label="Frontier models"')
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain('Unavailable · provider not configured')
-    expect(html).toContain('Elo 1210')
-    expect(html).toContain(`<option value="${nano.family.id}" selected="">#8 · Nano Banana 2.1 · Elo 1175</option>`)
+    expect(html).toContain('Elo 1212')
+    expect(html).toContain(`<option value="${nano.family.id}" selected="">#10 · Nano Banana 2.1 · Elo 1172</option>`)
     expect(html).toContain(`<select aria-label="Generation provider" disabled=""><option value="${nano.id}" selected="">Kie</option></select>`)
     expect(html).toContain(`value="${sunburst.family.id}" disabled=""`)
     expect(html.indexOf(`value="${flare.family.id}"`)).toBeLessThan(html.indexOf(`value="${nano.family.id}"`))

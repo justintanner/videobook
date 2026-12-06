@@ -127,8 +127,10 @@ describe("WaveSpeed 0.28.1 catalog", () => {
     const seedream = "wavespeed:bytedance/seedream-v5.5/edit";
     expect(resolveModel(seedream).slots).toEqual([expect.objectContaining({ role: "image", field: "images", min: 1, max: 10 })]);
     expect(refusal(seedream, { prompt: "make it night", refUrls: { image: Array.from({ length: 11 }, () => IMAGE) } })).toMatch(/at most 10 image refs/u);
-    expect(optionsOf(seedream).resolution).toMatchObject({ enumValues: ["1k", "1.5k", "2k"], defaultValue: "2k" });
+    expect(optionsOf(seedream).resolution).toMatchObject({ enumValues: ["1k", "1.5k", "2k", "3k"], defaultValue: "2k" });
     const one = await estimate(seedream, { prompt: "make it night", refUrls: { image: [IMAGE] } });
+    expect(one.usd).toBeCloseTo(0.035 + 0.008, 9);
+    expect((await estimate(seedream, { prompt: "make it night", refUrls: { image: [IMAGE] }, options: { resolution: "3k" } })).usd).toBeCloseTo(0.079 + 0.008, 9);
     const three = await estimate(seedream, { prompt: "make it night", refUrls: { image: [IMAGE, IMAGE_2, LAST] } });
     expect(three.usd).toBeGreaterThan(one.usd);
 
@@ -192,7 +194,7 @@ describe("WaveSpeed 0.28.1 catalog", () => {
     expect(boards("openai/gpt-image-2.6-sunburst/text-to-image")).toEqual([["t2i", 1]]);
     expect(boards("openai/gpt-image-2.6-sunburst/edit")).toEqual([["i2i", 2]]);
     expect(boards("openai/gpt-image-2.6-flare/edit")).toEqual([["i2i", 3]]);
-    expect(boards("bytedance/seedream-v5.5/edit")).toEqual([["i2i", 8]]);
+    expect(boards("bytedance/seedream-v5.5/edit")).toEqual([["i2i", 10]]);
     expect(boards("google/gemini-omni-1.2-flash/text-to-video")).toEqual([["t2v", 6]]);
     expect(boards("skywork-ai/skyreels-v4/text-to-video")).toEqual([]);
     expect(boards("pruna-ai/p-video-2-pro/image-to-video")).toEqual([]);

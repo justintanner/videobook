@@ -11,6 +11,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - Removed the `video_goal` tool, the `/goal` command and the background jobs for planning, generating and finishing goal videos. Books cleaned by an earlier release are cleaned once more on open to remove goal data added since then.
 - Removed goal creation, goal cells, goal review panels and goal progress messages from the notebook and composer. Also removed the goal tile design board and the archive guide’s instructions for resuming goal spending.
 - Removed the music video editor, `/music-video`, music drafts, beat analysis and sequence rhythm settings. The fullscreen timeline still supports clip editing, waveform display and export.
+- Seven MCP tools go with the music video editor and goals: `analyze_music`, `get_music_analysis`, `plan_music_video`, `commit_music_video`, `get_sequence_rhythm`, `update_sequence_rhythm` and `video_goal`, so `tools/list` drops from 213 to 206 tools. With the plan tools, cold-open tools and `timewarp_video` removed below, a client that listed 220 tools on 0.10.0 now sees 206; calls to a removed tool fail as unknown tools.
+- The plan review sheet, and the four MCP tools that only fed it: `plan_sequence_export`, `plan_chat_command`, `plan_notebook_rough_cut` and `plan_sequence_sound_effects`. Gone with them are `/rough-cut`, the bare `/sfx` review (bare `/sfx` now opens its form; `/sfx` with a target still applies, generates or suggests sounds), the sequence-only chat commands `/caption`, `/move`, `/gap`, `/fit`, `/clip-audio`, `/duck`, `/insert` and `/overwrite`, the timeline-clip forms of `/delete`, `/trim`, `/reverse`, `/split` and `/crop`, and the aliases `/clip-delete`, `/clip-reverse`, `/clip-trim`, `/remove-slot`, `/unassign` and `/audio-remove`. Timeline clips are edited in the timeline editor, and an edit can still be restored from Rewind activity.
 
 ### Changed
 
@@ -18,6 +20,9 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 - Notebooks draw as wired stages. Clean puts sources on top, each generator in a row of its own under its main input with its takes to the right, finishes under the take they finish and each post in a row below; new cells land where Clean would put them, and research day books start that way. Wires are coloured by medium, carry the prompt slot they fill (`image1`, `video1`) and stay solid on the way to a post. Each cell has one header with its role (`Trim`, `Gen video`, `Take #3`, `Post · TikTok`), a green pip on the post's route and its address; takes say what changed since the take before (the first take shows the prompt it ran with) and where they went, and the board no longer draws prompt-version tiles. `create_notebook_cell`'s `make_room` now opens a row whenever the target row is in use.
 - Notebook cards use the app's green-black palette instead of slate and blue: video is cyan, posts and Run take are green like Generate. Every empty square shows its address (`@c3`), and the grid runs behind the dock and chat input, which are frosted, instead of fading out. Stock Tailwind greens, reds and cyans, blue audio clips, pink audio accents, lime playheads and white overlays across the app move onto the same palette, written down in `docs/palette.md`.
+- `/export` and the timeline's Export button queue the export at once instead of opening a plan review; an invalid export comes back as the command's error. Rewrite-prompt cells and the Jobs screen's Continue, Retry and Switch model run their plans directly: edit stages are previewed first, and nothing is committed when any preview conflicts.
+- Action sheets are redesigned for desktop, iPad and iPhone on one shell: a one-line header (a badge tinted by the medium the action makes, the title, the address, what Apply does, Apply and Cancel), a footer with one status slot and a cost slot, 44 px targets on touch screens, and on a phone a full-width Apply at the bottom that carries the cost. The generation, routed, splice, transcribe, notebook action, Post to X, delivery, graphics remover, graphics editor, subtitles, Edit review, split, scene-cut, speed, dub and timeline clip sheets all use it, and estimates move into the cost slot.
+- Every panel docked above the chat input (the confirm sheets, the cell inspectors, Assets, chat and Actions) draws one header: kind, title, address, one status pill, the primary button and Close at the far right. Esc closes a docked panel from inside it, and the composer's separate chat bar and second close are gone. The chat log labels both sides of a turn (`YOU` and the chat model's name), and the Assets search mode reads Text, Like an image or Like a video.
 
 ### Fixed
 
@@ -27,6 +32,12 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - Nightly remakes check the fal key before paid analysis and stop immediately when HeyGen refuses a submission. Final provider errors release the day book for retention. Status breaks out remake analysis and generation costs, and on-demand remakes report the local spend night. `trending_research op=remake_history` checks a saved receipt for free, and `videobook doctor` shows the latest lookup result.
 - Nightly remakes check that research charges leave room for both clip analysis and a 15-second take. A truncated analysis stops paid work for the night. Pending takes keep collecting through pauses, provider errors and expired work leases. Request lookup ends after two hours and collection ends after 48 hours.
 - Editing a Post preserves its other cell inputs, including the creation request ID that lets a resumed remake reuse an edited draft.
+- fal generations billed by fal's units now record a cost. HeyGen Video and other fal models with fixed rates showed $0 in book usage (a $0.90 HeyGen run, for example); new runs carry their submit-time estimate, and earlier runs get theirs from the stored request on the next `get_book_usage`. OpenAI `gpt-transcribe` transcriptions now record their model and cost ($0.0045 a minute).
+- One malformed video row no longer drops a whole trending feed: Omkar accepts nulls in optional fields and skips only a bad row, and Endless and both TikTok Creative Center lists keep their valid rows. When Creative Center's organic list is incomplete, only confirmed organic clips fill the weekly fallback, and an unmatched Endless clip stays eligible.
+- `trending_research` with `substitute_failures=true` now replaces a pick whose download fails for good with the next runner-up; the flag was accepted but ignored. A download fails for good after its third try, or at once when the post is removed or unavailable and a runner-up is left. Substitution runs on the cut's local date while the schedule is on, and the day book names each substitute and the clip it replaced. With the flag off nothing changes.
+- Nightly remake trims keep the source clip's frame rate instead of re-timing it to 24 fps, and remake trims and finished takes encode at CRF 12 (slow), so the finished take keeps the generated take's detail.
+- Clicking the strip above the notebook grid or the gutters beside it returns focus to the chat input, as a click on the grid does.
+- Cancelling a render mid-encode no longer leaves a partial video file behind: cleanup waits for FFmpeg to exit.
 
 - Nightly remakes reserve paid attempts across research dates, honor pause and switch-off before dispatch, and recover paid takes after slow responses and restarts. Ordinary research downloads again use their configured automatic tagging behavior.
 
@@ -127,6 +138,30 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - The model picker reads the 2026-11-30 video boards: MAGI-2 ranks #1 for
   image-to-video, Kling 4.0 enters at #6 for image-to-video and #10 for
   reference video, and MiniMax H3 moves to #7 for image-to-video.
+- `@apicity/*` 0.32.3 (from 0.32.0). fal Kling 4.0 Image estimates use
+  fal's rates ($0.063 per 2K image, $0.094 at 4K and $0.157 at 8K, plus
+  $0.003 per reference on edits) instead of $0 with a billed-after-the-call
+  warning. WaveSpeed Gemini Omni 1.1 Flash at 360p costs $0.035 a second
+  (was $0.030), so a 10-second 360p clip estimates at $0.35. WaveSpeed
+  Seedream 5.5 edits offer a 3k tier ($0.079 plus $0.008 per source; the
+  default stays 2k), and WaveSpeed GPT Image 2.5 and 2.6 gain a Background
+  setting (auto, transparent or opaque) that is sent only when chosen. No
+  default request changes.
+- The model picker reads the 2026-12-04 boards. Nano Banana 2.1 leaves the
+  image-edit board and moves to #10 for text-to-image, so fal's hidden Nano
+  Banana 2.1 Edit leaves the generation picker again (the other providers'
+  Nano Banana 2.1 edits stay listed, and the image editor still offers it). Grok Imagine Image 2.0, Krea 3 edit and HeyGen Video
+  image-to-video leave their boards; Kling Image 4.0 moves to #9 for
+  text-to-image, Seedream 5.5 edits to #10, Wan 2.7 edits to #8, Pika H3
+  Flex to #9 and Seedance 2.0 edits to #10 for video editing, and SkyReels
+  V4 to #10 for image-to-video. Elo scores change too, by up to 29 points.
+- Endpoints new in `@apicity/*` 0.32.1 to 0.32.3 are not offered yet: on
+  fal, FLUX 3.1 Image Quality and Fast (text-to-image and edit), Seedream
+  5.5 text-to-image, MAI Image 2.7 Flash text-to-image and Kling 4.0 long
+  image; on Nunchux, GPT Image 2.5 Sunburst and Flare, GPT Image 2, Kling
+  Image 4.0 and Seedream 5.5; on WaveSpeed, Seedream 5.5 text-to-image, MAI
+  Image 2.7 Flash text-to-image, Kling Image 4.0 image sets and long pages,
+  and GPT Image 2 edits.
 - The lockfile resolves `ws` 8.23.1 (GHSA-37g9-w4hg-h9qr) and `minimatch`
   11.0.10 (GHSA-cf2h-pxjq-68xw).
 

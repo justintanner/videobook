@@ -2209,7 +2209,11 @@ describe("image subject tools", () => {
       ]);
       expect(catalog.models[0]).toMatchObject({
         family: { id: "image:nano-banana-2-1", title: "Nano Banana 2.1" },
-        frontier: expect.arrayContaining([expect.objectContaining({ type: "i2i", rank: expect.any(Number), elo: expect.any(Number) })]),
+        frontier: [expect.objectContaining({ type: "t2i", rank: 10, elo: expect.any(Number) })],
+      });
+      expect(catalog.models.find((model) => model.id === "gpt-image-2-6/sunburst-image-to-image")).toMatchObject({
+        family: { id: "image:gpt-image-2-6-sunburst" },
+        frontier: [expect.objectContaining({ type: "i2i", rank: 2, elo: expect.any(Number) })],
       });
       for (const [family, providers] of [
         ["image:gpt-image-2-6-sunburst", ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"]],

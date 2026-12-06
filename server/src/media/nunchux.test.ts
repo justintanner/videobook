@@ -55,6 +55,12 @@ const NOT_OFFERED = [
   "happyhorse-1.1-t2v", "happyhorse-1.1-i2v", "happyhorse-1.1-r2v",
   "happyhorse-1.0-t2v", "happyhorse-1.0-i2v", "happyhorse-1.0-r2v",
   "dreamina-seedance-2-0-fast-260128", "dreamina-seedance-2-0-mini-260615",
+  "gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare",
+  "klingai/image-generation/kling-image-4.0", "dola-seedream-5-5-261028",
+].sort();
+const GAPS = [
+  "nunchux:gpt-image-2", "nunchux:gpt-image-2.5-sunburst", "nunchux:gpt-image-2.5-flare",
+  "nunchux:v2.klingai.imageGeneration.klingImage4p0", "nunchux:dola-seedream-5-5-261028",
 ].sort();
 const PRICED = Object.keys((PRICING as unknown as Record<string, Record<string, unknown>>).nunchux!).sort();
 const OFFERED = PRICED.filter((apiId) => !NOT_OFFERED.includes(apiId));
@@ -124,7 +130,7 @@ describe("Nunchux catalog", () => {
       ...enumModels(NunchuxVideosGenerationsRequestSchema),
     ];
     expect(accepted.filter((model) => !PRICED.includes(model)).sort()).toEqual(UNPRICED);
-    expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:"))).toEqual([]);
+    expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:")).sort()).toEqual(GAPS);
   });
 
   it.each(OFFERED.filter((apiId) => apiId !== "gemini-nano-banana-2.1" && !apiId.startsWith("gpt-image-")))("%s builds every mode as a request apicity's schema accepts and @apicity/cost prices", async (apiId) => {
@@ -204,8 +210,8 @@ describe("Nunchux catalog", () => {
     expect(NunchuxAlibabaVideoSynthesisRequestSchema.safeParse(edit).success).toBe(false);
   });
 
-  it("still leaves the eleven other newly priced Nunchux ids out of the catalog", () => {
-    expect(NOT_OFFERED).toHaveLength(11);
+  it("still leaves the sixteen other newly priced Nunchux ids out of the catalog", () => {
+    expect(NOT_OFFERED).toHaveLength(16);
     for (const apiId of NOT_OFFERED) {
       expect(PRICED, apiId).toContain(apiId);
       expect(MODEL_ENTRIES.some((entry) => entry.id === `nunchux:${apiId}`), apiId).toBe(false);
@@ -266,14 +272,14 @@ describe("Nunchux catalog", () => {
 
   it("ranks each Nunchux model on the boards it holds and previews its method", () => {
     const boards = (apiId: string) => modelFrontierRankings(`nunchux:${apiId}`).map((ranking) => [ranking.type, ranking.rank]);
-    expect(boards("gemini-nano-banana-2.1")).toEqual([["t2i", 8], ["i2i", 10]]);
+    expect(boards("gemini-nano-banana-2.1")).toEqual([["t2i", 10]]);
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 3], ["i2i", 3]]);
     expect(boards("wan3.0-video")).toEqual([["t2v", 1], ["r2v", 1]]);
     expect(boards("wan3.0-video-prime")).toEqual([["t2v", 1], ["r2v", 1]]);
     expect(boards("MiniMax-H3")).toEqual([["t2v", 3], ["i2v", 7], ["r2v", 2]]);
     expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 5]]);
-    expect(boards("wan2.7-videoedit")).toEqual([["v2v", 9]]);
+    expect(boards("wan2.7-videoedit")).toEqual([["v2v", 8]]);
     expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 8]]);
     expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 3], ["i2v", 7]]);
     expect(boards("nunchux-minimax-h3-fast-ref2va")).toEqual([["r2v", 2]]);

@@ -167,13 +167,13 @@ describe("kie 0.18.1 video catalog", () => {
       .toBe("Loop past with reference image 1");
   });
 
-  it("keeps the Grok preview, PixVerse V6 Max and OmniHuman 2.0 off the frontier boards and ranks Kling 4.0 from the 2026-11-30 boards", () => {
+  it("keeps the Grok preview, PixVerse V6 Max and OmniHuman 2.0 off the frontier boards and ranks Kling 4.0 from the 2026-12-04 boards", () => {
     for (const apiId of ["grok-imagine-video-1-5-preview", "pixverse-v6-max/text-to-video", "pixverse-v6-max/image-to-video", "omnihuman-2-0"]) {
       expect(modelFrontierRankings(`kie:${apiId}`), apiId).toEqual([]);
     }
     const boards = (apiId: string) => modelFrontierRankings(`kie:${apiId}`).map(({ type, rank, capturedOn }) => [type, rank, capturedOn]);
-    expect(boards("kling-4.0/keyframe-to-video")).toEqual([["i2v", 6, "2026-11-30"]]);
-    expect(boards("kling-4.0/reference-to-video")).toEqual([["r2v", 10, "2026-11-30"]]);
+    expect(boards("kling-4.0/keyframe-to-video")).toEqual([["i2v", 6, "2026-12-04"]]);
+    expect(boards("kling-4.0/reference-to-video")).toEqual([["r2v", 10, "2026-12-04"]]);
   });
 
   it.each<[string, WireRequestInput, CostHints, number]>([

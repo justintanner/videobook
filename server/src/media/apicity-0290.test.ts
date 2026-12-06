@@ -84,7 +84,7 @@ describe("kie 0.29.0 catalog", () => {
     const text = await estimate(id, { prompt: "a fox" });
     const edit = await estimate(id, { prompt: "a fox", refUrls: { image: [IMAGE, IMAGE_2] } });
     expect(edit.usd).toBeGreaterThan(text.usd);
-    expect(boards(id)).toEqual([["t2i", 7], ["i2i", 6]]);
+    expect(boards(id)).toEqual([["t2i", 9], ["i2i", 6]]);
   });
 
   it("keeps GPT Image 2.6 Economy on PNG with KIE's aspect ratio always sent", () => {
@@ -207,11 +207,11 @@ describe("MachGen 0.29.0 catalog", () => {
     });
     expect((await estimate(id, { prompt: "a cat", refUrls: { image: [IMAGE] }, options: { aspect_ratio: "1:1", resolution: "1K" } })).usd).toBeCloseTo(0.028, 9);
     expect((await estimate(id, { prompt: "a cat" })).usd).toBeCloseTo(0.035, 9);
-    expect(boards(id)).toEqual([["i2i", 8]]);
+    expect(boards(id)).toEqual([["i2i", 10]]);
   });
 
   it("sends Hyperflow H3 and Pika H3 Flex as MiniMax H3 Turbo with MachGen's adapter", async () => {
-    for (const [adapter, title, ranks] of [["hyperflow", "Hyperflow H3 (MachGen)", [["t2v", 4], ["v2v", 3], ["r2v", 5]]], ["pika_h3_flex", "Pika H3 Flex (MachGen)", [["v2v", 10]]]] as const) {
+    for (const [adapter, title, ranks] of [["hyperflow", "Hyperflow H3 (MachGen)", [["t2v", 4], ["v2v", 3], ["r2v", 5]]], ["pika_h3_flex", "Pika H3 Flex (MachGen)", [["v2v", 9]]]] as const) {
       const id = `machgen:MiniMax-H3-Turbo/${adapter}`;
       expect(resolveModel(id).title).toBe(title);
       expect(optionsOf(id).resolution).toMatchObject({ enumValues: ["480p", "768p"] });
@@ -257,6 +257,6 @@ describe("WaveSpeed SkyReels V4 image-to-video", () => {
     const priced = await estimate(id, { prompt: "the fox leaps", refUrls: { first_frame: [IMAGE] }, options: { duration: 8 }, mode: "i2v" });
     expect(priced.warnings).toEqual([]);
     expect(priced.usd).toBeGreaterThan(0);
-    expect(boards(id)).toEqual([["i2v", 9]]);
+    expect(boards(id)).toEqual([["i2v", 10]]);
   });
 });

@@ -7,7 +7,7 @@ schemas, removed obsolete shims). Where Apicity exposes a correct schema or
 registry entry, Videocity derives the corresponding enum, range, default, string
 length, slot count, model slug, or price instead of re-declaring it.
 
-Videobook now uses Apicity 0.32.0 (2026-12-02). Image, video and audio
+Videobook now uses Apicity 0.32.3 (2026-12-06). Image, video and audio
 generation run through the media catalog in `server/src/media/catalog.ts`: each
 entry names one provider endpoint, and its fields, enums, ranges, defaults and
 prices come from the installed `@apicity/*` zod schemas and `@apicity/cost`.
@@ -951,6 +951,7 @@ packages moved version only.
 | **DECIDED**  | §57 Nunchux provider (apicity 0.28.1)                               | 7 priced models; 12 unpriced ids left out; inline Nano Banana images; Seedance frame-ratio hint |
 | **DECIDED**  | §60 Apicity 0.31.1 model coverage and pricing | Seedance Flash provider differences, dynamic frame pricing and higher resolution tiers |
 | **DECIDED**  | §62 Apicity 0.32.0 models, Sol Standard rates and boards | WaveSpeed spicy variants and newly priced unlisted Nunchux models left out; 1080p defaults on new 4K tiers |
+| **OPEN**     | §64 Apicity 0.32.1–0.32.3 image endpoints | 17 new endpoints or models not catalogued, 11 of them frontier gaps on the 2026-12-04 boards |
 | **RESOLVED** | §3, §11, §22–24, §26, §28, §30–32, §34–35                          | adopted upstream contracts; local workarounds deleted  |
 | **RESOLVED** | §1–2, §4–7, §9–10, §12–13, §19–21, §25, §27, §29              | no local shim                                          |
 | **N/A**      | §33 ElevenLabs MCP metadata                                         | `@apicity/mcp-server` not installed                    |
@@ -1892,3 +1893,29 @@ default and estimate against the `@apicity/cost` row, and a submit, poll and
 download through the local stub), `server/src/media/apicity-0320.test.ts`,
 `server/src/media/model-family.test.ts`, `server/src/media/frontier.test.ts`
 and the regenerated generation-input goldens. No provider was called.
+
+## 64. Apicity 0.32.3 dependency bump (2026-12-06)
+
+Every `@apicity/*` floor is `^0.32.3` (vb-7zq6i). 0.32.1 to 0.32.3 add image
+endpoints and refresh the frontier boards; Videobook adopts none of the new
+endpoints here. Request payloads for existing entries are unchanged (the
+generation-input goldens move only in their option lists).
+
+| What changed | Effect in Videobook |
+| --- | --- |
+| fal Kling 4.0 Image text-to-image and image-to-image get local rates | Estimates drop the "billed after the call" warning: $0.063 per 2K image, $0.094 at 4K, $0.157 at 8K, plus $0.003 per reference on the edit endpoint. They used to show $0 (or fal's historical average with `FAL_ADMIN_API_KEY`). |
+| WaveSpeed Gemini Omni 1.1 Flash 360p rate $0.030 to $0.035 per second | 360p text, image and reference video cost $0.35 instead of $0.30 for 10 s. Defaults (4K) are unchanged. |
+| WaveSpeed Seedream 5.5 edit gains a `3k` tier | Selectable at $0.079 plus $0.008 per source; the default stays `2k`, above the 2048 image-resolution ceiling. |
+| WaveSpeed GPT Image 2.5 and 2.6 (text-to-image and edit) accept `background` | A new Background control (auto, transparent, opaque). Unset, it is not sent; WaveSpeed returns PNG for transparent, and the stored file takes its type from the result. |
+| Frontier boards captured 2026-12-04 | Ranks and Elo move. Nano Banana 2.1 leaves the image-edit board, so the hidden `fal:google/nano-banana-2.1/edit` is hidden again. Grok Imagine Image 2.0, Krea 3 edit and HeyGen Video image-to-video leave their boards. |
+
+Not adopted (operator decision; each board row is in `FRONTIER_CATALOG_GAPS`
+when a top 10 names it):
+
+- fal: FLUX 3.1 Image Quality and Fast, text-to-image and edit; Seedream 5.5
+  text-to-image; MAI Image 2.7 Flash text-to-image; Kling 4.0 long image.
+- Nunchux: GPT Image 2.5 Sunburst and Flare and GPT Image 2 on the existing
+  images endpoint; Kling Image 4.0 (with its task lookup); Seedream 5.5
+  generation and edits.
+- WaveSpeed: Seedream 5.5 text-to-image, MAI Image 2.7 Flash text-to-image,
+  Kling Image 4.0 image sets and long pages, GPT Image 2 edits.

@@ -65,7 +65,11 @@ function sendJson(response: ServerResponse, status: number, value: unknown): voi
 }
 
 function submitPaths(node: unknown, path: readonly string[]): string[] {
-  if (typeof node === "function") return "schema" in node ? [path.join(".")] : [];
+  if (typeof node === "function") {
+    const own = "schema" in node ? [path.join(".")] : [];
+    const nested = Object.entries(node).filter(([, child]) => typeof child === "function");
+    return [...own, ...nested.flatMap(([key, child]) => submitPaths(child, [...path, key]))];
+  }
   if (node === null || typeof node !== "object") return [];
   return Object.entries(node).flatMap(([key, child]) => submitPaths(child, [...path, key]));
 }
@@ -80,12 +84,17 @@ async function estimateUnits(id: string, call: WireRequestInput, hints: CostHint
 const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.alibaba.wan3p0.imageToVideoSpicy": "Spicy variant of Wan 3.0 image-to-video, kept out like Grok's spicy mode",
   "api.v3.alibaba.wan3p0Prime.imageToVideoSpicy": "Spicy variant of Wan 3.0 Prime image-to-video, kept out like Grok's spicy mode",
+  "api.v3.bytedance.seedreamV5p5": "Seedream 5.5 text-to-image, new in Apicity 0.32.3 and not adopted yet",
+  "api.v3.kwaivgi.klingImageV4p0.imageSet": "Kling Image 4.0 image sets, new in Apicity 0.32.3 and not adopted yet",
+  "api.v3.kwaivgi.klingImageV4p0.longImage": "Kling Image 4.0 long pages, new in Apicity 0.32.3 and not adopted yet",
+  "api.v3.microsoft.maiImage2p7Flash.textToImage": "MAI Image 2.7 Flash text-to-image, new in Apicity 0.32.3 and not adopted yet",
+  "api.v3.openai.gptImage2.edit": "GPT Image 2 edits, new in Apicity 0.32.3 and not adopted yet",
 };
 
 describe("WaveSpeed catalog", () => {
   const wavespeed = MODEL_ENTRIES.filter((entry) => entry.id.startsWith("wavespeed:"));
 
-  it("catalogs every WaveSpeed image and video endpoint apicity publishes apart from the spicy variants and prices each one", () => {
+  it("catalogs every WaveSpeed image and video endpoint apicity publishes apart from the spicy variants and the 0.32.3 additions, and prices each one", () => {
     const published = submitPaths(createWaveSpeed({ apiKey: "offline" }).api, ["api"]);
     expect(Object.keys(NOT_OFFERED).filter((path) => !published.includes(path))).toEqual([]);
     expect(wavespeed.map((entry) => wavespeedDotPath(entry.id.slice("wavespeed:".length))).sort())
