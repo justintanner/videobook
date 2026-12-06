@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-06
+
 ### Removed
 
 - Removed the `video_goal` tool, the `/goal` command and the background jobs for planning, generating and finishing goal videos. Books cleaned by an earlier release are cleaned once more on open to remove goal data added since then.
