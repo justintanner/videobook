@@ -17,7 +17,7 @@ import {
   requestElevenLabsTranscript,
   writeElevenLabsTranscript,
 } from "./_transcribe.js";
-import { claimLockedLease, withLockedLocalLease } from "./_lease.js";
+import { claimLockedLease, preserveArtifactState, withLockedLocalLease } from "./_lease.js";
 import { replaceArtifactFileFromPath } from "./_persist-output.js";
 import { registerMediaStreams } from "./process-video.js";
 import { PICTURE_SIDECARS } from "../stale-sidecars.js";
@@ -205,12 +205,6 @@ async function discardTemp(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function preserveArtifactState(error: unknown): Error {
-  const preserved = error instanceof Error ? error : new Error(String(error));
-  Object.assign(preserved, { preserveArtifactState: true });
-  return preserved;
 }
 
 export async function restoreAudioSyncSnapshot(

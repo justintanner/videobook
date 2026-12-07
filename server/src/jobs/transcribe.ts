@@ -48,7 +48,7 @@ export function registerTranscribeJob(engine: Engine): void {
         }, { force: force === true });
         return { success: true, provider: "elevenlabs" as const, cached };
       },
-      { waitForActiveMs: DOWNSTREAM_LEASE_WAIT_MS },
+      { waitForActiveMs: DOWNSTREAM_LEASE_WAIT_MS, keepAssetOnFailure: true },
     );
     if (!result.cached) {
       await queue.enqueue(`semantic-index-${assetId}-transcript-${Date.now()}`, {

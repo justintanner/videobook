@@ -12,7 +12,26 @@ type LeaseOptions = {
   durationMs?: number;
   waitForActiveMs?: number;
   meta?: Partial<ArtifactRuntimeMeta>;
+  keepAssetOnFailure?: boolean;
 };
+
+export function preserveArtifactState(error: unknown): Error {
+  const preserved = error instanceof Error ? error : new Error(String(error));
+  Object.assign(preserved, { preserveArtifactState: true });
+  return preserved;
+}
+
+async function releaseKeptAsset(
+  engine: Engine,
+  assetId: string,
+  ownerId: string,
+  ctx: JobHandlerContext,
+  error: unknown,
+): Promise<Error> {
+  await engine.jobs.artifactWork.complete(assetId, ownerId);
+  ctx.markAssetFailureHandled();
+  return preserveArtifactState(error);
+}
 
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -130,9 +149,12 @@ export async function withLocalLease<T>(
     ctx.signal,
   );
   if (!lease) {
-    throw new Error(
+    const unclaimed = new Error(
       `could not claim local lease for ${assetId}: active owner already holds it`,
     );
+    if (!options.keepAssetOnFailure) throw unclaimed;
+    ctx.markAssetFailureHandled();
+    throw preserveArtifactState(unclaimed);
   }
   ctx.setLease({ kind: "owner", ownerId: lease.ownerId });
   const heartbeat = setInterval(() => {
@@ -151,6 +173,9 @@ export async function withLocalLease<T>(
     await engine.jobs.artifactWork.complete(assetId, lease.ownerId);
     return result;
   } catch (err) {
+    if (options.keepAssetOnFailure) {
+      throw await releaseKeptAsset(engine, assetId, lease.ownerId, ctx, err);
+    }
     const refusal = providerRefusal(err) ? await recordProviderRefusal(engine, assetId, err) : null;
     await engine.jobs.artifactWork.fail(assetId, lease.ownerId, {
       message: refusal?.message ?? (err instanceof Error ? err.message : String(err)),

@@ -21,7 +21,7 @@ import type {
   Chunk,
   RenderInputProps,
 } from "../remotion/subtitles/types.js";
-import { claimLockedLease } from "./_lease.js";
+import { claimLockedLease, preserveArtifactState } from "./_lease.js";
 import { ensureElevenLabsTranscript } from "./_transcribe.js";
 import { ingestWorkspaceOutputs } from "./_persist-output.js";
 import {
@@ -125,12 +125,6 @@ async function resolveSubtitleSegments(
   const sidecar = await readArtifactJson(engine, assetId, translatedTranscriptFilename(subtitleLanguage));
   if (!sidecar) throw new Error(`The ${subtitleLanguage} subtitles for ${assetId} are unreadable. Translate them again.`);
   return parseSegments(sidecar as Parameters<typeof parseSegments>[0]);
-}
-
-function preserveArtifactState(error: unknown): Error {
-  const preserved = error instanceof Error ? error : new Error(String(error));
-  Object.assign(preserved, { preserveArtifactState: true });
-  return preserved;
 }
 
 async function sourceVideoIsPlayable(engine: Engine, assetId: string): Promise<boolean> {
