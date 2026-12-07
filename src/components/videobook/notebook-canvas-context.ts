@@ -88,3 +88,5 @@ export type TimelineContextValue = Omit<NotebookTimelineProps, 'address' | 'onSe
 }
 
 export const TimelineContext = createContext<TimelineContextValue | null>(null)
+
+export const NotebookLinkTonesContext = createContext<ReadonlyMap<string, readonly string[]>>(new Map())

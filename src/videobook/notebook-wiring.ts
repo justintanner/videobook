@@ -57,9 +57,13 @@ function wireFamily(source: NotebookCell, target: NotebookCell): NotebookWireFam
   return family === 'post' ? 'prompt' : family
 }
 
-function isTakeLink(link: WireLink, source: NotebookCell, target: NotebookCell): boolean {
+export function isNotebookTakeLink(
+  source: NotebookCell,
+  target: NotebookCell,
+  targetInput: string,
+): boolean {
   if (!isNotebookGenerationCellType(source.type)) return false
-  return target.inputs?.producerCellId === source.id || link.targetInput === 'media'
+  return target.inputs?.producerCellId === source.id || targetInput === 'media'
 }
 
 export function notebookWireKind(
@@ -156,7 +160,7 @@ export function notebookWires(document: NotebookDocument): NotebookWire[] {
       source: link.source,
       target: link.target,
       targetInput: link.targetInput,
-      kind: notebookWireKind(source.slot, target.slot, isTakeLink(link, source, target)),
+      kind: notebookWireKind(source.slot, target.slot, isNotebookTakeLink(source, target, link.targetInput)),
       family: wireFamily(source, target),
       tag: tags.get(`${link.source}\u0000${link.target}`) ?? null,
       onRoute: route === null || (route.has(link.source) && route.has(link.target)),

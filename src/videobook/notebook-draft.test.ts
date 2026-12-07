@@ -4,7 +4,6 @@ import {
   notebookConnectionTargetInput,
   notebookDocument,
   notebookEdges,
-  notebookEdgesWithCellFocus,
   notebookLineageCellIds,
   notebookNodes,
 } from './notebook-draft'
@@ -385,50 +384,7 @@ describe('notebook draft conversion', () => {
     ).toEqual({ 'reference-video': 2 })
   })
 
-  it('focuses the routes into and out of the selected cell', () => {
-    const secondSource = {
-      ...source.cells[0]!,
-      id: '018f7cf5-0d31-7d96-8c0f-800000000008',
-      slot: { row: 0, column: 1 },
-    }
-    const target = {
-      ...source.cells[0]!,
-      id: '018f7cf5-0d31-7d96-8c0f-800000000005',
-      type: 'generate_image' as const,
-      slot: { row: 2, column: 0 },
-    }
-    const fanIn: NotebookDocument = {
-      ...source,
-      cells: [source.cells[0]!, secondSource, target],
-      edges: [
-        {
-          id: '018f7cf5-0d31-7d96-8c0f-800000000009',
-          source: source.cells[0]!.id,
-          target: target.id,
-          targetInput: 'reference-video',
-        },
-        {
-          id: '018f7cf5-0d31-7d96-8c0f-800000000010',
-          source: secondSource.id,
-          target: target.id,
-          targetInput: 'reference-audio',
-        },
-      ],
-    }
-    const rendered = notebookEdges(fanIn)
-    const sourceFocused = notebookEdgesWithCellFocus(rendered, secondSource.id)
-    const targetFocused = notebookEdgesWithCellFocus(rendered, target.id)
-
-    expect(sourceFocused.find((edge) => edge.source === secondSource.id)?.className)
-      .toContain('workflow-edge-cell-focus')
-    expect(sourceFocused.find((edge) => edge.source === source.cells[0]!.id)?.className)
-      .toBe('workflow-edge edge-family-image wire-kind-cable workflow-edge-cell-dim')
-    expect(targetFocused.every((edge) =>
-      edge.className?.includes('workflow-edge-cell-focus'))).toBe(true)
-    expect(notebookEdgesWithCellFocus(rendered, null)).toBe(rendered)
-  })
-
-  it('focuses the whole lineage of the selected cell, not its siblings', () => {
+  it('finds the whole lineage of the selected cell, not its siblings', () => {
     const cell = (suffix: string, column: number, row: number) => ({
       ...source.cells[0]!,
       id: `018f7cf5-0d31-7d96-8c0f-8000000001${suffix}`,
@@ -456,14 +412,6 @@ describe('notebook draft conversion', () => {
         edge('04', take.id, edit.id),
       ],
     }
-    const focused = notebookEdgesWithCellFocus(notebookEdges(chain), take.id)
-    const focusOf = (target: string) => focused.find((item) => item.target === target)
-      ?.className?.includes('workflow-edge-cell-focus')
-
-    expect(focusOf(generation.id)).toBe(true)
-    expect(focusOf(take.id)).toBe(true)
-    expect(focusOf(edit.id)).toBe(true)
-    expect(focusOf(sibling.id)).toBe(false)
     expect([...notebookLineageCellIds(chain.edges, take.id) ?? []].sort())
       .toEqual([image.id, generation.id, take.id, edit.id].sort())
     expect(notebookLineageCellIds(chain.edges, unrelated.id)).toBeNull()

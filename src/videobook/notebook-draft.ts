@@ -399,41 +399,6 @@ export function notebookLineageCellIds(
   return new Set([cellId, ...lineage.upstream, ...lineage.downstream])
 }
 
-function edgeInLineage(
-  edge: NotebookLineageEdge,
-  cellId: string,
-  lineage: NotebookCellLineage,
-): boolean {
-  const feedsSelection = lineage.upstream.has(edge.source)
-    && (edge.target === cellId || lineage.upstream.has(edge.target))
-  const leavesSelection = lineage.downstream.has(edge.target)
-    && (edge.source === cellId || lineage.downstream.has(edge.source))
-  return feedsSelection || leavesSelection
-}
-
-export function notebookEdgesWithCellFocus(
-  edges: NotebookFlowEdge[],
-  selectedCellId: string | null,
-  cells?: readonly NotebookDerivedCell[],
-): NotebookFlowEdge[] {
-  if (!selectedCellId) return edges
-  const lineage = notebookCellLineage(combinedLineageEdges(edges, cells), selectedCellId)
-  return edges.map((edge) => {
-    const classNames = new Set(
-      (edge.className ?? '').split(/\s+/).filter(Boolean),
-    )
-    classNames.add(
-      edgeInLineage(edge, selectedCellId, lineage)
-        ? 'workflow-edge-cell-focus'
-        : 'workflow-edge-cell-dim',
-    )
-    return {
-      ...edge,
-      className: [...classNames].join(' '),
-    }
-  })
-}
-
 function cellFromNode(node: Node<NotebookCellData>): NotebookCell {
   return {
     id: node.id,

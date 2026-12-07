@@ -23,14 +23,14 @@ To lighten or soften a color, use the token's RGB with an alpha, for example `rg
 | `#d5f8e4` | Selected card ring, hovered rows (`--row-fg-hover`) |
 | `#c6f2d8` | Body text on cards, control labels (`--control-fg`) |
 | `#a9d6bf` | Secondary text (`--ink`) |
-| `#7fa992` | Meta lines, prompt wires |
+| `#7fa992` | Meta lines |
 | `#6f9a82` | Small-caps labels |
 | `#5b8770` | Addresses on empty grid squares |
 | `#557764` | Decoration only (`--muted`). Below 4.5:1 on card surfaces, so use `#6f9a82` or lighter for text there |
 
 ## Accents
 
-Each accent has one meaning. On the notebook board a medium keeps its color on cards, wires and prompt chips, and timeline audio clips are violet too.
+Each accent has one meaning. On the notebook board a medium keeps its color on card icons and prompt chips, and timeline audio clips are violet too. Link groups reuse these hues for a different purpose (see Link groups below).
 
 | Family | Value | Light | Means |
 |--------|-------|-------|-------|
@@ -42,6 +42,14 @@ Each accent has one meaning. On the notebook board a medium keeps its color on c
 | Red `--danger` | `#f07e7e` | `#f5a3a3` | Errors and destructive actions |
 
 Controls use `--control-*`: border `rgba(114, 231, 170, 0.42)`, text `#c6f2d8`, background `rgba(4, 19, 12, 0.96)`, and on hover the `--green` border, `#e1ffed` text and `rgba(50, 145, 88, 0.4)` background. A primary action adds a green border, `#b5f5d2` text and a `rgba(50, 147, 91, 0.16)` background.
+
+## Link groups
+
+The notebook board shows which cells feed which step as link groups instead of wires (`src/videobook/notebook-link-groups.ts`). Groups take the accents below in rotation, in reading order of the cell that owns them, so on the board these hues name a group rather than a medium. Each group also gets a texture and an outline style, so groups stay apart without color.
+
+Colors rotate cyan `#63c7d8`, violet `#b794ff`, amber `#f4b740`, pink `#e58ac2`. Textures rotate dots, crosshatch, lines, and outlines rotate dotted, dashed, double. The first group is cyan with dots and a dotted outline, the second violet with crosshatch and a dashed outline, the third amber with lines and a double outline, the fourth pink with dots and a dotted outline.
+
+At rest a region is filled at 6% with its texture at 7% and its outline at 20%. A selected cell's groups go to 8%, 13% and 38%; the other groups fade out. Member cards are tinted at 5.5% (8% while lit) and bordered at 24% (40% while lit) in the group color, or `rgba(225, 255, 237, …)` when a card is in more than one group.
 
 ## Notebook cards
 

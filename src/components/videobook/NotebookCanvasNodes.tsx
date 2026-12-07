@@ -61,6 +61,7 @@ import {
   CellContextMenuContext,
   cellContextMenuId,
   TimelineContext,
+  NotebookLinkTonesContext,
 } from '@/components/videobook/notebook-canvas-context'
 import {
   useRef,
@@ -539,6 +540,8 @@ function titledModelChange(change: NotebookTakeChange, titleOf: (model: string) 
   return from && to ? { ...change, value: `${from} → ${to}` } : change
 }
 
+const noLinkTones: readonly string[] = []
+
 function firstAddress(routes: readonly NotebookRouteTag[] | undefined): string | null {
   return routes?.[0]?.address ?? null
 }
@@ -558,6 +561,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const primaryCellId = useContext(PrimaryCellContext)
   const generationCatalog = useContext(GenerationCatalogContext)
   const contextMenu = useContext(CellContextMenuContext)
+  const linkTones = useContext(NotebookLinkTonesContext).get(id) ?? noLinkTones
   const updateNodeInternals = useUpdateNodeInternals()
   const primarySelected = selected && primaryCellId === id
   const mediaUrl = data.asset?.mediaUrl
@@ -857,6 +861,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
           flag={flagInHeader ? flag : null}
           version={versionedOutput ? { active: activeOutputVersion, total: outputVersions.length } : null}
           action={headerAction}
+          linkTones={linkTones}
           menu={{
             hidden: Boolean(data.pending),
             expanded: contextMenu.openCellId === id,

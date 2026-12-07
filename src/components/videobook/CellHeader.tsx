@@ -31,6 +31,7 @@ interface CellHeaderProps {
   version: CellHeaderVersion | null
   action: ReactNode
   menu: CellHeaderMenu
+  linkTones: readonly string[]
 }
 
 export function CellFlag({ flag }: { flag: CellStateFlag | null }) {
@@ -101,6 +102,21 @@ function CellRefAddress({
   )
 }
 
+function CellLinkDots({ tones }: { tones: readonly string[] }) {
+  if (tones.length === 0) return null
+  return (
+    <span
+      className="cell-link-dots"
+      role="img"
+      aria-label={tones.length === 1 ? 'In 1 linked group' : `In ${tones.length} linked groups`}
+    >
+      {tones.map((tone, index) => (
+        <span key={`${tone}-${index}`} style={{ background: tone }} />
+      ))}
+    </span>
+  )
+}
+
 function CellMenuTrigger({ address, menu }: { address: string; menu: CellHeaderMenu }) {
   return (
     <button
@@ -135,6 +151,7 @@ export function CellHeader({
   version,
   action,
   menu,
+  linkTones,
 }: CellHeaderProps) {
   return (
     <header className="cell-node-header">
@@ -146,6 +163,7 @@ export function CellHeader({
         {action}
         <VersionCount version={version} />
         <CellFlag flag={flag} />
+        <CellLinkDots tones={linkTones} />
         <span className="cell-node-address">
           {onRoute && <span className="cell-route-pip" role="img" aria-label="On the way to the post" />}
           <CellRefAddress cellId={cellId} address={address} family={family} draggable={draggableAddress} />

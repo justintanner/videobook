@@ -80,7 +80,6 @@ import type { VoiceOutcome, VoiceReviewCommand } from '../server/src/voice-contr
 import {
   ReactFlow,
   SelectionMode,
-  applyEdgeChanges,
   applyNodeChanges,
   type Connection,
   type ReactFlowInstance,
@@ -161,8 +160,15 @@ import {
   dockCellTone,
 } from '@/videobook/dock-chrome'
 import { JobsScreen } from '@/components/videobook/JobsScreen'
-import { WiredEdge } from '@/components/videobook/WiredEdge'
 import { NotebookGridBoard } from '@/components/videobook/NotebookGridBoard'
+import { NotebookLinkRegions } from '@/components/videobook/NotebookLinkRegions'
+import {
+  notebookLinkCardLook,
+  notebookLinkCellTones,
+  notebookLinkGroups,
+  type NotebookLinkCardLook,
+} from '@/videobook/notebook-link-groups'
+import { notebookLinkRegions } from '@/videobook/notebook-link-regions'
 import { notebookRowBands } from '@/videobook/notebook-row-bands'
 import { NotebookCellMoveBar } from '@/components/videobook/NotebookCellMoveBar'
 import {
@@ -301,7 +307,6 @@ import {
 } from '@/videobook/x-post-thread'
 import {
   notebookEdges,
-  notebookEdgesWithCellFocus,
   notebookLineageCellIds,
   notebookConnectionTargetInput,
   notebookNodesWithCellStatus,
@@ -659,6 +664,7 @@ import {
   MediaSlotContext,
   PrimaryCellContext,
   TimelineContext,
+  NotebookLinkTonesContext,
   type CellContextMenuContextValue,
   type MediaSlotContextValue,
   type MediaSlotOperation,
@@ -1005,7 +1011,24 @@ type WorkspaceActionSheetState = {
 }
 type WorkspaceActionRun = WorkspaceActionResult & { close?: boolean }
 const nodeTypes = { cell: CellNode, timeline: TimelineNode }
-const edgeTypes = { wired: WiredEdge }
+
+type NotebookLinkNodeStyle = CSSProperties & Record<'--link-tint' | '--link-edge' | '--link-edge-style', string>
+
+function notebookLinkNodeStyle(look: NotebookLinkCardLook | null): NotebookLinkNodeStyle | undefined {
+  if (!look) return undefined
+  return { '--link-tint': look.tint, '--link-edge': look.edge, '--link-edge-style': look.edgeStyle }
+}
+
+function sameNotebookLinkNodeStyle(
+  current: CSSProperties | undefined,
+  next: NotebookLinkNodeStyle | undefined,
+): boolean {
+  if (!current || !next) return current === next
+  const previous = current as Partial<NotebookLinkNodeStyle>
+  return previous['--link-tint'] === next['--link-tint']
+    && previous['--link-edge'] === next['--link-edge']
+    && previous['--link-edge-style'] === next['--link-edge-style']
+}
 const flowProOptions = { hideAttribution: true }
 const notebookDefaultEdgeOptions = { selectable: false }
 const notebookMultiSelectionKeys = ['Shift', 'Control', 'Meta']
@@ -2626,24 +2649,46 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     () => notebookLineageCellIds(edges, selectedCellId, lineageCells),
     [edges, lineageCells, selectedCellId],
   )
+  const notebookLinkGroupList = useMemo(
+    () => notebook ? notebookLinkGroups(notebook) : [],
+    [notebook],
+  )
+  const notebookLinkRegionList = useMemo(
+    () => notebookLinkRegions(notebookLinkGroupList, lineageCells, notebookCellHeight),
+    [lineageCells, notebookCellHeight, notebookLinkGroupList],
+  )
+  const notebookLinkToneMap = useMemo(
+    () => notebookLinkCellTones(notebookLinkGroupList),
+    [notebookLinkGroupList],
+  )
   const canvasPresentationNodes = useMemo(() => presentedNodes.map((node) => {
     const selected = selectedCellIds.has(node.id)
     const role = pendingReviewRoles.get(notebookGridAddress(node.data.slot))
     const lineageDim = lineageCellIds !== null && !lineageCellIds.has(node.id)
+    const linkStyle = notebookLinkNodeStyle(notebookLinkCardLook(notebookLinkGroupList, node.id, selectedCellId))
     const className = [
       role ? `notebook-review-${role}` : '',
       lineageDim ? 'notebook-lineage-dim' : '',
       node.id === movingCellId ? 'notebook-move-source' : '',
+      linkStyle ? 'notebook-link-member' : '',
     ].filter(Boolean).join(' ') || undefined
     const position = projectNotebookGridPosition(node.position, notebookCellHeight)
-    return node.selected === selected && node.className === className && node.position.y === position.y
+    return node.selected === selected
+      && node.className === className
+      && node.position.y === position.y
+      && sameNotebookLinkNodeStyle(node.style, linkStyle)
       ? node
-      : { ...node, selected, className, position }
-  }), [lineageCellIds, movingCellId, notebookCellHeight, pendingReviewRoles, presentedNodes, selectedCellIds])
-  const focusedEdges = useMemo(
-    () => notebookEdgesWithCellFocus(edges, selectedCellId, lineageCells),
-    [edges, lineageCells, selectedCellId],
-  )
+      : { ...node, selected, className, position, style: linkStyle }
+  }), [
+    lineageCellIds,
+    movingCellId,
+    notebookCellHeight,
+    notebookLinkGroupList,
+    pendingReviewRoles,
+    presentedNodes,
+    selectedCellId,
+    selectedCellIds,
+  ])
   const notebookOccupiedSlots = useMemo(
     () => nodes.flatMap((node) => notebookCellOccupiedSlots({ type: node.data.kind, slot: node.data.slot })),
     [nodes],
@@ -4950,21 +4995,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       )
     } finally {
       setBusy(false)
-    }
-  }
-
-  const removeEdges = async (edgeIds: string[]) => {
-    if (!bookId || !notebook || edgeIds.length === 0) return
-    try {
-      await Promise.all(edgeIds.map((edgeId) => call('disconnect_notebook_cells', {
-        book_id: bookId,
-        notebook_id: notebook.id,
-        edge_id: edgeId,
-      })))
-      await refreshNotebook(bookId, notebook.id)
-      setNotice('Connection removed')
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error), 'error')
     }
   }
 
@@ -10580,9 +10610,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                 title="Open notebook"
                 onClick={() => navigate('notebook')}
               >
-                <BookOpen size={18} />
-                <span>/videobook</span>
+                <BookOpen size={16} />
+                <span>videobook</span>
               </button>
+              <span className="brand-project-separator" aria-hidden="true">/</span>
               <BookProjectMenu
                 activeBook={activeBook}
                 books={books}
@@ -10618,7 +10649,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               const Icon = item.icon
               return (
                 <button key={item.id} type="button" className={screen === item.id ? 'active' : ''} title={item.label} aria-label={`Open ${item.label}`} aria-current={screen === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}>
-                  <Icon size={17} />
+                  <Icon size={16} />
                 </button>
               )
             })}
@@ -10667,12 +10698,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           <PrimaryCellContext.Provider value={selectedCellId}>
                             <GenerationCatalogContext.Provider value={generationCatalogByModel}>
                               <CellContextMenuContext.Provider value={cellContextMenuContextValue}>
+                              <NotebookLinkTonesContext.Provider value={notebookLinkToneMap}>
                                 <ReactFlow<CanvasNode, NotebookFlowEdge>
                           className={`notebook-flow${selectedCellId ? '' : ' notebook-flow-at-rest'}${movingCellId ? ' notebook-flow-moving' : ''}`}
                       nodes={canvasPresentationNodes}
-                      edges={focusedEdges}
                       nodeTypes={nodeTypes}
-                      edgeTypes={edgeTypes}
                       viewport={notebookViewport}
                       onInit={(instance) => {
                         flowRef.current = instance
@@ -10724,11 +10754,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           }
                           return next
                         })
-                      }}
-                      onEdgesChange={(changes) => {
-                        setEdges((current) => applyEdgeChanges(changes, current))
-                        const removed = changes.filter((change) => change.type === 'remove').map((change) => change.id)
-                        if (removed.length > 0) void removeEdges(removed)
                       }}
                       onNodeClick={(event, node) => {
                         if (movingNode) {
@@ -10842,6 +10867,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               reviewRoles={pendingReviewRoles}
                               moveTargets={notebookMoveTargets}
                             />
+                            <NotebookLinkRegions
+                              regions={notebookLinkRegionList}
+                              selectedCellId={selectedCellId}
+                            />
                             {nodes.length === 0 && pendingPlaceholders.length === 0 && (
                               <NotebookStartTiles
                                 busy={busy || mcp.state !== 'ready'}
@@ -10854,6 +10883,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               />
                             )}
                                 </ReactFlow>
+                              </NotebookLinkTonesContext.Provider>
                               </CellContextMenuContext.Provider>
                             </GenerationCatalogContext.Provider>
                           </PrimaryCellContext.Provider>
