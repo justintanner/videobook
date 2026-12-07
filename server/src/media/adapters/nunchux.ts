@@ -4,6 +4,7 @@ import {
   NunchuxVideosGenerationsRequestSchema,
   NunchuxOpenAiImagesEditsRequestSchema,
   NunchuxOpenAiImagesGenerationsRequestSchema,
+  NunchuxSeedream55RequestSchema,
   type NunchuxGoogleInteractionsResponse,
 } from "@apicity/nunchux";
 import type { Engine } from "videobook-engine";
@@ -115,6 +116,15 @@ export function runNunchuxImage(engine: Engine, apiId: string, request: Record<s
 
 type NunchuxVideoResult = { taskId: string; outputs: ProviderOutput[] };
 
+async function generateSeedream(engine: Engine, apiId: string, request: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxVideoResult> {
+  const images = Array.isArray(request.image) ? await Promise.all(request.image.map((ref) => inlineImageUrl(engine, String(ref)))) : undefined;
+  const body = NunchuxSeedream55RequestSchema.parse({ ...request, ...(images ? { image: images } : {}) });
+  const response = await nunchuxProvider(IMAGE_TIMEOUT_MS).v2.bytedance.images.generations(body, signal);
+  const outputs = response.data.flatMap((image): ProviderOutput[] => image.url ? [{ url: image.url }] : []);
+  if (outputs.length === 0) throw new Error(`Nunchux ${apiId} returned no image`);
+  return { taskId: `${apiId}-${response.created}`, outputs };
+}
+
 async function generateVideo(apiId: string, request: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxVideoResult> {
   const response = await nunchuxProvider(VIDEO_TIMEOUT_MS).v1.videos.generations(NunchuxVideosGenerationsRequestSchema.parse(request), signal);
   const outputs = response.data.flatMap((clip): ProviderOutput[] => {
@@ -149,9 +159,11 @@ async function submitTask(request: Record<string, unknown>, context: SubmitConte
       return nonEmpty((await client.v2.bytedance.contents.generations.tasks(request as never, signal)).id);
     case "kling":
     case "kling_flash":
+    case "kling_image":
       return nonEmpty((await klingSubmit(client, context.model.apiId)(request as never, signal)).data?.id);
     case "minimax":
       return nonEmpty((await client.v1.minimax.v2.videoGeneration(request as never, signal)).task_id);
+    case "bytedance_image":
     case "google":
     case "openai":
     case "videos":
@@ -161,7 +173,9 @@ async function submitTask(request: Record<string, unknown>, context: SubmitConte
 
 async function runSync(request: Record<string, unknown>, context: SubmitContext): Promise<NunchuxVideoResult> {
   const { apiId } = context.model;
-  if (nunchuxFamily(apiId) === "videos") return generateVideo(apiId, request, context.ctx.signal);
+  const family = nunchuxFamily(apiId);
+  if (family === "videos") return generateVideo(apiId, request, context.ctx.signal);
+  if (family === "bytedance_image") return generateSeedream(context.engine, apiId, request, context.ctx.signal);
   return runNunchuxImage(context.engine, apiId, request, context.ctx.signal);
 }
 
@@ -203,5 +217,5 @@ const gptImageAdapter: ProviderAdapter = {
 export function nunchuxAdapterFor(apiId: string): ProviderAdapter {
   const family = nunchuxFamily(apiId);
   if (family === "google") return inlineImageAdapter;
-  return family === "openai" ? gptImageAdapter : taskAdapter;
+  return family === "openai" || family === "bytedance_image" ? gptImageAdapter : taskAdapter;
 }

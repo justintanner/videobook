@@ -121,6 +121,7 @@ const LEADERBOARD_TIERS: Readonly<Record<string, string>> = {
   "video:h3-max-turbo": "video:h3-max",
   "video:kling-4-0-flash": "video:kling-4-0",
   "video:minimax-h3-fast": "video:minimax-h3",
+  "image:kling-4-0-long-image": "image:kling-4-0-image",
 };
 
 function familyOf(id: string): ModelFamilyFields {

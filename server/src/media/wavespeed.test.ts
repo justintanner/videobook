@@ -84,17 +84,13 @@ async function estimateUnits(id: string, call: WireRequestInput, hints: CostHint
 const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.alibaba.wan3p0.imageToVideoSpicy": "Spicy variant of Wan 3.0 image-to-video, kept out like Grok's spicy mode",
   "api.v3.alibaba.wan3p0Prime.imageToVideoSpicy": "Spicy variant of Wan 3.0 Prime image-to-video, kept out like Grok's spicy mode",
-  "api.v3.bytedance.seedreamV5p5": "Seedream 5.5 text-to-image, new in Apicity 0.32.3 and not adopted yet",
-  "api.v3.kwaivgi.klingImageV4p0.imageSet": "Kling Image 4.0 image sets, new in Apicity 0.32.3 and not adopted yet",
-  "api.v3.kwaivgi.klingImageV4p0.longImage": "Kling Image 4.0 long pages, new in Apicity 0.32.3 and not adopted yet",
-  "api.v3.microsoft.maiImage2p7Flash.textToImage": "MAI Image 2.7 Flash text-to-image, new in Apicity 0.32.3 and not adopted yet",
-  "api.v3.openai.gptImage2.edit": "GPT Image 2 edits, new in Apicity 0.32.3 and not adopted yet",
+  "api.v3.kwaivgi.klingImageV4p0.imageSet": "Kling Image 4.0 image sets return 2 to 10 images, and a generation keeps one",
 };
 
 describe("WaveSpeed catalog", () => {
   const wavespeed = MODEL_ENTRIES.filter((entry) => entry.id.startsWith("wavespeed:"));
 
-  it("catalogs every WaveSpeed image and video endpoint apicity publishes apart from the spicy variants and the 0.32.3 additions, and prices each one", () => {
+  it("catalogs every WaveSpeed image and video endpoint apicity publishes apart from the spicy variants and the Kling image sets, and prices each one", () => {
     const published = submitPaths(createWaveSpeed({ apiKey: "offline" }).api, ["api"]);
     expect(Object.keys(NOT_OFFERED).filter((path) => !published.includes(path))).toEqual([]);
     expect(wavespeed.map((entry) => wavespeedDotPath(entry.id.slice("wavespeed:".length))).sort())
@@ -102,7 +98,7 @@ describe("WaveSpeed catalog", () => {
     for (const entry of wavespeed) {
       const model = resolveModel(entry.id);
       expect(model.title).toMatch(/\(WaveSpeed\)$/u);
-      expect(model.media, entry.id).toBe(/\/(text-to-image|edit)$/u.test(model.apiId) ? "image" : "video");
+      expect(model.media, entry.id).toBe(/(\/(text-to-image|edit|long-image)|^bytedance\/seedream-v5\.5)$/u.test(model.apiId) ? "image" : "video");
       const refs: NonNullable<WireRequestInput["refUrls"]> = {};
       const required = model.modes.find((mode) => mode.requireAny?.length)?.requireAny?.[0];
       for (const slot of model.slots) {

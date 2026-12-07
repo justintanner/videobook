@@ -25,6 +25,7 @@ import {
   WaveSpeedBytedanceSeedance2p5TextToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p5VideoEditRequestSchema,
   WaveSpeedBytedanceSeedreamV5p5EditRequestSchema,
+  WaveSpeedBytedanceSeedreamV5p5RequestSchema,
   WaveSpeedGoogleGeminiOmni1p1FlashImageToVideoRequestSchema,
   WaveSpeedGoogleGeminiOmni1p1FlashReferenceToVideoRequestSchema,
   WaveSpeedGoogleGeminiOmni1p1FlashTextToVideoRequestSchema,
@@ -38,6 +39,7 @@ import {
   WaveSpeedHeygenVideo1p0ReferenceToVideoRequestSchema,
   WaveSpeedHeygenVideo1p0TextToVideoRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema,
+  WaveSpeedKwaivgiKlingImageV4p0LongImageRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0TextToImageRequestSchema,
   WaveSpeedKwaivgiKlingV4p0FlashImageToVideoRequestSchema,
   WaveSpeedKwaivgiKlingV4p0FlashReferenceToVideoRequestSchema,
@@ -52,6 +54,7 @@ import {
   WaveSpeedMicrosoftMaiImage2p7TextToImageRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7EditRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7FlashEditRequestSchema,
+  WaveSpeedMicrosoftMaiImage2p7FlashTextToImageRequestSchema,
   WaveSpeedMinimaxH3ImageToVideoRequestSchema,
   WaveSpeedMinimaxH3ReferenceToVideoRequestSchema,
   WaveSpeedMinimaxH3TextToVideoRequestSchema,
@@ -63,6 +66,7 @@ import {
   WaveSpeedOpenaiGptImage2p6FlareTextToImageRequestSchema,
   WaveSpeedOpenaiGptImage2p6SunburstEditRequestSchema,
   WaveSpeedOpenaiGptImage2p6SunburstTextToImageRequestSchema,
+  WaveSpeedOpenaiGptImage2EditRequestSchema,
   WaveSpeedOpenaiGptImage2TextToImageRequestSchema,
   WaveSpeedPrunaAiPVideo2ProImageToVideoRequestSchema,
   WaveSpeedRunwaymlAleph2RequestSchema,
@@ -92,7 +96,7 @@ interface WaveSpeedEndpoint {
   operation?: Operation;
   input?: AnyObject;
   wrap?: (input: Record<string, unknown>) => Record<string, unknown>;
-  entry?: Pick<ModelEntry, "itemParams" | "inputLimits" | "refs" | "modes" | "rules" | "defaults" | "pinnedDefaults">;
+  entry?: Partial<Pick<ModelEntry, "operations" | "itemParams" | "inputLimits" | "refs" | "modes" | "rules" | "defaults" | "pinnedDefaults">>;
 }
 
 type EndpointExtras = Omit<WaveSpeedEndpoint, "family" | "dotPath" | "schema">;
@@ -241,6 +245,17 @@ const KLING_4_REFERENCES: EndpointExtras = {
   entry: { ...KEEP_1080P.entry, inputLimits: [KLING_4_REFERENCE_LIMIT], rules: { refDurationMs: { audio: KLING_4_AUDIO_CLIPS } } },
 };
 
+const KLING_IMAGE_LONG: EndpointExtras = {
+  operation: "text_to_image",
+  entry: {
+    operations: ["text_to_image", "edit_image"],
+    modes: [
+      { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], defaults: { page_type: "ecommerce" } },
+      { id: "webpage", label: "Webpage", roles: ["image"], defaults: { page_type: "webpage" } },
+    ],
+  },
+};
+
 const KLING_4_EDIT: EndpointExtras = {
   entry: { ...KEEP_1080P.entry, rules: { refDurationMs: { audio: KLING_4_AUDIO_CLIPS } } },
 };
@@ -255,11 +270,14 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "openai/gpt-image-2.5-flare/text-to-image": endpoint("GPT Image 2.5 Flare", "openai.gptImage2p5Flare.textToImage", WaveSpeedOpenaiGptImage2p5FlareTextToImageRequestSchema),
   "openai/gpt-image-2.5-flare/edit": endpoint("GPT Image 2.5 Flare", "openai.gptImage2p5Flare.edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema),
   "openai/gpt-image-2/text-to-image": endpoint("GPT Image 2", "openai.gptImage2.textToImage", WaveSpeedOpenaiGptImage2TextToImageRequestSchema),
+  "openai/gpt-image-2/edit": endpoint("GPT Image 2", "openai.gptImage2.edit", WaveSpeedOpenaiGptImage2EditRequestSchema),
   "kwaivgi/kling-image-v4.0/text-to-image": endpoint("Kling 4.0 Image", "kwaivgi.klingImageV4p0.textToImage", WaveSpeedKwaivgiKlingImageV4p0TextToImageRequestSchema),
   "kwaivgi/kling-image-v4.0/edit": endpoint("Kling 4.0 Image", "kwaivgi.klingImageV4p0.edit", WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema),
+  "kwaivgi/kling-image-v4.0/long-image": endpoint("Kling 4.0 Long Image", "kwaivgi.klingImageV4p0.longImage", WaveSpeedKwaivgiKlingImageV4p0LongImageRequestSchema, KLING_IMAGE_LONG),
   "google/nano-banana-2.1/text-to-image": endpoint("Nano Banana 2.1", "google.nanoBanana2p1.textToImage", WaveSpeedGoogleNanoBanana2p1TextToImageRequestSchema),
   "google/nano-banana-2.1/edit": endpoint("Nano Banana 2.1", "google.nanoBanana2p1.edit", WaveSpeedGoogleNanoBanana2p1EditRequestSchema),
   "x-ai/grok-imagine-image-v2.0/text-to-image": endpoint("Grok Imagine Image 2.0", "xAi.grokImagineImageV2p0.textToImage", WaveSpeedXAiGrokImagineImageV2p0TextToImageRequestSchema),
+  "bytedance/seedream-v5.5": endpoint("Seedream 5.5", "bytedance.seedreamV5p5", WaveSpeedBytedanceSeedreamV5p5RequestSchema, { operation: "text_to_image" }),
   "bytedance/seedream-v5.5/edit": endpoint("Seedream 5.5", "bytedance.seedreamV5p5.edit", WaveSpeedBytedanceSeedreamV5p5EditRequestSchema),
   "bytedance/seedance-2.5/text-to-video": endpoint("Seedance 2.5", "bytedance.seedance2p5.textToVideo", WaveSpeedBytedanceSeedance2p5TextToVideoRequestSchema),
   "bytedance/seedance-2.5-flash/image-to-video": endpoint("Seedance 2.5 Flash", "bytedance.seedance2p5Flash.imageToVideo", WaveSpeedBytedanceSeedance2p5FlashImageToVideoRequestSchema, { input: flashVideoInput(WaveSpeedBytedanceSeedance2p5FlashImageToVideoRequestSchema) }),
@@ -274,6 +292,7 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "minimax/h3/text-to-video": endpoint("MiniMax H3", "minimax.h3.textToVideo", WaveSpeedMinimaxH3TextToVideoRequestSchema),
   "microsoft/mai-image-2.7/text-to-image": endpoint("MAI Image 2.7", "microsoft.maiImage2p7.textToImage", WaveSpeedMicrosoftMaiImage2p7TextToImageRequestSchema),
   "microsoft/mai-image-2.7/edit": endpoint("MAI Image 2.7", "microsoft.maiImage2p7.edit", WaveSpeedMicrosoftMaiImage2p7EditRequestSchema),
+  "microsoft/mai-image-2.7-flash/text-to-image": endpoint("MAI Image 2.7 Flash", "microsoft.maiImage2p7Flash.textToImage", WaveSpeedMicrosoftMaiImage2p7FlashTextToImageRequestSchema),
   "microsoft/mai-image-2.7-flash/edit": endpoint("MAI Image 2.7 Flash", "microsoft.maiImage2p7Flash.edit", WaveSpeedMicrosoftMaiImage2p7FlashEditRequestSchema),
   "minimax/h3/image-to-video": endpoint("MiniMax H3", "minimax.h3.imageToVideo", WaveSpeedMinimaxH3ImageToVideoRequestSchema),
   "minimax/h3/reference-to-video": endpoint("MiniMax H3", "minimax.h3.referenceToVideo", WaveSpeedMinimaxH3ReferenceToVideoRequestSchema),
@@ -421,7 +440,7 @@ function guideFor(apiId: string): PromptGuide | undefined {
 }
 
 function dialectFor(apiId: string, media: Media, refs: Partial<Record<RefRole, string | null>>): PromptDialect {
-  if (apiId === "kwaivgi/kling-image-v4.0/edit") return "kling_omni";
+  if (apiId === "kwaivgi/kling-image-v4.0/edit" || apiId === "kwaivgi/kling-image-v4.0/long-image") return "kling_omni";
   if (media === "image") return "natural";
   if (apiId === "bytedance/seedance-2.5-flash/reference-to-video") return "seedance_spaced";
   if (apiId.startsWith("bytedance/")) return "seedance";

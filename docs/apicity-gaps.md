@@ -1909,13 +1909,45 @@ generation-input goldens move only in their option lists).
 | WaveSpeed GPT Image 2.5 and 2.6 (text-to-image and edit) accept `background` | A new Background control (auto, transparent, opaque). Unset, it is not sent; WaveSpeed returns PNG for transparent, and the stored file takes its type from the result. |
 | Frontier boards captured 2026-12-04 | Ranks and Elo move. Nano Banana 2.1 leaves the image-edit board, so the hidden `fal:google/nano-banana-2.1/edit` is hidden again. Grok Imagine Image 2.0, Krea 3 edit and HeyGen Video image-to-video leave their boards. |
 
-Not adopted (operator decision; each board row is in `FRONTIER_CATALOG_GAPS`
-when a top 10 names it):
+The new image endpoints were left out of the bump and adopted afterwards;
+see §65.
 
-- fal: FLUX 3.1 Image Quality and Fast, text-to-image and edit; Seedream 5.5
-  text-to-image; MAI Image 2.7 Flash text-to-image; Kling 4.0 long image.
-- Nunchux: GPT Image 2.5 Sunburst and Flare and GPT Image 2 on the existing
-  images endpoint; Kling Image 4.0 (with its task lookup); Seedream 5.5
-  generation and edits.
-- WaveSpeed: Seedream 5.5 text-to-image, MAI Image 2.7 Flash text-to-image,
-  Kling Image 4.0 image sets and long pages, GPT Image 2 edits.
+## 65. Apicity 0.32.1 to 0.32.3 image endpoints (2026-12-07)
+
+The operator ordered "wire up all image and video endpoints" on
+2026-12-07 (vb-s6l4a). Every endpoint §64 left out is image generation or
+editing, and Videobook now lists 16 of the 17. Each default request stays at
+or below 2K, and no existing entry's default request changed (the
+generation-input goldens only gained rows).
+
+| Entry | What it does | Default request and estimate |
+| --- | --- | --- |
+| fal FLUX 3.1 Image and FLUX 3.1 Image (Fast), text-to-image and edit (`fal:blackforestlabs/flux-3.1/...`) | Text or 1-10 images; 1k, 2k or 4k. The optional `bounding_boxes` layout is an API option, not a control. | 2k: $0.06 (Fast $0.04) |
+| fal Seedream 5.5 text-to-image | Same options as the Seedream 5.5 edit. | `auto_2K`: $0.0525 |
+| fal MAI Image 2.7 Flash text-to-image | Same options as the Flash edit. | 2K; fal bills tokens after the call, so the estimate is $0 with fal's warning, as for the Flash edit. |
+| fal Kling 4.0 Long Image (`fal:kling/v4/long-image`) | One tall page. Webpage mode takes the prompt plus optional **Style image** and **Subject image** uploads; Product page mode takes 1-3 product photos and a short, medium or long layout. Connecting photos selects Product page. | Webpage at 2K: $0.596; $0.003 per photo or reference. |
+| WaveSpeed GPT Image 2 Edit | 1-16 images; same options as GPT Image 2 text-to-image. Also listed in the image editor's GPT Image 2 family. | 2k, high: $0.41 |
+| WaveSpeed Kling 4.0 Long Image | The same two modes; webpage may also take up to 3 reference images, named `<<<image_1>>>` in the prompt. | Webpage at 2k: $0.596 |
+| WaveSpeed Seedream 5.5 (`wavespeed:bytedance/seedream-v5.5`) and MAI Image 2.7 Flash text-to-image | Text to image. | 2k: $0.035 and $0.041 |
+| Nunchux GPT Image 2.5 Sunburst, 2.5 Flare and GPT Image 2 | Text or up to 16 images plus a mask, like the Nunchux GPT Image 2.6 entries, without markup or complexity (OpenAI rejects both below 2.6). GPT Image 2 stops at medium quality. All three join the image editor's families. | 1152x2048; billed by tokens after the call, so the estimate is $0 with the token-rate note, as for 2.6. |
+| Nunchux Seedream 5.5 (`nunchux:dola-seedream-5-5-261028`) | Text or up to 10 images, sent inline from the book; 1K, 1.5K or 2K (describe the shape in the prompt); never watermarked. | 2K: $0.035; $0.008 per edited image. |
+| Nunchux Kling 4.0 Image (`nunchux:klingai/image-generation/kling-image-4.0`) | Text or up to 10 reference images named `@image_1`; 2k, 4k or 8k. One image per request (no `n` or series). A `nunchux_media` task polled through `v2.klingai.imageTasks`. | 2k: $0.063; $0.003 per reference. |
+
+Not adopted:
+
+- WaveSpeed Kling Image 4.0 image sets (`kwaivgi/kling-image-v4.0/image-set`).
+  Every request returns 2 to 10 images, and a Videobook generation keeps one
+  image, so the rest would be paid for and lost. It stays in
+  `FRONTIER_CATALOG_GAPS` with that reason until a generation can keep
+  several images.
+
+Nunchux, fal and WaveSpeed image endpoints that are on Api City main but not
+in 0.32.3 (the WaveSpeed FLUX 3.1 Image routes) come with the next adoption.
+
+Offline checks: `server/src/media/apicity-0323.test.ts` (each default, its
+2K ceiling and estimate, the long-image modes and references, the Nunchux
+quality caps and the frontier ranks), `server/src/media/nunchux.test.ts`
+(Kling Image submit, image-task poll and download, and Seedream inline
+edits through the local stub), `server/src/media/wavespeed.test.ts`,
+`server/src/media/frontier.test.ts`, `server/src/image-edit-models.test.ts`
+and the regenerated goldens. No provider was called.

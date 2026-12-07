@@ -19,7 +19,7 @@ import { MachGenError } from "@apicity/machgen";
 import type { MachGenTaskStatusResponse } from "@apicity/machgen";
 import { WaveSpeedError } from "@apicity/wavespeed";
 import type { WaveSpeedPrediction } from "@apicity/wavespeed";
-import { NunchuxError, type NunchuxKlingTasksResponse } from "@apicity/nunchux";
+import { NunchuxError, type NunchuxKlingImageTasksResponse, type NunchuxKlingTasksResponse } from "@apicity/nunchux";
 import { GoogleFlowError } from "@apicity/googleflow";
 import {
   EMPTY_TAG_SUMMARY,
@@ -967,7 +967,7 @@ const NUNCHUX_FAILED_STATUSES = new Set(["failed", "canceled", "cancelled", "exp
 
 interface NunchuxTaskState {
   status: string;
-  videoUrl: string | null;
+  outputUrl: string | null;
   error: string | null;
 }
 
@@ -987,24 +987,27 @@ async function readNunchuxTask(provider: ReturnType<typeof nunchuxProvider>, api
   switch (nunchuxFamily(apiId)) {
     case "alibaba": {
       const { output } = await provider.v1.alibaba.tasks(taskId);
-      return { status: output.task_status.toLowerCase(), videoUrl: output.video_url ?? null, error: output.message ?? output.code ?? null };
+      return { status: output.task_status.toLowerCase(), outputUrl: output.video_url ?? null, error: output.message ?? output.code ?? null };
     }
     case "bytedance": {
       const task = await provider.v1.bytedance.contents.generations.tasks.retrieve(taskId);
-      return { status: task.status.toLowerCase(), videoUrl: task.content?.video_url ?? null, error: nunchuxErrorText(task.error) };
+      return { status: task.status.toLowerCase(), outputUrl: task.content?.video_url ?? null, error: nunchuxErrorText(task.error) };
     }
     case "bytedance_v2": {
       const task = await provider.v2.bytedance.contents.generations.tasks.retrieve(taskId);
-      return { status: task.status.toLowerCase(), videoUrl: task.content?.video_url ?? null, error: nunchuxErrorText(task.error) };
+      return { status: task.status.toLowerCase(), outputUrl: task.content?.video_url ?? null, error: nunchuxErrorText(task.error) };
     }
     case "kling":
       return klingTaskState(await provider.v1.klingai.tasks(taskId), taskId);
     case "kling_flash":
       return klingTaskState(await provider.v2.klingai.tasks(taskId), taskId);
+    case "kling_image":
+      return klingImageTaskState(await provider.v2.klingai.imageTasks(taskId), taskId);
     case "minimax": {
       const { task } = await provider.v1.minimax.v2.query.videoGeneration(taskId);
-      return { status: task.status.toLowerCase(), videoUrl: task.content?.url ?? null, error: nunchuxErrorText(task.error) };
+      return { status: task.status.toLowerCase(), outputUrl: task.content?.url ?? null, error: nunchuxErrorText(task.error) };
     }
+    case "bytedance_image":
     case "google":
     case "openai":
     case "videos":
@@ -1012,11 +1015,17 @@ async function readNunchuxTask(provider: ReturnType<typeof nunchuxProvider>, api
   }
 }
 
+function klingImageTaskState(response: NunchuxKlingImageTasksResponse, taskId: string): NunchuxTaskState {
+  const task = response.data.find((candidate) => candidate.id === taskId);
+  if (!task) return { status: "failed", outputUrl: null, error: `Nunchux has no Kling image task ${taskId}` };
+  return { status: task.status.toLowerCase(), outputUrl: task.outputs?.find((output) => output.url)?.url ?? null, error: task.message ?? null };
+}
+
 function klingTaskState(response: NunchuxKlingTasksResponse, taskId: string): NunchuxTaskState {
   const task = response.data.find((candidate) => candidate.id === taskId);
-  if (!task) return { status: "failed", videoUrl: null, error: `Nunchux has no Kling task ${taskId}` };
+  if (!task) return { status: "failed", outputUrl: null, error: `Nunchux has no Kling task ${taskId}` };
   const video = task.outputs?.find((output) => output.type === "video") ?? task.outputs?.[0];
-  return { status: task.status.toLowerCase(), videoUrl: video?.url ?? null, error: task.message ?? null };
+  return { status: task.status.toLowerCase(), outputUrl: video?.url ?? null, error: task.message ?? null };
 }
 
 async function processNunchuxTask(
@@ -1036,8 +1045,8 @@ async function processNunchuxTask(
     result.pending.push({ assetId: task.artifactId, taskType: task.taskType, progress: 0, state: state.status, prompt, startedAt: task.createdAt });
     return;
   }
-  if (!state.videoUrl) return fail("Nunchux task succeeded without a video URL");
-  await enqueueTaskCompletion(engine, task, result, bookId, "nunchux", [state.videoUrl]);
+  if (!state.outputUrl) return fail("Nunchux task succeeded without an output URL");
+  await enqueueTaskCompletion(engine, task, result, bookId, "nunchux", [state.outputUrl]);
 }
 
 async function pollNunchuxTasks(

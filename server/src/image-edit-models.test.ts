@@ -30,6 +30,7 @@ import {
   WaveSpeedGoogleNanoBanana2p1EditRequestSchema,
   WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema,
   WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema,
+  WaveSpeedOpenaiGptImage2EditRequestSchema,
   WaveSpeedOpenaiGptImage2p6FlareEditRequestSchema,
   WaveSpeedOpenaiGptImage2p6SunburstEditRequestSchema,
 } from "@apicity/wavespeed/zod";
@@ -136,10 +137,15 @@ function imageFieldFor(entryId: string): ImageField | null {
       return WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema.shape.images;
     case "wavespeed:openai/gpt-image-2.5-sunburst/edit":
       return WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema.shape.images;
+    case "wavespeed:openai/gpt-image-2/edit":
+      return WaveSpeedOpenaiGptImage2EditRequestSchema.shape.images;
     case "nunchux:gemini-nano-banana-2.1":
       return nunchuxNanoBananaField;
     case "nunchux:gpt-image-2.6-sunburst":
     case "nunchux:gpt-image-2.6-flare":
+    case "nunchux:gpt-image-2.5-sunburst":
+    case "nunchux:gpt-image-2.5-flare":
+    case "nunchux:gpt-image-2":
       return nunchuxGptImageField;
     case "google:gemini-nano-banana-2.1":
     case "openai:gpt-image-2.6-sunburst":
@@ -219,9 +225,9 @@ describe("image edit model catalog", () => {
       "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google", "googleflow"],
       "image:gpt-image-2-6-sunburst": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-6-flare": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
-      "image:gpt-image-2-5-flare": ["kie", "wavespeed", "machgen", "openai"],
-      "image:gpt-image-2-5-sunburst": ["kie", "wavespeed", "machgen", "openai"],
-      "image:gpt-image-2": ["kie", "fal", "machgen", "openai"],
+      "image:gpt-image-2-5-flare": ["kie", "wavespeed", "machgen", "nunchux", "openai"],
+      "image:gpt-image-2-5-sunburst": ["kie", "wavespeed", "machgen", "nunchux", "openai"],
+      "image:gpt-image-2": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:nano-banana-pro": ["kie", "fal"],
       "image:nano-banana-2": ["fal", "machgen"],
     });

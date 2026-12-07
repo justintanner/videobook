@@ -2183,7 +2183,7 @@ describe("image subject tools", () => {
         default_model: string;
         last_used_model: string | null;
       };
-      expect(catalog.models).toHaveLength(40);
+      expect(catalog.models).toHaveLength(44);
       expect(catalog.models.find((model) => model.id === "flux-3/klein-edit-image")).toMatchObject({
         label: "FLUX 3 Klein Edit", provider: "kie", available: true, max_input_images: 10,
       });
@@ -2218,9 +2218,9 @@ describe("image subject tools", () => {
       for (const [family, providers] of [
         ["image:gpt-image-2-6-sunburst", ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"]],
         ["image:gpt-image-2-6-flare", ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"]],
-        ["image:gpt-image-2-5-flare", ["kie", "wavespeed", "machgen", "openai"]],
-        ["image:gpt-image-2-5-sunburst", ["kie", "wavespeed", "machgen", "openai"]],
-        ["image:gpt-image-2", ["kie", "fal", "machgen", "openai"]],
+        ["image:gpt-image-2-5-flare", ["kie", "wavespeed", "machgen", "nunchux", "openai"]],
+        ["image:gpt-image-2-5-sunburst", ["kie", "wavespeed", "machgen", "nunchux", "openai"]],
+        ["image:gpt-image-2", ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"]],
         ["image:nano-banana-pro", ["kie", "fal"]],
         ["image:nano-banana-2", ["fal", "machgen"]],
       ] as const) {

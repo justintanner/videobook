@@ -35,19 +35,9 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | kie:google/gemini-omni-flash-1-1 | Kie serves the newer Gemini Omni 1.2 Flash as kie:google/gemini-omni-flash-1-2; Gemini Omni 1.1 edits are catalogued on fal and WaveSpeed. |
 | kie:wan/2-7-videoedit | This exact endpoint is not in the Videobook catalog. |
 | alibaba:wan2.7-videoedit | This exact endpoint is not in the Videobook catalog. |
-| fal:blackforestlabs.flux3p1.textToImage | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| fal:blackforestlabs.flux3p1.fast.textToImage | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| fal:blackforestlabs.flux3p1.editImage | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| fal:blackforestlabs.flux3p1.fast.editImage | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| nunchux:gpt-image-2.5-sunburst | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| nunchux:gpt-image-2.5-flare | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| nunchux:gpt-image-2 | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| nunchux:v2.klingai.imageGeneration.klingImage4p0 | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| nunchux:dola-seedream-5-5-261028 | New in Apicity 0.32.2; not in the Videobook catalog yet. |
-| wavespeed:api.v3.kwaivgi.klingImageV4p0.imageSet | New in Apicity 0.32.3; not in the Videobook catalog yet. |
-| wavespeed:api.v3.kwaivgi.klingImageV4p0.longImage | New in Apicity 0.32.3; not in the Videobook catalog yet. |
+| wavespeed:api.v3.kwaivgi.klingImageV4p0.imageSet | Every image-set request returns 2 to 10 images, and a Videobook generation keeps one image, so the set is not offered until a generation can keep several. |
 
-- Models: 481
+- Models: 497
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -74,6 +64,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `xai:grok-imagine-image-2.0` | Grok Imagine Image 2.0 (xAI) | image | text_to_image, edit_image | image 0-5 |  | visible |
 | `fal:microsoft/mai-image-2.7/text-to-image` | MAI Image 2.7 | image | text_to_image | none |  | visible |
 | `fal:microsoft/mai-image-2.7/edit` | MAI Image 2.7 Edit | image | edit_image | image 1-5 |  | visible |
+| `fal:microsoft/mai-image-2.7/flash/text-to-image` | MAI Image 2.7 Flash | image | text_to_image | none |  | visible |
 | `fal:microsoft/mai-image-2.7/flash/edit` | MAI Image 2.7 Flash Edit | image | edit_image | image 1-5 |  | visible |
 | `fal:krea/v3/text-to-image` | Krea 3 | image | text_to_image | none |  | visible |
 | `fal:krea/v3/edit` | Krea 3 Edit | image | edit_image | image 1-8 |  | visible |
@@ -126,13 +117,19 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:bytedance/seedream/v5/flash/text-to-image` | Bytedance Seedream V5 Flash Text To Image | image | text_to_image | none |  | visible |
 | `fal:bytedance/seedream/v5/flash/edit` | Bytedance Seedream V5 Flash Edit | image | edit_image | image 1-n |  | visible |
 | `fal:bytedance/seedream/v5/flash/layerize` | Bytedance Seedream V5 Flash Layerize | image | layer_image | image 1-1 |  | visible |
+| `fal:bytedance/seedream/v5.5/text-to-image` | Seedream 5.5 | image | text_to_image | none |  | visible |
 | `fal:bytedance/seedream/v5.5/edit` | Seedream 5.5 Edit | image | edit_image | image 1-n |  | visible |
 | `fal:kling/v4/text-to-image` | Kling 4.0 Image | image | text_to_image | none |  | visible |
 | `fal:kling/v4/image-to-image` | Kling 4.0 Image | image | edit_image | image 1-10 |  | visible |
+| `fal:kling/v4/long-image` | Kling 4.0 Long Image | image | text_to_image, edit_image | image 0-3 | ecommerce, webpage | visible |
 | `fal:ideogram/v4.5` | Ideogram 4.5 | image | text_to_image | none |  | visible |
 | `fal:ideogram/v4.5/edit` | Ideogram 4.5 Edit | image | edit_image | image 1-5 |  | visible |
 | `fal:blackforestlabs/flux-3/text-to-image` | FLUX 3 Image | image | text_to_image | none |  | visible |
 | `fal:blackforestlabs/flux-3/edit-image` | FLUX 3 Image Edit | image | edit_image | image 1-10 |  | visible |
+| `fal:blackforestlabs/flux-3.1/text-to-image` | FLUX 3.1 Image | image | text_to_image | none |  | visible |
+| `fal:blackforestlabs/flux-3.1/edit-image` | FLUX 3.1 Image Edit | image | edit_image | image 1-10 |  | visible |
+| `fal:blackforestlabs/flux-3.1/fast/text-to-image` | FLUX 3.1 Image (Fast) | image | text_to_image | none |  | visible |
+| `fal:blackforestlabs/flux-3.1/fast/edit-image` | FLUX 3.1 Image (Fast) Edit | image | edit_image | image 1-10 |  | visible |
 | `fal:bria/fibo-2/generate` | Bria Fibo 2 Generate | image | text_to_image | image 0-1 |  | visible |
 | `fal:bria/fibo-2/edit` | Bria Fibo 2 Edit | image | edit_image | image 1-4 |  | visible |
 | `fal:fal-ai/flux-2-flex` | Flux 2 Flex | image | text_to_image | none |  | visible |
@@ -409,11 +406,14 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `wavespeed:openai/gpt-image-2.5-flare/text-to-image` | GPT Image 2.5 Flare (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:openai/gpt-image-2.5-flare/edit` | GPT Image 2.5 Flare Edit (WaveSpeed) | image | edit_image | image 1-16 |  | visible |
 | `wavespeed:openai/gpt-image-2/text-to-image` | GPT Image 2 (WaveSpeed) | image | text_to_image | none |  | visible |
+| `wavespeed:openai/gpt-image-2/edit` | GPT Image 2 Edit (WaveSpeed) | image | edit_image | image 1-16 |  | visible |
 | `wavespeed:kwaivgi/kling-image-v4.0/text-to-image` | Kling 4.0 Image (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:kwaivgi/kling-image-v4.0/edit` | Kling 4.0 Image Edit (WaveSpeed) | image | edit_image | image 1-10 |  | visible |
+| `wavespeed:kwaivgi/kling-image-v4.0/long-image` | Kling 4.0 Long Image (WaveSpeed) | image | text_to_image, edit_image | image 0-3 | ecommerce, webpage | visible |
 | `wavespeed:google/nano-banana-2.1/text-to-image` | Nano Banana 2.1 (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:google/nano-banana-2.1/edit` | Nano Banana 2.1 Edit (WaveSpeed) | image | edit_image | image 1-14 |  | visible |
 | `wavespeed:x-ai/grok-imagine-image-v2.0/text-to-image` | Grok Imagine Image 2.0 (WaveSpeed) | image | text_to_image | none |  | visible |
+| `wavespeed:bytedance/seedream-v5.5` | Seedream 5.5 (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:bytedance/seedream-v5.5/edit` | Seedream 5.5 Edit (WaveSpeed) | image | edit_image | image 1-10 |  | visible |
 | `wavespeed:bytedance/seedance-2.5/text-to-video` | Seedance 2.5 (WaveSpeed) | video | text_to_video | image 0-30, video 0-10, audio 0-10 |  | visible |
 | `wavespeed:bytedance/seedance-2.5-flash/image-to-video` | Seedance 2.5 Flash Image (WaveSpeed) | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
@@ -428,6 +428,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `wavespeed:minimax/h3/text-to-video` | MiniMax H3 (WaveSpeed) | video | text_to_video | none |  | visible |
 | `wavespeed:microsoft/mai-image-2.7/text-to-image` | MAI Image 2.7 (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:microsoft/mai-image-2.7/edit` | MAI Image 2.7 Edit (WaveSpeed) | image | edit_image | image 1-5 |  | visible |
+| `wavespeed:microsoft/mai-image-2.7-flash/text-to-image` | MAI Image 2.7 Flash (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:microsoft/mai-image-2.7-flash/edit` | MAI Image 2.7 Flash Edit (WaveSpeed) | image | edit_image | image 1-5 |  | visible |
 | `wavespeed:minimax/h3/image-to-video` | MiniMax H3 Image (WaveSpeed) | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
 | `wavespeed:minimax/h3/reference-to-video` | MiniMax H3 References (WaveSpeed) | video | reference_to_video | image 0-9, video 0-3, audio 0-3 |  | visible |
@@ -478,6 +479,11 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `wavespeed:runwayml/aleph-2` | Runway Aleph 2 Edit (WaveSpeed) | video | edit_video | first_frame 0-1, last_frame 0-1, video 1-1, keyframe 0-5 |  | visible |
 | `nunchux:gpt-image-2.6-sunburst` | GPT Image 2.6 Sunburst (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
 | `nunchux:gpt-image-2.6-flare` | GPT Image 2.6 Flare (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
+| `nunchux:gpt-image-2.5-sunburst` | GPT Image 2.5 Sunburst (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
+| `nunchux:gpt-image-2.5-flare` | GPT Image 2.5 Flare (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
+| `nunchux:gpt-image-2` | GPT Image 2 (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
+| `nunchux:dola-seedream-5-5-261028` | Seedream 5.5 (Nunchux) | image | text_to_image, edit_image | image 0-10 |  | visible |
+| `nunchux:klingai/image-generation/kling-image-4.0` | Kling 4.0 Image (Nunchux) | image | text_to_image, edit_image | image 0-10 |  | visible |
 | `nunchux:gemini-nano-banana-2.1` | Nano Banana 2.1 (Nunchux) | image | text_to_image, edit_image | image 0-14 |  | visible |
 | `nunchux:wan3.0-video` | Wan 3.0 (Nunchux) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-10, video 0-5, audio 0-5 | t2v, i2v, r2v | visible |
 | `nunchux:wan3.0-video-prime` | Wan 3.0 Prime (Nunchux) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-10, video 0-5, audio 0-5 | t2v, i2v, r2v | visible |

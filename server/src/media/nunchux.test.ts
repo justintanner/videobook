@@ -18,7 +18,9 @@ import {
   NunchuxKling4ImageToVideoRequestSchema,
   NunchuxKling4OmniVideoRequestSchema,
   NunchuxKling4TextToVideoRequestSchema,
+  NunchuxKlingImage4RequestSchema,
   NunchuxMinimaxVideoGenerationRequestSchema,
+  NunchuxSeedream55RequestSchema,
   NunchuxVideosGenerationsRequestSchema,
 } from "@apicity/nunchux";
 import type { Engine } from "videobook-engine";
@@ -55,13 +57,8 @@ const NOT_OFFERED = [
   "happyhorse-1.1-t2v", "happyhorse-1.1-i2v", "happyhorse-1.1-r2v",
   "happyhorse-1.0-t2v", "happyhorse-1.0-i2v", "happyhorse-1.0-r2v",
   "dreamina-seedance-2-0-fast-260128", "dreamina-seedance-2-0-mini-260615",
-  "gpt-image-2", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare",
-  "klingai/image-generation/kling-image-4.0", "dola-seedream-5-5-261028",
 ].sort();
-const GAPS = [
-  "nunchux:gpt-image-2", "nunchux:gpt-image-2.5-sunburst", "nunchux:gpt-image-2.5-flare",
-  "nunchux:v2.klingai.imageGeneration.klingImage4p0", "nunchux:dola-seedream-5-5-261028",
-].sort();
+const GAPS: string[] = [];
 const PRICED = Object.keys((PRICING as unknown as Record<string, Record<string, unknown>>).nunchux!).sort();
 const OFFERED = PRICED.filter((apiId) => !NOT_OFFERED.includes(apiId));
 const UNPRICED = ["gemini-3.1-flash-image", "gemini-3-pro-image"].sort();
@@ -83,6 +80,8 @@ const REQUEST_SCHEMAS: Readonly<Record<string, ZodType>> = {
   "klingai/text-to-video/kling-4.0-flash": NunchuxKling4FlashTextToVideoRequestSchema,
   "klingai/image-to-video/kling-4.0-flash": NunchuxKling4FlashImageToVideoRequestSchema,
   "klingai/omni-video/kling-4.0-flash": NunchuxKling4FlashOmniVideoRequestSchema,
+  "klingai/image-generation/kling-image-4.0": NunchuxKlingImage4RequestSchema,
+  "dola-seedream-5-5-261028": NunchuxSeedream55RequestSchema,
 };
 
 function enumModels(schema: ZodType): string[] {
@@ -210,8 +209,8 @@ describe("Nunchux catalog", () => {
     expect(NunchuxAlibabaVideoSynthesisRequestSchema.safeParse(edit).success).toBe(false);
   });
 
-  it("still leaves the sixteen other newly priced Nunchux ids out of the catalog", () => {
-    expect(NOT_OFFERED).toHaveLength(16);
+  it("still leaves the eleven other newly priced Nunchux ids out of the catalog", () => {
+    expect(NOT_OFFERED).toHaveLength(11);
     for (const apiId of NOT_OFFERED) {
       expect(PRICED, apiId).toContain(apiId);
       expect(MODEL_ENTRIES.some((entry) => entry.id === `nunchux:${apiId}`), apiId).toBe(false);
@@ -386,6 +385,7 @@ describe("Nunchux provider tasks", () => {
     "/v2/bytedance/contents/generations/tasks": { id: "nunchux-seedance-flash-task" },
     "/v1/klingai/image-to-video/kling-4.0": { code: 0, message: "SUCCEED", request_id: "kling-request-1", data: { id: "nunchux-kling-task", status: "submitted" } },
     "/v2/klingai/omni-video/kling-4.0-flash": { code: 0, message: "SUCCEED", request_id: "kling-request-2", data: { id: "nunchux-kling-flash-task", status: "submitted" } },
+    "/v2/klingai/image-generation/kling-image-4.0": { code: 0, message: "SUCCEED", request_id: "kling-request-3", data: { id: "nunchux-kling-image-task", status: "submitted" } },
   };
 
   function h3Fast(): unknown {
@@ -407,15 +407,29 @@ describe("Nunchux provider tasks", () => {
     return { created: 1795170000, background: "opaque", output_format: "png", quality: "high", size: "1152x2048", data: [{ b64_json: png.toString("base64"), generation_id: "gen_nunchux_1" }], usage: GPT_USAGE };
   }
 
+  function seedream(): unknown {
+    return {
+      created: 1796600000, model: "dola-seedream-5-5-261028",
+      data: [{ url: `${baseURL}/outputs/still.png`, size: "1536x1536", output_format: "png", background: "auto" }],
+      usage: { generated_images: 1, input_images: 1, output_tokens: 9216, total_tokens: 9216 },
+    };
+  }
+
   function route(method: string, path: string, response: ServerResponse): void {
     if (method === "GET" && path === "/outputs/clip.mp4") {
       response.writeHead(200, { "content-type": "video/mp4" });
       response.end(mp4);
       return;
     }
+    if (method === "GET" && path === "/outputs/still.png") {
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(png);
+      return;
+    }
     if (method === "POST" && submitReply) return sendJson(response, submitReply.code, submitReply.body);
     if (method === "POST" && path === "/v1/google/v1beta/interactions") return sendJson(response, 200, interaction());
     if (method === "POST" && path.startsWith("/v2/openai/images/")) return sendJson(response, 200, gptImage());
+    if (method === "POST" && path === "/v2/bytedance/images/generations") return sendJson(response, 200, seedream());
     if (method === "POST" && path === "/v1/videos/generations") return sendJson(response, 200, h3Fast());
     if (method === "POST" && path in SUBMIT_REPLIES) return sendJson(response, 200, SUBMIT_REPLIES[path]);
     if (method === "GET") return sendJson(response, pollReply.code, pollReply.body);
@@ -712,11 +726,79 @@ describe("Nunchux provider tasks", () => {
     }
   });
 
-  it("refuses a plain http image URL for a GPT Image 2.6 edit before creating work", async () => {
+  it("submits Kling Image 4.0 as an image task, polls its image lookup and stores the image", async () => {
+    const { assetId, jobId } = await enqueued("generate_image", {
+      model: "nunchux:klingai/image-generation/kling-image-4.0", prompt: "a kite over @image1", refs: { image: [FRAME] }, options: { resolution: "4k", aspect_ratio: "1:1" },
+    });
+    await waitForJob(jobId, testBudget(30_000));
+    const submit = recorded.find((entry) => entry.method === "POST")!;
+    expect(submit).toMatchObject({ path: "/v2/klingai/image-generation/kling-image-4.0", authorization: "Bearer local-nunchux-key" });
+    expect(JSON.parse(submit.body)).toEqual({
+      contents: [{ type: "prompt", text: "a kite over @image1" }, { type: "refer_image", url: FRAME, id: "image_1" }],
+      settings: { resolution: "4k", aspect_ratio: "1:1" },
+    });
+    const apiId = "klingai/image-generation/kling-image-4.0";
+    expect(engine.jobs.pending.read(assetId)).toMatchObject({
+      ok: true, value: { taskId: "nunchux-kling-image-task", taskType: "nunchux_media", meta: { media: "image", nunchuxModel: apiId } },
+    });
+    const usage = () => engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
+    expect(usage()).toMatchObject({ provider: "nunchux", model: apiId, status: "pending", basis: "estimated", costUsd: expect.closeTo(0.094 + 0.003, 6), warnings: [] });
+
+    const bookId = engine.book.get().bookId;
+    pollReply = { code: 200, body: { code: 0, message: "SUCCEED", data: [{ id: "nunchux-kling-image-task", status: "processing" }] } };
+    const waiting = await pollPendingProviderTasks(engine, bookId);
+    expect(waiting.pending).toEqual([expect.objectContaining({ assetId, taskType: "nunchux_media", state: "processing" })]);
+    expect(recorded.find((entry) => entry.path === "/v2/klingai/image-tasks?task_ids=nunchux-kling-image-task")?.authorization).toBe("Bearer local-nunchux-key");
+
+    pollReply = { code: 200, body: { code: 0, message: "SUCCEED", data: [{ id: "nunchux-kling-image-task", status: "succeeded", outputs: [{ type: "image", url: `${baseURL}/outputs/still.png` }] }] } };
+    const finished = await pollPendingProviderTasks(engine, bookId);
+    expect(finished.failed).toEqual([]);
+    await waitForJob(finished.completed[0]!.jobId, testBudget(30_000));
+    const stored = await engine.files.read(assetId, "original.png");
+    expect(stored.ok && Buffer.from(stored.value).equals(png)).toBe(true);
+    expect(usage()).toMatchObject({ status: "completed" });
+  });
+
+  it("generates and edits Seedream 5.5 in one call, sends book images inline and prices each source image", async () => {
+    const generated = await enqueued("generate_image", { model: "nunchux:dola-seedream-5-5-261028", prompt: "a red kite, tall portrait" });
+    await waitForJob(generated.jobId, testBudget(30_000));
+    const generation = recorded.find((entry) => entry.path === "/v2/bytedance/images/generations")!;
+    expect(generation.authorization).toBe("Bearer local-nunchux-key");
+    expect(JSON.parse(generation.body)).toEqual({
+      model: "dola-seedream-5-5-261028", prompt: "a red kite, tall portrait", size: "2K", output_format: "png", background: "auto", watermark: false, response_format: "url",
+    });
+
+    const created = await engine.artifacts.create("image", "kite");
+    if (!created.ok) throw new Error(created.error.message);
+    const source = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#2878b4" } }).png().toBuffer();
+    expect((await engine.files.write(created.value.artifactId, "original.png", source)).ok).toBe(true);
+    recorded = [];
+    const edited = await enqueued("generate_image", {
+      model: "nunchux:dola-seedream-5-5-261028", prompt: "make it night", refs: { image: [created.value.artifactId] }, options: { resolution: "1.5K" },
+    });
+    await waitForJob(edited.jobId, testBudget(30_000));
+    const edit = recorded.find((entry) => entry.path === "/v2/bytedance/images/generations")!;
+    expect(JSON.parse(edit.body)).toEqual({
+      model: "dola-seedream-5-5-261028", prompt: "make it night", image: [`data:image/png;base64,${source.toString("base64")}`],
+      size: "1.5K", output_format: "png", background: "auto", watermark: false, response_format: "url",
+    });
+
+    for (const [{ assetId }, usd] of [[generated, 0.035], [edited, 0.02 + 0.008]] as const) {
+      await expect.poll(async () => {
+        const stored = await engine.files.read(assetId, "original.png");
+        return stored.ok ? Buffer.from(stored.value).equals(png) : false;
+      }, { timeout: testBudget(30_000) }).toBe(true);
+      expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({
+        provider: "nunchux", model: "dola-seedream-5-5-261028", activity: "images", status: "completed", basis: "estimated", costUsd: expect.closeTo(usd, 9), warnings: [],
+      });
+    }
+  });
+
+  it.each(["nunchux:gpt-image-2.6-flare", "nunchux:dola-seedream-5-5-261028", "nunchux:klingai/image-generation/kling-image-4.0"])("refuses a plain http image URL for %s before creating work", async (model) => {
     const before = engine.artifacts.list().length;
     const refused = await client.callTool({
       name: "generate_image",
-      arguments: { book_id: engine.book.get().bookId, model: "nunchux:gpt-image-2.6-flare", prompt: "add a hat", refs: { image: [FRAME.replace("https://", "http://")] } },
+      arguments: { book_id: engine.book.get().bookId, model, prompt: "add a hat", refs: { image: [FRAME.replace("https://", "http://")] } },
     });
     expect(refused.isError).toBe(true);
     expect(toolText(refused)).toContain("takes https image URLs or images from this book");

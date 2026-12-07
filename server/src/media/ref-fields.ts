@@ -240,6 +240,8 @@ const FIELD_SLOT_FIELDS: Readonly<Record<string, { kind: SlotKind; label: string
   markup: { kind: "image", label: "Markup" },
   target_audio_url: { kind: "audio", label: "Soundtrack audio" },
   middle_image_url: { kind: "image", label: "Middle frame" },
+  style_image_url: { kind: "image", label: "Style image" },
+  subject_image_url: { kind: "image", label: "Subject image" },
 };
 
 export function resolveFieldSlots(input: JsonSchema, claimed: ReadonlySet<string>): FieldSlotSpec[] {

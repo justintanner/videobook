@@ -6,7 +6,7 @@ import { tryResolveModel } from "./descriptor.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
 import { machgenTaskUrl, machgenSourceUpscale, machgenUpscale, machgenUpscaleRequirement, type MachGenUpscaleSpec } from "./machgen.js";
 import { kieTaskSourceError, kieTaskSourceModel } from "./kie-task-source.js";
-import { isNunchuxGptImage, isNunchuxSeedance, nunchuxFamily } from "./nunchux.js";
+import { isNunchuxSeedance, nunchuxFamily, nunchuxNeedsHttpsImages } from "./nunchux.js";
 import { normalizeRefs, resolveRefInput } from "./refs.js";
 import type { MediaRefs, ResolvedModel } from "./types.js";
 
@@ -156,7 +156,7 @@ async function frameAspectHint(engine: Engine, refs: MediaRefs): Promise<CostHin
 async function resolveNunchuxSource(engine: Engine, model: ResolvedModel, refs: MediaRefs): Promise<GenerationSource> {
   const url = nunchuxFamily(model.apiId) === "google" ? refs.image?.find((raw) => /^https?:\/\//u.test(raw)) : undefined;
   if (url) return refused(`${model.title} takes images from this book, not a URL (${url}): Nunchux receives edit images as inline data`);
-  const insecure = isNunchuxGptImage(model.apiId) ? refs.image?.find((raw) => /^http:\/\//u.test(raw)) : undefined;
+  const insecure = nunchuxNeedsHttpsImages(model.apiId) ? refs.image?.find((raw) => /^http:\/\//u.test(raw)) : undefined;
   if (insecure) return refused(`${model.title} takes https image URLs or images from this book, not ${insecure}`);
   const costHints = isNunchuxSeedance(model.apiId) ? await frameAspectHint(engine, refs) : {};
   return { ok: true, refs, sourceVideoIds: [], costHints, options: {} };

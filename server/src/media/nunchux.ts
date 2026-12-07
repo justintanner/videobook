@@ -9,9 +9,11 @@ import {
   NunchuxKling4ImageToVideoRequestSchema,
   NunchuxKling4OmniVideoRequestSchema,
   NunchuxKling4TextToVideoRequestSchema,
+  NunchuxKlingImage4RequestSchema,
   NunchuxMinimaxVideoGenerationRequestSchema,
   NunchuxOpenAiImagesEditsRequestSchema,
   NunchuxOpenAiImagesGenerationsRequestSchema,
+  NunchuxSeedream55RequestSchema,
   NunchuxVideosGenerationsRequestSchema,
 } from "@apicity/nunchux";
 import { z, type RefinementCtx, type ZodObject, type ZodRawShape, type ZodType } from "zod";
@@ -20,14 +22,15 @@ import type { InputRules, ModeSpec, ModelEntry, RefRole, WireSpec } from "./type
 type AnyObject = ZodObject<ZodRawShape>;
 type Value = Record<string, unknown>;
 
-export type NunchuxFamily = "alibaba" | "bytedance" | "bytedance_v2" | "google" | "kling" | "kling_flash" | "minimax" | "openai" | "videos";
+export type NunchuxFamily = "alibaba" | "bytedance" | "bytedance_v2" | "bytedance_image" | "google" | "kling" | "kling_flash" | "kling_image" | "minimax" | "openai" | "videos";
 
 type KlingOperation = "textToVideo" | "imageToVideo" | "omniVideo";
 
-const SUBMIT_DOT_PATHS: Readonly<Record<Exclude<NunchuxFamily, "kling" | "kling_flash">, string>> = {
+const SUBMIT_DOT_PATHS: Readonly<Record<Exclude<NunchuxFamily, "kling" | "kling_flash" | "kling_image">, string>> = {
   alibaba: "v1.alibaba.services.aigc.videoGeneration.videoSynthesis",
   bytedance: "v1.bytedance.contents.generations.tasks",
   bytedance_v2: "v2.bytedance.contents.generations.tasks",
+  bytedance_image: "v2.bytedance.images.generations",
   google: "v1.google.v1beta.interactions",
   minimax: "v1.minimax.v2.videoGeneration",
   openai: "v2.openai.images.generations",
@@ -36,7 +39,7 @@ const SUBMIT_DOT_PATHS: Readonly<Record<Exclude<NunchuxFamily, "kling" | "kling_
 
 const OPENAI_EDIT_DOT_PATH = "v2.openai.images.edits";
 
-const SYNC_FAMILIES: ReadonlySet<NunchuxFamily> = new Set(["google", "openai", "videos"]);
+const SYNC_FAMILIES: ReadonlySet<NunchuxFamily> = new Set(["bytedance_image", "google", "openai", "videos"]);
 
 interface NunchuxModel {
   family: NunchuxFamily;
@@ -561,23 +564,36 @@ const GPT_IMAGE_SIZES: Readonly<Record<string, Readonly<Record<string, string>>>
 
 const GPT_IMAGE_ASPECTS = Object.keys(GPT_IMAGE_SIZES) as [string, ...string[]];
 
-const GPT_IMAGE_INPUT = z.object({
-  prompt: z.string().min(1).max(32_000).describe("What to generate or how to change the images, up to 32,000 characters; name connected inputs by their slot, such as @image1"),
-  image_urls: urls(16, "Images to edit, up to 16"),
-  mask_url: url("Mask over the first image; its transparent areas may change"),
-  markup: url("Markup PNG laid over the first image, with the same dimensions"),
-  aspect_ratio: z.enum(GPT_IMAGE_ASPECTS).default("1:1").describe("Output aspect ratio"),
-  resolution: z.enum(["1K", "2K", "4K"]).default("2K").describe("Output size"),
-  quality: z.enum(["low", "medium", "high"]).default("high").describe("Rendering quality; high is the top setting Nunchux offers"),
-  complexity: z.enum(["low", "medium", "high"]).optional().describe("Planning effort, separate from quality; omit for OpenAI's default"),
-  output_format: z.enum(["png", "jpeg", "webp"]).default("png").describe("Output format"),
-  background: z.enum(["auto", "opaque", "transparent"]).default("auto").describe("Background; transparent needs png or webp"),
-}).superRefine((value, ctx) => {
-  const record = value as Value;
-  if (record.background === "transparent" && record.output_format === "jpeg") addIssue(ctx, "background", "A transparent background needs png or webp output");
-  if (text(record.mask_url) && text(record.markup)) addIssue(ctx, "markup", "can't be combined with a mask");
-  if ((text(record.mask_url) || text(record.markup)) && list(record.image_urls).length === 0) addIssue(ctx, "image_urls", "A mask or markup needs an image to edit");
-});
+interface GptImageVersion {
+  guide: "gpt_image" | "gpt_image_26";
+  qualities: readonly [string, ...string[]];
+  v26: boolean;
+}
+
+const GPT_IMAGE_26: GptImageVersion = { guide: "gpt_image_26", qualities: ["low", "medium", "high"], v26: true };
+const GPT_IMAGE_25: GptImageVersion = { guide: "gpt_image", qualities: ["low", "medium", "high"], v26: false };
+const GPT_IMAGE_2: GptImageVersion = { guide: "gpt_image", qualities: ["low", "medium"], v26: false };
+
+function gptImageInput(version: GptImageVersion): AnyObject {
+  const top = version.qualities.at(-1)!;
+  return z.object({
+    prompt: z.string().min(1).max(32_000).describe("What to generate or how to change the images, up to 32,000 characters; name connected inputs by their slot, such as @image1"),
+    image_urls: urls(16, "Images to edit, up to 16"),
+    mask_url: url("Mask over the first image; its transparent areas may change"),
+    ...(version.v26 ? { markup: url("Markup PNG laid over the first image, with the same dimensions") } : {}),
+    aspect_ratio: z.enum(GPT_IMAGE_ASPECTS).default("1:1").describe("Output aspect ratio"),
+    resolution: z.enum(["1K", "2K", "4K"]).default("2K").describe("Output size"),
+    quality: z.enum(version.qualities).default(top).describe(`Rendering quality; ${top} is the top setting Nunchux offers`),
+    ...(version.v26 ? { complexity: z.enum(["low", "medium", "high"]).optional().describe("Planning effort, separate from quality; omit for OpenAI's default") } : {}),
+    output_format: z.enum(["png", "jpeg", "webp"]).default("png").describe("Output format"),
+    background: z.enum(["auto", "opaque", "transparent"]).default("auto").describe("Background; transparent needs png or webp"),
+  }).superRefine((value, ctx) => {
+    const record = value as Value;
+    if (record.background === "transparent" && record.output_format === "jpeg") addIssue(ctx, "background", "A transparent background needs png or webp output");
+    if (text(record.mask_url) && text(record.markup)) addIssue(ctx, "markup", "can't be combined with a mask");
+    if ((text(record.mask_url) || text(record.markup)) && list(record.image_urls).length === 0) addIssue(ctx, "image_urls", "A mask or markup needs an image to edit");
+  });
+}
 
 function gptImageRequest(model: string, value: Value): Value {
   const images = list(value.image_urls);
@@ -604,6 +620,13 @@ function placeholderImage(part: unknown): unknown {
   return typeof ref === "string" && ref.length > 0 ? { image_url: INLINE_PLACEHOLDER } : part;
 }
 
+function forwardIssues(schema: ZodType, value: unknown, ctx: RefinementCtx): void {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
+  }
+}
+
 const GPT_IMAGE_PENDING_REQUEST = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
   const checked: Value = {
     ...value,
@@ -611,26 +634,101 @@ const GPT_IMAGE_PENDING_REQUEST = z.record(z.string(), z.unknown()).superRefine(
     ...(value.mask !== undefined ? { mask: placeholderImage(value.mask) } : {}),
     ...(value.markup !== undefined ? { markup: placeholderImage(value.markup) } : {}),
   };
-  const schema = Array.isArray(value.images) ? NunchuxOpenAiImagesEditsRequestSchema : NunchuxOpenAiImagesGenerationsRequestSchema;
-  const parsed = schema.safeParse(checked);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
-  }
+  forwardIssues(Array.isArray(value.images) ? NunchuxOpenAiImagesEditsRequestSchema : NunchuxOpenAiImagesGenerationsRequestSchema, checked, ctx);
 });
 
-function gptImageModel(model: string, title: string): NunchuxModel {
+function gptImageModel(model: string, title: string, version: GptImageVersion): NunchuxModel {
   return {
     family: "openai",
-    entry: { media: "image", operations: ["text_to_image", "edit_image"], title, guide: "gpt_image_26", dialect: "natural" },
-    input: GPT_IMAGE_INPUT,
+    entry: { media: "image", operations: ["text_to_image", "edit_image"], title, guide: version.guide, dialect: "natural" },
+    input: gptImageInput(version),
     wrap: (value) => gptImageRequest(model, value),
     request: GPT_IMAGE_PENDING_REQUEST,
   };
 }
 
+const SEEDREAM_55_MODEL = "dola-seedream-5-5-261028";
+
+const SEEDREAM_55_INPUT = z.object({
+  prompt: PROMPT,
+  image_urls: urls(10, "Images to edit, up to 10"),
+  resolution: z.enum(["1K", "1.5K", "2K"]).default("2K").describe("Output size; describe the shape in the prompt"),
+  output_format: z.enum(["png", "jpeg"]).default("png").describe("Output format"),
+  background: z.enum(["auto", "opaque", "transparent"]).default("auto").describe("Background; transparent needs png"),
+}).superRefine((value, ctx) => {
+  if (value.background === "transparent" && value.output_format === "jpeg") addIssue(ctx, "background", "A transparent background needs png output");
+});
+
+function seedreamRequest(value: Value): Value {
+  const images = list(value.image_urls);
+  return {
+    model: SEEDREAM_55_MODEL,
+    prompt: value.prompt,
+    ...(images.length > 0 ? { image: images } : {}),
+    size: value.resolution,
+    output_format: value.output_format,
+    background: value.background,
+    watermark: false,
+    response_format: "url",
+  };
+}
+
+const SEEDREAM_PENDING_REQUEST = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
+  const checked: Value = Array.isArray(value.image) ? { ...value, image: value.image.map(() => INLINE_PLACEHOLDER) } : value;
+  forwardIssues(NunchuxSeedream55RequestSchema, checked, ctx);
+});
+
+const KLING_IMAGE_REFERENCES = 10;
+const KLING_IMAGE_PLACEHOLDER = "https://example.com/reference.png";
+
+const KLING_IMAGE_INPUT = z.object({
+  prompt: PROMPT,
+  image_urls: urls(KLING_IMAGE_REFERENCES, `Reference images, up to ${KLING_IMAGE_REFERENCES}`),
+  resolution: z.enum(["2k", "4k", "8k"]).default("2k").describe("Output resolution"),
+  aspect_ratio: z.enum(["auto", "21:9", "16:9", "3:2", "4:3", "1:1", "3:4", "2:3", "9:16"]).optional().describe("Output aspect ratio; Nunchux defaults to auto"),
+});
+
+function klingImageRequest(value: Value): Value {
+  return {
+    contents: [
+      { type: "prompt", text: value.prompt },
+      ...list(value.image_urls).map((ref, index) => klingFrame("refer_image", ref, `image_${index + 1}`)),
+    ],
+    settings: { resolution: value.resolution, ...(text(value.aspect_ratio) ? { aspect_ratio: value.aspect_ratio } : {}) },
+  };
+}
+
+function httpsReference(item: unknown): unknown {
+  const record = item as Value;
+  return record?.type === "refer_image" && typeof record.url === "string" && !record.url.startsWith("https://") ? { ...record, url: KLING_IMAGE_PLACEHOLDER } : item;
+}
+
+const KLING_IMAGE_PENDING_REQUEST = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
+  const checked: Value = Array.isArray(value.contents) ? { ...value, contents: value.contents.map(httpsReference) } : value;
+  forwardIssues(NunchuxKlingImage4RequestSchema, checked, ctx);
+});
+
 const NUNCHUX_MODELS: Readonly<Record<string, NunchuxModel>> = {
-  "gpt-image-2.6-sunburst": gptImageModel("gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst (Nunchux)"),
-  "gpt-image-2.6-flare": gptImageModel("gpt-image-2.6-flare", "GPT Image 2.6 Flare (Nunchux)"),
+  "gpt-image-2.6-sunburst": gptImageModel("gpt-image-2.6-sunburst", "GPT Image 2.6 Sunburst (Nunchux)", GPT_IMAGE_26),
+  "gpt-image-2.6-flare": gptImageModel("gpt-image-2.6-flare", "GPT Image 2.6 Flare (Nunchux)", GPT_IMAGE_26),
+  "gpt-image-2.5-sunburst": gptImageModel("gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst (Nunchux)", GPT_IMAGE_25),
+  "gpt-image-2.5-flare": gptImageModel("gpt-image-2.5-flare", "GPT Image 2.5 Flare (Nunchux)", GPT_IMAGE_25),
+  "gpt-image-2": gptImageModel("gpt-image-2", "GPT Image 2 (Nunchux)", GPT_IMAGE_2),
+  [SEEDREAM_55_MODEL]: {
+    family: "bytedance_image",
+    entry: { media: "image", operations: ["text_to_image", "edit_image"], title: "Seedream 5.5 (Nunchux)", family: "Seedream 5.5", dialect: "natural" },
+    input: SEEDREAM_55_INPUT,
+    wrap: seedreamRequest,
+    request: SEEDREAM_PENDING_REQUEST,
+  },
+  "klingai/image-generation/kling-image-4.0": {
+    family: "kling_image",
+    dotPath: "v2.klingai.imageGeneration.klingImage4p0",
+    entry: { media: "image", operations: ["text_to_image", "edit_image"], title: "Kling 4.0 Image (Nunchux)", family: "Kling 4.0 Image", dialect: "kling4" },
+    input: KLING_IMAGE_INPUT,
+    wrap: klingImageRequest,
+    request: KLING_IMAGE_PENDING_REQUEST,
+  },
   "gemini-nano-banana-2.1": {
     family: "google",
     entry: { media: "image", operations: ["text_to_image", "edit_image"], title: "Nano Banana 2.1 (Nunchux)", guide: "nano_banana", dialect: "natural" },
@@ -704,12 +802,15 @@ export function nunchuxDotPath(apiId: string, edit = false): string {
   if (!found) throw new Error(`Unknown Nunchux model ${apiId}`);
   if (found.dotPath) return found.dotPath;
   if (found.family === "openai" && edit) return OPENAI_EDIT_DOT_PATH;
-  if (found.family === "kling" || found.family === "kling_flash") throw new Error(`Nunchux ${apiId} has no submit path`);
+  if (found.family === "kling" || found.family === "kling_flash" || found.family === "kling_image") throw new Error(`Nunchux ${apiId} has no submit path`);
   return SUBMIT_DOT_PATHS[found.family];
 }
 
-export function isNunchuxGptImage(apiId: string): boolean {
-  return nunchuxModel(apiId)?.family === "openai";
+const HTTPS_IMAGE_FAMILIES: ReadonlySet<NunchuxFamily> = new Set(["bytedance_image", "kling_image", "openai"]);
+
+export function nunchuxNeedsHttpsImages(apiId: string): boolean {
+  const family = nunchuxModel(apiId)?.family;
+  return family !== undefined && HTTPS_IMAGE_FAMILIES.has(family);
 }
 
 export function isNunchuxSeedance(apiId: string): boolean {

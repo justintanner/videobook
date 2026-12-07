@@ -54,6 +54,11 @@ const GEMINI_OMNI_QUOTA: InputLimit = {
 
 const KEEP_1080P_DEFAULT = { defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"] } as const;
 
+const KLING_40_LONG_IMAGE_MODES: readonly ModeSpec[] = [
+  { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], defaults: { skill: "ecommerce" } },
+  { id: "webpage", label: "Webpage", roles: [], defaults: { skill: "webpage" } },
+];
+
 const KLING_40_FLASH_REFERENCE_CLIPS: InputRules = {
   refDurationMs: { video: { minimum: 0, maximum: 20_000, maximumTotal: 20_000 } },
 };
@@ -258,6 +263,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "xai:grok-imagine-image-2.0", media: "image", operations: ["text_to_image", "edit_image"], guide: "grok_image", title: "Grok Imagine Image 2.0 (xAI)", dialect: "natural" },
   { id: "fal:microsoft/mai-image-2.7/text-to-image", family: "MAI Image 2.7", media: "image", operations: ["text_to_image"] },
   { id: "fal:microsoft/mai-image-2.7/edit", family: "MAI Image 2.7", media: "image", operations: ["edit_image"], dialect: "natural" },
+  { id: "fal:microsoft/mai-image-2.7/flash/text-to-image", family: "MAI Image 2.7 Flash", media: "image", operations: ["text_to_image"] },
   { id: "fal:microsoft/mai-image-2.7/flash/edit", family: "MAI Image 2.7 Flash", media: "image", operations: ["edit_image"], dialect: "natural" },
   { id: "fal:krea/v3/text-to-image", media: "image", operations: ["text_to_image"], title: "Krea 3" },
   { id: "fal:krea/v3/edit", media: "image", operations: ["edit_image"], title: "Krea 3 Edit", dialect: "natural" },
@@ -310,13 +316,19 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:bytedance/seedream/v5/flash/text-to-image", family: "Seedream 5 Flash", media: "image", operations: ["text_to_image"] },
   { id: "fal:bytedance/seedream/v5/flash/edit", family: "Seedream 5 Flash", media: "image", operations: ["edit_image"] },
   { id: "fal:bytedance/seedream/v5/flash/layerize", family: "Seedream 5 Flash Layers", media: "image", operations: ["layer_image"] },
+  { id: "fal:bytedance/seedream/v5.5/text-to-image", family: "Seedream 5.5", media: "image", operations: ["text_to_image"] },
   { id: "fal:bytedance/seedream/v5.5/edit", family: "Seedream 5.5", media: "image", operations: ["edit_image"], dialect: "natural" },
   { id: "fal:kling/v4/text-to-image", family: "Kling 4.0 Image", media: "image", operations: ["text_to_image"] },
   { id: "fal:kling/v4/image-to-image", family: "Kling 4.0 Image", media: "image", operations: ["edit_image"], dialect: "seedance" },
+  { id: "fal:kling/v4/long-image", title: "Kling 4.0 Long Image", family: "Kling 4.0 Long Image", media: "image", operations: ["text_to_image", "edit_image"], dialect: "seedance", modes: KLING_40_LONG_IMAGE_MODES },
   { id: "fal:ideogram/v4.5", media: "image", operations: ["text_to_image"] },
   { id: "fal:ideogram/v4.5/edit", media: "image", operations: ["edit_image"], refs: { image: ["image_url", "reference_image_urls"] } },
   { id: "fal:blackforestlabs/flux-3/text-to-image", media: "image", operations: ["text_to_image"] },
   { id: "fal:blackforestlabs/flux-3/edit-image", media: "image", operations: ["edit_image"] },
+  { id: "fal:blackforestlabs/flux-3.1/text-to-image", media: "image", operations: ["text_to_image"] },
+  { id: "fal:blackforestlabs/flux-3.1/edit-image", media: "image", operations: ["edit_image"] },
+  { id: "fal:blackforestlabs/flux-3.1/fast/text-to-image", media: "image", operations: ["text_to_image"] },
+  { id: "fal:blackforestlabs/flux-3.1/fast/edit-image", media: "image", operations: ["edit_image"] },
   { id: "fal:bria/fibo-2/generate", media: "image", operations: ["text_to_image"] },
   { id: "fal:bria/fibo-2/edit", media: "image", operations: ["edit_image"], prompt: "instruction" },
   { id: "fal:fal-ai/flux-2-flex", media: "image", operations: ["text_to_image"] },

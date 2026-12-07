@@ -6,6 +6,13 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Sixteen image models from Api City 0.32.1 to 0.32.3. On fal: FLUX 3.1 Image and FLUX 3.1 Image (Fast) for text-to-image and edits, Seedream 5.5 and MAI Image 2.7 Flash text-to-image, and Kling 4.0 Long Image. On WaveSpeed: GPT Image 2 edits, Seedream 5.5 and MAI Image 2.7 Flash text-to-image, and Kling 4.0 Long Image. On Nunchux: GPT Image 2.5 Sunburst, GPT Image 2.5 Flare and GPT Image 2 (text and edits), Seedream 5.5 (text and edits) and Kling 4.0 Image (text and up to 10 references). Every new model starts at 2K or below and shows its price before a run, except the Nunchux GPT Image models and fal's MAI Image 2.7 Flash, which bill by tokens and are priced after the call like their existing siblings.
+- Kling 4.0 Long Image makes one tall webpage or product page. Connected product photos (one to three) make a product page; without photos it designs a webpage, and on fal a webpage can take a Style image and a Subject image.
+- The image editor offers the new GPT Image 2 (WaveSpeed and Nunchux) and GPT Image 2.5 (Nunchux) endpoints next to the existing providers of those models.
+- WaveSpeed's Kling Image 4.0 image sets are not offered: every request returns 2 to 10 images, and a generation keeps one.
+
 ### Changed
 
 - The cell menu item Edit cell is renamed Inspect cell. It still opens the cell inspector.
