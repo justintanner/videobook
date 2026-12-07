@@ -112,7 +112,7 @@ function SubtitleChoice({ editor }: { editor: GraphicsEditor }) {
   const drafts = state.read?.subtitles ?? []
   if (!drafts.length) return null
   const preferred = (drafts.find((draft) => draft.language === 'original') ?? drafts[0]).language
-  const language = state.subtitleLanguage === undefined ? preferred : state.subtitleLanguage
+  const language = state.subtitleLanguage
   return (
     <div className="graphics-subtitle-choice">
       <label className="graphics-switch"><input type="checkbox" role="switch" checked={language !== null} disabled={state.rendering} onChange={(event) => editor.setSubtitleLanguage(event.target.checked ? preferred : null)} /> With subtitles</label>

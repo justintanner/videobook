@@ -47,7 +47,7 @@ export function SubtitlesOutputActions({ editor }: { editor: SubtitleEditor }) {
     <>
       <OutputChoice editor={editor} />
       {state.read?.graphics_revision && (
-        <Toggle label="With graphics" checked={state.withGraphics ?? true} disabled={state.rendering || state.renderQueued} onChange={editor.setWithGraphics} />
+        <Toggle label="With graphics" checked={state.withGraphics} disabled={state.rendering || state.renderQueued} onChange={editor.setWithGraphics} />
       )}
       <ExportChoice document={state.document} read={state.read} label={state.target?.label ?? 'video'} />
     </>

@@ -11,10 +11,11 @@ you press Render: into a new connected cell by default, or in place.
 - **Motion.** Each layer enters and exits with Fade, Slide (from or to the
   nearest edge), Pop or, for text, Words (one word after another). The fade
   length is how long the move takes.
-- **Subtitles and graphics in one render.** When the video has a subtitle
-  draft, **With subtitles** draws both in one pass into one new cell, with the
-  subtitles on top. The subtitle editor has the matching **With graphics**
-  switch.
+- **Subtitles and graphics in one render.** Render draws only the open
+  editor's draft. When the video also has a subtitle draft, turn on **With
+  subtitles** to draw both in one pass into one new cell, with the subtitles
+  on top. The subtitle editor has the matching **With graphics** switch. Both
+  switches start off each time an editor opens.
 - **Frame.** Reframe the render to 9:16, 1:1, 4:5 or 16:9, cropped around a
   focus point you drag or filled out with a blurred copy of the video. The
   preview shows the graphics on that frame, and a reframed render always makes

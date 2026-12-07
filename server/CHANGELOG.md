@@ -9,6 +9,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The cell menu item Edit cell is renamed Inspect cell. It still opens the cell inspector.
+- Render in the subtitle editor no longer burns in the video's saved graphics, and Render in the graphics editor no longer burns in the video's saved subtitles. The With graphics and With subtitles switches now start off each time an editor opens, so a draft left from an earlier session is not added to a render. Turn a switch on to render both in one pass.
 
 ## [0.11.0] - 2026-12-06
 

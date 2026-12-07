@@ -50,7 +50,7 @@ export interface SubtitleEditorState {
   renderQueued: boolean
   rendering: boolean
   output: SubtitleRenderOutput
-  withGraphics?: boolean
+  withGraphics: boolean
 }
 
 export interface SubtitleRenderOutcome {
@@ -76,6 +76,7 @@ const EMPTY: SubtitleEditorState = {
   renderQueued: false,
   rendering: false,
   output: 'new',
+  withGraphics: false,
 }
 
 const AUTOSAVE_MS = 700
@@ -361,7 +362,7 @@ export function useSubtitleEditor(options: { bookId: string | null; ready: boole
     const current = stateRef.current
     if (!current.target || !current.revision || !current.read) return { ok: false, message: 'The subtitles are not ready to render.' }
     const output = current.output
-    const withGraphics = current.withGraphics ?? Boolean(current.read.graphics_revision)
+    const withGraphics = current.withGraphics
     const graphics = withGraphics ? current.read.graphics_revision ?? "missing" : null
     const previous = renderRequest.current
     const requestId = previous?.revision === current.revision && previous.output === output && previous.graphics === graphics ? previous.id : crypto.randomUUID()

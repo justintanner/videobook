@@ -22,7 +22,7 @@ import {
   type SubtitlesSection,
 } from '@/components/videobook/subtitles/subtitles-sections'
 import { parseSubtitlesRead } from '@/videobook/subtitles-model'
-import type { SubtitleEditor, SubtitleEditorState } from '@/videobook/useSubtitleEditor'
+import { useSubtitleEditor, type SubtitleEditor, type SubtitleEditorState } from '@/videobook/useSubtitleEditor'
 
 const css = readFileSync(new URL('../../src/components/videobook/subtitles/Subtitles.css', import.meta.url), 'utf8')
 const palette = readFileSync(new URL('../../docs/palette.md', import.meta.url), 'utf8').toLowerCase()
@@ -112,6 +112,7 @@ function editorFixture(state: Partial<SubtitleEditorState>): SubtitleEditor {
     renderQueued: false,
     rendering: false,
     output: 'new',
+    withGraphics: false,
     ...state,
   }
   const editor = { state: full, open: idle, close: () => undefined, setLanguage: idle, prepare: idle, edit: () => true, undo: () => undefined, redo: () => undefined, reload: idle, keepMine: idle, resolve: idle, cancelPreparation: idle, setOutput: () => undefined, setWithGraphics: () => undefined, render: async () => ({ ok: true, message: '' }), flush: idle }
@@ -232,6 +233,23 @@ describe('subtitles sheet layout', () => {
     expect(foot).toContain('class="dock-segmented subtitles-output" role="group" aria-label="Render output"')
     expect(foot).toContain('With graphics')
     expect(foot).toContain('aria-label="Export subtitles"')
+  })
+
+  it('offers the saved graphics with the switch off, so Render makes subtitles only until the operator turns them on', () => {
+    const toggle = (state: Partial<SubtitleEditorState>) => {
+      const foot = section(renderToStaticMarkup(createElement(SubtitlesSheet, { editor: editorFixture(state), applyFormId: 'command-composer-form', onClose: () => undefined })), 'footer')
+      return foot.slice(foot.lastIndexOf('<label', foot.indexOf('With graphics')), foot.indexOf('With graphics'))
+    }
+    expect(toggle({})).toContain('role="switch"')
+    expect(toggle({})).not.toContain('checked')
+    expect(toggle({ withGraphics: true })).toContain('checked=""')
+    const opened: SubtitleEditorState[] = []
+    const Probe = () => {
+      opened.push(useSubtitleEditor({ bookId: 'book-1', ready: true, call: async () => ({}) }).state)
+      return null
+    }
+    renderToStaticMarkup(createElement(Probe))
+    expect(opened.map((state) => state.withGraphics)).toEqual([false])
   })
 
   it('takes every color from the palette and keeps text at 11px or more', () => {

@@ -789,12 +789,11 @@ export function editGraphicsFrame(history: GraphicsHistory, frame: GraphicsFrami
   }
 }
 
-export function graphicsSubtitle(read: GraphicsRead | null, language: string | null | undefined) {
-  const drafts = read?.subtitles ?? []
-  return language === undefined ? drafts.find((draft) => draft.language === 'original') ?? drafts[0] : drafts.find((draft) => draft.language === language)
+export function graphicsSubtitle(read: GraphicsRead | null, language: string | null) {
+  return language === null ? undefined : read?.subtitles?.find((draft) => draft.language === language)
 }
 
-export function graphicsEffectiveFrame(frame: GraphicsFraming, read: GraphicsRead | null, language: string | null | undefined): GraphicsFraming {
+export function graphicsEffectiveFrame(frame: GraphicsFraming, read: GraphicsRead | null, language: string | null): GraphicsFraming {
   const subtitle = graphicsSubtitle(read, language)
   return subtitle?.aspect ? { aspect: subtitle.aspect, fit: 'blur', focus: ORIGINAL_GRAPHICS_FRAME.focus } : frame
 }

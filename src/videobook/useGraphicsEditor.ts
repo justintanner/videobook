@@ -12,6 +12,7 @@ import {
   editGraphicsHistory,
   editGraphicsFrame,
   graphicsEffectiveFrame,
+  graphicsSubtitle,
   graphicsClearSpotMessage,
   graphicsOpenEdits,
   graphicsRenderQueuedMessage,
@@ -63,7 +64,7 @@ export interface GraphicsEditorState {
   coalesceKey: string | null
   rendering: boolean
   output: GraphicsRenderOutput
-  subtitleLanguage?: string | null
+  subtitleLanguage: string | null
   suggestions: GraphicsSuggestionLists
 }
 
@@ -98,6 +99,7 @@ const EMPTY: GraphicsEditorState = {
   coalesceKey: null,
   rendering: false,
   output: 'new',
+  subtitleLanguage: null,
   suggestions: {},
 }
 
@@ -376,9 +378,8 @@ export function useGraphicsEditor(options: { bookId: string | null; ready: boole
     if (!ready || !current.target || !current.revision || !current.read) return { ok: false, message: 'The graphics are not ready to render.' }
     const effective = graphicsEffectiveFrame(current.frame, current.read, current.subtitleLanguage)
     const output = graphicsAspectChanged(current.read.source, effective) ? 'new' : current.output
-    const available = current.read.subtitles ?? []
-    const language = current.subtitleLanguage === undefined ? (available.find((draft) => draft.language === 'original') ?? available[0])?.language : current.subtitleLanguage
-    const subtitle = available.find((draft) => draft.language === language)
+    const language = current.subtitleLanguage
+    const subtitle = graphicsSubtitle(current.read, language)
     const subtitles = language ? `${language}:${subtitle?.revision ?? "missing"}` : null
     const previous = renderRequest.current
     const requestId = previous?.revision === current.revision && previous.output === output && previous.subtitles === subtitles ? previous.id : crypto.randomUUID()

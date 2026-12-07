@@ -67,6 +67,7 @@ function editorOf(watermark = false): GraphicsEditor {
     coalesceKey: null,
     rendering: false,
     output: 'new',
+    subtitleLanguage: null,
     suggestions: {},
   }
   const done = async () => ({ ok: true, message: '' })

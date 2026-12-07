@@ -16,7 +16,7 @@ import {
   type GraphicsRenderOutput,
   type GraphicsTarget,
 } from '../../src/videobook/graphics-model'
-import type { GraphicsEditor, GraphicsEditorState } from '../../src/videobook/useGraphicsEditor'
+import { useGraphicsEditor, type GraphicsEditor, type GraphicsEditorState } from '../../src/videobook/useGraphicsEditor'
 
 const FRAME = { width: 1080, height: 1920 }
 const X_PROFILE = { ...watermarkProfileFor('x', null), handle: 'someone', profileUrl: 'https://example.com/profile' }
@@ -77,6 +77,7 @@ function editorFor(target: GraphicsTarget, read: GraphicsRead, output: GraphicsR
     coalesceKey: null,
     rendering: false,
     output,
+    subtitleLanguage: null,
     suggestions: {},
   }
   const done = async () => ({ ok: true, message: '' })
@@ -145,19 +146,28 @@ describe('watermark in the graphics editor', () => {
     expect(html).not.toContain('Rebuilds playable proxy')
   })
 
-  it('includes saved subtitles by default, prefers the original language and lets the operator opt out', () => {
+  it('offers saved subtitles with the switch off, so Render makes graphics only until the operator turns them on', () => {
     const read = { ...watermarkRead('tiktok'), subtitles: [{ language: 'th', revision: 'thai' }, { language: 'original', revision: 'spoken' }] }
     const editor = editorFor(watermarkTarget(), read)
     const html = renderSheet(editor)
-    expect(html).toContain('role="switch" checked=""')
     expect(html).toContain('With subtitles')
-    expect(html).toContain('value="original" selected=""')
-    expect(html).toContain('Uses the subtitle draft’s frame and background.')
-    editor.state.subtitleLanguage = null
-    expect(renderSheet(editor)).not.toContain('role="switch" checked=""')
-    expect(renderSheet(editor)).not.toContain('aria-label="Subtitle language"')
+    expect(html).not.toContain('role="switch" checked=""')
+    expect(html).not.toContain('aria-label="Subtitle language"')
+    expect(html).not.toContain('subtitle draft’s frame')
+    editor.state.subtitleLanguage = 'original'
+    const on = renderSheet(editor)
+    expect(on).toContain('role="switch" checked=""')
+    expect(on).toContain('value="original" selected=""')
+    expect(on).toContain('subtitle draft’s frame')
     editor.state.read = watermarkRead('tiktok')
     expect(renderSheet(editor)).not.toContain('With subtitles')
+    const opened: GraphicsEditorState[] = []
+    const Probe = () => {
+      opened.push(useGraphicsEditor({ bookId: 'book-1', ready: true, call: async () => ({}) }).state)
+      return null
+    }
+    renderToStaticMarkup(createElement(Probe))
+    expect(opened.map((state) => state.subtitleLanguage)).toEqual([null])
   })
 
   it('offers the platform switch and saving the look as the default watermark', () => {
