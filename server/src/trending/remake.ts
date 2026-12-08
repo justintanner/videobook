@@ -1,3 +1,4 @@
+import { KieError } from "@apicity/kie";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +26,7 @@ import { normalizeHandle } from "../watermark-config.js";
 import { syncDayBookDownloads } from "./day-book.js";
 import { readRuns, readSchedule, updateRun } from "./ledger.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
-import { generationReceipt, pricedEstimate, remakeSpend, remakeSpendUsd } from "./remake-spend.js";
+import { generationReceipts, hasGenerationReceipt, pricedEstimate, remakeSpend, remakeSpendUsd, type RemakeAttempt } from "./remake-spend.js";
 import {
   analyzeRemakeCandidate,
   estimateUnderstandingPass,
@@ -41,21 +42,34 @@ import {
   HEYGEN_R2V_MAX_DURATION_SECONDS,
   HEYGEN_R2V_MIN_DURATION_SECONDS,
   HEYGEN_R2V_MODEL,
-  HEYGEN_R2V_OPTIONS,
   isPaidAutomaticCut,
-  isRemakeTerminal,
   isRemakeTakeCollected,
+  isRemakeTakeTerminal,
+  isRemakeTerminal,
   MAX_REMAKE_CANDIDATES_CHECKED,
+  remakeModelLabel,
+  remakeModelSpec,
+  requiredRemakeEnvKeys,
   resolveRemakeConfig,
+  resolveRemakeModels,
 } from "./remake-config.js";
-import { collectionFailure, collectionRecorded, failPendingHeygen, FinalRemakeResult, pollAndCompleteHeygen, takeDeadline } from "./remake-collection.js";
+import {
+  collectionFailure,
+  collectionRecorded,
+  failPendingTake,
+  FinalRemakeResult,
+  pollAndCompleteTake,
+  takeDeadline,
+} from "./remake-collection.js";
 import { lookupRemakeHistory } from "./remake-history.js";
 import { buildRemakeGraphicsDocument, renderRemakeGraphics } from "./remake-graphics.js";
 import type {
   RankedVideo,
   TrendingRemakeCandidateRecord,
+  TrendingRemakeModelId,
   TrendingRemakePlan,
   TrendingRemakeRecord,
+  TrendingRemakeTakeRecord,
   TrendingRunRecord,
   TrendingSchedule,
 } from "./types.js";
@@ -63,6 +77,7 @@ import type {
 const DEFAULT_POLL_INTERVAL_MS = 5_000;
 const DEFAULT_POLL_TIMEOUT_MS = 20 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
+const KIE_SUBMIT_LEASE_MS = 15 * 60_000;
 
 const remakes = new WeakMap<Engine, Promise<unknown>>();
 
@@ -78,6 +93,7 @@ export type RunnerUpDownloader = (input: {
 
 export interface RemakeTrendingOptions {
   automatic?: boolean;
+  finishModel?: TrendingRemakeModelId;
   estimateUnderstanding?: typeof estimateUnderstandingPass;
   estimateGeneration?: typeof estimateGeneration;
   now?: () => Date;
@@ -92,15 +108,35 @@ interface RemakeCandidate {
   artifactId?: string;
 }
 
-function heygenOptions(duration: number) {
-  return { ...HEYGEN_R2V_OPTIONS, duration, aspect_ratio: "9:16" };
+function quoteModel(
+  estimate: typeof estimateGeneration,
+  modelId: TrendingRemakeModelId,
+  duration: number,
+  prompt: string,
+) {
+  const spec = remakeModelSpec(modelId);
+  return estimate(resolveModel(modelId), {
+    prompt,
+    refUrls: { video: ["https://example.invalid/source.mp4"], image: ["https://example.invalid/character.png"] },
+    options: spec.options(duration),
+    ...(spec.mode ? { mode: spec.mode } : {}),
+  }, { durationSeconds: duration, inputDurationSeconds: duration });
 }
 
-function quoteHeygen(estimate: typeof estimateGeneration, duration: number, prompt: string) {
-  return estimate(resolveModel(HEYGEN_R2V_MODEL), {
-    prompt, refUrls: { video: ["https://example.invalid/source.mp4"], image: ["https://example.invalid/character.png"] },
-    options: heygenOptions(duration), mode: "r2v",
-  }, { durationSeconds: duration, inputDurationSeconds: duration });
+async function quoteModelsHeadroom(
+  estimate: typeof estimateGeneration,
+  models: readonly TrendingRemakeModelId[],
+): Promise<{ ok: true; totalUsd: number } | { ok: false; reason: string }> {
+  let totalUsd = 0;
+  for (const modelId of models) {
+    const spec = remakeModelSpec(modelId);
+    const result = await quoteModel(estimate, modelId, spec.maxDurationSeconds, "Remake a single adult person");
+    if (!result.ok || !pricedEstimate(result.estimate)) {
+      return { ok: false, reason: `15s ${spec.label} cost estimate is unavailable or has warnings` };
+    }
+    totalUsd += result.estimate.usd;
+  }
+  return { ok: true, totalUsd };
 }
 
 function errorMessage(error: unknown): string {
@@ -448,6 +484,7 @@ function createInlineJobContext(signal: AbortSignal): {
         lease = token;
       },
       getOwnerId(): string {
+        if (lease?.kind === "owner") return lease.ownerId;
         throw new Error("No active owner lease");
       },
       markAssetFailureHandled() {},
@@ -468,6 +505,134 @@ async function resolveOwnHandle(control: Engine, dayEngine: Engine, configuredHa
   return normalizeHandle(dayProfile.handle);
 }
 
+function takeGeneratorRole(model: TrendingRemakeModelId, singleLegacyHeygen: boolean): string {
+  return singleLegacyHeygen && model === HEYGEN_R2V_MODEL
+    ? "trending-remake-generator"
+    : `trending-remake-generator:${model}`;
+}
+
+function takeVideoRole(model: TrendingRemakeModelId, singleLegacyHeygen: boolean): string {
+  return singleLegacyHeygen && model === HEYGEN_R2V_MODEL
+    ? "trending-remake-video"
+    : `trending-remake-video:${model}`;
+}
+
+function initialTakes(
+  remake: TrendingRemakeRecord,
+  configuredModels: readonly TrendingRemakeModelId[],
+  receipts: readonly RemakeAttempt[] = [],
+): TrendingRemakeTakeRecord[] {
+  let takes: TrendingRemakeTakeRecord[];
+  if (remake.takes && remake.takes.length > 0) {
+    takes = remake.takes.map((take) => ({ ...take }));
+    if (takes.length === 1) {
+      const only = takes[0]!;
+      if (remake.nextPollAt !== undefined && (!only.nextPollAt || Date.parse(remake.nextPollAt) < Date.parse(only.nextPollAt))) {
+        only.nextPollAt = remake.nextPollAt;
+      }
+      if (remake.generationStartedAt !== undefined && (!only.startedAt || Date.parse(remake.generationStartedAt) < Date.parse(only.startedAt))) {
+        only.startedAt = remake.generationStartedAt;
+      }
+    }
+  } else if (remake.generationAttempted || remake.generationArtifactId || remake.providerRequestId) {
+    const stage: TrendingRemakeTakeRecord["stage"] = isRemakeTakeCollected(remake)
+      ? "completed"
+      : remake.stage === "waiting"
+        ? "waiting"
+        : remake.stage === "failed"
+          ? "failed"
+          : remake.stage === "stopped"
+            ? "stopped"
+            : "generating";
+    takes = [{
+      model: HEYGEN_R2V_MODEL,
+      provider: "fal",
+      stage,
+      ...(remake.generatorCellId ? { generatorCellId: remake.generatorCellId } : {}),
+      ...(remake.generationArtifactId ? { artifactId: remake.generationArtifactId } : {}),
+      ...(remake.generationCellId ? { cellId: remake.generationCellId } : {}),
+      ...(remake.providerRequestId ? { providerRequestId: remake.providerRequestId } : {}),
+      providerEndpointId: remake.providerEndpointId ?? HEYGEN_R2V_ENDPOINT,
+      ...(remake.generationStartedAt ? { startedAt: remake.generationStartedAt } : {}),
+      ...(remake.completedAt && isRemakeTakeTerminal(stage) ? { completedAt: remake.completedAt } : {}),
+      ...(remake.pollAttempts !== undefined ? { pollAttempts: remake.pollAttempts } : {}),
+      ...(remake.nextPollAt ? { nextPollAt: remake.nextPollAt } : {}),
+      ...(remake.generationAttempted ? { attempted: true } : {}),
+      ...(remake.reason && stage !== "completed" ? { reason: remake.reason } : {}),
+    }];
+  } else {
+    takes = configuredModels.map((model) => ({
+      model,
+      provider: remakeModelSpec(model).provider,
+      stage: "pending",
+    }));
+  }
+  for (const receipt of receipts) {
+    const model = receipt.model ?? HEYGEN_R2V_MODEL;
+    const index = takes.findIndex((entry) => entry.model === model);
+    if (index === -1) {
+      takes.push({
+        model,
+        provider: remakeModelSpec(model).provider,
+        stage: "waiting",
+        attempted: true,
+        artifactId: receipt.artifactId,
+        ...(receipt.requestId ? { providerRequestId: receipt.requestId } : {}),
+        startedAt: receipt.at,
+      });
+    } else if (takes[index]!.stage === "pending") {
+      takes[index] = {
+        ...takes[index]!,
+        stage: "waiting",
+        attempted: true,
+        artifactId: takes[index]!.artifactId ?? receipt.artifactId,
+        providerRequestId: takes[index]!.providerRequestId ?? receipt.requestId,
+        startedAt: takes[index]!.startedAt ?? receipt.at,
+      };
+    }
+  }
+  return takes;
+}
+
+function mirrorSingleTakeFields(takes: readonly TrendingRemakeTakeRecord[]): Partial<TrendingRemakeRecord> {
+  const attempted = takes.some((take) => take.attempted);
+  const startedAt = takes.map((take) => take.startedAt).filter((v): v is string => Boolean(v)).sort()[0];
+  const waitingPolls = takes
+    .filter((take) => take.stage === "waiting" && take.nextPollAt)
+    .map((take) => take.nextPollAt!)
+    .sort();
+  if (takes.length === 1) {
+    const only = takes[0]!;
+    return {
+      takes: [...takes],
+      generationAttempted: attempted,
+      generatorCellId: only.generatorCellId,
+      generationArtifactId: only.artifactId,
+      generationCellId: only.cellId,
+      providerRequestId: only.providerRequestId,
+      providerEndpointId: only.providerEndpointId,
+      generationStartedAt: only.startedAt ?? startedAt,
+      pollAttempts: only.pollAttempts,
+      nextPollAt: waitingPolls[0],
+    };
+  }
+  return {
+    takes: [...takes],
+    generationAttempted: attempted,
+    ...(startedAt ? { generationStartedAt: startedAt } : {}),
+    nextPollAt: waitingPolls[0],
+  };
+}
+
+function summarizeComparisonTakes(takes: readonly TrendingRemakeTakeRecord[]): string {
+  const completed = takes.filter((take) => take.stage === "completed");
+  const details = takes.map((take) => `${remakeModelLabel(take.model)}: ${take.stage}`).join(", ");
+  if (completed.length > 0) {
+    return `Comparison complete (${completed.length}/${takes.length} ready: ${details}); pick a winner to render graphics and draft Post`;
+  }
+  return `All remake models failed or stopped (${details})`;
+}
+
 async function runRemake(
   control: Engine,
   books: BookManager,
@@ -483,27 +648,41 @@ async function runRemake(
   const runs = readRuns(control);
   const run = runs.find((entry) => entry.date === date);
   if (!run?.completed) return undefined;
-  const collecting = generationReceipt(control, schedule.scheduleId, date) || run.remake?.generationAttempted;
+
+  const configuredModels = resolveRemakeModels(config);
+  const finishingWinner = options.finishModel !== undefined;
+  const collecting = hasGenerationReceipt(control, schedule.scheduleId, date)
+    || Boolean(run.remake?.generationAttempted)
+    || Boolean(run.remake?.takes?.some((take) => take.attempted));
+
   const automationEnabled = (day?: Engine) => {
     const current = readSchedule(control);
     return current?.enabled && current.remake?.enabled && control.settings.get(BOOK_AUTOMATION_PAUSED_KEY) !== true
       && day?.settings.get(BOOK_AUTOMATION_PAUSED_KEY) !== true;
   };
-  if (!collecting && !automationEnabled()) return undefined;
-  if (!collecting && hasUnsettledDownloads(schedule, run, now())) return undefined;
-  if (!collecting && options.automatic && !isPaidAutomaticCut(schedule, run, runs, now())) return run.remake;
+  if (!collecting && !finishingWinner && !automationEnabled()) return undefined;
+  if (!collecting && !finishingWinner && hasUnsettledDownloads(schedule, run, now())) return undefined;
+  if (!collecting && !finishingWinner && options.automatic && !isPaidAutomaticCut(schedule, run, runs, now())) return run.remake;
+
   const save = async (record: TrendingRemakeRecord) => {
     await updateRun(control, date, (current) => {
       if (!current) throw new Error("Research date removed during remake");
       return { ...current, remake: record };
     });
   };
-  if (run.remake && isRemakeTerminal(run.remake.stage)) return run.remake;
 
-  if (run.remake?.nextPollAt && Date.parse(run.remake.nextPollAt) > now().getTime()) return run.remake;
+  if (run.remake && isRemakeTerminal(run.remake.stage)) {
+    const canFinishComparison = finishingWinner && run.remake.stage === "completed" && !run.remake.postCellId;
+    if (!canFinishComparison) return run.remake;
+  }
+
+  if (!finishingWinner && run.remake?.nextPollAt && Date.parse(run.remake.nextPollAt) > now().getTime()) {
+    return run.remake;
+  }
+
   const selectedDay = await books.ensure(run.dayBookId);
   if (!selectedDay.ok) {
-    if (collecting) throw new Error(`Day book unavailable: ${selectedDay.error.message}`);
+    if (collecting || finishingWinner) throw new Error(`Day book unavailable: ${selectedDay.error.message}`);
     const nowIso = now().toISOString();
     run.remake = {
       ...(run.remake ?? {
@@ -562,7 +741,7 @@ async function runRemake(
     return remake;
   };
 
-  const outputId = async (field: "trimArtifactId" | "graphicsArtifactId" | "generationArtifactId", label: string) => {
+  const outputId = async (field: "trimArtifactId" | "graphicsArtifactId", label: string) => {
     if (remake[field]) return remake[field];
     const created = await dayEngine.artifacts.create({ kind: "video", label });
     if (!created.ok) throw new Error(created.error.message);
@@ -572,87 +751,34 @@ async function runRemake(
 
   if (!notebookId) {
     const reason = `Day book ${dayBookId} has no notebook`;
-    if (collecting) throw new Error(reason);
+    if (collecting || finishingWinner) throw new Error(reason);
     return persist({ stage: "failed", reason, completedAt: now().toISOString() });
   }
 
-  const resumeTake = async () => {
-    if (!isRemakeTakeCollected(remake)) {
-      const attempt = spend.generation();
-      const artifactId = attempt?.artifactId ?? remake.generationArtifactId;
-      if (!artifactId) throw new Error("Missing generation artifact for the submitted take");
-      const previousUsage = attempt && dayEngine.usage.read(attempt.usageId);
-      const pending = dayEngine.jobs.pending.read(artifactId);
-      if (!pending.ok) throw new Error(pending.error.message);
-      let id = attempt?.requestId ?? remake.providerRequestId ?? pending.value?.taskId ?? previousUsage?.externalId;
-      if (id) spend.accepted(id);
-      const deadline = takeDeadline(remake, attempt?.at, id ?? undefined);
-      if (now().getTime() >= deadline && !(id && await collectionRecorded(dayEngine, artifactId, id))) {
-        const expired = collectionFailure(remake, now(), remake.reason ?? "Take was not collected", attempt?.at, id ?? undefined);
-        await failPendingHeygen(dayEngine, artifactId, id ?? undefined, expired.reason!);
-        if (remake.generationCellId) await updateCellState(dayEngine, notebookId, remake.generationCellId, "failed", expired.reason);
-        return persist(expired);
-      }
-      if (!id && attempt) {
-        const timeout = AbortSignal.timeout(Math.max(1, deadline - now().getTime()));
-        const lookup = await lookupRemakeHistory(dayEngine, artifactId, attempt.at, undefined, AbortSignal.any([signal, timeout]));
-        if (lookup.error) throw new Error(lookup.error);
-        if (lookup.matchCount !== null && lookup.matchCount > 1) throw new Error("Ambiguous HeyGen request history: multiple requests match the reserved payload");
-        id = lookup.requestId ?? undefined;
-      }
-      if (!id) throw new Error("Waiting for acknowledgement of the submitted take");
-      spend.accepted(id);
-      if (!remake.generationAttempted || remake.providerRequestId !== id) {
-        await persist({ generationAttempted: true, generationArtifactId: artifactId, providerRequestId: id,
-          providerEndpointId: HEYGEN_R2V_ENDPOINT, generationStartedAt: attempt?.at ?? remake.generationStartedAt });
-      }
-      if (!remake.plan || !remake.workingArtifactId || !remake.characterArtifactId) throw new Error("Missing inputs for paid take collection");
-
-      if (attempt && !previousUsage?.externalId) {
-        const linked = dayEngine.usage.record({
-          ...(previousUsage ?? { id: attempt.usageId, provider: "fal", model: HEYGEN_R2V_MODEL, activity: "video",
-            artifactId: attempt.artifactId, estimateUsd: attempt.estimateUsd, basis: "estimated" }),
-          externalId: id, status: "pending",
-        });
-        if (!linked.ok) throw new Error(linked.error.message);
-      }
-      const resolved = applyPromptDialect("natural", remake.plan.prompt, { video: [remake.workingArtifactId], image: [remake.characterArtifactId] });
-      try {
-        await pollAndCompleteHeygen({ dayEngine, dayBookId, artifactId, taskId: id, workingArtifactId: remake.workingArtifactId,
-          characterArtifactId: remake.characterArtifactId, prompt: resolved, signal,
-          pollIntervalMs: options.pollIntervalMs ?? providerEndpoints().pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
-          pollTimeoutMs: remake.stage === "waiting" ? 0 : Math.min(deadline - now().getTime(), options.pollTimeoutMs ?? providerEndpoints().timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS),
-        });
-      } catch (error) {
-        if (!(error instanceof FinalRemakeResult)) throw error;
-        await failPendingHeygen(dayEngine, artifactId, id, error.message);
-        if (remake.generationCellId) await updateCellState(dayEngine, notebookId, remake.generationCellId, "failed", error.message);
-        return persist({ stage: "failed", completedAt: now().toISOString(), nextPollAt: undefined, reason: error.message });
-      }
-      if (remake.generationCellId) {
-        await updateCellState(dayEngine, notebookId, remake.generationCellId, "completed");
-      }
-      const row = attempt && dayEngine.usage.read(attempt.usageId);
-      if (attempt && row && row.status !== "completed") {
-        const settled = dayEngine.usage.record({ ...row, externalId: id, status: "completed", costUsd: row.costUsd ?? attempt.estimateUsd });
-        if (!settled.ok) throw new Error(settled.error.message);
-      }
-      await persist({ stage: "rendering", reason: undefined, nextPollAt: undefined, pollAttempts: undefined });
-    }
+  const finishSelectedTake = async (winnerModel: TrendingRemakeModelId, artifactId: string, cellId?: string): Promise<TrendingRemakeRecord> => {
     if (!automationEnabled(dayEngine)) {
       const reason = "Paid take collected. Finishing waits until automation is enabled and unpaused";
       return remake.reason === reason ? remake : persist({ reason });
     }
+    if (!remake.plan) throw new Error("Missing remake plan for finishing");
+    if (remake.selectedTakeModel !== winnerModel || remake.generationArtifactId !== artifactId) {
+      await persist({
+        selectedTakeModel: winnerModel,
+        generationArtifactId: artifactId,
+        ...(cellId ? { generationCellId: cellId } : {}),
+      });
+    }
+    const labelPrefix = `${remakeModelLabel(winnerModel)} remake — ${remake.selectedHandle} — Graphics`;
     if (!remake.finishedArtifactId || !remake.finishedCellId) {
       await persist({ stage: "rendering", reason: undefined, graphicsRequestId: remake.graphicsRequestId ?? randomUUID() });
-      const credit = await sourceCredit(dayEngine, remake.generationArtifactId!);
+      const credit = await sourceCredit(dayEngine, artifactId);
       const ownHandle = await resolveOwnHandle(control, dayEngine, config.ownHandle);
       const sourceHandle = credit?.handle ?? null;
       const creditLine = ownHandle && sourceHandle
         ? `${ownHandle} + ${sourceHandle}`
         : (sourceHandle ?? ownHandle);
       const document = buildRemakeGraphicsDocument({
-        plan: remake.plan!,
+        plan: remake.plan,
         creditLine,
         ownHandle,
       });
@@ -661,10 +787,10 @@ async function runRemake(
         bookId: dayBookId,
         notebookId,
         scheduleId: schedule.scheduleId,
-        sourceArtifactId: remake.generationArtifactId!,
-        label: `HeyGen remake — ${remake.selectedHandle} — Graphics`,
+        sourceArtifactId: artifactId,
+        label: labelPrefix,
         document,
-        outputArtifactId: await outputId("graphicsArtifactId", `HeyGen remake — ${remake.selectedHandle} — Graphics`),
+        outputArtifactId: await outputId("graphicsArtifactId", labelPrefix),
         requestId: remake.graphicsRequestId!,
         signal,
       });
@@ -684,11 +810,12 @@ async function runRemake(
         notebookId,
         sourceCellId: remake.finishedCellId!,
         platform: "tiktok",
-        caption: remake.plan!.captionTh,
+        caption: remake.plan.captionTh,
       });
       return persist({
         stage: "completed",
         completedAt: now().toISOString(),
+        reason: undefined,
         postCellId: post.id,
         postAddress: post.address,
       });
@@ -699,7 +826,252 @@ async function runRemake(
       completedAt: remake.completedAt ?? now().toISOString(),
     });
   };
-  if (collecting) return resumeTake();
+
+  if (finishingWinner) {
+    const takes = initialTakes(remake, configuredModels, spend.generations());
+    const chosen = takes.find((take) => take.model === options.finishModel);
+    if (!chosen) {
+      throw new Error(`No ${remakeModelLabel(options.finishModel!)} take exists for ${date}`);
+    }
+    if (chosen.stage !== "completed" || !chosen.artifactId) {
+      throw new Error(`${remakeModelLabel(options.finishModel!)} take for ${date} is not completed (stage: ${chosen.stage})`);
+    }
+    return finishSelectedTake(chosen.model, chosen.artifactId, chosen.cellId);
+  }
+
+  const collectTake = async (take: TrendingRemakeTakeRecord): Promise<TrendingRemakeTakeRecord> => {
+    if (isRemakeTakeTerminal(take.stage) || take.stage === "pending") return take;
+    if (take.stage === "waiting" && take.nextPollAt && Date.parse(take.nextPollAt) > now().getTime()) {
+      return take;
+    }
+    const spec = remakeModelSpec(take.model);
+    const attempt = spend.generation(take.model);
+    const artifactId = attempt?.artifactId ?? take.artifactId;
+    if (!artifactId) {
+      return { ...take, stage: "failed", completedAt: now().toISOString(), reason: `Missing generation artifact for ${spec.label}` };
+    }
+    const previousUsage = attempt && dayEngine.usage.read(attempt.usageId);
+    const pending = dayEngine.jobs.pending.read(artifactId);
+    if (!pending.ok) throw new Error(pending.error.message);
+    let id = attempt?.requestId ?? take.providerRequestId ?? pending.value?.taskId ?? previousUsage?.externalId;
+    if (id) spend.accepted(id, take.model);
+    const deadline = takeDeadline(take, attempt?.at, id ?? undefined);
+    if (now().getTime() >= deadline && !(id && await collectionRecorded(dayEngine, artifactId, id))) {
+      const expired = collectionFailure(take, now(), take.reason ?? "Take was not collected", attempt?.at, id ?? undefined, spec.label);
+      await failPendingTake(dayEngine, artifactId, id ?? undefined, expired.reason!);
+      if (take.cellId) await updateCellState(dayEngine, notebookId, take.cellId, "failed", expired.reason);
+      return { ...take, ...expired };
+    }
+    if (!id && attempt && spec.supportsHistoryLookup) {
+      try {
+        const timeout = AbortSignal.timeout(Math.max(1, deadline - now().getTime()));
+        const lookup = await lookupRemakeHistory(dayEngine, artifactId, attempt.at, undefined, AbortSignal.any([signal, timeout]));
+        if (lookup.error) throw new Error(lookup.error);
+        if (lookup.matchCount !== null && lookup.matchCount > 1) {
+          throw new Error(`Ambiguous ${spec.label} request history: multiple requests match the reserved payload`);
+        }
+        id = lookup.requestId ?? undefined;
+      } catch (lookupError) {
+        if (isAbortError(lookupError, signal)) throw lookupError;
+        return {
+          ...take,
+          attempted: true,
+          ...collectionFailure(take, now(), describeFalError(lookupError), attempt.at, undefined, spec.label),
+        };
+      }
+    }
+    if (!id) {
+      const waitReason = spec.supportsHistoryLookup
+        ? "Waiting for acknowledgement of the submitted take"
+        : `${spec.label} submit outcome uncertain (no task ID returned); not retried`;
+      if (!spec.supportsHistoryLookup) {
+        await failPendingTake(dayEngine, artifactId, undefined, waitReason);
+        if (take.cellId) await updateCellState(dayEngine, notebookId, take.cellId, "failed", waitReason);
+        return { ...take, stage: "failed", completedAt: now().toISOString(), nextPollAt: undefined, reason: waitReason };
+      }
+      return {
+        ...take,
+        attempted: true,
+        ...collectionFailure(take, now(), waitReason, attempt?.at, undefined, spec.label),
+      };
+    }
+
+    spend.accepted(id, take.model);
+    let updated: TrendingRemakeTakeRecord = {
+      ...take,
+      attempted: true,
+      artifactId,
+      providerRequestId: id,
+      providerEndpointId: spec.apiId,
+      startedAt: attempt?.at ?? take.startedAt,
+    };
+
+    if (!remake.plan || !remake.workingArtifactId || !remake.characterArtifactId) {
+      throw new Error("Missing inputs for paid take collection");
+    }
+
+    if (attempt && !previousUsage?.externalId) {
+      const linked = dayEngine.usage.record({
+        ...(previousUsage ?? {
+          id: attempt.usageId,
+          provider: spec.provider,
+          model: spec.id,
+          activity: "video",
+          artifactId: attempt.artifactId,
+          estimateUsd: attempt.estimateUsd,
+          basis: "estimated",
+        }),
+        externalId: id,
+        status: "pending",
+      });
+      if (!linked.ok) throw new Error(linked.error.message);
+    }
+
+    const resolved = applyPromptDialect(
+      spec.dialect,
+      remake.plan.prompt,
+      { video: [remake.workingArtifactId], image: [remake.characterArtifactId] },
+    );
+    try {
+      await pollAndCompleteTake({
+        dayEngine,
+        dayBookId,
+        model: take.model,
+        artifactId,
+        taskId: id,
+        workingArtifactId: remake.workingArtifactId,
+        characterArtifactId: remake.characterArtifactId,
+        prompt: resolved,
+        signal,
+        pollIntervalMs: options.pollIntervalMs ?? providerEndpoints().pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+        pollTimeoutMs: take.stage === "waiting"
+          ? 0
+          : Math.min(deadline - now().getTime(), options.pollTimeoutMs ?? providerEndpoints().timeoutMs ?? DEFAULT_POLL_TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
+      if (error instanceof FinalRemakeResult) {
+        await failPendingTake(dayEngine, artifactId, id, error.message);
+        if (take.cellId) await updateCellState(dayEngine, notebookId, take.cellId, "failed", error.message);
+        return {
+          ...updated,
+          stage: "failed",
+          completedAt: now().toISOString(),
+          nextPollAt: undefined,
+          reason: error.message,
+        };
+      }
+      const message = describeFalError(error);
+      const failure = collectionFailure(updated, now(), message, attempt?.at, id, spec.label);
+      if (failure.stage === "failed") {
+        await failPendingTake(dayEngine, artifactId, id, failure.reason!);
+        if (take.cellId) await updateCellState(dayEngine, notebookId, take.cellId, "failed", failure.reason);
+      }
+      return { ...updated, ...failure };
+    }
+
+    if (take.cellId) {
+      await updateCellState(dayEngine, notebookId, take.cellId, "completed");
+    }
+    const row = attempt && dayEngine.usage.read(attempt.usageId);
+    if (attempt && row && row.status !== "completed") {
+      const settled = dayEngine.usage.record({ ...row, externalId: id, status: "completed", costUsd: row.costUsd ?? attempt.estimateUsd });
+      if (!settled.ok) throw new Error(settled.error.message);
+    }
+    updated = {
+      ...updated,
+      stage: "completed",
+      completedAt: now().toISOString(),
+      reason: undefined,
+      nextPollAt: undefined,
+      pollAttempts: undefined,
+    };
+    return updated;
+  };
+
+  const settleAndFinalizeTakes = async (takes: TrendingRemakeTakeRecord[]): Promise<TrendingRemakeRecord> => {
+    const working = takes.map((take) => ({ ...take }));
+    const activeIndexes = working
+      .map((take, index) => ({ take, index }))
+      .filter(({ take }) => take.stage === "generating" || take.stage === "waiting");
+
+    if (activeIndexes.length > 0) {
+      const collected = await Promise.all(activeIndexes.map(async ({ take, index }) => ({
+        index,
+        result: await collectTake(take),
+      })));
+      for (const { index, result } of collected) {
+        working[index] = result;
+      }
+    }
+
+    const mirrored = mirrorSingleTakeFields(working);
+    const hasPending = working.some((take) => take.stage === "pending");
+    const hasWaiting = working.some((take) => take.stage === "generating" || take.stage === "waiting");
+
+    if (hasWaiting) {
+      const reasons = working
+        .filter((take) => (take.stage === "waiting" || take.stage === "failed" || take.stage === "stopped") && take.reason)
+        .map((take) => working.length === 1 ? take.reason! : `${remakeModelLabel(take.model)}: ${take.reason}`);
+      return persist({
+        ...mirrored,
+        stage: "waiting",
+        reason: reasons.join("; ") || undefined,
+      });
+    }
+
+    if (hasPending) {
+      const reason = "Paid take collected. Remaining models wait until automation is enabled and unpaused";
+      return persist({
+        ...mirrored,
+        stage: "pending",
+        reason,
+      });
+    }
+
+    if (working.length === 1) {
+      const only = working[0]!;
+      if (only.stage === "completed" && only.artifactId) {
+        await persist({
+          ...mirrored,
+          stage: "rendering",
+          reason: undefined,
+          nextPollAt: undefined,
+          pollAttempts: undefined,
+        });
+        return finishSelectedTake(only.model, only.artifactId, only.cellId);
+      }
+      return persist({
+        ...mirrored,
+        stage: only.stage === "stopped" ? "stopped" : "failed",
+        completedAt: only.completedAt ?? now().toISOString(),
+        nextPollAt: undefined,
+        reason: only.reason,
+      });
+    }
+
+    const completed = working.filter((take) => take.stage === "completed");
+    if (completed.length > 0) {
+      return persist({
+        ...mirrored,
+        stage: "completed",
+        completedAt: now().toISOString(),
+        nextPollAt: undefined,
+        reason: summarizeComparisonTakes(working),
+      });
+    }
+    const allStopped = working.every((take) => take.stage === "stopped");
+    const failureReasons = working
+      .map((take) => `${remakeModelLabel(take.model)}: ${take.reason ?? take.stage}`)
+      .join("; ");
+    return persist({
+      ...mirrored,
+      stage: allStopped ? "stopped" : "failed",
+      completedAt: now().toISOString(),
+      nextPollAt: undefined,
+      reason: failureReasons,
+    });
+  };
 
   const stopBeforeDispatch = (reason: string, patch: Partial<TrendingRemakeRecord> = {}) => {
     const current = readSchedule(control);
@@ -707,7 +1079,15 @@ async function runRemake(
     return persist({ ...patch, stage: canRunOnDemand ? "pending" : "stopped", reason });
   };
 
-  if (!Number.isFinite(nightlyBudgetUsd) || nightlyBudgetUsd <= 0) {
+  if (collecting) {
+    const existingTakes = initialTakes(remake, configuredModels, spend.generations());
+    const needsSubmit = existingTakes.some((take) => take.stage === "pending");
+    if (!needsSubmit || !automationEnabled(dayEngine)) {
+      return settleAndFinalizeTakes(existingTakes);
+    }
+  }
+
+  if (!collecting && (!Number.isFinite(nightlyBudgetUsd) || nightlyBudgetUsd <= 0)) {
     return persist({
       stage: "stopped",
       completedAt: now().toISOString(),
@@ -737,7 +1117,11 @@ async function runRemake(
   const characterDescription = config.character?.description?.trim() || DEFAULT_REMAKE_CHARACTER_DESCRIPTION;
 
   if (!remake.plan || !remake.sourceArtifactId) {
-    if (!getApiKey("FAL_API_KEY")) return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "FAL_API_KEY is not set" });
+    for (const envKey of requiredRemakeEnvKeys(configuredModels)) {
+      if (!getApiKey(envKey)) {
+        return persist({ stage: "stopped", completedAt: now().toISOString(), reason: `${envKey} is not set` });
+      }
+    }
     await persist({ stage: "selecting" });
     const candidates = buildCandidates(run, dayEngine);
 
@@ -871,10 +1255,14 @@ async function runRemake(
 
       const promptBytes = understandingPromptBytes(characterDescription, candidate.video, probeDuration, frames);
       const quote = (options.estimateUnderstanding ?? estimateUnderstandingPass)(frames.length, promptBytes);
-      if (!pricedEstimate(quote)) return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "Candidate cost estimate is unavailable or has warnings" });
-      const headroom = await quoteHeygen(options.estimateGeneration ?? estimateGeneration, HEYGEN_R2V_MAX_DURATION_SECONDS, "Remake a single adult person");
-      if (!headroom.ok || !pricedEstimate(headroom.estimate)) return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "15s HeyGen cost estimate is unavailable or has warnings" });
-      const generationUsd = headroom.estimate.usd;
+      if (!pricedEstimate(quote)) {
+        return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "Candidate cost estimate is unavailable or has warnings" });
+      }
+      const headroom = await quoteModelsHeadroom(options.estimateGeneration ?? estimateGeneration, configuredModels);
+      if (!headroom.ok) {
+        return persist({ stage: "stopped", completedAt: now().toISOString(), reason: headroom.reason });
+      }
+      const generationUsd = headroom.totalUsd;
       const attempt: TrendingRemakeCandidateRecord = {
         videoId: candidate.video.videoId, rank: candidate.video.rank, handle: candidate.video.author.handle,
         source: candidate.source, outcome: "error", reason: "Candidate check interrupted", checkedAt: now().toISOString(),
@@ -1041,197 +1429,330 @@ async function runRemake(
     await persist({ characterArtifactId: copied.artifactId, characterCellId: copied.cellId });
   }
 
-  const heygenDuration = Math.max(
-    HEYGEN_R2V_MIN_DURATION_SECONDS,
-    Math.min(HEYGEN_R2V_MAX_DURATION_SECONDS, Math.round(plan.durationSeconds)),
-  );
-  const generationOptions = heygenOptions(heygenDuration);
+  const takes = initialTakes(remake, configuredModels, spend.generations());
+  const singleLegacyHeygen = takes.length === 1 && takes[0]!.model === HEYGEN_R2V_MODEL;
   const refs = { video: [remake.workingArtifactId!], image: [remake.characterArtifactId!] };
-  const resolvedPrompt = applyPromptDialect("natural", plan.prompt, refs);
 
-  if (!remake.generatorCellId) {
-    const generatorCell = await ensureCell(
+  const persistTakes = async (stageOverride?: TrendingRemakeRecord["stage"]) => {
+    const mirrored = mirrorSingleTakeFields(takes);
+    await persist({
+      ...mirrored,
+      ...(stageOverride ? { stage: stageOverride } : {}),
+    });
+  };
+
+  for (let index = 0; index < takes.length; index += 1) {
+    const take = takes[index]!;
+    if (take.stage !== "pending") continue;
+    if (spend.generation(take.model)) {
+      const receipt = spend.generation(take.model)!;
+      takes[index] = {
+        ...take,
+        stage: "waiting",
+        attempted: true,
+        artifactId: receipt.artifactId,
+        providerRequestId: receipt.requestId ?? take.providerRequestId,
+        startedAt: receipt.at,
+      };
+      await persistTakes("waiting");
+      continue;
+    }
+
+    const spec = remakeModelSpec(take.model);
+    const duration = Math.max(
+      spec.minDurationSeconds,
+      Math.min(spec.maxDurationSeconds, Math.round(plan.durationSeconds)),
+    );
+    const generationOptions = spec.options(duration);
+    const resolvedPrompt = applyPromptDialect(spec.dialect, plan.prompt, refs);
+    const genRole = takeGeneratorRole(spec.id, singleLegacyHeygen);
+    const vidRole = takeVideoRole(spec.id, singleLegacyHeygen);
+
+    if (!take.generatorCellId) {
+      const pairRow = remakeRow + 1 + Math.floor(index / 4);
+      const preferredCol = takes.length === 1 ? undefined : (index % 4) * 2;
+      const generatorCell = await ensureCell(
+        dayEngine,
+        notebookId,
+        "trending-remake-generator",
+        (notebook) => notebook.cells.find((candidate) =>
+          candidate.inputs?.trendingRemakeScheduleId === schedule.scheduleId
+          && candidate.inputs?.workflowRole === genRole),
+        (notebook) => {
+          const working = notebook.cells.find((candidate) => candidate.id === remake.workingCellId);
+          const col = preferredCol ?? Math.min(working?.slot.column ?? 0, 6);
+          const cell = dayEngine.notebooks.createCell({
+            type: "generate_video",
+            ...(takes.length > 1 ? { label: `${spec.label} · #${selectedVideo.rank} ${selectedVideo.author.handle}` } : {}),
+            slot: freeSlotOnRow(notebook, pairRow, col),
+            prompt: plan.prompt,
+            provider: spec.provider,
+            model: spec.id,
+            operation: "reference_to_video",
+            tool: "generate_video",
+            inputs: {
+              ...(spec.mode ? { generationMode: spec.mode } : {}),
+              generationSettings: generationOptions,
+              resolvedPrompt,
+              trendingRemakeScheduleId: schedule.scheduleId,
+              trendingRemakeModel: spec.id,
+              workflowRole: genRole,
+            },
+          });
+          return {
+            cell,
+            edges: [
+              { source: remake.workingCellId!, target: cell.id, targetInput: "video" },
+              { source: remake.characterCellId!, target: cell.id, targetInput: "image" },
+            ],
+          };
+        },
+      );
+      takes[index] = { ...takes[index]!, generatorCellId: generatorCell.id };
+      await persistTakes();
+    }
+
+    if (!getApiKey(spec.envKey)) {
+      takes[index] = {
+        ...takes[index]!,
+        stage: "stopped",
+        completedAt: now().toISOString(),
+        reason: `${spec.envKey} is not set`,
+      };
+      await persistTakes();
+      continue;
+    }
+
+    const quoted = await quoteModel(options.estimateGeneration ?? estimateGeneration, spec.id, duration, resolvedPrompt);
+    if (!quoted.ok || !pricedEstimate(quoted.estimate)) {
+      takes[index] = {
+        ...takes[index]!,
+        stage: "stopped",
+        completedAt: now().toISOString(),
+        reason: quoted.ok ? `${spec.label} cost estimate is unavailable` : quoted.error,
+      };
+      await persistTakes();
+      continue;
+    }
+
+    try {
+      spend.check("generation", quoted.estimate, undefined, undefined, spec.id);
+    } catch (error) {
+      const reason = errorMessage(error);
+      if (takes.length === 1) return stopBeforeDispatch(reason, mirrorSingleTakeFields(takes));
+      if (!automationEnabled(dayEngine)) {
+        break;
+      }
+      takes[index] = {
+        ...takes[index]!,
+        stage: "stopped",
+        completedAt: now().toISOString(),
+        reason,
+      };
+      await persistTakes();
+      continue;
+    }
+
+    let takeArtifactId = takes[index]!.artifactId;
+    if (!takeArtifactId) {
+      const created = await dayEngine.artifacts.create({
+        kind: "video",
+        label: `${spec.label} remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
+      });
+      if (!created.ok) throw new Error(created.error.message);
+      takeArtifactId = created.value.artifactId;
+      takes[index] = { ...takes[index]!, artifactId: takeArtifactId };
+      await persistTakes();
+    }
+    const outputArtifact = dayEngine.artifacts.get(takeArtifactId);
+    if (!outputArtifact.ok) throw new Error(outputArtifact.error.message);
+
+    const outputCell = await ensureCell(
       dayEngine,
       notebookId,
-      "trending-remake-generator",
+      "trending-remake-video",
       (notebook) => notebook.cells.find((candidate) =>
         candidate.inputs?.trendingRemakeScheduleId === schedule.scheduleId
-        && candidate.inputs?.workflowRole === "trending-remake-generator"),
+        && candidate.inputs?.workflowRole === vidRole),
       (notebook) => {
-        const working = notebook.cells.find((candidate) => candidate.id === remake.workingCellId);
+        const generator = notebook.cells.find((candidate) => candidate.id === takes[index]!.generatorCellId);
         const cell = dayEngine.notebooks.createCell({
-          type: "generate_video",
-          slot: freeSlotOnRow(notebook, remakeRow + 1, Math.min(working?.slot.column ?? 0, 6)),
+          type: "video",
+          label: `${spec.label} remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
+          slot: generator
+            ? freeSlotOnRow(notebook, generator.slot.row, generator.slot.column + 1)
+            : freeSlotOnRow(notebook, remakeRow + 2, 0),
           prompt: plan.prompt,
-          provider: "fal",
-          model: HEYGEN_R2V_MODEL,
-          operation: "reference_to_video",
+          provider: spec.provider,
+          model: spec.id,
           tool: "generate_video",
+          outputArtifactId: takeArtifactId,
           inputs: {
-            generationMode: "r2v",
-            generationSettings: generationOptions,
+            producerCellId: takes[index]!.generatorCellId!,
+            mediaRole: "generate-video-output",
+            runOrdinal: 1,
+            runInputs: {
+              video1: {
+                cellId: remake.workingCellId!,
+                artifactId: remake.workingArtifactId!,
+              },
+              image1: {
+                cellId: remake.characterCellId!,
+                artifactId: remake.characterArtifactId!,
+              },
+            },
             resolvedPrompt,
+            state: "generating",
             trendingRemakeScheduleId: schedule.scheduleId,
-            workflowRole: "trending-remake-generator",
+            trendingRemakeModel: spec.id,
+            workflowRole: vidRole,
           },
         });
         return {
           cell,
-          edges: [
-            { source: remake.workingCellId!, target: cell.id, targetInput: "video" },
-            { source: remake.characterCellId!, target: cell.id, targetInput: "image" },
-          ],
+          edges: [{ source: takes[index]!.generatorCellId!, target: cell.id, targetInput: "media" }],
         };
       },
     );
-    await persist({ generatorCellId: generatorCell.id });
-  }
 
-  if (!getApiKey("FAL_API_KEY")) {
-    return persist({
-      stage: "stopped",
-      completedAt: now().toISOString(),
-      reason: "FAL_API_KEY is not set",
-    });
-  }
-  const quoted = await quoteHeygen(options.estimateGeneration ?? estimateGeneration, heygenDuration, resolvedPrompt);
-  if (!quoted.ok || !pricedEstimate(quoted.estimate)) {
-    return persist({
-      stage: "stopped",
-      completedAt: now().toISOString(),
-      reason: quoted.ok ? "HeyGen cost estimate is unavailable" : quoted.error,
-    });
-  }
-  try { spend.check("generation", quoted.estimate); }
-  catch (error) { return stopBeforeDispatch(errorMessage(error)); }
-  const generationArtifactId = await outputId("generationArtifactId", `HeyGen remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`);
-  const outputArtifact = dayEngine.artifacts.get(generationArtifactId);
-  if (!outputArtifact.ok) throw new Error(outputArtifact.error.message);
-  const outputCell = await ensureCell(
-    dayEngine,
-    notebookId,
-    "trending-remake-video",
-    (notebook) => notebook.cells.find((candidate) =>
-      candidate.inputs?.trendingRemakeScheduleId === schedule.scheduleId
-      && candidate.inputs?.workflowRole === "trending-remake-video"),
-    (notebook) => {
-      const generator = notebook.cells.find((candidate) => candidate.id === remake.generatorCellId);
-      const cell = dayEngine.notebooks.createCell({
-        type: "video",
-        label: `HeyGen remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
-        slot: generator
-          ? freeSlotOnRow(notebook, generator.slot.row, generator.slot.column + 1)
-          : freeSlotOnRow(notebook, remakeRow + 2, 0),
-        prompt: plan.prompt,
-        provider: "fal",
-        model: HEYGEN_R2V_MODEL,
-        tool: "generate_video",
-        outputArtifactId: generationArtifactId,
-        inputs: {
-          producerCellId: remake.generatorCellId!,
-          mediaRole: "generate-video-output",
-          runOrdinal: 1,
-          runInputs: {
-            video1: {
-              cellId: remake.workingCellId!,
-              artifactId: remake.workingArtifactId!,
-            },
-            image1: {
-              cellId: remake.characterCellId!,
-              artifactId: remake.characterArtifactId!,
-            },
-          },
-          resolvedPrompt,
-          state: "generating",
-          trendingRemakeScheduleId: schedule.scheduleId,
-          workflowRole: "trending-remake-video",
+    takes[index] = {
+      ...takes[index]!,
+      stage: "generating",
+      artifactId: takeArtifactId,
+      cellId: outputCell.id,
+      startedAt: now().toISOString(),
+    };
+    await persistTakes("generating");
+
+    const job: GenerateMediaJob = {
+      type: "generate_media",
+      model: spec.id,
+      notebookId,
+      cellId: takes[index]!.generatorCellId,
+      bookId: dayBookId,
+      assetId: takeArtifactId,
+      assetDir: outputArtifact.value.path,
+      prompt: plan.prompt,
+      refs,
+      options: generationOptions,
+      ...(spec.mode ? { mode: spec.mode } : {}),
+      transcribe: false,
+      skipDownstreamJobs: true,
+      skipAssetTagging: true,
+      noProviderRetry: true,
+      trendingRemake: true,
+      quotedEstimate: quoted.estimate,
+    };
+
+    const inline = createInlineJobContext(signal);
+    if (spec.provider === "kie") {
+      const claimed = await dayEngine.jobs.artifactWork.begin(takeArtifactId, {
+        kind: "generate",
+        ownerKind: "job",
+        durationMs: KIE_SUBMIT_LEASE_MS,
+      });
+      if (!claimed) {
+        const msg = `Could not claim local lease for ${spec.label} take`;
+        await updateCellState(dayEngine, notebookId, outputCell.id, "failed", msg);
+        takes[index] = { ...takes[index]!, stage: "failed", completedAt: now().toISOString(), reason: msg };
+        await persistTakes();
+        continue;
+      }
+      inline.ctx.setLease({ kind: "owner", ownerId: claimed.ownerId });
+    }
+
+    let stopReason: string | undefined;
+    try {
+      const submitted = await withProviderDispatch({
+        reserve: (usageId) => {
+          try { spend.reserve("generation", quoted.estimate, usageId, takeArtifactId, undefined, undefined, spec.id); }
+          catch (error) { stopReason = errorMessage(error); throw error; }
         },
-      });
-      return {
-        cell,
-        edges: [{ source: remake.generatorCellId!, target: cell.id, targetInput: "media" }],
-      };
-    },
-  );
+        accepted: (requestId) => spend.accepted(requestId, spec.id),
+      }, () => runGenerateMedia(dayEngine, job, inline.ctx));
+      const taskId = typeof submitted.taskId === "string" ? submitted.taskId : undefined;
+      if (taskId) {
+        spend.accepted(taskId, spec.id);
+        takes[index] = {
+          ...takes[index]!,
+          attempted: true,
+          providerRequestId: taskId,
+          providerEndpointId: spec.apiId,
+        };
+        await persistTakes("generating");
+      }
+    } catch (submitError) {
+      if (isAbortError(submitError, signal)) throw submitError;
+      if (stopReason) {
+        const lease = inline.currentLease();
+        if (lease?.kind === "owner") await dayEngine.jobs.artifactWork.fail(takeArtifactId, lease.ownerId, { message: stopReason });
+        await updateCellState(dayEngine, notebookId, outputCell.id, "failed", stopReason);
+        if (takes.length === 1) return stopBeforeDispatch(stopReason, mirrorSingleTakeFields(takes));
+        takes[index] = { ...takes[index]!, stage: "stopped", completedAt: now().toISOString(), reason: stopReason };
+        await persistTakes();
+        if (!automationEnabled(dayEngine)) break;
+        continue;
+      }
+      const reserved = spend.generation(spec.id);
+      const falResponse = spec.provider === "fal" ? falResponseError(submitError) : undefined;
+      const status = falResponse?.status ?? (submitError instanceof KieError ? submitError.status : errorStatus(submitError));
+      const refused = Boolean(reserved && !reserved.requestId && status !== null && status >= 400 && status < 500);
+      if (reserved && !refused) {
+        if (reserved.requestId || spec.supportsHistoryLookup) {
+          takes[index] = {
+            ...takes[index]!,
+            attempted: true,
+            startedAt: reserved.at,
+            providerRequestId: reserved.requestId,
+            ...collectionFailure(takes[index]!, now(), describeFalError(submitError), reserved.at, reserved.requestId, spec.label),
+          };
+          await persistTakes();
+          continue;
+        }
+        const lease = inline.currentLease();
+        const uncertainMsg = `${spec.label} submit outcome uncertain (no task ID returned); not retried: ${describeFalError(submitError)}`;
+        if (lease?.kind === "owner") {
+          await dayEngine.jobs.artifactWork.fail(takeArtifactId, lease.ownerId, { message: uncertainMsg });
+        } else {
+          await dayEngine.jobs.failures.write(takeArtifactId, { message: uncertainMsg });
+        }
+        await updateCellState(dayEngine, notebookId, outputCell.id, "failed", uncertainMsg);
+        takes[index] = {
+          ...takes[index]!,
+          stage: "failed",
+          attempted: true,
+          startedAt: reserved.at,
+          completedAt: now().toISOString(),
+          reason: uncertainMsg,
+        };
+        await persistTakes();
+        continue;
+      }
 
-  await persist({
-    stage: "generating",
-    generationArtifactId,
-    generationCellId: outputCell.id,
-    generationStartedAt: now().toISOString(),
-  });
-
-  const job: GenerateMediaJob = {
-    type: "generate_media",
-    model: HEYGEN_R2V_MODEL,
-    notebookId,
-    cellId: remake.generatorCellId,
-    bookId: dayBookId,
-    assetId: generationArtifactId,
-    assetDir: outputArtifact.value.path,
-    prompt: plan.prompt,
-    refs,
-    options: generationOptions,
-    mode: "r2v",
-    transcribe: false,
-    skipDownstreamJobs: true,
-    skipAssetTagging: true,
-    noProviderRetry: true,
-    trendingRemake: true,
-    quotedEstimate: quoted.estimate,
-  };
-  const inline = createInlineJobContext(signal);
-  let stopReason: string | undefined;
-  try {
-    const submitted = await withProviderDispatch({
-      reserve: (usageId) => {
-        try { spend.reserve("generation", quoted.estimate, usageId, generationArtifactId); }
-        catch (error) { stopReason = errorMessage(error); throw error; }
-      },
-      accepted: spend.accepted,
-    }, () => runGenerateMedia(dayEngine, job, inline.ctx));
-    const taskId = typeof submitted.taskId === "string" ? submitted.taskId : undefined;
-    if (taskId) {
-      spend.accepted(taskId);
-      await persist({
-        generationAttempted: true,
-        providerRequestId: taskId,
-        providerEndpointId: HEYGEN_R2V_ENDPOINT,
-      });
-    }
-  } catch (submitError) {
-    if (isAbortError(submitError, signal)) throw submitError;
-    if (stopReason) {
       const lease = inline.currentLease();
-      if (lease?.kind === "owner") await dayEngine.jobs.artifactWork.fail(generationArtifactId, lease.ownerId, { message: stopReason });
-      await updateCellState(dayEngine, notebookId, outputCell.id, "failed", stopReason);
-      return stopBeforeDispatch(stopReason);
+      const msg = describeFalError(falResponse ?? submitError);
+      if (lease?.kind === "owner") {
+        await dayEngine.jobs.artifactWork.fail(takeArtifactId, lease.ownerId, { message: msg });
+      } else {
+        await dayEngine.jobs.failures.write(takeArtifactId, { message: msg });
+      }
+      await updateCellState(dayEngine, notebookId, outputCell.id, "failed", msg);
+      const stopped = refused || isPaymentOrAuthError(submitError);
+      takes[index] = {
+        ...takes[index]!,
+        stage: stopped ? "stopped" : "failed",
+        attempted: Boolean(reserved),
+        ...(reserved ? { startedAt: reserved.at } : {}),
+        completedAt: now().toISOString(),
+        reason: refused
+          ? `${spec.label} submit returned HTTP ${status}: ${msg}`
+          : `${spec.label} generation failed: ${msg}`,
+      };
+      await persistTakes();
     }
-    const reserved = spend.generation();
-    const response = falResponseError(submitError);
-    const refused = reserved && !reserved.requestId && response && response.status >= 400 && response.status < 500;
-    if (reserved && !refused) {
-      return persist({ generationAttempted: true, generationStartedAt: reserved.at, providerRequestId: reserved.requestId,
-        ...collectionFailure(remake, now(), describeFalError(submitError), reserved.at, reserved.requestId) });
-    }
-    const lease = inline.currentLease();
-    const msg = describeFalError(response ?? submitError);
-    if (lease?.kind === "owner") {
-      await dayEngine.jobs.artifactWork.fail(generationArtifactId, lease.ownerId, { message: msg });
-    } else {
-      await dayEngine.jobs.failures.write(generationArtifactId, { message: msg });
-    }
-    await updateCellState(dayEngine, notebookId, outputCell.id, "failed", msg);
-    const stopped = refused || isPaymentOrAuthError(submitError);
-    return persist({
-      stage: stopped ? "stopped" : "failed",
-      generationAttempted: Boolean(reserved),
-      ...(reserved && { generationStartedAt: reserved.at }),
-      completedAt: now().toISOString(),
-      reason: refused ? `HeyGen submit returned HTTP ${response.status}: ${msg}` : `HeyGen generation failed: ${msg}`,
-    });
   }
-  return resumeTake();
+
+  return settleAndFinalizeTakes(takes);
 }
 
 export async function remakeTrending(
@@ -1251,12 +1772,14 @@ export async function remakeTrending(
       const schedule = readSchedule(control);
       if (!run?.remake || !schedule) throw error;
       if (isRemakeTerminal(run.remake.stage)) return run.remake;
-      const attempt = generationReceipt(control, schedule.scheduleId, date);
       const at = options.now?.() ?? new Date();
       const freeStepFailures = (run.remake.freeStepFailures ?? 0) + 1;
       const reason = describeFalError(error);
-      const patch: Partial<TrendingRemakeRecord> = (attempt || run.remake.generationAttempted) && !isRemakeTakeCollected(run.remake)
-        ? { generationAttempted: true, ...collectionFailure(run.remake, at, reason, attempt?.at, attempt?.requestId) }
+      const receipts = generationReceipts(control, schedule.scheduleId, date);
+      const soleReceipt = receipts.length === 1 ? receipts[0] : undefined;
+      const hasAttempt = receipts.length > 0 || Boolean(run.remake.generationAttempted);
+      const patch: Partial<TrendingRemakeRecord> = hasAttempt && !isRemakeTakeCollected(run.remake)
+        ? { generationAttempted: true, ...collectionFailure(run.remake, at, reason, soleReceipt?.at, soleReceipt?.requestId) }
         : { freeStepFailures, reason, ...(freeStepFailures >= 3 ? { stage: "failed", completedAt: at.toISOString() } : {}) };
       const record = { ...run.remake, updatedAt: at.toISOString(), ...patch };
       await updateRun(control, date, (current) => {

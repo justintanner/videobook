@@ -1,4 +1,5 @@
 import { FalError } from "@apicity/fal";
+import { KieError } from "@apicity/kie";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Engine } from "videobook-engine";
@@ -11,9 +12,9 @@ import { MEDIA_TASK_TYPES } from "../media/adapters/types.js";
 import { providerResultUrls } from "../media/complete.js";
 import { providerEndpoints } from "../media/endpoints.js";
 import { settleFinishedUsage } from "../provider-usage.js";
-import { createFal } from "../usage-providers.js";
-import { HEYGEN_R2V_ENDPOINT, HEYGEN_R2V_MODEL, HEYGEN_R2V_NAMESPACE } from "./remake-config.js";
-import type { TrendingRemakeRecord } from "./types.js";
+import { createFal, createKie } from "../usage-providers.js";
+import { HEYGEN_R2V_MODEL, remakeModelSpec, type RemakeModelSpec } from "./remake-config.js";
+import type { TrendingRemakeModelId, TrendingRemakeTakeRecord } from "./types.js";
 
 const LOOKUP_HORIZON_MS = 2 * 3_600_000;
 const COLLECTION_HORIZON_MS = 48 * 3_600_000;
@@ -22,39 +23,67 @@ const COLLECTION_LEASE_MS = 2 * MAX_POLL_DELAY_MS;
 
 export class FinalRemakeResult extends Error {}
 
-export function takeDeadline(record: TrendingRemakeRecord, reservedAt?: string, requestId?: string): number {
-  return Date.parse(reservedAt ?? record.generationStartedAt ?? record.startedAt)
-    + (requestId || record.providerRequestId ? COLLECTION_HORIZON_MS : LOOKUP_HORIZON_MS);
+export interface CollectionTimingSubject {
+  startedAt?: string;
+  generationStartedAt?: string;
+  providerRequestId?: string;
+  pollAttempts?: number;
 }
 
-export function collectionFailure(record: TrendingRemakeRecord, at: Date, reason: string, reservedAt?: string, requestId?: string): Partial<TrendingRemakeRecord> {
-  const deadline = takeDeadline(record, reservedAt, requestId);
+export function takeDeadline(
+  subject: CollectionTimingSubject,
+  reservedAt?: string,
+  requestId?: string,
+): number {
+  const origin = reservedAt ?? subject.generationStartedAt ?? subject.startedAt;
+  const startMs = origin ? Date.parse(origin) : Date.now();
+  return startMs + (requestId || subject.providerRequestId ? COLLECTION_HORIZON_MS : LOOKUP_HORIZON_MS);
+}
+
+export function collectionFailure(
+  subject: CollectionTimingSubject,
+  at: Date,
+  reason: string,
+  reservedAt?: string,
+  requestId?: string,
+  label = "HeyGen",
+): Pick<TrendingRemakeTakeRecord, "stage" | "reason" | "completedAt" | "pollAttempts" | "nextPollAt"> {
+  const deadline = takeDeadline(subject, reservedAt, requestId);
   if (at.getTime() >= deadline) {
-    const horizon = requestId || record.providerRequestId ? "48h HeyGen collection" : "2h HeyGen request lookup";
-    return { stage: "failed", reason: `${horizon} deadline expired. ${reason}`, completedAt: at.toISOString(), nextPollAt: undefined };
+    const horizon = requestId || subject.providerRequestId ? `48h ${label} collection` : `2h ${label} request lookup`;
+    return {
+      stage: "failed",
+      reason: `${horizon} deadline expired. ${reason}`,
+      completedAt: at.toISOString(),
+      nextPollAt: undefined,
+    };
   }
-  const pollAttempts = (record.pollAttempts ?? 0) + 1;
+  const pollAttempts = (subject.pollAttempts ?? 0) + 1;
   const delayMs = Math.min(MAX_POLL_DELAY_MS, 60_000 * 2 ** (pollAttempts - 1));
-  return { stage: "waiting", reason, freeStepFailures: undefined, pollAttempts,
-    nextPollAt: new Date(Math.min(deadline, at.getTime() + delayMs)).toISOString() };
+  return {
+    stage: "waiting",
+    reason,
+    pollAttempts,
+    nextPollAt: new Date(Math.min(deadline, at.getTime() + delayMs)).toISOString(),
+  };
 }
 
-async function downloadVideoBytes(url: string, signal: AbortSignal): Promise<Buffer> {
+async function downloadVideoBytes(url: string, label: string, signal: AbortSignal): Promise<Buffer> {
   const timeout = AbortSignal.timeout(120_000);
   const response = await fetch(url, { signal: AbortSignal.any([signal, timeout]) });
   if (!response.ok) {
     await response.body?.cancel();
-    const message = `Failed to download HeyGen output: ${response.status} ${response.statusText}`;
-    throw new Error(message);
+    throw new Error(`Failed to download ${label} output: ${response.status} ${response.statusText}`);
   }
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length === 0) throw new Error("HeyGen output download was empty");
+  if (bytes.length === 0) throw new Error(`${label} output download was empty`);
   return bytes;
 }
 
 interface TakeInput {
   dayEngine: Engine;
   dayBookId: string;
+  model: TrendingRemakeModelId;
   artifactId: string;
   taskId: string;
   workingArtifactId: string;
@@ -63,9 +92,19 @@ interface TakeInput {
   signal: AbortSignal;
 }
 
-async function completeHeygenArtifact(input: TakeInput & { videoUrl: string }): Promise<void> {
-  const { dayEngine, dayBookId, artifactId, taskId, videoUrl, workingArtifactId, characterArtifactId, prompt, signal } = input;
-  const bytes = await downloadVideoBytes(videoUrl, signal);
+async function finishCollectionLease(day: Engine, artifactId: string, taskId: string, label: string): Promise<void> {
+  const owner = day.jobs.pending.getOwner(artifactId, taskId);
+  if (!owner || !day.jobs.artifactWork.complete(artifactId, owner)) {
+    throw new Error(`Could not complete the ${label} work lease`);
+  }
+  const removed = await day.jobs.pending.delete(artifactId, taskId);
+  if (!removed.ok) throw new Error(removed.error.message);
+  await settleFinishedUsage(day);
+}
+
+async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spec: RemakeModelSpec }): Promise<void> {
+  const { dayEngine, dayBookId, model, artifactId, taskId, videoUrl, workingArtifactId, characterArtifactId, prompt, signal, spec } = input;
+  const bytes = await downloadVideoBytes(videoUrl, spec.label, signal);
   signal.throwIfAborted();
   const written = await dayEngine.files.write(artifactId, "original.mp4", bytes);
   if (!written.ok) throw new Error(written.error.message);
@@ -74,7 +113,7 @@ async function completeHeygenArtifact(input: TakeInput & { videoUrl: string }): 
   const videoPath = join(manifest.value.path, "original.mp4");
   const probe = await probeVideo(videoPath, { signal });
   if (!probe.videoCodec || probe.width <= 0 || probe.height <= 0 || probe.duration <= 0) {
-    throw new Error("HeyGen output video is unusable");
+    throw new Error(`${spec.label} output video is unusable`);
   }
   await processVideoFiles(dayEngine, {
     type: "process_video",
@@ -83,7 +122,7 @@ async function completeHeygenArtifact(input: TakeInput & { videoUrl: string }): 
     assetDir: manifest.value.path,
     bookId: dayBookId,
     provenance: {
-      model: HEYGEN_R2V_MODEL,
+      model,
       prompt,
       source_videos: [workingArtifactId],
       source_images: [characterArtifactId],
@@ -96,18 +135,15 @@ async function completeHeygenArtifact(input: TakeInput & { videoUrl: string }): 
   }, signal);
   const receipt = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", { taskId });
   if (!receipt.ok) throw new Error(receipt.error.message);
-  await finishCollectionLease(dayEngine, artifactId, taskId);
+  await finishCollectionLease(dayEngine, artifactId, taskId, spec.label);
 }
 
-async function finishCollectionLease(day: Engine, artifactId: string, taskId: string): Promise<void> {
-  const owner = day.jobs.pending.getOwner(artifactId, taskId);
-  if (!owner || !day.jobs.artifactWork.complete(artifactId, owner)) throw new Error("Could not complete the HeyGen work lease");
-  const removed = await day.jobs.pending.delete(artifactId, taskId);
-  if (!removed.ok) throw new Error(removed.error.message);
-  await settleFinishedUsage(day);
-}
-
-export async function failPendingHeygen(dayEngine: Engine, artifactId: string, taskId: string | undefined, message: string): Promise<void> {
+export async function failPendingTake(
+  dayEngine: Engine,
+  artifactId: string,
+  taskId: string | undefined,
+  message: string,
+): Promise<void> {
   const ownerId = taskId ? dayEngine.jobs.pending.getOwner(artifactId, taskId) : null;
   if (taskId) {
     await dayEngine.jobs.pending.delete(artifactId, taskId);
@@ -120,12 +156,19 @@ export async function failPendingHeygen(dayEngine: Engine, artifactId: string, t
   await settleFinishedUsage(dayEngine);
 }
 
-async function ensureCollectionLease(day: Engine, artifactId: string, taskId: string): Promise<void> {
+async function ensureCollectionLease(
+  day: Engine,
+  artifactId: string,
+  taskId: string,
+  spec: RemakeModelSpec,
+): Promise<void> {
   const work = day.jobs.artifactWork.read(artifactId);
   if (!work.ok) throw new Error(work.error.message);
   const pending = day.jobs.pending.read(artifactId);
   if (!pending.ok) throw new Error(pending.error.message);
-  if (pending.value && pending.value.taskId !== taskId) throw new Error("Another task owns the HeyGen artifact");
+  if (pending.value && pending.value.taskId !== taskId) {
+    throw new Error(`Another task owns the ${spec.label} artifact`);
+  }
   if (work.value?.status === "error") {
     const error = work.value.meta.error;
     if (error?.code === "LEASE_EXPIRED") {
@@ -136,18 +179,30 @@ async function ensureCollectionLease(day: Engine, artifactId: string, taskId: st
     if (!cleared.ok) throw new Error(cleared.error.message);
   }
   const ownerId = work.value?.ownerId ?? day.jobs.artifactWork.begin(artifactId, {
-    kind: "generate", ownerKind: "job", durationMs: COLLECTION_LEASE_MS,
+    kind: "generate",
+    ownerKind: "job",
+    durationMs: COLLECTION_LEASE_MS,
   })?.ownerId;
-  if (!ownerId || !day.jobs.artifactWork.renew(artifactId, ownerId, COLLECTION_LEASE_MS)) throw new Error("Cannot recover the generation lease");
+  if (!ownerId || !day.jobs.artifactWork.renew(artifactId, ownerId, COLLECTION_LEASE_MS)) {
+    throw new Error("Cannot recover the generation lease");
+  }
   if (pending.value?.ownerId === ownerId) return;
   if (pending.value) {
     const removed = await day.jobs.pending.delete(artifactId, taskId);
     if (!removed.ok) throw new Error(removed.error.message);
   }
-  const restored = await day.jobs.pending.write({ artifactId, taskId, taskType: MEDIA_TASK_TYPES.fal,
-    meta: pending.value?.meta ?? { trendingRemake: true, model: HEYGEN_R2V_MODEL, falEndpointId: HEYGEN_R2V_ENDPOINT },
+  const taskType = spec.provider === "kie" ? MEDIA_TASK_TYPES.kie : MEDIA_TASK_TYPES.fal;
+  const restored = await day.jobs.pending.write({
+    artifactId,
+    taskId,
+    taskType,
+    meta: pending.value?.meta ?? {
+      trendingRemake: true,
+      model: spec.id,
+      ...(spec.provider === "fal" ? { falEndpointId: spec.apiId } : {}),
+    },
   }, ownerId);
-  if (!restored.ok || !restored.value) throw new Error("Cannot restore the pending HeyGen take");
+  if (!restored.ok || !restored.value) throw new Error(`Cannot restore the pending ${spec.label} take`);
 }
 
 export async function collectionRecorded(day: Engine, artifactId: string, taskId: string): Promise<boolean> {
@@ -155,28 +210,45 @@ export async function collectionRecorded(day: Engine, artifactId: string, taskId
   return receipt.ok && receipt.value?.taskId === taskId;
 }
 
-export async function pollAndCompleteHeygen(input: TakeInput & {
-  pollIntervalMs: number;
-  pollTimeoutMs: number;
-}): Promise<void> {
-  const { dayEngine, dayBookId, artifactId, taskId, signal } = input;
-  const pending = dayEngine.jobs.pending.read(artifactId);
-  if (!pending.ok) throw new Error(pending.error.message);
-  if (pending.value?.completing && dayEngine.jobs.queue.list({
-    type: "complete_kie_task", states: ["queued", "running", "completing"], artifactId,
-  }).some((job) => job.payload.taskId === taskId)) throw new Error("Collecting the submitted take");
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
 
-  await ensureCollectionLease(dayEngine, artifactId, taskId);
-  if (await collectionRecorded(dayEngine, artifactId, taskId)) {
-    await finishCollectionLease(dayEngine, artifactId, taskId);
-    return;
+function extractKieVideoUrl(resultJson: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(resultJson);
+  } catch {
+    return undefined;
   }
+  const root = asRecord(parsed);
+  if (!root) return undefined;
+  const nested = [root, asRecord(root.resultObject), asRecord(root.result)].filter((entry): entry is Record<string, unknown> => entry !== null);
+  for (const container of nested) {
+    const urls = providerResultUrls([], {
+      video: container.video,
+      videos: container.videos,
+      video_url: container.video_url,
+      resultUrls: container.resultUrls ?? container.result_urls,
+    });
+    const valid = urls.find((url) => URL.canParse(url) && /^https?:\/\//iu.test(url));
+    if (valid) return valid;
+  }
+  return undefined;
+}
+
+async function pollFalTake(
+  input: TakeInput & { spec: RemakeModelSpec; pollIntervalMs: number; pollTimeoutMs: number },
+): Promise<string> {
+  const { dayEngine, dayBookId, artifactId, taskId, signal, spec } = input;
   const apiKey = getApiKey("FAL_API_KEY");
   if (!apiKey) throw new Error("FAL_API_KEY is not set");
   const queueBaseURL = providerEndpoints().falQueueBaseURL;
   const provider = createFal({ apiKey, timeout: 30_000, ...(queueBaseURL ? { queueBaseURL } : {}) });
-  const request = { endpoint_id: HEYGEN_R2V_NAMESPACE, request_id: taskId };
-  const ctx = { bookId: dayBookId, engine: dayEngine, operation: "generate_media", artifactId, model: HEYGEN_R2V_MODEL };
+  const request = { endpoint_id: spec.namespace ?? spec.apiId, request_id: taskId };
+  const ctx = { bookId: dayBookId, engine: dayEngine, operation: "generate_media", artifactId, model: spec.id };
   const deadline = Date.now() + input.pollTimeoutMs;
   let interval = input.pollIntervalMs;
   while (true) {
@@ -189,18 +261,84 @@ export async function pollAndCompleteHeygen(input: TakeInput & {
         throw error;
       });
       const videoUrl = providerResultUrls([], {
-        video: result?.video, videos: result?.videos, video_url: result?.video_url, resultUrls: result?.resultUrls,
-      }).find(url => URL.canParse(url) && /^https?:\/\//iu.test(url));
+        video: result?.video,
+        videos: result?.videos,
+        video_url: result?.video_url,
+        resultUrls: result?.resultUrls,
+      }).find((url) => URL.canParse(url) && /^https?:\/\//iu.test(url));
       if (!videoUrl) {
         const detail = typeof result?.error === "string" ? result.error : falErrorDetail(result);
-        throw new FinalRemakeResult(detail || "HeyGen completed without a usable output video URL");
+        throw new FinalRemakeResult(detail || `${spec.label} completed without a usable output video URL`);
       }
-      await completeHeygenArtifact({ ...input, videoUrl });
-      return;
+      return videoUrl;
     }
-    if (Date.now() + interval >= deadline) throw new Error("Waiting for the submitted HeyGen generation");
+    if (Date.now() + interval >= deadline) throw new Error(`Waiting for the submitted ${spec.label} generation`);
     await delay(interval, undefined, { signal });
     interval = Math.min(MAX_POLL_DELAY_MS, interval * 2);
-    await ensureCollectionLease(dayEngine, artifactId, taskId);
+    await ensureCollectionLease(dayEngine, artifactId, taskId, spec);
   }
+}
+
+async function pollKieTake(
+  input: TakeInput & { spec: RemakeModelSpec; pollIntervalMs: number; pollTimeoutMs: number },
+): Promise<string> {
+  const { dayEngine, dayBookId, artifactId, taskId, signal, spec } = input;
+  const apiKey = getApiKey("KIE_API_KEY");
+  if (!apiKey) throw new Error("KIE_API_KEY is not set");
+  const baseURL = providerEndpoints().kieBaseURL;
+  const provider = createKie({ apiKey, timeout: 30_000, ...(baseURL ? { baseURL } : {}) });
+  const ctx = { bookId: dayBookId, engine: dayEngine, operation: "generate_media", artifactId, model: spec.id };
+  const deadline = Date.now() + input.pollTimeoutMs;
+  let interval = input.pollIntervalMs;
+  while (true) {
+    signal.throwIfAborted();
+    const info = await withBookContext(ctx, () => provider.get.api.v1.jobs.recordInfo(taskId)).catch((error: unknown) => {
+      if (error instanceof KieError && error.status === 422) throw new FinalRemakeResult(error.message);
+      throw error;
+    });
+    const state = info.data?.state?.toLowerCase();
+    if (state === "success") {
+      const videoUrl = info.data?.resultJson ? extractKieVideoUrl(info.data.resultJson) : undefined;
+      if (!videoUrl) {
+        throw new FinalRemakeResult(`${spec.label} completed without a usable output video URL`);
+      }
+      return videoUrl;
+    }
+    if (state === "fail" || state === "failed") {
+      const detail = info.data?.failMsg || info.data?.failCode || `${spec.label} generation failed`;
+      throw new FinalRemakeResult(detail);
+    }
+    if (Date.now() + interval >= deadline) throw new Error(`Waiting for the submitted ${spec.label} generation`);
+    await delay(interval, undefined, { signal });
+    interval = Math.min(MAX_POLL_DELAY_MS, interval * 2);
+    await ensureCollectionLease(dayEngine, artifactId, taskId, spec);
+  }
+}
+
+export async function pollAndCompleteTake(input: TakeInput & {
+  pollIntervalMs: number;
+  pollTimeoutMs: number;
+}): Promise<void> {
+  const { dayEngine, artifactId, taskId } = input;
+  const spec = remakeModelSpec(input.model ?? HEYGEN_R2V_MODEL);
+  const pending = dayEngine.jobs.pending.read(artifactId);
+  if (!pending.ok) throw new Error(pending.error.message);
+  if (pending.value?.completing && dayEngine.jobs.queue.list({
+    type: "complete_kie_task",
+    states: ["queued", "running", "completing"],
+    artifactId,
+  }).some((job) => job.payload.taskId === taskId)) {
+    throw new Error("Collecting the submitted take");
+  }
+
+  await ensureCollectionLease(dayEngine, artifactId, taskId, spec);
+  if (await collectionRecorded(dayEngine, artifactId, taskId)) {
+    await finishCollectionLease(dayEngine, artifactId, taskId, spec.label);
+    return;
+  }
+
+  const videoUrl = spec.provider === "kie"
+    ? await pollKieTake({ ...input, spec })
+    : await pollFalTake({ ...input, spec });
+  await completeRemakeArtifact({ ...input, spec, videoUrl });
 }

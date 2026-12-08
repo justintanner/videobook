@@ -9,8 +9,11 @@ import type { BookManager } from "../book-manager.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { placeLooseCell } from "../notebook-rounds-placement.js";
 import { dayBookSlug } from "./ledger.js";
+import { remakeModelLabel } from "./remake-config.js";
+import { formatEventContextSummary } from "./thai-events.js";
 import type {
   RankedVideo,
+  TrendingEventContext,
   TrendingFunnel,
   TrendingRemakeRecord,
   TrendingRunRecord,
@@ -28,6 +31,7 @@ export interface DayBookOptions {
   cutAt: string;
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
+  eventContext?: TrendingEventContext;
   createVideoArtifact: (rank: number, video: RankedVideo, engine: Engine) => Promise<string>;
 }
 
@@ -35,6 +39,7 @@ interface SummaryContext {
   cutAt: string;
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
+  eventContext?: TrendingEventContext;
   substitutions?: readonly TrendingSubstitution[];
   remake?: TrendingRemakeRecord;
 }
@@ -129,6 +134,9 @@ function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
   if (remake.selectedReason) {
     headerParts.push(text(remake.selectedReason));
   }
+  if (remake.selectedTakeModel) {
+    headerParts.push(`winner ${remakeModelLabel(remake.selectedTakeModel)}`);
+  }
   if (remake.postAddress) {
     headerParts.push(`draft ${remake.postAddress}`);
   }
@@ -136,6 +144,16 @@ function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
     headerParts.push(`reason: ${text(remake.reason)}`);
   }
   const lines = [`${headerParts.join("; ")}.`];
+  if (remake.takes && remake.takes.length > 0) {
+    const takesLine = remake.takes
+      .map((take) => {
+        const label = remakeModelLabel(take.model);
+        const detail = take.reason ? `${take.stage}: ${text(take.reason)}` : take.stage;
+        return `${label} (${detail})`;
+      })
+      .join("; ");
+    lines.push(`Remake takes: ${takesLine}.`);
+  }
   if (remake.candidates.length > 0) {
     const details = remake.candidates
       .map((candidate) => `#${candidate.rank} ${text(candidate.handle)} (${candidate.outcome}: ${text(candidate.reason)})`)
@@ -156,6 +174,7 @@ function summary(
   const hasAuthentic = videos.some((video) => video.authentic !== undefined);
   const hasVerdict = videos.some((video) => video.authentic?.verdict !== undefined);
   const funnelLine = formatFunnel(context.funnel, hasAuthentic && !hasVerdict);
+  const eventLine = formatEventContextSummary(context.eventContext);
   const substitutions = context.substitutions ?? [];
   const marks = substitutionMarks(videos, substitutions);
   const hasWhy = hasAuthentic || marks.size > 0;
@@ -165,6 +184,7 @@ function summary(
     `# Top ${schedule.topN} research`,
     `Method: ${method}; ${schedule.window} window: ${schedule.windowHours} hours; cutoff: ${context.cutAt} (${schedule.timezone}, ${schedule.cutoffLocalTime}).`,
     `Contributing sources: ${sources.join(", ") || "none"}.`,
+    ...(eventLine ? [eventLine] : []),
     ...(funnelLine ? [funnelLine] : []),
     ...substitutionLines(videos, substitutions),
     ...remakeLines(context.remake),
@@ -344,7 +364,7 @@ async function build(
     const method = options.ranking ?? schedule.ranking;
     upsert("trending-summary", {
       type: "prompt", label: "Trending summary", slot: layout.summary,
-      prompt: summary(videos, schedule, { cutAt: options.cutAt, ranking: options.ranking, funnel: options.funnel }, cells),
+      prompt: summary(videos, schedule, { cutAt: options.cutAt, ranking: options.ranking, funnel: options.funnel, eventContext: options.eventContext }, cells),
       inputs: { trendingScheduleId: schedule.scheduleId, workflowRole: "trending-summary" },
     });
     const ids = new Set(cells.map((cell) => cell.id));
@@ -386,7 +406,7 @@ export async function syncDayBookDownloads(engine: Engine, schedule: TrendingSch
       ...notebook,
       cells: cells.map((cell) => owned(cell, schedule.scheduleId) && cell.inputs?.workflowRole === "trending-summary"
         ? { ...cell, prompt: summary(run.videos, schedule, {
-          cutAt: run.cutAt, ranking: run.ranking, funnel: run.funnel, substitutions: run.substitutions, remake: run.remake,
+          cutAt: run.cutAt, ranking: run.ranking, funnel: run.funnel, eventContext: run.eventContext, substitutions: run.substitutions, remake: run.remake,
         }, cells) }
         : cell),
     };

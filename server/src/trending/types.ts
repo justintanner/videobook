@@ -27,10 +27,31 @@ export type TrendingVerdictStore = Record<string, TrendingVerdictEntry>;
 
 export interface TrendingCriteria {
   brief?: string;
+  eventFocus?: string;
   minViews: number;
   maxAgeDays: number;
   maxDurationSeconds: number;
   judgeLimit: number;
+}
+
+export type TrendingEventStatus = "current" | "recent" | "approaching";
+
+export interface TrendingCalendarEvent {
+  id: string;
+  name: string;
+  thaiName: string;
+  startDate: string;
+  endDate: string;
+  status: TrendingEventStatus;
+  daysUntil: number;
+  cues: string;
+}
+
+export interface TrendingEventContext {
+  localDate: string;
+  calendarEvents: TrendingCalendarEvent[];
+  liveSignals: string[];
+  manualFocus?: string;
 }
 
 export interface TrendingFunnel {
@@ -40,6 +61,11 @@ export interface TrendingFunnel {
   checked: number;
   fit: number;
 }
+
+export type TrendingRemakeModelId =
+  | "kie:minimax-h3/reference-to-video"
+  | "kie:wan/3-0-video"
+  | "fal:heygen/heygen-video/reference-to-video";
 
 export interface TrendingRemakeCharacterRef {
   bookId: string;
@@ -53,6 +79,32 @@ export interface TrendingRemakeConfig {
   nightlyBudgetUsd?: number;
   character?: TrendingRemakeCharacterRef;
   ownHandle?: string;
+  models?: TrendingRemakeModelId[];
+}
+
+export type TrendingRemakeTakeStage =
+  | "pending"
+  | "generating"
+  | "waiting"
+  | "completed"
+  | "failed"
+  | "stopped";
+
+export interface TrendingRemakeTakeRecord {
+  model: TrendingRemakeModelId;
+  provider: "kie" | "fal";
+  stage: TrendingRemakeTakeStage;
+  generatorCellId?: string;
+  artifactId?: string;
+  cellId?: string;
+  providerRequestId?: string;
+  providerEndpointId?: string;
+  startedAt?: string;
+  completedAt?: string;
+  pollAttempts?: number;
+  nextPollAt?: string;
+  attempted?: boolean;
+  reason?: string;
 }
 
 export type TrendingRemakeStage =
@@ -137,6 +189,8 @@ export interface TrendingRemakeRecord {
   finishedCellId?: string;
   postCellId?: string;
   postAddress?: string;
+  takes?: TrendingRemakeTakeRecord[];
+  selectedTakeModel?: TrendingRemakeModelId;
 }
 
 export interface TrendingSchedule {
@@ -240,6 +294,7 @@ export interface TrendingRunRecord {
   cutAt: string;
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
+  eventContext?: TrendingEventContext;
   dayBookId: string;
   videos: RankedVideo[];
   runnersUp?: RankedVideo[];

@@ -255,7 +255,7 @@ describe("trending_research", () => {
     expect(defaultTrendingSources({ apiKey: "test-omkar", packageInstalled: true })).toEqual(free);
     expect(defaultTrendingSources({ apiKey: "omkar-live", packageInstalled: false })).toEqual(free);
     expect(defaultTrendingSources({ apiKey: "omkar-live", packageInstalled: true })).toEqual([
-      ...free, { id: "omkar", options: { categories: ["comedy", "daily-life", "animals", "cars"] } },
+      ...free, { id: "omkar", options: { categories: ["daily-life", "society", "comedy", "animals"] } },
     ]);
     expect(defaultTrendingSources()).toEqual(free);
     expect(omkarSourceAvailability({ apiKey: null, packageInstalled: true })).toBe("not configured");
@@ -263,5 +263,35 @@ describe("trending_research", () => {
     expect(omkarSourceAvailability({ apiKey: "omkar-live", packageInstalled: false })).toBe("not installed");
     expect(omkarSourceAvailability({ apiKey: "omkar-live", packageInstalled: true })).toBe("configured");
     expect(omkarSourceAvailability()).toBe("not configured");
+  });
+
+  it("saves criteria.eventFocus and exposes active Thai eventContext and default remake models in status", async () => {
+    const tool = trendingResearchDef(books, {
+      now: () => new Date("2026-04-10T03:00:00.000Z"),
+    });
+    const scheduled = await tool.handler({
+      op: "schedule",
+      country: "TH",
+      criteria: { eventFocus: "Songkran Bangkok water fights" },
+    });
+    expect(scheduled.isError).toBeUndefined();
+
+    const statusRes = await tool.handler({ op: "status", country: "TH" });
+    const [row] = JSON.parse(statusRes.content[0].text).schedules as Array<{
+      criteria: { brief: string; eventFocus?: string };
+      eventContext?: { localDate: string; manualFocus?: string; calendarEvents: Array<{ id: string; status: string }> };
+      remake: { models: string[] };
+    }>;
+    expect(row.criteria.eventFocus).toBe("Songkran Bangkok water fights");
+    expect(row.criteria.brief).toContain("Songkran");
+    expect(row.criteria.brief).toContain("Songkran Bangkok water fights");
+    expect(row.eventContext?.localDate).toBe("2026-04-10");
+    expect(row.eventContext?.manualFocus).toBe("Songkran Bangkok water fights");
+    expect(row.eventContext?.calendarEvents.some((event) => event.id === "songkran" && event.status === "approaching")).toBe(true);
+    expect(row.remake.models).toEqual([
+      "kie:minimax-h3/reference-to-video",
+      "kie:wan/3-0-video",
+      "fal:heygen/heygen-video/reference-to-video",
+    ]);
   });
 });

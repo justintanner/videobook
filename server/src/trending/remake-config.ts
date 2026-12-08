@@ -4,18 +4,22 @@ import { normalizeHandle } from "../watermark-config.js";
 import type {
   TrendingRemakeCharacterRef,
   TrendingRemakeConfig,
+  TrendingRemakeModelId,
   TrendingRemakeRecord,
   TrendingRemakeStage,
-  TrendingSchedule,
+  TrendingRemakeTakeStage,
   TrendingRunRecord,
+  TrendingSchedule,
 } from "./types.js";
 
-export const HEYGEN_R2V_MODEL = "fal:heygen/heygen-video/reference-to-video";
+export const H3_R2V_MODEL: TrendingRemakeModelId = "kie:minimax-h3/reference-to-video";
+export const WAN_R2V_MODEL: TrendingRemakeModelId = "kie:wan/3-0-video";
+export const HEYGEN_R2V_MODEL: TrendingRemakeModelId = "fal:heygen/heygen-video/reference-to-video";
 export const HEYGEN_R2V_ENDPOINT = "heygen/heygen-video/reference-to-video";
-export const HEYGEN_R2V_NAMESPACE = "heygen/heygen-video";
+const HEYGEN_R2V_NAMESPACE = "heygen/heygen-video";
 export const HEYGEN_R2V_MIN_DURATION_SECONDS = 5;
 export const HEYGEN_R2V_MAX_DURATION_SECONDS = 15;
-export const HEYGEN_R2V_OPTIONS = {
+const HEYGEN_R2V_OPTIONS = {
   prompt_enhancement: "ultraquality",
   enable_safety_checker: false,
   resolution: "2k",
@@ -23,11 +27,118 @@ export const HEYGEN_R2V_OPTIONS = {
 export const DEFAULT_REMAKE_CHARACTER_DESCRIPTION = "the man in the green shirt";
 export const MAX_REMAKE_CANDIDATES_CHECKED = 8;
 
+export const REMAKE_MODEL_IDS: readonly TrendingRemakeModelId[] = [
+  H3_R2V_MODEL,
+  WAN_R2V_MODEL,
+  HEYGEN_R2V_MODEL,
+];
+
+export const DEFAULT_REMAKE_MODELS: readonly TrendingRemakeModelId[] = REMAKE_MODEL_IDS;
+
+export interface RemakeModelSpec {
+  id: TrendingRemakeModelId;
+  label: string;
+  provider: "kie" | "fal";
+  apiId: string;
+  namespace?: string;
+  mode?: string;
+  dialect: "natural" | "seedance";
+  envKey: "KIE_API_KEY" | "FAL_API_KEY";
+  supportsHistoryLookup: boolean;
+  minDurationSeconds: number;
+  maxDurationSeconds: number;
+  options: (duration: number) => Record<string, unknown>;
+}
+
+const MODEL_SPECS: Record<TrendingRemakeModelId, RemakeModelSpec> = {
+  "kie:minimax-h3/reference-to-video": {
+    id: "kie:minimax-h3/reference-to-video",
+    label: "MiniMax H3",
+    provider: "kie",
+    apiId: "minimax-h3/reference-to-video",
+    mode: undefined,
+    dialect: "natural",
+    envKey: "KIE_API_KEY",
+    supportsHistoryLookup: false,
+    minDurationSeconds: 5,
+    maxDurationSeconds: 15,
+    options: (duration: number) => ({
+      aspect_ratio: "9:16",
+      duration,
+      resolution: "2K",
+    }),
+  },
+  "kie:wan/3-0-video": {
+    id: "kie:wan/3-0-video",
+    label: "Wan 3.0",
+    provider: "kie",
+    apiId: "wan/3-0-video",
+    mode: "r2v",
+    dialect: "seedance",
+    envKey: "KIE_API_KEY",
+    supportsHistoryLookup: false,
+    minDurationSeconds: 5,
+    maxDurationSeconds: 15,
+    options: (duration: number) => ({
+      aspect_ratio: "9:16",
+      duration,
+      resolution: "1080P",
+      audio: true,
+      nsfw_checker: false,
+    }),
+  },
+  "fal:heygen/heygen-video/reference-to-video": {
+    id: "fal:heygen/heygen-video/reference-to-video",
+    label: "HeyGen",
+    provider: "fal",
+    apiId: HEYGEN_R2V_ENDPOINT,
+    namespace: HEYGEN_R2V_NAMESPACE,
+    mode: "r2v",
+    dialect: "natural",
+    envKey: "FAL_API_KEY",
+    supportsHistoryLookup: true,
+    minDurationSeconds: HEYGEN_R2V_MIN_DURATION_SECONDS,
+    maxDurationSeconds: HEYGEN_R2V_MAX_DURATION_SECONDS,
+    options: (duration: number) => ({
+      ...HEYGEN_R2V_OPTIONS,
+      duration,
+      aspect_ratio: "9:16",
+    }),
+  },
+};
+
+export function isRemakeModelId(value: string): value is TrendingRemakeModelId {
+  return value in MODEL_SPECS;
+}
+
+export function remakeModelSpec(id: TrendingRemakeModelId): RemakeModelSpec {
+  return MODEL_SPECS[id];
+}
+
+export function remakeModelLabel(id: TrendingRemakeModelId): string {
+  return MODEL_SPECS[id]?.label ?? id;
+}
+
+export function resolveRemakeModels(config: Pick<TrendingRemakeConfig, "models"> | undefined): TrendingRemakeModelId[] {
+  const configured = config?.models?.filter(isRemakeModelId);
+  if (configured && configured.length > 0) {
+    return [...new Set(configured)];
+  }
+  return [...DEFAULT_REMAKE_MODELS];
+}
+
+export function requiredRemakeEnvKeys(models: readonly TrendingRemakeModelId[]): Array<"KIE_API_KEY" | "FAL_API_KEY"> {
+  const keys = new Set<"KIE_API_KEY" | "FAL_API_KEY">();
+  for (const id of models) keys.add(remakeModelSpec(id).envKey);
+  return [...keys];
+}
+
 export interface RemakePatch {
   enabled?: boolean;
   nightlyBudgetUsd?: number;
   character?: TrendingRemakeCharacterRef | null;
   ownHandle?: string | null;
+  models?: TrendingRemakeModelId[] | null;
 }
 
 export function resolveRemakeConfig(schedule: Pick<TrendingSchedule, "remake">): TrendingRemakeConfig {
@@ -39,6 +150,7 @@ export function resolveRemakeConfig(schedule: Pick<TrendingSchedule, "remake">):
     ...(stored.nightlyBudgetUsd !== undefined ? { nightlyBudgetUsd: stored.nightlyBudgetUsd } : {}),
     ...(stored.character ? { character: { ...stored.character } } : {}),
     ...(stored.ownHandle ? { ownHandle: stored.ownHandle } : {}),
+    ...(stored.models?.length ? { models: [...stored.models] } : {}),
   };
 }
 
@@ -53,7 +165,15 @@ export function isRemakeTerminal(stage: TrendingRemakeStage): boolean {
   return stage === "completed" || stage === "skipped" || stage === "failed" || stage === "stopped";
 }
 
+export function isRemakeTakeTerminal(stage: TrendingRemakeTakeStage): boolean {
+  return stage === "completed" || stage === "failed" || stage === "stopped";
+}
+
 export function isRemakeTakeCollected(record: TrendingRemakeRecord): boolean {
+  if (record.takes && record.takes.length > 0) {
+    return record.takes.every((take) => isRemakeTakeTerminal(take.stage))
+      && (record.stage === "rendering" || record.stage === "drafting" || record.stage === "completed");
+  }
   return record.stage === "rendering" || record.stage === "drafting" || record.stage === "completed";
 }
 
@@ -85,11 +205,20 @@ export function mergeRemakeConfig(
   if (patch.ownHandle !== undefined && patch.ownHandle !== null && !rawHandle) {
     throw new Error("remake.ownHandle must be a non-empty handle");
   }
+  let models: TrendingRemakeModelId[] | undefined;
+  if (patch.models === null) {
+    models = undefined;
+  } else if (patch.models !== undefined) {
+    models = [...new Set(patch.models)];
+  } else if (previous?.models?.length) {
+    models = [...previous.models];
+  }
   return {
     enabled,
     ...(nightlyBudgetUsd !== undefined ? { nightlyBudgetUsd } : {}),
     ...(character ? { character } : {}),
     ...(rawHandle ? { ownHandle: rawHandle } : {}),
+    ...(models !== undefined ? { models } : {}),
   };
 }
 
@@ -117,6 +246,16 @@ export async function validateRemakeConfig(
   patch: RemakePatch | undefined,
 ): Promise<void> {
   if (!config) return;
+  if (patch?.models !== undefined && patch.models !== null) {
+    if (patch.models.length === 0) {
+      throw new Error("remake.models must include at least one supported model");
+    }
+    for (const model of patch.models) {
+      if (!isRemakeModelId(model)) {
+        throw new Error(`Unsupported remake model: ${String(model)}`);
+      }
+    }
+  }
   if (patch?.character) {
     const check = await checkRemakeCharacter(books, config.character!);
     if (!check.ok) throw new Error(`Invalid remake.character: ${check.reason}`);

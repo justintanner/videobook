@@ -149,7 +149,7 @@ export async function sampleClipFrames(
 
 function buildInstructions(characterDescription: string): string {
   return [
-    "You evaluate a short Thai TikTok clip for a single-step HeyGen reference-to-video person swap and prepare its remake plan in one pass.",
+    "You evaluate a short Thai TikTok clip for a single-step reference-to-video person swap and prepare its remake plan in one pass.",
     "",
     "Suitability rules (be strict):",
     "- usable=true ONLY when there is ONE clear main ADULT person in the scene whose visible action can be recreated by replacing that person with the reference character.",

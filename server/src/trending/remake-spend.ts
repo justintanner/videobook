@@ -1,14 +1,21 @@
 import { BOOK_AUTOMATION_PAUSED_KEY, type Engine } from "videobook-engine";
 import type { CostEstimate } from "@apicity/cost";
 import { localDate, readRuns, readSchedule } from "./ledger.js";
-import { isPaidAutomaticCut, MAX_REMAKE_CANDIDATES_CHECKED } from "./remake-config.js";
-import type { TrendingRunRecord } from "./types.js";
+import {
+  HEYGEN_R2V_MODEL,
+  isPaidAutomaticCut,
+  MAX_REMAKE_CANDIDATES_CHECKED,
+  remakeModelLabel,
+  resolveRemakeModels,
+} from "./remake-config.js";
+import type { TrendingRemakeModelId, TrendingRunRecord } from "./types.js";
 
-interface Attempt {
+export interface RemakeAttempt {
   night: string;
   usageId: string;
   artifactId: string;
   kind: "generation" | "understanding";
+  model?: TrendingRemakeModelId;
   candidate?: string;
   at: string;
   estimateUsd: number;
@@ -17,14 +24,54 @@ interface Attempt {
   requestId?: string;
 }
 
-export function generationReceipt(control: Engine, scheduleId: string, date: string): Attempt | undefined {
-  return control.settings.get<Attempt>(`trending.remake.generation.${scheduleId}.${date}`) ?? undefined;
+function legacyGenerationKey(scheduleId: string, date: string): string {
+  return `trending.remake.generation.${scheduleId}.${date}`;
 }
 
-function attemptsForDate(control: Engine, scheduleId: string, date: string): Attempt[] {
-  const candidates = control.settings.get<Attempt[]>(`trending.remake.attempts.${scheduleId}.${date}`) ?? [];
-  const generation = generationReceipt(control, scheduleId, date);
-  return generation ? [...candidates, generation] : candidates;
+function generationsMapKey(scheduleId: string, date: string): string {
+  return `trending.remake.generations.${scheduleId}.${date}`;
+}
+
+function modelOf(attempt: RemakeAttempt): TrendingRemakeModelId {
+  return attempt.model ?? HEYGEN_R2V_MODEL;
+}
+
+export function generationReceipts(control: Engine, scheduleId: string, date: string): RemakeAttempt[] {
+  const map = control.settings.get<Partial<Record<TrendingRemakeModelId, RemakeAttempt>>>(generationsMapKey(scheduleId, date));
+  const legacy = control.settings.get<RemakeAttempt>(legacyGenerationKey(scheduleId, date));
+  const merged = new Map<TrendingRemakeModelId, RemakeAttempt>();
+  if (legacy) {
+    const model = modelOf(legacy);
+    merged.set(model, { ...legacy, model });
+  }
+  if (map && typeof map === "object") {
+    for (const [key, entry] of Object.entries(map)) {
+      if (!entry) continue;
+      const model = (entry.model ?? key) as TrendingRemakeModelId;
+      merged.set(model, { ...entry, model });
+    }
+  }
+  return [...merged.values()];
+}
+
+export function generationReceipt(
+  control: Engine,
+  scheduleId: string,
+  date: string,
+  model?: TrendingRemakeModelId,
+): RemakeAttempt | undefined {
+  const all = generationReceipts(control, scheduleId, date);
+  if (model) return all.find((entry) => modelOf(entry) === model);
+  return all.find((entry) => modelOf(entry) === HEYGEN_R2V_MODEL) ?? (all.length === 1 ? all[0] : undefined);
+}
+
+export function hasGenerationReceipt(control: Engine, scheduleId: string, date: string): boolean {
+  return generationReceipts(control, scheduleId, date).length > 0;
+}
+
+function attemptsForDate(control: Engine, scheduleId: string, date: string): RemakeAttempt[] {
+  const candidates = control.settings.get<RemakeAttempt[]>(`trending.remake.attempts.${scheduleId}.${date}`) ?? [];
+  return [...candidates, ...generationReceipts(control, scheduleId, date)];
 }
 
 export function remakeSpendUsd(control: Engine, day: Engine, scheduleId: string, date: string) {
@@ -47,11 +94,30 @@ function write(engine: Engine, key: string, value: unknown): void {
   if (!saved.ok) throw new Error(saved.error.message);
 }
 
-export function remakeSpend(control: Engine, day: Engine, scheduleId: string, run: TrendingRunRecord, now: () => Date, automatic: boolean) {
+export function remakeSpend(
+  control: Engine,
+  day: Engine,
+  scheduleId: string,
+  run: TrendingRunRecord,
+  now: () => Date,
+  automatic: boolean,
+) {
   const key = (date: string) => `trending.remake.attempts.${scheduleId}.${date}`;
-  const generationKey = `trending.remake.generation.${scheduleId}.${run.date}`;
-  const candidates = (date: string) => control.settings.get<Attempt[]>(key(date)) ?? [];
+  const legacyKey = legacyGenerationKey(scheduleId, run.date);
+  const mapKey = generationsMapKey(scheduleId, run.date);
+  const candidates = (date: string) => control.settings.get<RemakeAttempt[]>(key(date)) ?? [];
   const attempts = (date = run.date) => attemptsForDate(control, scheduleId, date);
+
+  const writeGenerationAttempt = (entry: RemakeAttempt) => {
+    const model = modelOf(entry);
+    const normalized: RemakeAttempt = { ...entry, model };
+    const current = control.settings.get<Partial<Record<TrendingRemakeModelId, RemakeAttempt>>>(mapKey) ?? {};
+    write(control, mapKey, { ...current, [model]: normalized });
+    if (model === HEYGEN_R2V_MODEL) {
+      write(control, legacyKey, normalized);
+    }
+  };
+
   const settle = () => {
     const entries = attempts();
     let candidatesChanged = false;
@@ -59,12 +125,13 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
       const usage = day.usage.read(entry.usageId);
       if (usage?.status !== "completed" || !(usage.costUsd && usage.costUsd > 0) || entry.chargedUsd === usage.costUsd) continue;
       entry.chargedUsd = usage.costUsd;
-      if (entry.kind === "generation") write(control, generationKey, entry);
+      if (entry.kind === "generation") writeGenerationAttempt(entry);
       else candidatesChanged = true;
     }
     if (candidatesChanged) write(control, key(run.date), entries.filter((entry) => entry.kind === "understanding"));
     return entries;
   };
+
   const totals = () => {
     const entries = settle();
     const book = day.usage.rollup().totals;
@@ -80,7 +147,14 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
     const accounted = book.actualUsd + book.estimateUsd - book.settledEstimateUsd + missingEstimates;
     return { recordedUsd: booked, pendingUsd: Math.max(reserved, book.pendingUsd, accounted - booked) };
   };
-  const check = (kind: Attempt["kind"], quote: CostEstimate, candidate?: string, generationHeadroom?: number) => {
+
+  const check = (
+    kind: RemakeAttempt["kind"],
+    quote: CostEstimate,
+    candidate?: string,
+    generationHeadroom?: number,
+    model?: TrendingRemakeModelId,
+  ) => {
     const schedule = readSchedule(control);
     if (!schedule?.enabled || schedule.scheduleId !== scheduleId || !schedule.remake?.enabled) throw new Error("Remake is switched off");
     if ([control, day].some((engine) => engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true)) throw new Error("Book automation is paused");
@@ -95,43 +169,90 @@ export function remakeSpend(control: Engine, day: Engine, scheduleId: string, ru
     const otherDates = dates.filter((date) => date !== run.date).flatMap(fromNight);
     const nightly = [...fromNight(run.date), ...otherDates];
     const legacy = readRuns(control).filter((entry) => entry.remake?.generationAttempted
-      && !generationReceipt(control, scheduleId, entry.date)
+      && !hasGenerationReceipt(control, scheduleId, entry.date)
       && localDate(entry.remake.generationStartedAt ?? entry.remake.startedAt, schedule.timezone) === night);
     if (legacy.length) throw new Error("A generation from before spend tracking already used this night");
     const cap = schedule.remake.nightlyBudgetUsd;
-    const charges = (entries: Attempt[]) => entries.reduce((sum, entry) => sum + (entry.chargedUsd ?? entry.estimateUsd), 0);
+    const charges = (entries: RemakeAttempt[]) => entries.reduce((sum, entry) => sum + (entry.chargedUsd ?? entry.estimateUsd), 0);
     const committed = Math.max(book.recordedUsd + book.pendingUsd + charges(otherDates), charges(nightly));
     const remaining = (cap ?? 0) - committed;
     if (nightly.some((entry) => entry.truncated)) throw new Error("Candidate understanding was truncated this night");
     const required = quote.usd + (generationHeadroom ?? 0);
     if (!Number.isFinite(remaining) || required > remaining + 1e-9) {
-      const label = kind === "generation" ? "HeyGen" : generationHeadroom ? "Candidate plus 15s HeyGen" : "Candidate";
+      const targetModel = model ?? HEYGEN_R2V_MODEL;
+      const configuredModels = resolveRemakeModels(schedule.remake);
+      const label = kind === "generation"
+        ? remakeModelLabel(targetModel)
+        : generationHeadroom
+          ? configuredModels.length > 1
+            ? `Candidate plus 15s takes (${configuredModels.map(remakeModelLabel).join(" + ")})`
+            : `Candidate plus 15s ${remakeModelLabel(configuredModels[0]!)}`
+          : "Candidate";
       throw new Error(`${label} estimate ($${required.toFixed(2)}) exceeds remaining nightly budget ($${Math.max(0, remaining).toFixed(2)})`);
     }
     const entries = attempts();
-    if ((kind === "generation" || generationHeadroom !== undefined) && [...nightly, ...entries].some((entry) => entry.kind === "generation")) {
-      throw new Error("One HeyGen generation has already been attempted for this night or date");
+    const allGenerations = [...nightly, ...entries].filter((entry) => entry.kind === "generation");
+    if (kind === "generation") {
+      const targetModel = model ?? HEYGEN_R2V_MODEL;
+      if (allGenerations.some((entry) => modelOf(entry) === targetModel)) {
+        throw new Error(`One ${remakeModelLabel(targetModel)} generation has already been attempted for this night or date`);
+      }
+    } else if (generationHeadroom !== undefined) {
+      const configuredModels = resolveRemakeModels(schedule.remake);
+      const blocked = configuredModels.find((configured) => allGenerations.some((entry) => modelOf(entry) === configured));
+      if (blocked) {
+        throw new Error(`One ${remakeModelLabel(blocked)} generation has already been attempted for this night or date`);
+      }
     }
     if (kind === "understanding" && (nightly.filter((entry) => entry.kind === kind).length >= MAX_REMAKE_CANDIDATES_CHECKED
       || entries.filter((entry) => entry.kind === kind).length >= MAX_REMAKE_CANDIDATES_CHECKED
       || entries.some((entry) => entry.candidate === candidate))) throw new Error("Candidate check limit reached");
     return { at, night, nightKey, dates, estimateUsd: quote.usd };
   };
-  const reserve = (kind: Attempt["kind"], quote: CostEstimate, usageId: string, artifactId: string, candidate?: string, generationHeadroom?: number) => {
-    const { at, night, nightKey, dates, estimateUsd } = check(kind, quote, candidate, generationHeadroom);
+
+  const reserve = (
+    kind: RemakeAttempt["kind"],
+    quote: CostEstimate,
+    usageId: string,
+    artifactId: string,
+    candidate?: string,
+    generationHeadroom?: number,
+    model?: TrendingRemakeModelId,
+  ) => {
+    const { at, night, nightKey, dates, estimateUsd } = check(kind, quote, candidate, generationHeadroom, model);
     if (!dates.includes(run.date)) write(control, nightKey, [...dates, run.date]);
-    const attempt: Attempt = { night, usageId, artifactId, kind, estimateUsd, at: at.toISOString(), ...(candidate ? { candidate } : {}) };
-    if (kind === "generation") write(control, generationKey, attempt);
+    const targetModel = kind === "generation" ? (model ?? HEYGEN_R2V_MODEL) : undefined;
+    const attempt: RemakeAttempt = {
+      night,
+      usageId,
+      artifactId,
+      kind,
+      ...(targetModel ? { model: targetModel } : {}),
+      estimateUsd,
+      at: at.toISOString(),
+      ...(candidate ? { candidate } : {}),
+    };
+    if (kind === "generation") writeGenerationAttempt(attempt);
     else write(control, key(run.date), [...candidates(run.date), attempt]);
   };
-  const accepted = (requestId: string) => {
-    const generation = generationReceipt(control, scheduleId, run.date);
+
+  const accepted = (requestId: string, model: TrendingRemakeModelId = HEYGEN_R2V_MODEL) => {
+    const generation = generationReceipt(control, scheduleId, run.date, model);
     if (generation && !generation.requestId) {
-      generation.requestId = requestId;
-      write(control, generationKey, generation);
+      writeGenerationAttempt({ ...generation, requestId });
     }
   };
+
   const truncated = (candidate: string) => write(control, key(run.date), candidates(run.date).map((entry) =>
     entry.candidate === candidate ? { ...entry, truncated: true } : entry));
-  return { check, reserve, totals, accepted, truncated, generation: () => generationReceipt(control, scheduleId, run.date) };
+
+  return {
+    check,
+    reserve,
+    totals,
+    accepted,
+    truncated,
+    generation: (model?: TrendingRemakeModelId) => generationReceipt(control, scheduleId, run.date, model),
+    generations: () => generationReceipts(control, scheduleId, run.date),
+  };
 }

@@ -13,7 +13,8 @@ import { judgeCandidates } from "../trending/judge.js";
 import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, writeRun } from "../trending/ledger.js";
 import { prepareAuthenticCandidates, rankAuthentic, rankLegacyCut, runnerUpCapacity, validateRanking } from "../trending/ranking.js";
 import { substitutedVideo } from "../trending/substitution.js";
-import type { RankedVideo, TrendingFunnel, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
+import { resolveEventContext } from "../trending/thai-events.js";
+import type { RankedVideo, TrendingEventContext, TrendingFunnel, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
 
 const cuts = new WeakMap<Engine, Promise<unknown>>();
 
@@ -123,7 +124,17 @@ async function cut(
   if (run?.completed) return run;
   if (!run) {
     validateRanking(schedule, cutAt);
-    const sightings = cutLedgerDates(schedule, cutAt).flatMap((day) => readLedger(engine, day).sightings);
+    const ledgers = cutLedgerDates(schedule, cutAt).map((day) => readLedger(engine, day));
+    const sightings = ledgers.flatMap((ledger) => ledger.sightings);
+    const sourceDetails = ledgers.map((ledger) => ledger.sourceDetails);
+    const eventContext: TrendingEventContext | undefined = resolveEventContext({
+      country: schedule.country,
+      at: cutAt,
+      timezone: schedule.timezone,
+      sightings,
+      sourceDetails,
+      manualFocus: schedule.criteria?.eventFocus,
+    });
     let videos: RankedVideo[];
     let runnersUp: RankedVideo[];
     let funnel: TrendingFunnel | undefined;
@@ -134,8 +145,8 @@ async function cut(
         cutAt,
         exclude: excludedVideoIds(engine, date),
       });
-      const judge = getApiKey("OPENAI_API_KEY") && resolveCriteria(schedule).judgeLimit > 0
-        ? await judgeCandidates(engine, schedule, prepared.candidates, { cutAt, signal, coverPolicy: options.coverPolicy })
+      const judge = getApiKey("OPENAI_API_KEY") && resolveCriteria(schedule, { eventContext }).judgeLimit > 0
+        ? await judgeCandidates(engine, schedule, prepared.candidates, { cutAt, signal, coverPolicy: options.coverPolicy, eventContext })
         : undefined;
       signal?.throwIfAborted();
       const ranked = rankAuthentic(prepared.candidates, schedule, judge?.verdicts, {
@@ -156,6 +167,7 @@ async function cut(
       cutAt,
       ranking: schedule.ranking,
       ...(funnel ? { funnel } : {}),
+      ...(eventContext ? { eventContext } : {}),
       dayBookId: "",
       videos,
       ...(schedule.substituteFailures ? { runnersUp } : {}),
@@ -170,6 +182,7 @@ async function cut(
     cutAt: record.cutAt,
     ranking: record.ranking,
     funnel: record.funnel,
+    eventContext: record.eventContext,
     createVideoArtifact: (_rank, video, dayEngine) => ensureResearchArtifact(engine, dayEngine, schedule, record, video),
   });
   record.dayBookId = result.bookId;

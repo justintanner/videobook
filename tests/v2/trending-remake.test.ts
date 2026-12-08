@@ -29,12 +29,18 @@ import { declinesTranscription } from "../../server/src/transcript-components.js
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { buildDayBook } from "../../server/src/trending/day-book.js";
 import { dayBookSlug, readRuns, readSchedule, updateRun, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
+import {
+  DEFAULT_REMAKE_MODELS,
+  H3_R2V_MODEL,
+  HEYGEN_R2V_MODEL,
+  WAN_R2V_MODEL,
+} from "../../server/src/trending/remake-config.js";
 import { remakeTrending, type RunnerUpDownloader } from "../../server/src/trending/remake.js";
-import { generationReceipt, remakeSpend } from "../../server/src/trending/remake-spend.js";
+import { generationReceipt, generationReceipts, remakeSpend } from "../../server/src/trending/remake-spend.js";
 import { estimateUnderstandingPass } from "../../server/src/trending/remake-analysis.js";
 import { lastRemakeHistoryLookup } from "../../server/src/trending/remake-history.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
-import type { RankedVideo, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
+import type { RankedVideo, TrendingRemakeModelId, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { parseTrendingCommandArgs } from "../../src/lib/command-registry.js";
 import { cutAt, schedule as baseSchedule, sighting } from "./trending-fixtures.js";
 
@@ -62,16 +68,26 @@ interface FakeFalBehavior {
   historyRequestId?: string;
 }
 
+interface FakeKieModelBehavior {
+  submitStatus?: number;
+  submitBody?: unknown;
+  loseAcknowledgement?: boolean;
+  pollStates?: Array<{ state: "waiting" | "generating" | "success" | "fail"; failMsg?: string; resultVideoKey?: string | null }>;
+}
+
 interface ProviderStub {
   baseURL: string;
   openaiRequests: Array<Record<string, unknown>>;
   falSubmissions: Array<{ path: string; body: Record<string, unknown>; sentAt: string; noRetry: string | undefined }>;
+  kieSubmissions: Array<{ model: string; input: Record<string, unknown>; sentAt: string }>;
   historyQueries: URLSearchParams[];
   falStatusPolls: string[];
   falResultPolls: string[];
+  kiePolls: string[];
   uploads: Map<string, Buffer>;
   openaiQueue: FakeOpenAiAnswer[];
   falBehavior: FakeFalBehavior;
+  kieBehavior: Record<string, FakeKieModelBehavior>;
   reset(): void;
   close(): Promise<void>;
 }
@@ -124,29 +140,43 @@ function openaiResponseBody(decision: Record<string, unknown>): Record<string, u
 
 async function startProviderStub(videos: Record<string, Buffer>): Promise<ProviderStub> {
   let requestCounter = 0;
+  let kieTaskCounter = 0;
+  let kieUploadCounter = 0;
   const pollIndexByRequest = new Map<string, number>();
+  const kiePollIndexByTask = new Map<string, number>();
+  const kieModelByTask = new Map<string, string>();
 
   const stub: ProviderStub = {
     baseURL: "",
     openaiRequests: [],
     falSubmissions: [],
+    kieSubmissions: [],
     historyQueries: [],
     falStatusPolls: [],
     falResultPolls: [],
+    kiePolls: [],
     uploads: new Map(),
     openaiQueue: [],
     falBehavior: {},
+    kieBehavior: {},
     reset() {
       this.openaiRequests.length = 0;
       this.falSubmissions.length = 0;
+      this.kieSubmissions.length = 0;
       this.historyQueries.length = 0;
       this.falStatusPolls.length = 0;
       this.falResultPolls.length = 0;
+      this.kiePolls.length = 0;
       this.uploads.clear();
       this.openaiQueue.length = 0;
       this.falBehavior = {};
+      this.kieBehavior = {};
       requestCounter = 0;
+      kieTaskCounter = 0;
+      kieUploadCounter = 0;
       pollIndexByRequest.clear();
+      kiePollIndexByTask.clear();
+      kieModelByTask.clear();
     },
     async close() {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -158,6 +188,58 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     const method = request.method ?? "GET";
     const path = url.pathname;
+
+    if (method === "POST" && path === "/api/file-stream-upload") {
+      kieUploadCounter += 1;
+      const fileUrl = `${stub.baseURL}/kie-uploaded/file-${kieUploadCounter}`;
+      stub.uploads.set(fileUrl, body);
+      return sendJson(response, { success: true, code: 200, msg: "ok", data: { downloadUrl: fileUrl } });
+    }
+    if (method === "POST" && path === "/api/v1/jobs/createTask") {
+      const parsed = JSON.parse(body.toString()) as { model: string; input: Record<string, unknown> };
+      stub.kieSubmissions.push({ model: parsed.model, input: parsed.input, sentAt: new Date().toISOString() });
+      const behavior = stub.kieBehavior[parsed.model] ?? {};
+      if (behavior.submitStatus && behavior.submitStatus >= 400) {
+        return sendJson(response, behavior.submitBody ?? { code: behavior.submitStatus, msg: `Kie HTTP ${behavior.submitStatus}` }, behavior.submitStatus);
+      }
+      if (behavior.loseAcknowledgement) {
+        response.destroy();
+        return;
+      }
+      kieTaskCounter += 1;
+      const taskId = `kie-task-${kieTaskCounter}`;
+      kieModelByTask.set(taskId, parsed.model);
+      return sendJson(response, { code: 200, msg: "success", data: { taskId } });
+    }
+    if (method === "GET" && path === "/api/v1/jobs/recordInfo") {
+      const taskId = url.searchParams.get("taskId") ?? "";
+      stub.kiePolls.push(taskId);
+      const model = kieModelByTask.get(taskId) ?? "";
+      const behavior = stub.kieBehavior[model] ?? {};
+      const list = behavior.pollStates ?? [{ state: "success" as const }];
+      const idx = kiePollIndexByTask.get(taskId) ?? 0;
+      const current = list[Math.min(idx, list.length - 1)]!;
+      kiePollIndexByTask.set(taskId, idx + 1);
+      if (current.state === "fail") {
+        return sendJson(response, {
+          code: 200,
+          msg: "success",
+          data: { taskId, state: "fail", failMsg: current.failMsg ?? "Kie generation failed" },
+        });
+      }
+      if (current.state === "success") {
+        const key = current.resultVideoKey === undefined ? "output15" : current.resultVideoKey;
+        const resultJson = key === null
+          ? JSON.stringify({})
+          : JSON.stringify({ resultUrls: [`${stub.baseURL}/files/${key}.mp4`] });
+        return sendJson(response, {
+          code: 200,
+          msg: "success",
+          data: { taskId, state: "success", resultJson },
+        });
+      }
+      return sendJson(response, { code: 200, msg: "success", data: { taskId, state: current.state } });
+    }
 
     if (method === "POST" && path === "/rest.fal.ai/storage/upload/initiate") {
       const { file_name: name } = JSON.parse(body.toString()) as { file_name: string };
@@ -340,6 +422,7 @@ describe("trending nightly HeyGen remake", () => {
   const savedEnv = {
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     FAL_API_KEY: process.env.FAL_API_KEY,
+    KIE_API_KEY: process.env.KIE_API_KEY,
     VIDEOBOOK_HAR_CAPTURE: process.env.VIDEOBOOK_HAR_CAPTURE,
   };
 
@@ -377,11 +460,14 @@ describe("trending nightly HeyGen remake", () => {
     librarySeeded = false;
     process.env.OPENAI_API_KEY = "offline-openai-remake-key";
     process.env.FAL_API_KEY = "offline-fal-remake-key";
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
     process.env.VIDEOBOOK_HAR_CAPTURE = "off";
     restoreStorage = redirectFalStorage(stub.baseURL);
     restoreEndpoints = configureProviderEndpoints({
       falQueueBaseURL: stub.baseURL,
       falBaseURL: stub.baseURL,
+      kieBaseURL: stub.baseURL,
+      kieUploadBaseURL: stub.baseURL,
       openaiBaseURL: `${stub.baseURL}/v1`,
       pollIntervalMs: 10,
       timeoutMs: testBudget(15_000),
@@ -398,6 +484,8 @@ describe("trending nightly HeyGen remake", () => {
     else process.env.OPENAI_API_KEY = savedEnv.OPENAI_API_KEY;
     if (savedEnv.FAL_API_KEY === undefined) delete process.env.FAL_API_KEY;
     else process.env.FAL_API_KEY = savedEnv.FAL_API_KEY;
+    if (savedEnv.KIE_API_KEY === undefined) delete process.env.KIE_API_KEY;
+    else process.env.KIE_API_KEY = savedEnv.KIE_API_KEY;
     if (savedEnv.VIDEOBOOK_HAR_CAPTURE === undefined) delete process.env.VIDEOBOOK_HAR_CAPTURE;
     else process.env.VIDEOBOOK_HAR_CAPTURE = savedEnv.VIDEOBOOK_HAR_CAPTURE;
     if (root) await rm(root, { recursive: true, force: true, maxRetries: 3 });
@@ -423,6 +511,7 @@ describe("trending nightly HeyGen remake", () => {
     delivered: Array<{ video: RankedVideo; bytes?: Buffer; status?: "completed" | "failed"; error?: string }>;
     runnersUp?: RankedVideo[];
     ownHandle?: string;
+    models?: TrendingRemakeModelId[] | null;
   }) {
     const date = input.date ?? defaultDate;
     const firstRun = !librarySeeded;
@@ -440,6 +529,7 @@ describe("trending nightly HeyGen remake", () => {
     };
     const control = await ensureControlBook(books, schedule);
     const characterArtifactId = firstRun ? libraryFixture.characterId : await seedCharacterImage(control.engine);
+    const models = input.models === undefined ? [HEYGEN_R2V_MODEL] : input.models ?? undefined;
     const updatedSchedule: TrendingSchedule = {
       ...schedule,
       ...(input.remakeEnabled !== false ? {
@@ -452,6 +542,7 @@ describe("trending nightly HeyGen remake", () => {
             description: "the man in the green shirt",
           },
           ...(input.ownHandle ? { ownHandle: input.ownHandle } : {}),
+          ...(models ? { models } : {}),
         },
       } : {}),
     };
@@ -1073,6 +1164,7 @@ describe("trending nightly HeyGen remake", () => {
     const statusOff = JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0];
     expect(statusOff.remake).toEqual({
       config: { enabled: false },
+      models: [...DEFAULT_REMAKE_MODELS],
       characterAvailable: null,
       lastRun: null,
     });
@@ -1119,6 +1211,7 @@ describe("trending nightly HeyGen remake", () => {
     const statusOn = JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0];
     expect(statusOn.remake).toEqual({
       config: savedRemake,
+      models: [...DEFAULT_REMAKE_MODELS],
       characterAvailable: true,
       lastRun: null,
     });
@@ -1667,5 +1760,189 @@ describe("trending nightly HeyGen remake", () => {
     const disabledCall = await tool.handler({ op: "remake", country: "TH", date });
     expect(disabledCall.isError).toBe(true);
     expect(disabledCall.content[0].text).toContain("disabled");
+  }, testBudget(90_000));
+
+  it("(10) default 3-model comparison runs MiniMax H3, Wan 3.0, and HeyGen side-by-side and skips graphics/draft until finish_model picks a winner", async () => {
+    const clip = makeRankedVideo("7712855322238429001", 1, "songkranhero", {
+      caption: "สาดน้ำสงกรานต์ #สงกรานต์2569",
+      durationSeconds: 21,
+      authentic: {
+        score: 0.91,
+        organic: 0.72,
+        verdict: { kind: "candid", fit: 9, cover: true, why: "A man splashes water during Songkran in Bangkok." },
+      },
+    });
+    const { control, day, run, schedule, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media21 }],
+      nightlyBudgetUsd: 10,
+      ownHandle: "jtbkk",
+      models: null,
+    });
+    stub.openaiQueue.push({
+      decision: usableDecision({
+        windowStartSeconds: 2,
+        windowEndSeconds: 17,
+        sourceTextPosition: "top",
+        headlineTh: "สงกรานต์เดือดมาก",
+      }),
+    });
+
+    const result = await remakeTrending(control.engine, books, date, {
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(result?.stage).toBe("completed");
+    expect(result?.takes).toHaveLength(3);
+    expect(result?.takes?.map((take) => [take.model, take.stage])).toEqual([
+      [H3_R2V_MODEL, "completed"],
+      [WAN_R2V_MODEL, "completed"],
+      [HEYGEN_R2V_MODEL, "completed"],
+    ]);
+    expect(result?.finishedArtifactId).toBeUndefined();
+    expect(result?.postCellId).toBeUndefined();
+    expect(listPosts(day.engine)).toEqual([]);
+
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.kieSubmissions).toHaveLength(2);
+    expect(stub.falSubmissions).toHaveLength(1);
+
+    const h3Sub = stub.kieSubmissions.find((item) => item.model === "minimax-h3/reference-to-video");
+    const wanSub = stub.kieSubmissions.find((item) => item.model === "wan/3-0-video");
+    expect(h3Sub?.input).toMatchObject({ duration: 15, resolution: "2K", aspect_ratio: "9:16" });
+    expect(String(h3Sub?.input.prompt)).toContain("the source video");
+    expect(String(h3Sub?.input.prompt)).toContain("reference image 1");
+    expect(wanSub?.input).toMatchObject({ duration: 15, resolution: "1080P", aspect_ratio: "9:16", audio: true, nsfw_checker: false });
+    expect(String(wanSub?.input.prompt)).toContain("@Video1");
+    expect(String(wanSub?.input.prompt)).toContain("@Image1");
+    expect(stub.falSubmissions[0]?.body).toMatchObject({ duration: 15, resolution: "2k", prompt_enhancement: "ultraquality" });
+
+    expect(generationReceipts(control.engine, schedule.scheduleId, date)).toHaveLength(3);
+    expect(result?.remakeSpendUsd?.generation).toBeGreaterThan(7.5);
+
+    const notebook = day.engine.notebooks.read(run.notebookId!);
+    if (!notebook.ok) throw new Error(notebook.error.message);
+    const takeCells = result!.takes!.map((take) => notebook.value.cells.find((cell) => cell.id === take.cellId)!);
+    expect(takeCells.every((cell) => cell && cell.inputs?.state === "completed")).toBe(true);
+    expect(new Set(takeCells.map((cell) => cell.slot.row)).size).toBe(1);
+    expect(takeCells.map((cell) => cell.slot.column)).toEqual([1, 3, 5]);
+
+    const summaryCell = notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
+    expect(summaryCell?.prompt).toContain("Remake takes: MiniMax H3 (completed); Wan 3.0 (completed); HeyGen (completed).");
+
+    const finished = await remakeTrending(control.engine, books, date, {
+      finishModel: H3_R2V_MODEL,
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(finished?.stage).toBe("completed");
+    expect(finished?.selectedTakeModel).toBe(H3_R2V_MODEL);
+    expect(finished?.finishedArtifactId).toBeTruthy();
+    expect(finished?.postCellId).toBeTruthy();
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.kieSubmissions).toHaveLength(2);
+    expect(stub.falSubmissions).toHaveLength(1);
+
+    const credit = await sourceCredit(day.engine, result!.takes![0]!.artifactId!);
+    expect(credit).toMatchObject({ platform: "TikTok", handle: "songkranhero" });
+    const draft = readGraphicsDraft(day.engine, result!.takes![0]!.artifactId!);
+    expect(draft?.document.layers.some((layer) => layer.kind === "text" && layer.items[0]?.text === "jtbkk + songkranhero")).toBe(true);
+    expect(draft?.document.layers.some((layer) => layer.kind === "text" && layer.items[0]?.text === "สงกรานต์เดือดมาก")).toBe(true);
+    expect(listPosts(day.engine)).toHaveLength(1);
+    expect(listPosts(day.engine)[0]?.runtime.status).toBe("draft");
+  }, testBudget(90_000));
+
+  it("(11) enforces KIE_API_KEY pre-check and combined 3-model headroom before candidate understanding", async () => {
+    const clip = makeRankedVideo("7712855322238429002", 1, "headroomclip");
+    const { control, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 10,
+      models: null,
+    });
+    delete process.env.KIE_API_KEY;
+    const missingKey = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(missingKey).toMatchObject({ stage: "stopped", reason: "KIE_API_KEY is not set" });
+    expect(stub.openaiRequests).toHaveLength(0);
+
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control: lowBudgetControl, date: lowDate } = await seedDayBookRun({
+      date: "2026-12-04",
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 3.0,
+      models: null,
+    });
+    const tooLow = await remakeTrending(lowBudgetControl.engine, books, lowDate, { pollIntervalMs: 10 });
+    expect(tooLow?.stage).toBe("stopped");
+    expect(tooLow?.reason).toContain("exceeds remaining nightly budget");
+    expect(stub.openaiRequests).toHaveLength(0);
+    expect(stub.kieSubmissions).toHaveLength(0);
+    expect(stub.falSubmissions).toHaveLength(0);
+  }, testBudget(60_000));
+
+  it("(12) isolates per-model submit failures (422 refusal and Kie lost ack) without retrying and still completes surviving models", async () => {
+    const clip = makeRankedVideo("7712855322238429003", 1, "partialfail");
+    const { control, schedule, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 10,
+      models: null,
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.kieBehavior["wan/3-0-video"] = { submitStatus: 422, submitBody: { code: 422, msg: "Unsupported reference" } };
+    stub.kieBehavior["minimax-h3/reference-to-video"] = { loseAcknowledgement: true };
+
+    const result = await remakeTrending(control.engine, books, date, {
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(result?.stage).toBe("completed");
+    expect(result?.takes?.find((t) => t.model === H3_R2V_MODEL)).toMatchObject({ stage: "failed", attempted: true });
+    expect(result?.takes?.find((t) => t.model === WAN_R2V_MODEL)).toMatchObject({ stage: "stopped", attempted: true });
+    expect(result?.takes?.find((t) => t.model === HEYGEN_R2V_MODEL)).toMatchObject({ stage: "completed", attempted: true });
+    expect(generationReceipts(control.engine, schedule.scheduleId, date)).toHaveLength(3);
+
+    const replayed = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(replayed?.stage).toBe("completed");
+    expect(stub.kieSubmissions).toHaveLength(2);
+    expect(stub.falSubmissions).toHaveLength(1);
+  }, testBudget(60_000));
+
+  it("(13) waits on slow Kie takes, holds retention, and finishes collecting even while paused", async () => {
+    const clip = makeRankedVideo("7712855322238429004", 1, "slowkie");
+    const { control, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 10,
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL, HEYGEN_R2V_MODEL],
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.kieBehavior["minimax-h3/reference-to-video"] = { pollStates: [{ state: "waiting" }] };
+    stub.kieBehavior["wan/3-0-video"] = { pollStates: [{ state: "generating" }] };
+    const t0 = new Date("2026-12-03T02:00:00.000Z");
+
+    const waiting = await remakeTrending(control.engine, books, date, {
+      now: () => t0,
+      pollIntervalMs: 10,
+      pollTimeoutMs: 5,
+    });
+    expect(waiting?.stage).toBe("waiting");
+    expect(waiting?.takes?.find((t) => t.model === HEYGEN_R2V_MODEL)?.stage).toBe("completed");
+    expect(waiting?.takes?.find((t) => t.model === H3_R2V_MODEL)?.stage).toBe("waiting");
+    expect(waiting?.takes?.find((t) => t.model === WAN_R2V_MODEL)?.stage).toBe("waiting");
+
+    const retained = await retainTrending(control.engine, books, "2027-02-01");
+    expect(retained?.deleted).toEqual([]);
+
+    control.engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, true);
+    stub.kieBehavior["minimax-h3/reference-to-video"] = { pollStates: [{ state: "success" }] };
+    stub.kieBehavior["wan/3-0-video"] = { pollStates: [{ state: "success" }] };
+
+    const t1 = new Date(Date.parse(waiting!.nextPollAt!) + 1_000);
+    const collected = await remakeTrending(control.engine, books, date, {
+      now: () => t1,
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(collected?.stage).toBe("completed");
+    expect(collected?.takes?.every((take) => take.stage === "completed")).toBe(true);
+    expect(stub.kieSubmissions).toHaveLength(2);
+    expect(stub.falSubmissions).toHaveLength(1);
   }, testBudget(90_000));
 });
