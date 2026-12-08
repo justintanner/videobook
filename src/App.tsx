@@ -163,10 +163,8 @@ import { JobsScreen } from '@/components/videobook/JobsScreen'
 import { NotebookGridBoard } from '@/components/videobook/NotebookGridBoard'
 import { NotebookLinkRegions } from '@/components/videobook/NotebookLinkRegions'
 import {
-  notebookLinkCardLook,
-  notebookLinkCellTones,
+  notebookLinkBadges,
   notebookLinkGroups,
-  type NotebookLinkCardLook,
 } from '@/videobook/notebook-link-groups'
 import { notebookLinkRegions } from '@/videobook/notebook-link-regions'
 import { notebookRowBands } from '@/videobook/notebook-row-bands'
@@ -394,7 +392,7 @@ import {
   type NotebookGridSlot,
 } from '@/videobook/notebook-grid'
 import {
-  planNotebookArrangement,
+  notebookGroupNotice,
   revealNotebookArrangement,
 } from '@/videobook/notebook-auto-arrange'
 import {
@@ -664,7 +662,7 @@ import {
   MediaSlotContext,
   PrimaryCellContext,
   TimelineContext,
-  NotebookLinkTonesContext,
+  NotebookLinkBadgesContext,
   type CellContextMenuContextValue,
   type MediaSlotContextValue,
   type MediaSlotOperation,
@@ -1012,23 +1010,6 @@ type WorkspaceActionSheetState = {
 type WorkspaceActionRun = WorkspaceActionResult & { close?: boolean }
 const nodeTypes = { cell: CellNode, timeline: TimelineNode }
 
-type NotebookLinkNodeStyle = CSSProperties & Record<'--link-tint' | '--link-edge' | '--link-edge-style', string>
-
-function notebookLinkNodeStyle(look: NotebookLinkCardLook | null): NotebookLinkNodeStyle | undefined {
-  if (!look) return undefined
-  return { '--link-tint': look.tint, '--link-edge': look.edge, '--link-edge-style': look.edgeStyle }
-}
-
-function sameNotebookLinkNodeStyle(
-  current: CSSProperties | undefined,
-  next: NotebookLinkNodeStyle | undefined,
-): boolean {
-  if (!current || !next) return current === next
-  const previous = current as Partial<NotebookLinkNodeStyle>
-  return previous['--link-tint'] === next['--link-tint']
-    && previous['--link-edge'] === next['--link-edge']
-    && previous['--link-edge-style'] === next['--link-edge-style']
-}
 const flowProOptions = { hideAttribution: true }
 const notebookDefaultEdgeOptions = { selectable: false }
 const notebookMultiSelectionKeys = ['Shift', 'Control', 'Meta']
@@ -2650,43 +2631,38 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     [edges, lineageCells, selectedCellId],
   )
   const notebookLinkGroupList = useMemo(
-    () => notebook ? notebookLinkGroups(notebook) : [],
+    () => notebook ? notebookLinkGroups(notebook, notebook.groupHeaders) : [],
     [notebook],
   )
   const notebookLinkRegionList = useMemo(
-    () => notebookLinkRegions(notebookLinkGroupList, lineageCells, notebookCellHeight),
-    [lineageCells, notebookCellHeight, notebookLinkGroupList],
+    () => notebookLinkRegions(notebookLinkGroupList, lineageCells, notebookCellHeight, notebookGridDetailScale(notebookZoom)),
+    [lineageCells, notebookCellHeight, notebookLinkGroupList, notebookZoom],
   )
-  const notebookLinkToneMap = useMemo(
-    () => notebookLinkCellTones(notebookLinkGroupList),
+  const notebookLinkBadgeMap = useMemo(
+    () => notebookLinkBadges(notebookLinkGroupList),
     [notebookLinkGroupList],
   )
   const canvasPresentationNodes = useMemo(() => presentedNodes.map((node) => {
     const selected = selectedCellIds.has(node.id)
     const role = pendingReviewRoles.get(notebookGridAddress(node.data.slot))
     const lineageDim = lineageCellIds !== null && !lineageCellIds.has(node.id)
-    const linkStyle = notebookLinkNodeStyle(notebookLinkCardLook(notebookLinkGroupList, node.id, selectedCellId))
     const className = [
       role ? `notebook-review-${role}` : '',
       lineageDim ? 'notebook-lineage-dim' : '',
       node.id === movingCellId ? 'notebook-move-source' : '',
-      linkStyle ? 'notebook-link-member' : '',
     ].filter(Boolean).join(' ') || undefined
     const position = projectNotebookGridPosition(node.position, notebookCellHeight)
     return node.selected === selected
       && node.className === className
       && node.position.y === position.y
-      && sameNotebookLinkNodeStyle(node.style, linkStyle)
       ? node
-      : { ...node, selected, className, position, style: linkStyle }
+      : { ...node, selected, className, position }
   }), [
     lineageCellIds,
     movingCellId,
     notebookCellHeight,
-    notebookLinkGroupList,
     pendingReviewRoles,
     presentedNodes,
-    selectedCellId,
     selectedCellIds,
   ])
   const notebookOccupiedSlots = useMemo(
@@ -4818,50 +4794,51 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     void persistSlots(outcome.moved)
   }
 
-  const autoArrangeNotebook = async () => {
-    if (!bookId || !notebook || notebook.cells.length === 0) return
-    setCellMove(null)
+  const undoNotebookGroup = async (
+    targetBookId: string,
+    notebookId: string,
+    slots: ReadonlyArray<{ id: string; row: number; column: number }>,
+  ) => {
     setBusy(true)
     try {
-      const current = asNotebook(await call('get_notebook', { book_id: bookId, notebook_id: notebook.id }))
-      if (!current) throw new Error('Unable to read the notebook before arranging')
-      if (watchScopeRef.current.bookId !== bookId || watchScopeRef.current.notebookId !== notebook.id) return
-      const planned = planNotebookArrangement(current)
-      if (!planned.ok) throw new Error(planned.message)
-      const currentSlots = new Map(current.cells.map(cell => [cell.id, cell.slot]))
-      const changed = planned.slots.some(slot => {
-        const previous = currentSlots.get(slot.id)
-        return previous?.row !== slot.row || previous?.column !== slot.column
-      })
-      const reveal = () => revealNotebookArrangement(() => notebookScrollRef.current)
-      if (!changed) {
-        await refreshNotebook(bookId, notebook.id)
-        setNotice('Notebook is already auto-arranged')
-        reveal()
-        return
-      }
-      await call('move_notebook_cells', {
-        book_id: bookId,
-        notebook_id: notebook.id,
-        ...(current.revision ? { expected_revision: current.revision } : {}),
-        slots: planned.slots,
-      })
-      await refreshNotebook(bookId, notebook.id)
-      const selectedSlot = selectedCellId
-        ? planned.slots.find((slot) => slot.id === selectedCellId)
-        : undefined
-      if (selectedSlot) {
-        rememberLastWorkSlot({
-          row: selectedSlot.row,
-          column: selectedSlot.column,
-        })
-      }
-      setNotice(
-        `Auto-arranged ${planned.slots.length} ${planned.slots.length === 1 ? 'tile' : 'tiles'}`,
-      )
-      reveal()
+      await call('move_notebook_cells', { book_id: targetBookId, notebook_id: notebookId, slots })
+      await refreshNotebook(targetBookId, notebookId)
+      setNotice('Put every cell back where it was')
     } catch (error) {
-      await refreshNotebook(bookId, notebook.id).catch(() => undefined)
+      await refreshNotebook(targetBookId, notebookId).catch(() => undefined)
+      setNotice(error instanceof Error ? error.message : String(error), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const groupNotebook = async () => {
+    if (!bookId || !notebook || notebook.cells.length === 0) return
+    setCellMove(null)
+    const targetBookId = bookId
+    const notebookId = notebook.id
+    const previousSlots = notebook.cells.map((cell) => ({ id: cell.id, row: cell.slot.row, column: cell.slot.column }))
+    setBusy(true)
+    try {
+      const result = recordValue(await call('relayout_notebook', {
+        book_id: targetBookId,
+        notebook_id: notebookId,
+        op: 'group',
+      }))
+      if (watchScopeRef.current.bookId !== targetBookId || watchScopeRef.current.notebookId !== notebookId) return
+      await refreshNotebook(targetBookId, notebookId)
+      const changed = result?.changed === true
+      const notice = notebookGroupNotice(changed, result?.headers)
+      setNoticeState({
+        text: notice.message,
+        tone: notice.failed ? 'error' : 'info',
+        ...(changed
+          ? { action: { label: 'Undo', onRun: () => void undoNotebookGroup(targetBookId, notebookId, previousSlots) } }
+          : {}),
+      })
+      revealNotebookArrangement(() => notebookScrollRef.current)
+    } catch (error) {
+      await refreshNotebook(targetBookId, notebookId).catch(() => undefined)
       setNotice(error instanceof Error ? error.message : String(error), 'error')
     } finally {
       setBusy(false)
@@ -10637,7 +10614,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             arrangeDisabled={busy || mcp.state !== 'ready' || notebook.cells.length === 0}
             onAdd={createCell}
             onAddDragEnd={() => setPreviewSlot(null)}
-            onArrange={autoArrangeNotebook}
+            onArrange={groupNotebook}
             assetsOpen={mediaLibraryPicker?.cellId === null && composerDockOpen}
             assetsDisabled={busy || mcp.state !== 'ready'}
             onAssets={() => openNotebookLibrary()}
@@ -10698,7 +10675,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           <PrimaryCellContext.Provider value={selectedCellId}>
                             <GenerationCatalogContext.Provider value={generationCatalogByModel}>
                               <CellContextMenuContext.Provider value={cellContextMenuContextValue}>
-                              <NotebookLinkTonesContext.Provider value={notebookLinkToneMap}>
+                              <NotebookLinkBadgesContext.Provider value={notebookLinkBadgeMap}>
                                 <ReactFlow<CanvasNode, NotebookFlowEdge>
                           className={`notebook-flow${selectedCellId ? '' : ' notebook-flow-at-rest'}${movingCellId ? ' notebook-flow-moving' : ''}`}
                       nodes={canvasPresentationNodes}
@@ -10883,7 +10860,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               />
                             )}
                                 </ReactFlow>
-                              </NotebookLinkTonesContext.Provider>
+                              </NotebookLinkBadgesContext.Provider>
                               </CellContextMenuContext.Provider>
                             </GenerationCatalogContext.Provider>
                           </PrimaryCellContext.Provider>

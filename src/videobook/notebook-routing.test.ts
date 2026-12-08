@@ -443,10 +443,10 @@ describe('notebook bus and river routing', () => {
     const points = notebookBusRiverPoints(coordinates, route!)
 
     expect(points).toEqual([
-      { x: 508.5, y: 324 },
-      { x: 528, y: 324 },
+      { x: 508.5, y: 356 },
+      { x: 528, y: 356 },
     ])
-    expect(notebookBusRiverPath(coordinates, route!)).toBe('M 508.5 324 H 528')
+    expect(notebookBusRiverPath(coordinates, route!)).toBe('M 508.5 356 H 528')
     expect(points.every((point) => point.y >= notebookGridPosition(sourceSlot).y)).toBe(true)
     expect(segmentIntersectsCard(points[0]!, points[1]!, targetSlot)).toBe(false)
   })
@@ -474,7 +474,7 @@ describe('notebook bus and river routing', () => {
     const route = notebookBusRiverRoutes(document).get('edge')
     expect(route).toMatchObject({ targetSide: 'left', riverOffset: notebookGutterLaneOffsets[1] })
     expect(notebookBusRiverPath(routeCoordinates(sourceSlot, targetSlot, route!), route!))
-      .toBe('M 244.5 100 H 508 Q 516 100 516 108 V 542 Q 516 548 522 548 H 528')
+      .toBe('M 244.5 100 H 508 Q 516 100 516 108 V 606 Q 516 612 522 612 H 528')
   })
 
   it('keeps backward connections on the target top edge', () => {

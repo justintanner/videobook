@@ -5,6 +5,7 @@ import type { NotebookCellRole } from '@/videobook/notebook-cell-role'
 import type { CellStateFlag } from '@/videobook/cell-state-flag'
 import type { CellRefDragPoint } from '@/videobook/cell-ref-drag'
 import { startsCellRefPointerDrag, trackCellRefPointerDrag, type CellRefLift } from '@/videobook/cell-ref-pointer-drag'
+import type { NotebookLinkBadge } from '@/videobook/notebook-link-groups'
 import { CellRefDragOverlay } from '@/components/videobook/CellRefDragOverlay'
 
 export interface CellHeaderMenu {
@@ -31,7 +32,7 @@ interface CellHeaderProps {
   version: CellHeaderVersion | null
   action: ReactNode
   menu: CellHeaderMenu
-  linkTones: readonly string[]
+  linkBadges: readonly NotebookLinkBadge[]
 }
 
 export function CellFlag({ flag }: { flag: CellStateFlag | null }) {
@@ -102,16 +103,18 @@ function CellRefAddress({
   )
 }
 
-function CellLinkDots({ tones }: { tones: readonly string[] }) {
-  if (tones.length === 0) return null
+function CellLinkBadges({ badges }: { badges: readonly NotebookLinkBadge[] }) {
+  if (badges.length === 0) return null
+  const numbers = badges.map((badge) => badge.number).join(', ')
   return (
     <span
-      className="cell-link-dots"
+      className="cell-link-badges"
       role="img"
-      aria-label={tones.length === 1 ? 'In 1 linked group' : `In ${tones.length} linked groups`}
+      aria-label={badges.length === 1 ? `Feeds group ${numbers}` : `Feeds groups ${numbers}`}
+      title={badges.length === 1 ? `Feeds group ${numbers}` : `Feeds groups ${numbers}`}
     >
-      {tones.map((tone, index) => (
-        <span key={`${tone}-${index}`} style={{ background: tone }} />
+      {badges.map((badge) => (
+        <span key={badge.number} style={{ background: badge.tone.hex }}>{badge.number}</span>
       ))}
     </span>
   )
@@ -151,7 +154,7 @@ export function CellHeader({
   version,
   action,
   menu,
-  linkTones,
+  linkBadges,
 }: CellHeaderProps) {
   return (
     <header className="cell-node-header">
@@ -163,7 +166,7 @@ export function CellHeader({
         {action}
         <VersionCount version={version} />
         <CellFlag flag={flag} />
-        <CellLinkDots tones={linkTones} />
+        <CellLinkBadges badges={linkBadges} />
         <span className="cell-node-address">
           {onRoute && <span className="cell-route-pip" role="img" aria-label="On the way to the post" />}
           <CellRefAddress cellId={cellId} address={address} family={family} draggable={draggableAddress} />

@@ -18,7 +18,7 @@ export function useNotebookViewport(
   const revealCleanupRef = useRef<(() => void) | null>(null)
   const zoom = fitNotebookGridZoom(surface.width, surface.minimumZoom)
   const cellHeight = fitNotebookGridCellHeight(surface.fitHeight, zoom)
-  const rowPitch = (cellHeight + notebookGrid.gap) * zoom
+  const rowPitch = (cellHeight + notebookGrid.rowGap) * zoom
 
   const rememberPosition = useCallback(() => {
     const container = scrollRef.current

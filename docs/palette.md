@@ -45,11 +45,13 @@ Controls use `--control-*`: border `rgba(114, 231, 170, 0.42)`, text `#c6f2d8`, 
 
 ## Link groups
 
-The notebook board shows which cells feed which step as link groups instead of wires (`src/videobook/notebook-link-groups.ts`). Groups take the accents below in rotation, in reading order of the cell that owns them, so on the board these hues name a group rather than a medium. Each group also gets a texture and an outline style, so groups stay apart without color.
+The notebook board shows which cells feed which generator as link groups instead of wires (`src/videobook/notebook-link-groups.ts`). Groups take the accents below in rotation, numbered in the order they first ran, so on the board these hues name a group rather than a medium. The number on the header and on the badges says the same thing without color.
 
-Colors rotate cyan `#63c7d8`, violet `#b794ff`, amber `#f4b740`, pink `#e58ac2`. Textures rotate dots, crosshatch, lines, and outlines rotate dotted, dashed, double. The first group is cyan with dots and a dotted outline, the second violet with crosshatch and a dashed outline, the third amber with lines and a double outline, the fourth pink with dots and a dotted outline.
+Colors rotate cyan `#63c7d8`, violet `#b794ff`, amber `#f4b740`, pink `#e58ac2`. A group's header text (what happened) uses the light value of its hue: `#a3e3ee`, `#d2bcff`, `#f7cb6e`, `#f0b3d8`.
 
-At rest a region is filled at 6% with its texture at 7% and its outline at 20%. A selected cell's groups go to 8%, 13% and 38%; the other groups fade out. Member cards are tinted at 5.5% (8% while lit) and bordered at 24% (40% while lit) in the group color, or `rgba(225, 255, 237, …)` when a card is in more than one group.
+At rest a frame is filled at 7%, its header band at 13% and its outline at 55%, 1.5px. A frame that holds or uses the selected cell goes to 12%, 22% and 95% at 2px; the other frames and their headers fade to 32% opacity. A generator that has not run yet draws a dotted outline. The header number is a square in the group hue with `#030907` text; the actor is `#e1ffed` beside a `#a9d6bf` icon; the time and the why are `#a9d6bf`. Numbered badges on input cards use the group hue with `#030907` text.
+
+The Group button's AI tag is `#b5f5d2` text on `rgba(114, 231, 170, 0.16)` with a `rgba(114, 231, 170, 0.35)` border.
 
 ## Notebook cards
 

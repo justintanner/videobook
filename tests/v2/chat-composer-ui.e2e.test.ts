@@ -1867,14 +1867,14 @@ describe('chat composer browser flow', () => {
     const rowBefore = await scroll.evaluate(element => {
       const viewport = element.querySelector('.react-flow__viewport')!
       const height = parseFloat(getComputedStyle(element.querySelector('.notebook-flow-frame')!).getPropertyValue('--notebook-cell-height'))
-      return element.scrollTop / ((height + 24) * new DOMMatrix(getComputedStyle(viewport).transform).a)
+      return element.scrollTop / ((height + 56) * new DOMMatrix(getComputedStyle(viewport).transform).a)
     })
     await page.setViewportSize({ width: 1280, height: 850 })
     await expect.poll(async () => (await readLayout()).overflow).toBeLessThanOrEqual(1)
     await expect.poll(async () => scroll.evaluate((element, expectedRow) => {
       const viewport = element.querySelector('.react-flow__viewport')!
       const height = parseFloat(getComputedStyle(element.querySelector('.notebook-flow-frame')!).getPropertyValue('--notebook-cell-height'))
-      return Math.abs(element.scrollTop / ((height + 24) * new DOMMatrix(getComputedStyle(viewport).transform).a) - expectedRow)
+      return Math.abs(element.scrollTop / ((height + 56) * new DOMMatrix(getComputedStyle(viewport).transform).a) - expectedRow)
     }, rowBefore)).toBeLessThanOrEqual(0.02)
     expect(await selected.getAttribute('data-selection')).toBe('primary')
     expect(await input.textContent()).toBe('Keep my draft while resizing the notebook')
@@ -5541,7 +5541,7 @@ describe('chat composer browser flow', () => {
     }
   }, 90_000)
 
-  it('cleans the board into wired stages: sources on top, each take beside its generator', async () => {
+  it('groups the board into wired stages: sources on top, each take beside its generator', async () => {
     if (!page) throw new Error('Browser page was not initialized')
     await openApp()
     const input = page.getByLabel('Videobook command input')
@@ -5557,30 +5557,19 @@ describe('chat composer browser flow', () => {
       new DOMMatrix(getComputedStyle(element.querySelector('.react-flow__viewport')!).transform).a)
     const scaleBefore = await scale()
 
-    const autoArrange = page.getByLabel('Clean up notebook')
+    const autoArrange = page.getByLabel('Group with AI')
     await autoArrange.waitFor({ state: 'visible' })
     expect(await autoArrange.getAttribute('title')).toBe(
-      'Arrange into stages: sources on top, each generator with its takes in a row, finishes under their take, the post below',
+      'Group with AI: arrange the board and write one header line for each group: who, what happened, when, and why',
     )
     observedCalls.length = 0
     await autoArrange.click()
     await expect.poll(() => observedCalls.filter((call) =>
-      call.name === 'move_notebook_cells'), { timeout: MCP_ROUNDTRIP_MS }).toHaveLength(1)
-    const moveCall = observedCalls.find((call) => call.name === 'move_notebook_cells')
-    const slots = Array.isArray(moveCall?.arguments.slots)
-      ? moveCall.arguments.slots.map(record).filter((slot) => slot !== null)
-      : []
-    const slotKeys = new Set(slots.map((slot) => `${slot!.row}:${slot!.column}`))
-
-    expect(moveCall?.arguments.book_id).toBe(bookId)
-    expect(moveCall?.arguments.notebook_id).toBe(notebookId)
-    expect(typeof moveCall?.arguments.expected_revision).toBe('string')
-    expect(slots.length).toBeGreaterThan(0)
-    expect(slotKeys.size).toBe(slots.length)
-    expect(slots.every((slot) =>
-      Number(slot!.column) >= 0 && Number(slot!.column) <= 7)).toBe(true)
-    expect(slots.every((slot) =>
-      Number(slot!.row) >= 0 && Number(slot!.row) <= 63)).toBe(true)
+      call.name === 'relayout_notebook'), { timeout: MCP_ROUNDTRIP_MS }).toHaveLength(1)
+    const groupCall = observedCalls.find((call) => call.name === 'relayout_notebook')
+    expect(groupCall?.arguments.book_id).toBe(bookId)
+    expect(groupCall?.arguments.notebook_id).toBe(notebookId)
+    expect(groupCall?.arguments.op).toBe('group')
 
     const arrangeClient = new Client(
       { name: 'videobook-auto-arrange-e2e', version: '1.0.0' },
@@ -5623,7 +5612,7 @@ describe('chat composer browser flow', () => {
     expect(Number(outputVideoSlot?.row)).toBe(Number(videoGenerationSlot?.row))
     expect(Number(outputVideoSlot?.column)).toBe(Number(videoGenerationSlot?.column) + 1)
     expect(sourceImageSlot).not.toBeNull()
-    await page.getByText(/^Auto-arranged \d+ tiles?$/u).waitFor({
+    await page.getByText(/^Grouped the board/u).waitFor({
       state: 'visible',
       timeout: 30_000,
     })
@@ -5651,7 +5640,7 @@ describe('chat composer browser flow', () => {
 
     observedCalls.length = 0
     await autoArrange.click()
-    await page.getByText('Notebook is already auto-arranged').waitFor({
+    await page.getByText(/^The board was already grouped/u).waitFor({
       state: 'visible',
     })
     expect(observedCalls.some((call) => call.name === 'move_notebook_cells'))

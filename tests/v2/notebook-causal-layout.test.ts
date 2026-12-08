@@ -66,6 +66,30 @@ function applyArrangement(doc: RoundsDocument<NotebookCell>): {
   }
 }
 
+function expectStagesInRunOrder(model: ReturnType<typeof notebookRoundsModel>, slots: ReadonlyMap<string, NotebookGridSlot>): void {
+  const byId = new Map(model.generators.map((stage) => [stage.generatorId, stage]))
+  const active = new Set(model.generators.filter((stage) => stage.takes.length > 0).map((stage) => stage.generatorId))
+  const queue = [...active]
+  while (queue.length > 0) {
+    for (const upstreamId of byId.get(queue.shift()!)?.upstreamGeneratorIds ?? []) {
+      if (active.has(upstreamId)) continue
+      active.add(upstreamId)
+      queue.push(upstreamId)
+    }
+  }
+  const reading = (id: string) => slots.get(id)!.row * NOTEBOOK_GRID_COLUMN_COUNT + slots.get(id)!.column
+  for (const section of [true, false]) {
+    const stages = [...model.generators]
+      .filter((stage) => active.has(stage.generatorId) === section)
+      .sort((left, right) => left.stageIndex - right.stageIndex)
+    stages.slice(1).forEach((stage, index) => {
+      const previous = stages[index]!
+      expect(reading(stage.generatorId), `${stage.generatorId} ran after ${previous.generatorId} but reads before it`)
+        .toBeGreaterThan(reading(previous.generatorId))
+    })
+  }
+}
+
 function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<typeof applyArrangement> {
   const arranged = applyArrangement(doc)
   expect(arranged.slots.size).toBe(doc.cells.length)
@@ -84,6 +108,7 @@ function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<t
 
   const lastColumn = NOTEBOOK_GRID_COLUMN_COUNT - 1
   const model = notebookRoundsModel(arranged)
+  expectStagesInRunOrder(model, arranged.slots)
   const sourceSet = new Set(model.sourceIds)
   const noteSet = new Set(model.noteIds)
   const stageOwnerByCell = new Map<string, string>()
@@ -593,7 +618,7 @@ describe('causal DAG ordering and geometry edge cases', () => {
     expect(isRoundsGenerator(doc.cells[0]!)).toBe(true)
   })
 
-  it('groups multi-way link groups together on the icecream multi-branch topology', () => {
+  it('groups multi-way link groups together on the icecream multi-branch topology in the order they ran', () => {
     const doc: RoundsDocument<NotebookCell> = {
       cells: [
         makeCell('01-src', 'video', { inputs: { sourceOperation: 'download_video' } }),
@@ -631,7 +656,7 @@ describe('causal DAG ordering and geometry edge cases', () => {
     }
 
     const arranged = assertLayoutInvariants(doc)
-    expect(arranged.rowCount).toBe(4)
+    expect(arranged.rowCount).toBe(5)
     expect(Object.fromEntries(arranged.slots)).toEqual({
       '01-src': { row: 0, column: 0 },
       '02-clean': { row: 0, column: 1 },
@@ -642,12 +667,12 @@ describe('causal DAG ordering and geometry edge cases', () => {
       '04-trim': { row: 0, column: 6 },
       '08-gen-img1': { row: 1, column: 2 },
       '09-take-img1': { row: 1, column: 3 },
-      '14-gen-vid2': { row: 1, column: 5 },
-      '15-take-vid2': { row: 1, column: 6 },
       '10-gen-img2': { row: 2, column: 2 },
       '11-take-img2': { row: 2, column: 3 },
       '12-gen-vid1': { row: 3, column: 2 },
       '13-take-vid1': { row: 3, column: 3 },
+      '14-gen-vid2': { row: 4, column: 5 },
+      '15-take-vid2': { row: 4, column: 6 },
     })
 
     const scrambled = {
@@ -668,14 +693,14 @@ describe('causal DAG ordering and geometry edge cases', () => {
         makeCell('b1', 'image'),
         makeCell('b2', 'image'),
         makeCell('gen-a1', 'generate_image'),
-        makeCell('take-a1', 'image', { inputs: { producerCellId: 'gen-a1' } }),
+        makeCell('take-1-a1', 'image', { inputs: { producerCellId: 'gen-a1' } }),
         makeCell('gen-a2', 'generate_video'),
-        makeCell('take-a2', 'video', { inputs: { producerCellId: 'gen-a2' } }),
-        makeCell('sub-a', 'video', { inputs: { sourceCellId: 'take-a2', sourceOperation: 'caption_video' } }),
+        makeCell('take-3-a2', 'video', { inputs: { producerCellId: 'gen-a2' } }),
+        makeCell('sub-a', 'video', { inputs: { sourceCellId: 'take-3-a2', sourceOperation: 'caption_video' } }),
         makeCell('post-a', 'post', { inputs: { post: { source: { cellId: 'sub-a' } } } }),
         makeCell('gen-b', 'generate_video'),
-        makeCell('take-b', 'video', { inputs: { producerCellId: 'gen-b' } }),
-        makeCell('sub-b', 'video', { inputs: { sourceCellId: 'take-b', sourceOperation: 'caption_video' } }),
+        makeCell('take-2-b', 'video', { inputs: { producerCellId: 'gen-b' } }),
+        makeCell('sub-b', 'video', { inputs: { sourceCellId: 'take-2-b', sourceOperation: 'caption_video' } }),
         makeCell('post-b', 'post', { inputs: { post: { source: { cellId: 'sub-b' } } } }),
         makeCell('v1', 'video'),
         makeCell('v2', 'video'),
@@ -687,15 +712,15 @@ describe('causal DAG ordering and geometry edge cases', () => {
       edges: [
         makeEdge('a1', 'gen-a1', 'image'),
         makeEdge('a2', 'gen-a1', 'image_2'),
-        makeEdge('gen-a1', 'take-a1', 'media'),
-        makeEdge('take-a1', 'gen-a2', 'image'),
-        makeEdge('gen-a2', 'take-a2', 'media'),
-        makeEdge('take-a2', 'sub-a', 'subtitles'),
+        makeEdge('gen-a1', 'take-1-a1', 'media'),
+        makeEdge('take-1-a1', 'gen-a2', 'image'),
+        makeEdge('gen-a2', 'take-3-a2', 'media'),
+        makeEdge('take-3-a2', 'sub-a', 'subtitles'),
         makeEdge('sub-a', 'post-a', 'post'),
         makeEdge('b1', 'gen-b', 'image'),
         makeEdge('b2', 'gen-b', 'image_2'),
-        makeEdge('gen-b', 'take-b', 'media'),
-        makeEdge('take-b', 'sub-b', 'subtitles'),
+        makeEdge('gen-b', 'take-2-b', 'media'),
+        makeEdge('take-2-b', 'sub-b', 'subtitles'),
         makeEdge('sub-b', 'post-b', 'post'),
         makeEdge('v1', 'cat1', 'video'),
         makeEdge('v3', 'cat1', 'video_2'),
@@ -707,6 +732,8 @@ describe('causal DAG ordering and geometry edge cases', () => {
     const arranged = assertLayoutInvariants(doc)
     expect(arranged.slots.get('gen-a1')!.row).toBe(1)
     expect(arranged.slots.get('gen-b')!.row).toBe(1)
+    expect(arranged.slots.get('gen-b')!.column).toBeGreaterThan(arranged.slots.get('take-1-a1')!.column)
+    expect(arranged.slots.get('gen-a2')!.row).toBeGreaterThan(arranged.slots.get('gen-b')!.row)
     expect(arranged.slots.get('post-a')!.row).toBe(arranged.slots.get('post-b')!.row)
     expect(arranged.slots.get('cat1')!.row).toBe(arranged.slots.get('v1')!.row + 1)
     expect(arranged.slots.get('v3')!.row).toBe(arranged.slots.get('v1')!.row)

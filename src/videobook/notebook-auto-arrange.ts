@@ -57,6 +57,25 @@ export function planNotebookArrangement(
   return arranged
 }
 
+export interface NotebookGroupNotice {
+  message: string
+  failed: boolean
+}
+
+function headerCount(count: number): string {
+  return count === 1 ? '1 group header' : `${count} group headers`
+}
+
+export function notebookGroupNotice(changed: boolean, headers: unknown): NotebookGroupNotice {
+  const arranged = changed ? 'Grouped the board' : 'The board was already grouped'
+  const outcome = headers !== null && typeof headers === 'object' ? headers as Record<string, unknown> : {}
+  if (outcome.status === 'written' && typeof outcome.count === 'number') {
+    return { message: `${arranged} and wrote ${headerCount(outcome.count)}`, failed: false }
+  }
+  const reason = typeof outcome.reason === 'string' ? outcome.reason : 'no reason given'
+  return { message: `${arranged}, but the headers were not written: ${reason}`, failed: true }
+}
+
 export function revealNotebookArrangement(
   resolveTarget: () => NotebookAutoArrangeScrollTarget | null,
   scheduleFrame: FrameScheduler = (callback) => window.requestAnimationFrame(callback),

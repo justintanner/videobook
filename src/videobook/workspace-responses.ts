@@ -22,6 +22,7 @@ import type { ServerCommand } from '@/lib/command-registry'
 import { type ChatModelCatalog, asChatModelCatalog } from '@/videobook/chat-models'
 import { type GenerationModelMemory, type NotebookGenerationAction, asNotebookGenerationActions } from '@/videobook/notebook-generation-actions'
 import { parseProviderTaskStatus, type ProviderTaskStatus } from '../../server/src/provider-status-link'
+import { storedNotebookGroupHeaders, type NotebookGroupHeaders } from '../../server/src/notebook-group-facts'
 import type { CellAssetRevision } from '@/components/videobook/NotebookCellInspector'
 import {
   recordValue,
@@ -421,6 +422,7 @@ export type NotebookSnapshot = NotebookDocument & {
   generationSettingsMemory?: StickySettings
   generationProviderMemory?: Record<string, string>
   generationModelMemory?: GenerationModelMemory
+  groupHeaders?: NotebookGroupHeaders
 }
 
 export function asGenerationProviderMemory(value: unknown): Record<string, string> | null {
@@ -508,6 +510,9 @@ export function asNotebook(value: unknown): NotebookSnapshot | null {
       : {}),
     ...(recordValue(item.generation_model_memory)
       ? { generationModelMemory: parseGenerationModelMemory(recordValue(item.generation_model_memory)!) }
+      : {}),
+    ...(recordValue(item.group_headers)
+      ? { groupHeaders: storedNotebookGroupHeaders({ headers: item.group_headers }) }
       : {}),
     cells,
     edges,

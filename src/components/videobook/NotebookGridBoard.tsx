@@ -35,7 +35,7 @@ const ROW_BAND_EDGE = 10
 
 function rowBandStyle(row: number, cellHeight: number) {
   const width = notebookGrid.columnCount * notebookGrid.columnPitch - notebookGrid.gap
-  const y = notebookGrid.originY + row * (cellHeight + notebookGrid.gap) - ROW_BAND_EDGE
+  const y = notebookGrid.originY + row * (cellHeight + notebookGrid.rowGap) - ROW_BAND_EDGE
   return {
     width: width + ROW_BAND_SIDE * 2,
     height: cellHeight + ROW_BAND_EDGE * 2,
@@ -44,9 +44,9 @@ function rowBandStyle(row: number, cellHeight: number) {
 }
 
 function laneBandStyle(section: NotebookLaneSection, cellHeight: number) {
-  const rowPitch = cellHeight + notebookGrid.gap
+  const rowPitch = cellHeight + notebookGrid.rowGap
   const width = notebookGrid.columnCount * notebookGrid.columnPitch - notebookGrid.gap
-  const height = section.rowCount * rowPitch - notebookGrid.gap
+  const height = section.rowCount * rowPitch - notebookGrid.rowGap
   const x = notebookGrid.originX - LANE_BAND_INSET
   const y = notebookGrid.originY + section.startRow * rowPitch - LANE_BAND_INSET
   return {
@@ -142,7 +142,7 @@ export function NotebookGridBoard({
                 style={{
                   width: notebookGrid.cellWidth,
                   height: metrics.cellHeight,
-                  transform: `translate(${notebookGrid.originX + index * notebookGrid.columnPitch}px, ${notebookGrid.originY + row * (metrics.cellHeight + notebookGrid.gap)}px)`,
+                  transform: `translate(${notebookGrid.originX + index * notebookGrid.columnPitch}px, ${notebookGrid.originY + row * (metrics.cellHeight + notebookGrid.rowGap)}px)`,
                 }}
               >
                 <span className="notebook-grid-square-label">

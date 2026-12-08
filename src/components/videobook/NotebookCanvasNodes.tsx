@@ -61,7 +61,7 @@ import {
   CellContextMenuContext,
   cellContextMenuId,
   TimelineContext,
-  NotebookLinkTonesContext,
+  NotebookLinkBadgesContext,
 } from '@/components/videobook/notebook-canvas-context'
 import {
   useRef,
@@ -115,6 +115,7 @@ import {
 } from '@/videobook/output-generation'
 import { cellStateFlag, type CellStateFlag } from '@/videobook/cell-state-flag'
 import { NotebookTimeline } from '@/components/videobook/NotebookTimeline'
+import type { NotebookLinkBadge } from '@/videobook/notebook-link-groups'
 
 function CellIcon({ kind }: { kind: NotebookCellType }) {
   if (kind === 'video' || kind === 'generate_video' || kind === 'split_video') {
@@ -540,7 +541,7 @@ function titledModelChange(change: NotebookTakeChange, titleOf: (model: string) 
   return from && to ? { ...change, value: `${from} → ${to}` } : change
 }
 
-const noLinkTones: readonly string[] = []
+const noLinkBadges: readonly NotebookLinkBadge[] = []
 
 function firstAddress(routes: readonly NotebookRouteTag[] | undefined): string | null {
   return routes?.[0]?.address ?? null
@@ -561,7 +562,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
   const primaryCellId = useContext(PrimaryCellContext)
   const generationCatalog = useContext(GenerationCatalogContext)
   const contextMenu = useContext(CellContextMenuContext)
-  const linkTones = useContext(NotebookLinkTonesContext).get(id) ?? noLinkTones
+  const linkBadges = useContext(NotebookLinkBadgesContext).get(id) ?? noLinkBadges
   const updateNodeInternals = useUpdateNodeInternals()
   const primarySelected = selected && primaryCellId === id
   const mediaUrl = data.asset?.mediaUrl
@@ -861,7 +862,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
           flag={flagInHeader ? flag : null}
           version={versionedOutput ? { active: activeOutputVersion, total: outputVersions.length } : null}
           action={headerAction}
-          linkTones={linkTones}
+          linkBadges={linkBadges}
           menu={{
             hidden: Boolean(data.pending),
             expanded: contextMenu.openCellId === id,

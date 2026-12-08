@@ -123,6 +123,7 @@ export const DESTRUCTIVE_TOOL_OPERATIONS: Readonly<Record<string, readonly Reado
   edit_video: [],
   caption_video: [{ op: "update", resolve: "discard" }, { op: "render", output: "replace" }],
   video_graphics: [{ op: "delete_template" }, { op: "render", output: "replace" }],
+  relayout_notebook: [],
 };
 
 function confirmationRules(tool: ToolDef, schema: ActionInputSchema): ActionConfirmationRule[] | undefined {

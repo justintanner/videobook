@@ -1,94 +1,168 @@
-import type { NotebookDocument, NotebookGridSlot } from 'videobook-engine'
+import type { NotebookCell, NotebookDocument, NotebookGridSlot } from 'videobook-engine'
+import {
+  notebookGroupRuns,
+  type NotebookGroupActor,
+  type NotebookGroupHeaders,
+} from '../../server/src/notebook-group-facts'
+import { isNotebookGenerationCellType } from './notebook-cell-types'
 import { isNotebookTakeLink, notebookWires } from './notebook-wiring'
 
-export type NotebookLinkPattern = 'dots' | 'cross' | 'lines'
-
-export type NotebookLinkBorder = 'dotted' | 'dashed' | 'double'
-
 export type NotebookLinkEmphasis = 'rest' | 'lit' | 'faint'
-
-export type NotebookLinkEdgeStyle = 'solid' | 'dashed' | 'dotted'
 
 export interface NotebookLinkTone {
   hex: string
   rgb: string
+  ink: string
+}
+
+export interface NotebookLinkHeader {
+  who: NotebookGroupActor | null
+  what: string
+  when: number | null
+  why: string | null
 }
 
 export interface NotebookLinkGroup {
   id: string
-  members: readonly string[]
+  number: number
   tone: NotebookLinkTone
-  pattern: NotebookLinkPattern
-  border: NotebookLinkBorder
-  level: number
+  members: readonly string[]
+  related: readonly string[]
+  ran: boolean
+  header: NotebookLinkHeader
 }
 
-export interface NotebookLinkCardLook {
-  tint: string
-  edge: string
-  edgeStyle: NotebookLinkEdgeStyle
+export interface NotebookLinkBadge {
+  number: number
+  tone: NotebookLinkTone
+}
+
+interface GroupLinks {
+  takes: Map<string, string[]>
+  inputs: Map<string, string[]>
 }
 
 const notebookLinkTones: readonly NotebookLinkTone[] = [
-  { hex: '#63c7d8', rgb: '99, 199, 216' },
-  { hex: '#b794ff', rgb: '183, 148, 255' },
-  { hex: '#f4b740', rgb: '244, 183, 64' },
-  { hex: '#e58ac2', rgb: '229, 138, 194' },
+  { hex: '#63c7d8', rgb: '99, 199, 216', ink: '#a3e3ee' },
+  { hex: '#b794ff', rgb: '183, 148, 255', ink: '#d2bcff' },
+  { hex: '#f4b740', rgb: '244, 183, 64', ink: '#f7cb6e' },
+  { hex: '#e58ac2', rgb: '229, 138, 194', ink: '#f0b3d8' },
 ]
 
-const linkPatterns: readonly NotebookLinkPattern[] = ['dots', 'cross', 'lines']
+const fallbackWhat: Partial<Record<NotebookCell['type'], string>> = {
+  generate_video: 'Generated a video',
+  generate_image: 'Generated an image',
+  generate_audio: 'Generated audio',
+}
 
-const linkBorders: readonly NotebookLinkBorder[] = ['dotted', 'dashed', 'double']
+const WHY_EXCERPT = 60
 
-interface PlacedGroup {
-  members: ReadonlySet<string>
-  level: number
+function append(map: Map<string, string[]>, key: string, value: string): void {
+  const values = map.get(key) ?? []
+  if (!values.includes(value)) map.set(key, [...values, value])
+}
+
+function groupLinks(document: NotebookDocument, cells: ReadonlyMap<string, NotebookCell>): GroupLinks {
+  const takes = new Map<string, string[]>()
+  const inputs = new Map<string, string[]>()
+  for (const wire of notebookWires(document)) {
+    const source = cells.get(wire.source)
+    const target = cells.get(wire.target)
+    if (!source || !target) continue
+    if (isNotebookTakeLink(source, target, wire.targetInput)) append(takes, source.id, target.id)
+    else if (!wire.derived && isNotebookGenerationCellType(target.type)) append(inputs, target.id, source.id)
+  }
+  return { takes, inputs }
 }
 
 function compareSlots(left: NotebookGridSlot, right: NotebookGridSlot): number {
   return left.row - right.row || left.column - right.column
 }
 
-function groupMembers(document: NotebookDocument): Map<string, Set<string>> {
-  const cells = new Map(document.cells.map((cell) => [cell.id, cell]))
-  const groups = new Map<string, Set<string>>()
-  for (const wire of notebookWires(document)) {
-    const source = cells.get(wire.source)
-    const target = cells.get(wire.target)
-    if (!source || !target) continue
-    const owner = isNotebookTakeLink(source, target, wire.targetInput) ? source.id : target.id
-    const members = groups.get(owner) ?? new Set([owner])
-    members.add(source.id)
-    members.add(target.id)
-    groups.set(owner, members)
+function touches(left: NotebookGridSlot, right: NotebookGridSlot): boolean {
+  return Math.abs(left.row - right.row) + Math.abs(left.column - right.column) === 1
+}
+
+function frameMembers(
+  owned: readonly string[],
+  inputs: readonly string[],
+  cells: ReadonlyMap<string, NotebookCell>,
+  inside: (id: string) => boolean,
+): string[] {
+  const members = [...owned]
+  const pending = inputs.filter(inside)
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const id of [...pending]) {
+      const slot = cells.get(id)?.slot
+      if (!slot || !members.some((member) => {
+        const memberSlot = cells.get(member)?.slot
+        return memberSlot !== undefined && touches(slot, memberSlot)
+      })) continue
+      members.push(id)
+      pending.splice(pending.indexOf(id), 1)
+      grew = true
+    }
   }
-  return groups
+  return members
 }
 
-function freeLevel(members: ReadonlySet<string>, placed: readonly PlacedGroup[]): number {
-  const taken = new Set(placed
-    .filter((group) => [...members].some((id) => group.members.has(id)))
-    .map((group) => group.level))
-  let level = 0
-  while (taken.has(level)) level += 1
-  return level
+function promptExcerpt(prompt: string | undefined): string | null {
+  const text = prompt?.replace(/\s+/gu, ' ').trim()
+  if (!text) return null
+  return text.length > WHY_EXCERPT ? `${text.slice(0, WHY_EXCERPT - 1).trimEnd()}…` : text
 }
 
-export function notebookLinkGroups(document: NotebookDocument): NotebookLinkGroup[] {
-  const slots = new Map(document.cells.map((cell) => [cell.id, cell.slot]))
-  const bySlot = (left: string, right: string) => compareSlots(slots.get(left)!, slots.get(right)!)
-  const owners = [...groupMembers(document)].sort(([left], [right]) => bySlot(left, right))
-  const placed: PlacedGroup[] = []
-  return owners.map(([owner, members], index) => {
-    const level = freeLevel(members, placed)
-    placed.push({ members, level })
+function storyOrder(
+  owners: readonly NotebookCell[],
+  firstRunAt: (id: string) => string | null,
+): NotebookCell[] {
+  return [...owners].sort((left, right) => {
+    const leftTime = firstRunAt(left.id)
+    const rightTime = firstRunAt(right.id)
+    if (leftTime && rightTime && leftTime !== rightTime) return leftTime.localeCompare(rightTime)
+    if (leftTime && !rightTime) return -1
+    if (!leftTime && rightTime) return 1
+    return compareSlots(left.slot, right.slot)
+  })
+}
+
+export function notebookLinkGroups(
+  document: NotebookDocument,
+  headers: NotebookGroupHeaders = {},
+): NotebookLinkGroup[] {
+  const cells = new Map(document.cells.map((cell) => [cell.id, cell]))
+  const { takes, inputs } = groupLinks(document, cells)
+  const owners = document.cells.filter((cell) =>
+    isNotebookGenerationCellType(cell.type) && ((takes.get(cell.id)?.length ?? 0) > 0 || (inputs.get(cell.id)?.length ?? 0) > 0))
+  const runs = notebookGroupRuns(document, new Map(owners.map((owner) => [owner.id, takes.get(owner.id) ?? []])))
+  const takeOwner = new Map([...takes].flatMap(([owner, ids]) => ids.map((id) => [id, owner] as const)))
+  const uses = new Map<string, number>()
+  for (const owner of owners) {
+    for (const input of inputs.get(owner.id) ?? []) uses.set(input, (uses.get(input) ?? 0) + 1)
+  }
+  const exclusive = (id: string) => !takeOwner.has(id) && uses.get(id) === 1 && cells.get(id)?.type !== 'timeline'
+  return storyOrder(owners, (id) => runs.get(id)?.firstRunAt ?? null).map((owner, index) => {
+    const owned = [owner.id, ...(takes.get(owner.id) ?? [])]
+    const ownInputs = inputs.get(owner.id) ?? []
+    const members = frameMembers(owned, ownInputs, cells, exclusive)
+    const run = runs.get(owner.id)
+    const header = headers[owner.id]
+    const when = run?.firstRunAt ? Date.parse(run.firstRunAt) : Number.NaN
     return {
-      id: owner,
-      members: [...members].sort(bySlot),
+      id: owner.id,
+      number: index + 1,
       tone: notebookLinkTones[index % notebookLinkTones.length],
-      pattern: linkPatterns[index % linkPatterns.length],
-      border: linkBorders[index % linkBorders.length],
-      level,
+      members,
+      related: [...new Set([...members, ...ownInputs])],
+      ran: (takes.get(owner.id)?.length ?? 0) > 0,
+      header: {
+        who: run?.ranBy ?? header?.who ?? null,
+        what: header?.what ?? fallbackWhat[owner.type] ?? 'Generated',
+        when: Number.isFinite(when) ? when : null,
+        why: header?.why ?? promptExcerpt(owner.prompt),
+      },
     }
   })
 }
@@ -98,41 +172,19 @@ export function notebookLinkEmphasis(
   selectedCellId: string | null,
 ): NotebookLinkEmphasis {
   if (!selectedCellId) return 'rest'
-  return group.members.includes(selectedCellId) ? 'lit' : 'faint'
+  return group.related.includes(selectedCellId) ? 'lit' : 'faint'
 }
 
-function flatTint(group: NotebookLinkGroup, alpha: number): string {
-  const tone = `rgba(${group.tone.rgb}, ${alpha})`
-  return `linear-gradient(${tone}, ${tone})`
-}
-
-export function notebookLinkCardLook(
+export function notebookLinkBadges(
   groups: readonly NotebookLinkGroup[],
-  cellId: string,
-  selectedCellId: string | null,
-): NotebookLinkCardLook | null {
-  const active = groups.filter((group) => group.members.includes(cellId)
-    && notebookLinkEmphasis(group, selectedCellId) !== 'faint')
-  if (active.length === 0) return null
-  const lit = selectedCellId !== null
-  const tint = active.map((group) => flatTint(group, lit ? 0.08 : 0.055)).join(', ')
-  if (active.length > 1) {
-    return { tint, edge: `rgba(225, 255, 237, ${lit ? 0.28 : 0.16})`, edgeStyle: 'solid' }
-  }
-  const [group] = active
-  return {
-    tint,
-    edge: `rgba(${group.tone.rgb}, ${lit ? 0.4 : 0.24})`,
-    edgeStyle: group.border === 'double' ? 'solid' : group.border,
-  }
-}
-
-export function notebookLinkCellTones(
-  groups: readonly NotebookLinkGroup[],
-): ReadonlyMap<string, readonly string[]> {
-  const tones = new Map<string, string[]>()
+): ReadonlyMap<string, readonly NotebookLinkBadge[]> {
+  const badges = new Map<string, NotebookLinkBadge[]>()
   for (const group of groups) {
-    for (const member of group.members) tones.set(member, [...(tones.get(member) ?? []), group.tone.hex])
+    const members = new Set(group.members)
+    for (const id of group.related) {
+      if (members.has(id)) continue
+      badges.set(id, [...(badges.get(id) ?? []), { number: group.number, tone: group.tone }])
+    }
   }
-  return tones
+  return badges
 }

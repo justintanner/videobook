@@ -29,13 +29,15 @@ export const notebookGrid = {
   cellWidth: 240,
   cellHeight: 200,
   gap: 24,
+  rowGap: 56,
   columnPitch: 264,
-  rowPitch: 224,
+  rowPitch: 256,
   columnCount: NOTEBOOK_GRID_COLUMN_COUNT,
   maximumRowCount: NOTEBOOK_GRID_ROW_COUNT,
   minimumRowCount: 3,
   fitRowCount: 4,
   badgeClearance: 12,
+  headerClearance: 42,
   trailingRowCount: 1,
   detailZoomFloor: 0.5,
 } as const
@@ -67,7 +69,7 @@ export function notebookGridSlotKey(slot: NotebookGridSlot): string {
 
 export function notebookGridSlot(position: XYPosition, cellHeight: number = notebookGrid.cellHeight): NotebookGridSlot {
   return boundedSlot({
-    row: Math.round((position.y - notebookGrid.originY) / (cellHeight + notebookGrid.gap)),
+    row: Math.round((position.y - notebookGrid.originY) / (cellHeight + notebookGrid.rowGap)),
     column: Math.round(
       (position.x - notebookGrid.originX) / notebookGrid.columnPitch,
     ),
@@ -78,16 +80,16 @@ export function notebookGridPosition(slot: NotebookGridSlot, cellHeight: number 
   const bounded = boundedSlot(slot)
   return {
     x: notebookGrid.originX + bounded.column * notebookGrid.columnPitch,
-    y: notebookGrid.originY + bounded.row * (cellHeight + notebookGrid.gap),
+    y: notebookGrid.originY + bounded.row * (cellHeight + notebookGrid.rowGap),
   }
 }
 
 export function projectNotebookGridPosition(position: XYPosition, cellHeight: number): XYPosition {
-  return { x: position.x, y: position.y / notebookGrid.rowPitch * (cellHeight + notebookGrid.gap) }
+  return { x: position.x, y: position.y / notebookGrid.rowPitch * (cellHeight + notebookGrid.rowGap) }
 }
 
 export function unprojectNotebookGridPosition(position: XYPosition, cellHeight: number): XYPosition {
-  return { x: position.x, y: position.y / (cellHeight + notebookGrid.gap) * notebookGrid.rowPitch }
+  return { x: position.x, y: position.y / (cellHeight + notebookGrid.rowGap) * notebookGrid.rowPitch }
 }
 
 export function snapNotebookGridMove<T extends NotebookGridData>(
@@ -286,8 +288,8 @@ export function fitNotebookGridZoom(
 export function fitNotebookGridCellHeight(viewportHeight: number, zoom: number): number {
   if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return notebookGrid.cellHeight
   const scale = normalizeNotebookGridZoom(zoom)
-  const availableHeight = (viewportHeight - notebookGrid.badgeClearance * 2) / scale
-  const height = (availableHeight - (notebookGrid.fitRowCount - 1) * notebookGrid.gap)
+  const availableHeight = (viewportHeight - notebookGrid.badgeClearance * 2) / scale - notebookGrid.headerClearance
+  const height = (availableHeight - (notebookGrid.fitRowCount - 1) * notebookGrid.rowGap)
     / notebookGrid.fitRowCount
   const preferredHeight = Math.max(notebookGrid.cellHeight, 140 / scale)
   return Math.max(120 / scale, Math.min(preferredHeight, height))
@@ -300,7 +302,7 @@ function gridWidth(): number {
 }
 
 function rowPitchOnScreen(cellHeight: number, zoom: number): number {
-  return (cellHeight + notebookGrid.gap) * normalizeNotebookGridZoom(zoom)
+  return (cellHeight + notebookGrid.rowGap) * normalizeNotebookGridZoom(zoom)
 }
 
 function reservedRowCount(bottomReserve: number, zoom: number, cellHeight: number): number {
@@ -320,10 +322,14 @@ function fittingRowCount(viewportHeight: number, zoom: number, cellHeight: numbe
   return Math.max(
     notebookGrid.minimumRowCount,
     Math.ceil(
-      (target - notebookGrid.originY * 2 + notebookGrid.gap)
-      / (cellHeight + notebookGrid.gap),
+      (target - notebookGrid.originY * 2 + notebookGrid.rowGap)
+      / (cellHeight + notebookGrid.rowGap),
     ),
   )
+}
+
+export function notebookGridTopOffset(zoom: number): number {
+  return notebookGrid.badgeClearance + notebookGrid.headerClearance * normalizeNotebookGridZoom(zoom)
 }
 
 export function notebookGridFrameSize(
@@ -333,14 +339,14 @@ export function notebookGridFrameSize(
   const normalizedZoom = normalizeNotebookGridZoom(zoom)
   return {
     width: metrics.width * normalizedZoom,
-    height: metrics.height * normalizedZoom + notebookGrid.badgeClearance * 2,
+    height: (metrics.height + notebookGrid.headerClearance) * normalizedZoom + notebookGrid.badgeClearance * 2,
   }
 }
 
 export function notebookGridViewport(
   _metrics: NotebookGridMetrics,
   zoom: number,
-  y: number = notebookGrid.badgeClearance,
+  y: number = notebookGridTopOffset(zoom),
 ): { x: number; y: number; zoom: number } {
   return {
     x: 0,
@@ -365,7 +371,7 @@ export function notebookGridSquareAt(
   if (offsetX < 0 || offsetY < 0) return null
 
   const columnIndex = Math.floor(offsetX / notebookGrid.columnPitch)
-  const rowPitch = metrics.cellHeight + notebookGrid.gap
+  const rowPitch = metrics.cellHeight + notebookGrid.rowGap
   const row = Math.floor(offsetY / rowPitch)
   if (
     columnIndex < 0
@@ -402,7 +408,7 @@ export function notebookGridMetrics(
   const width = gridWidth()
   const height = notebookGrid.originY * 2
     + rowCount * cellHeight
-    + Math.max(0, rowCount - 1) * notebookGrid.gap
+    + Math.max(0, rowCount - 1) * notebookGrid.rowGap
   return {
     cellHeight,
     rowCount,

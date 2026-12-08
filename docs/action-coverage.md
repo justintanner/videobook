@@ -202,7 +202,7 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `tool.record_post_metrics` | `/record-post-metrics` |  | book | cell: post_cell_id | `record_post_metrics` | slash, launcher, cell-menu | dialog | none |
 | `tool.recover_asset` | `/recover-asset` |  | book | asset: asset_id | `recover_asset` | slash, launcher, cell-menu | dialog | none |
 | `tool.register_search_manifest` | `/register-search-manifest` |  | book | none | `register_search_manifest` | slash, launcher | dialog | none |
-| `tool.relayout_notebook` | `/relayout-notebook` |  | notebook | notebook: notebook_id | `relayout_notebook` | slash, launcher | dialog | none |
+| `tool.relayout_notebook` | `/relayout-notebook` |  | notebook | notebook: notebook_id | `relayout_notebook` | slash, launcher | dialog | generation (op=group); otherwise none |
 | `tool.release_search_reference` | `/release-search-reference` |  | global | none | `release_search_reference` | slash, launcher | dialog | none |
 | `tool.remove_sequence_track` | `/remove-sequence-track` |  | book | track: track_id | `remove_sequence_track` | slash, launcher | dialog | destructive |
 | `tool.remove_sound` | `/remove-sound` |  | book | asset: asset_id | `remove_sound` | slash, launcher, cell-menu | dialog | destructive |

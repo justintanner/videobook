@@ -45,6 +45,8 @@ import { cellInputParams, withInputParams } from "../generation-input-params.js"
 import type { NotebookRunAccepted } from "../notebook-run-enqueue.js";
 import { enqueueNotebookRun } from "../notebook-run-enqueue.js";
 import { jobIdForKey, queue, stopBookQueue } from "../queue.js";
+import { readNotebookGroupHeaders, type NotebookGroupHeaderOutcome } from "../notebook-group-headers.js";
+import type { RelayoutNotebookOp } from "../jobs/relayout-notebook.js";
 import { withMediaOutputLock } from "../media-output-path.js";
 import { failedDownloadForArtifact } from "../download-recovery.js";
 import {
@@ -787,6 +789,7 @@ function notebookPayload(
     cells: normalized.cells.map(cellPayload),
     posts: notebookPosts(engine, normalized),
     edges: normalized.edges,
+    group_headers: readNotebookGroupHeaders(engine, normalized.id),
     generation_settings_memory: readNotebookStickySettings(engine, normalized.id),
     generation_provider_memory: readGenerationProviderMemory(engine),
     generation_model_memory: readGenerationModelMemory(engine),
@@ -1760,13 +1763,14 @@ export function videobookDomainDefs(
     {
       name: "relayout_notebook",
       description:
-        "Arrange cells into top-to-bottom causal stages on the 8-column grid: active sources and prep media at the top, each generator anchored in column 1 with its takes left-to-right in chronological order (upstream producers strictly above downstream consumers) and its finish chains (subtitles, graphics, edits, copies, posts) directly underneath, then unlinked media, a dedicated bottom Notes row, and Timeline rows last. Migrates legacy inline generate_video / generate_image artifacts into output cells.",
+        "Arrange cells into top-to-bottom causal stages on the 8-column grid: active sources and prep media at the top, each generator anchored in column 1 with its takes left-to-right in chronological order (upstream producers strictly above downstream consumers) and its finish chains (subtitles, graphics, edits, copies, posts) directly underneath, then unlinked media, a dedicated bottom Notes row, and Timeline rows last. Migrates legacy inline generate_video / generate_image artifacts into output cells. op \"group\" (the Group button) also has the intelligence model write each generator group's one-line header (what happened and why), which spends OpenAI tokens.",
       scope: "book",
       recordsOwnActivity: true,
       schema: {
         ...bookSchema,
         notebook_id: z.string().uuid(),
         expected_revision: z.string().min(1).optional(),
+        op: z.enum(["arrange", "group"]).optional(),
       },
       handler: async (args) => {
         try {
@@ -1795,11 +1799,13 @@ export function videobookDomainDefs(
               slot: NotebookGridSlot;
               output_artifact_id: string | null;
             }>;
+            headers?: NotebookGroupHeaderOutcome;
           }>(jobId, {
             type: "relayout_notebook",
             bookId: String(args.book_id),
             notebookId,
             expectedRevision: args.expected_revision,
+            op: args.op as RelayoutNotebookOp | undefined,
           });
           return json(result);
         } catch (cause) {

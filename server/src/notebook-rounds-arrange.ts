@@ -118,6 +118,13 @@ function rowHasCells(board: Board, row: number): boolean {
   return false;
 }
 
+function lastTakenColumn(board: Board, row: number): number {
+  for (let column = LAST_COLUMN; column >= 0; column -= 1) {
+    if (!isFree(board, row, column)) return column;
+  }
+  return -1;
+}
+
 function firstFreeRow(board: Board, column: number, minRow: number): number {
   let row = minRow;
   while (board.postRows.has(row) || !isFree(board, row, column)) row += 1;
@@ -648,16 +655,6 @@ function placedDirectInputs(
   return (model.parents.get(cellId) ?? []).filter((id) => board.slots.has(id));
 }
 
-function minPlacedInputColumn(
-  board: Board,
-  model: NotebookRoundsModel,
-  stage: GeneratorRounds,
-): number {
-  const columns = placedDirectInputs(board, model, stage.generatorId)
-    .map((id) => board.slots.get(id)!.column);
-  return columns.length > 0 ? Math.min(...columns) : NOTEBOOK_GRID_COLUMN_COUNT;
-}
-
 function spanFitsOnRow(board: Board, row: number, column: number, width: number): boolean {
   if (board.postRows.has(row)) return false;
   if (column < 0 || column + width > NOTEBOOK_GRID_COLUMN_COUNT) return false;
@@ -816,11 +813,12 @@ function bestColumnOnRow(
   inputSlots: readonly NotebookGridSlot[],
   pulls: readonly DownstreamPull[],
   requireDirectContact: boolean,
+  minColumn = 0,
 ): StageColumnScore | null {
   const maxColumn = NOTEBOOK_GRID_COLUMN_COUNT - width;
   const anchor = stageAnchorColumn(board, document, model, stage, row, inputSlots, maxColumn);
   let best: StageColumnScore | null = null;
-  for (let column = 0; column <= maxColumn; column += 1) {
+  for (let column = minColumn; column <= maxColumn; column += 1) {
     if (!spanFitsOnRow(board, row, column, width)) continue;
     const score = scoreStageColumn(row, column, width, inputSlots, pulls, anchor);
     if (requireDirectContact && score.directContacts === 0) continue;
@@ -836,6 +834,7 @@ function placeGeneratorStage(
   stage: GeneratorRounds,
   sectionTop: number,
   bottom: number,
+  previousRow: number | null,
 ): { stageRow: number; stageBottom: number; bottom: number } {
   const takeCount = stage.takes.length;
   const inputIds = placedDirectInputs(board, model, stage.generatorId);
@@ -860,14 +859,12 @@ function placeGeneratorStage(
 
   let chosenRow = -1;
   let chosenColumn = 0;
-  for (let row = minRow; row < bottom; row += 1) {
-    if (board.postRows.has(row)) continue;
-    const occupied = rowHasCells(board, row);
-    const candidate = bestColumnOnRow(board, document, model, stage, row, width, inputSlots, pulls, occupied);
+  if (previousRow !== null && previousRow >= minRow && !board.postRows.has(previousRow)) {
+    const after = lastTakenColumn(board, previousRow) + 1;
+    const candidate = bestColumnOnRow(board, document, model, stage, previousRow, width, inputSlots, pulls, true, after);
     if (candidate !== null) {
-      chosenRow = row;
+      chosenRow = previousRow;
       chosenColumn = candidate.column;
-      break;
     }
   }
 
@@ -951,22 +948,16 @@ function placeStageGroup(
   sectionTop: number,
 ): number {
   if (stages.length === 0) return sectionTop;
-  const depths = [...new Set(stages.map((stage) => stage.stageDepth))].sort((left, right) => left - right);
   const deferredPosts: PendingPost[] = [];
   let bottom = sectionTop;
 
-  for (const depth of depths) {
-    const wave = stages
-      .filter((stage) => stage.stageDepth === depth)
-      .sort((left, right) =>
-        minPlacedInputColumn(board, model, left) - minPlacedInputColumn(board, model, right)
-        || left.stageIndex - right.stageIndex);
-    for (const stage of wave) {
-      const placed = placeGeneratorStage(board, document, model, stage, sectionTop, bottom);
-      bottom = placed.bottom;
-      const finishBottom = placeStageFinishes(board, model, stage, placed.stageBottom, deferredPosts);
-      bottom = Math.max(bottom, finishBottom);
-    }
+  let previousRow: number | null = null;
+  for (const stage of [...stages].sort((left, right) => left.stageIndex - right.stageIndex)) {
+    const placed = placeGeneratorStage(board, document, model, stage, sectionTop, bottom, previousRow);
+    previousRow = placed.stageRow;
+    bottom = placed.bottom;
+    const finishBottom = placeStageFinishes(board, model, stage, placed.stageBottom, deferredPosts);
+    bottom = Math.max(bottom, finishBottom);
   }
 
   const postTop = bottom;

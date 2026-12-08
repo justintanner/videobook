@@ -327,7 +327,7 @@ describe('notebook grid', () => {
       maxColumn: 7,
       centerX: 1044,
       width: 2088,
-      height: 2440,
+      height: 2760,
     })
     expect(notebookGridMetrics([], {
       viewportWidth: 2048,
@@ -335,13 +335,13 @@ describe('notebook grid', () => {
       zoom: 0.75,
     })).toEqual({
       cellHeight: 200,
-      rowCount: 6,
+      rowCount: 5,
       columnCount: 8,
       minColumn: 0,
       maxColumn: 7,
       centerX: 1044,
       width: 2088,
-      height: 1320,
+      height: 1224,
     })
     expect(notebookGridMetrics([]).rowCount).toBe(3)
     expect(notebookGridMetrics([{ row: 63, column: 7 }]).rowCount).toBe(64)
@@ -371,7 +371,7 @@ describe('notebook grid', () => {
       .toEqual({ row: NOTEBOOK_GRID_ROW_COUNT - 1, column: NOTEBOOK_GRID_COLUMN_COUNT - 1 })
     expect(notebookGridFrameSize(notebookGridMetrics([]), 1.5)).toEqual({
       width: 3132,
-      height: 996,
+      height: 1155,
     })
     expect(notebookGridViewport(metrics, 1.5, -40)).toEqual({
       x: 0,
@@ -414,7 +414,7 @@ describe('notebook grid', () => {
       const frame = notebookGridFrameSize(metrics, zoom)
       expect(frame.width).toBeCloseTo(width)
       expect(notebookGridViewport(metrics, zoom).zoom).toBe(zoom)
-      expect(frame.height).toBeCloseTo(metrics.height * zoom + 24)
+      expect(frame.height).toBeCloseTo((metrics.height + notebookGrid.headerClearance) * zoom + 24)
     }
     expect(fitNotebookGridZoom(1224) * notebookGrid.cellWidth).toBeCloseTo(140.69, 2)
     expect(fitNotebookGridZoom(2504) * notebookGrid.cellWidth).toBeCloseTo(287.82, 2)
@@ -424,14 +424,14 @@ describe('notebook grid', () => {
   })
 
   it('fits four rows independently of the full grid width and leaves room for badges', () => {
-    for (const [width, height] of [[1864, 720], [2504, 620], [2000, 600]]) {
+    for (const [width, height] of [[1864, 720], [2504, 820], [2000, 760]]) {
       const zoom = fitNotebookGridZoom(width!)
       const cellHeight = fitNotebookGridCellHeight(height!, zoom)
       const metrics = notebookGridMetrics([], { cellHeight, zoom, viewportHeight: height })
       const fourthRow = notebookGridPosition({ row: 3, column: 0 }, cellHeight)
       expect(notebookGridFrameSize(metrics, zoom).width).toBeCloseTo(width!)
-      expect((fourthRow.y + cellHeight) * zoom + 24).toBeCloseTo(height!)
-      expect(notebookGridViewport(metrics, zoom).y).toBe(12)
+      expect((fourthRow.y + cellHeight + notebookGrid.headerClearance) * zoom + 24).toBeCloseTo(height!)
+      expect(notebookGridViewport(metrics, zoom).y).toBeCloseTo(12 + notebookGrid.headerClearance * zoom)
     }
     expect(fitNotebookGridCellHeight(2000, 0.5)).toBe(280)
     expect(fitNotebookGridCellHeight(200, 1)).toBe(120)

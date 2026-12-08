@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import type { ComposerOutcome } from '@/components/videobook/CommandComposer'
 import type { NotebookTimelineProps } from '@/components/videobook/NotebookTimeline'
+import type { NotebookLinkBadge } from '@/videobook/notebook-link-groups'
 
 export type MediaSlotOperation = 'attach' | 'upload'
 
@@ -89,4 +90,4 @@ export type TimelineContextValue = Omit<NotebookTimelineProps, 'address' | 'onSe
 
 export const TimelineContext = createContext<TimelineContextValue | null>(null)
 
-export const NotebookLinkTonesContext = createContext<ReadonlyMap<string, readonly string[]>>(new Map())
+export const NotebookLinkBadgesContext = createContext<ReadonlyMap<string, readonly NotebookLinkBadge[]>>(new Map())

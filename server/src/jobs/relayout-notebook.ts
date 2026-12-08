@@ -5,25 +5,35 @@ import {
   relayoutNotebookDocument,
 } from "../notebook-relayout.js";
 import { withNotebookMutation } from "../notebook-mutations.js";
+import { groupNotebookHeaders } from "../notebook-group-headers.js";
+import { getApiKey } from "../api-key.js";
 import { registerJobHandler, resolveBookEngine } from "../queue.js";
+
+export type RelayoutNotebookOp = "arrange" | "group";
 
 interface RelayoutNotebookPayload {
   type: "relayout_notebook";
   bookId: string;
   notebookId: string;
   expectedRevision?: string;
+  op?: RelayoutNotebookOp;
 }
 
 export async function executeRelayoutNotebook(
   engine: Engine,
   payload: RelayoutNotebookPayload,
+  apiKey: string | null = getApiKey("OPENAI_API_KEY"),
 ) {
-  return await withNotebookMutation(payload.notebookId, async () => {
+  const arranged = await withNotebookMutation(payload.notebookId, async () => {
     if (payload.expectedRevision && payload.expectedRevision !== engine.head) {
       throw new Error(`Stale notebook revision: expected ${payload.expectedRevision}`);
     }
     return await relayoutNotebook(engine, payload);
   });
+  if (payload.op !== "group") return arranged;
+  const document = engine.notebooks.read(payload.notebookId);
+  if (!document.ok) throw new Error(document.error.message);
+  return { ...arranged, headers: await groupNotebookHeaders(engine, document.value, apiKey) };
 }
 
 async function relayoutNotebook(
@@ -88,6 +98,7 @@ export function registerRelayoutNotebookJob(_fs: Engine): void {
       ...(typeof payload.expectedRevision === "string"
         ? { expectedRevision: payload.expectedRevision }
         : {}),
+      ...(payload.op === "group" ? { op: "group" as const } : {}),
     });
   });
 }

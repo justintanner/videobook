@@ -8,14 +8,22 @@ export interface NotebookLinkRegionGrid {
   originY: number
   cellWidth: number
   cellHeight: number
-  gap: number
+  columnGap: number
+  rowGap: number
+}
+
+export interface NotebookLinkHeaderSpan {
+  row: number
+  firstColumn: number
+  lastColumn: number
+  height: number
 }
 
 export interface NotebookLinkRegionInput {
   members: readonly NotebookGridSlot[]
   blocked: readonly NotebookGridSlot[]
-  level: number
   grid: NotebookLinkRegionGrid
+  header: NotebookLinkHeaderSpan | null
 }
 
 export interface NotebookLinkRegionRect {
@@ -25,9 +33,19 @@ export interface NotebookLinkRegionRect {
   bottom: number
 }
 
+export interface NotebookLinkHeaderBox {
+  x: number
+  y: number
+  width: number
+  height: number
+  scale: number
+}
+
 export interface NotebookLinkRegion {
   group: NotebookLinkGroup
   path: string
+  band: string
+  header: NotebookLinkHeaderBox
 }
 
 interface RegionCell {
@@ -39,7 +57,6 @@ interface RegionCell {
 interface Frame {
   grid: NotebookLinkRegionGrid
   pad: number
-  lane: number
 }
 
 interface Tile {
@@ -74,12 +91,16 @@ type Direction = 'up' | 'down' | 'left' | 'right'
 
 type Links = Map<string, Set<Direction>>
 
+export const NOTEBOOK_LINK_REGION_PAD = 6
 const LANE_WIDTH = 5
 const BLOCKED_SIDE_COST = 4
 const SHARED_GUTTER_COST = 20
 const CONVEX_RADIUS = 12
 const CONCAVE_RADIUS = 5
-const MAX_LEVEL = 2
+const HEADER_HEIGHT = 26
+const HEADER_CARD_GAP = 6
+const HEADER_CLEARANCE = 8
+const HEADER_SIDE_INSET = 8
 
 const steps: ReadonlyArray<{ direction: Direction; row: number; column: number }> = [
   { direction: 'up', row: -1, column: 0 },
@@ -89,14 +110,6 @@ const steps: ReadonlyArray<{ direction: Direction; row: number; column: number }
 ]
 
 const opposite: Record<Direction, Direction> = { up: 'down', down: 'up', left: 'right', right: 'left' }
-
-export function notebookLinkRegionPad(level: number): number {
-  return 3 + 4 * Math.min(level, MAX_LEVEL)
-}
-
-function laneOffset(level: number): number {
-  return (Math.min(level, MAX_LEVEL) - 1) * (LANE_WIDTH + 1)
-}
 
 function tileKey(row: number, column: number): string {
   return `${row}:${column}`
@@ -120,21 +133,21 @@ function isCellTile(tile: Tile): boolean {
 }
 
 function columnLeft(frame: Frame, column: number): number {
-  return frame.grid.originX + column * (frame.grid.cellWidth + frame.grid.gap)
+  return frame.grid.originX + column * (frame.grid.cellWidth + frame.grid.columnGap)
 }
 
 function rowTop(frame: Frame, row: number): number {
-  return frame.grid.originY + row * (frame.grid.cellHeight + frame.grid.gap)
+  return frame.grid.originY + row * (frame.grid.cellHeight + frame.grid.rowGap)
 }
 
 function columnGap(frame: Frame, index: number): [number, number] {
   const right = columnLeft(frame, index)
-  return [right - frame.grid.gap, right]
+  return [right - frame.grid.columnGap, right]
 }
 
 function rowGap(frame: Frame, index: number): [number, number] {
   const bottom = rowTop(frame, index)
-  return [bottom - frame.grid.gap, bottom]
+  return [bottom - frame.grid.rowGap, bottom]
 }
 
 function memberRect(frame: Frame, tile: Tile): NotebookLinkRegionRect {
@@ -168,7 +181,7 @@ function laneRects(frame: Frame, tile: Tile, directions: ReadonlySet<Direction>)
   const half = LANE_WIDTH / 2
   if (isOdd(tile.row)) {
     const [gapLeft, gapRight] = columnGap(frame, tile.column / 2)
-    const middle = (gapLeft + gapRight) / 2 + frame.lane
+    const middle = (gapLeft + gapRight) / 2
     const top = rowTop(frame, (tile.row - 1) / 2)
     return [{
       left: directions.has('left') ? gapLeft : middle - half,
@@ -179,7 +192,7 @@ function laneRects(frame: Frame, tile: Tile, directions: ReadonlySet<Direction>)
   }
   if (isOdd(tile.column)) {
     const [gapTop, gapBottom] = rowGap(frame, tile.row / 2)
-    const middle = (gapTop + gapBottom) / 2 + frame.lane
+    const middle = (gapTop + gapBottom) / 2
     const left = columnLeft(frame, (tile.column - 1) / 2)
     return [{
       left,
@@ -195,8 +208,8 @@ function jointRects(frame: Frame, tile: Tile, directions: ReadonlySet<Direction>
   const half = LANE_WIDTH / 2
   const [gapLeft, gapRight] = columnGap(frame, tile.column / 2)
   const [gapTop, gapBottom] = rowGap(frame, tile.row / 2)
-  const middleX = (gapLeft + gapRight) / 2 + frame.lane
-  const middleY = (gapTop + gapBottom) / 2 + frame.lane
+  const middleX = (gapLeft + gapRight) / 2
+  const middleY = (gapTop + gapBottom) / 2
   const rects: NotebookLinkRegionRect[] = []
   if (directions.has('up') || directions.has('down')) {
     rects.push({
@@ -381,9 +394,19 @@ function connectMembers(
   return links
 }
 
+function headerRect(frame: Frame, header: NotebookLinkHeaderSpan): NotebookLinkRegionRect {
+  const top = rowTop(frame, header.row)
+  return {
+    left: columnLeft(frame, header.firstColumn) - frame.pad,
+    right: columnLeft(frame, header.lastColumn) + frame.grid.cellWidth + frame.pad,
+    top: top - HEADER_CARD_GAP - header.height,
+    bottom: top - frame.pad,
+  }
+}
+
 export function notebookLinkRegionRects(input: NotebookLinkRegionInput): NotebookLinkRegionRect[] {
   if (input.members.length === 0) return []
-  const frame: Frame = { grid: input.grid, pad: notebookLinkRegionPad(input.level), lane: laneOffset(input.level) }
+  const frame: Frame = { grid: input.grid, pad: NOTEBOOK_LINK_REGION_PAD }
   const members = new Set(input.members.map(slotTileKey))
   const blocked = new Set(input.blocked.map(slotTileKey).filter((key) => !members.has(key)))
   const fills = adjacencyFills(input.members)
@@ -392,6 +415,7 @@ export function notebookLinkRegionRects(input: NotebookLinkRegionInput): Noteboo
     ...[...members].map((key) => memberRect(frame, parseTile(key))),
     ...[...fills].map((key) => fillRect(frame, parseTile(key))),
     ...[...links].flatMap(([key, directions]) => laneRects(frame, parseTile(key), directions)),
+    ...(input.header ? [headerRect(frame, input.header)] : []),
   ]
 }
 
@@ -522,10 +546,60 @@ export function notebookLinkRegionPath(input: NotebookLinkRegionInput): string {
   return unionLoops(rects).map(roundedLoopPath).join(' ')
 }
 
+export function notebookLinkHeaderScale(detailScale: number): number {
+  const room = (notebookGrid.rowGap - HEADER_CARD_GAP - HEADER_CLEARANCE - NOTEBOOK_LINK_REGION_PAD) / HEADER_HEIGHT
+  const scale = Number.isFinite(detailScale) && detailScale > 0 ? detailScale : 1
+  return Math.min(scale, room)
+}
+
+function headerSpan(
+  ownerSlot: NotebookGridSlot,
+  memberSlots: readonly NotebookGridSlot[],
+  height: number,
+): NotebookLinkHeaderSpan {
+  const columns = new Set(memberSlots.filter((slot) => slot.row === ownerSlot.row).map((slot) => slot.column))
+  let firstColumn = ownerSlot.column
+  let lastColumn = ownerSlot.column
+  while (columns.has(firstColumn - 1)) firstColumn -= 1
+  while (columns.has(lastColumn + 1)) lastColumn += 1
+  return { row: ownerSlot.row, firstColumn, lastColumn, height }
+}
+
+function roundedTop(rect: NotebookLinkRegionRect, left: boolean, right: boolean): string {
+  const leftRadius = left ? CONVEX_RADIUS : 0
+  const rightRadius = right ? CONVEX_RADIUS : 0
+  return [
+    `M ${rounded(rect.left)} ${rounded(rect.bottom)}`,
+    `V ${rounded(rect.top + leftRadius)}`,
+    left ? `A ${leftRadius} ${leftRadius} 0 0 1 ${rounded(rect.left + leftRadius)} ${rounded(rect.top)}` : '',
+    `H ${rounded(rect.right - rightRadius)}`,
+    right ? `A ${rightRadius} ${rightRadius} 0 0 1 ${rounded(rect.right)} ${rounded(rect.top + rightRadius)}` : '',
+    `V ${rounded(rect.bottom)} Z`,
+  ].filter(Boolean).join(' ')
+}
+
+function headerBand(frame: Frame, span: NotebookLinkHeaderSpan, memberSlots: readonly NotebookGridSlot[]): string {
+  const above = new Set(memberSlots.filter((slot) => slot.row === span.row - 1).map((slot) => slot.column))
+  return roundedTop(headerRect(frame, span), !above.has(span.firstColumn), !above.has(span.lastColumn))
+}
+
+function headerBox(frame: Frame, span: NotebookLinkHeaderSpan, scale: number): NotebookLinkHeaderBox {
+  const top = rowTop(frame, span.row)
+  const left = columnLeft(frame, span.firstColumn)
+  return {
+    x: left - frame.pad + HEADER_SIDE_INSET,
+    y: top - HEADER_CARD_GAP - span.height,
+    width: columnLeft(frame, span.lastColumn) + frame.grid.cellWidth - left + 2 * (frame.pad - HEADER_SIDE_INSET),
+    height: span.height - frame.pad + HEADER_CARD_GAP,
+    scale,
+  }
+}
+
 export function notebookLinkRegions(
   groups: readonly NotebookLinkGroup[],
   cells: readonly RegionCell[],
   cellHeight: number,
+  detailScale = 1,
 ): NotebookLinkRegion[] {
   const footprints = new Map(cells.map((cell) => [cell.id, notebookCellOccupiedSlots(cell)]))
   const grid: NotebookLinkRegionGrid = {
@@ -533,15 +607,25 @@ export function notebookLinkRegions(
     originY: notebookGrid.originY,
     cellWidth: notebookGrid.cellWidth,
     cellHeight,
-    gap: notebookGrid.gap,
+    columnGap: notebookGrid.gap,
+    rowGap: notebookGrid.rowGap,
   }
+  const frame: Frame = { grid, pad: NOTEBOOK_LINK_REGION_PAD }
+  const scale = notebookLinkHeaderScale(detailScale)
   return groups.flatMap((group) => {
     const memberIds = new Set(group.members)
     const members = group.members.flatMap((id) => footprints.get(id) ?? [])
-    if (members.length === 0) return []
+    const owner = cells.find((cell) => cell.id === group.id)
+    if (members.length === 0 || !owner) return []
     const blocked = cells
       .filter((cell) => !memberIds.has(cell.id))
       .flatMap((cell) => footprints.get(cell.id) ?? [])
-    return [{ group, path: notebookLinkRegionPath({ members, blocked, level: group.level, grid }) }]
+    const span = headerSpan(owner.slot, members, HEADER_HEIGHT * scale)
+    return [{
+      group,
+      path: notebookLinkRegionPath({ members, blocked, grid, header: span }),
+      band: headerBand(frame, span, members),
+      header: headerBox(frame, span, scale),
+    }]
   })
 }

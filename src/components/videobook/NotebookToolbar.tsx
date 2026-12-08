@@ -1,4 +1,4 @@
-import { BrushCleaning, ImageIcon, Library, Video } from 'lucide-react'
+import { Group, ImageIcon, Library, Video } from 'lucide-react'
 import { NotebookCellAddMenu } from '@/components/videobook/NotebookCellAddMenu'
 import type { NotebookCellAddType } from '@/videobook/notebook-cell-add-menu'
 
@@ -54,14 +54,15 @@ export function NotebookToolbar({
         <div className="canvas-tool-group">
           <button
             type="button"
-            className="canvas-auto-arrange"
-            title="Arrange into stages: sources on top, each generator with its takes in a row, finishes under their take, the post below"
-            aria-label="Clean up notebook"
+            className="canvas-auto-arrange canvas-group"
+            title="Group with AI: arrange the board and write one header line for each group: who, what happened, when, and why"
+            aria-label="Group with AI"
             disabled={arrangeDisabled}
             onClick={() => void onArrange()}
           >
-            <BrushCleaning size={14} />
-            <span>Clean</span>
+            <Group size={14} />
+            <span>Group</span>
+            <span className="canvas-ai-tag" aria-hidden="true">AI</span>
           </button>
           <button
             type="button"
