@@ -415,8 +415,8 @@ describe("notebook take provenance, canonical prompts, and clean labels", () => 
     if (arranged.ok) {
       const slots = new Map(arranged.slots.map(({ id, row, column }) => [id, { row, column }]));
       expect(slots.get(trimCell.id)).toEqual({ row: 0, column: 0 });
-      expect(slots.get(charsheetCell.id)).toEqual({ row: 0, column: 1 });
-      expect(slots.get(twistCell.id)).toEqual({ row: 0, column: 2 });
+      expect(slots.get(twistCell.id)).toEqual({ row: 0, column: 1 });
+      expect(slots.get(charsheetCell.id)).toEqual({ row: 0, column: 2 });
       expect(slots.get(generator.id)).toEqual({ row: 1, column: 0 });
       expect(slots.get(take1.id)).toEqual({ row: 1, column: 1 });
       expect(slots.get(take2.id)).toEqual({ row: 1, column: 2 });
@@ -430,7 +430,7 @@ describe("notebook take provenance, canonical prompts, and clean labels", () => 
       expect([take1, take2, take3, take4].map((take) =>
         summaries.get(take.id)?.changes.map(({ label, value }) => `${label}: ${value}`))).toEqual([
         [`first run: ${P1}`],
-        ["prompt: + add a cliff hanger ending", "prompt: − but replace the cat", "image1: @a2 → @a3"],
+        ["prompt: + add a cliff hanger ending", "prompt: − but replace the cat", "image1: @a3 → @a2"],
         ["model: wan/3-0-video → minimax-h3 · R2V", "prompt: unchanged"],
         ["prompt: + rapping"],
       ]);

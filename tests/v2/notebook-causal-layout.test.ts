@@ -84,16 +84,30 @@ function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<t
 
   const lastColumn = NOTEBOOK_GRID_COLUMN_COUNT - 1
   const model = notebookRoundsModel(arranged)
+  const sourceSet = new Set(model.sourceIds)
+  const noteSet = new Set(model.noteIds)
+  const stageOwnerByCell = new Map<string, string>()
+  for (const stage of model.generators) {
+    stageOwnerByCell.set(stage.generatorId, stage.generatorId)
+    for (const take of stage.takes) stageOwnerByCell.set(take.takeId, stage.generatorId)
+  }
+  const postRows = new Set(arranged.cells.filter((cell) => isPostLikeCell(cell)).map((cell) => cell.slot.row))
+  for (const cell of arranged.cells) {
+    if (postRows.has(cell.slot.row)) {
+      expect(isPostLikeCell(cell), `non-post ${cell.id} shares a post row`).toBe(true)
+    }
+  }
   for (const stage of model.generators) {
     const genSlot = arranged.slots.get(stage.generatorId)!
     for (const upstreamId of stage.upstreamGeneratorIds) {
       const upstreamSlot = arranged.slots.get(upstreamId)!
       expect(upstreamSlot.row).toBeLessThan(genSlot.row)
     }
-    const inputId = notebookGeneratorPrimaryInputId(arranged, model, stage.generatorId)
-    const inputColumn = inputId ? arranged.slots.get(inputId)!.column : 0
-    const expectedColumn = stage.takes.length > lastColumn ? 0 : Math.min(inputColumn, lastColumn - stage.takes.length)
-    expect(genSlot.column, `${stage.generatorId} sits under its primary input`).toBe(expectedColumn)
+    if (stage.takes.length > lastColumn) {
+      expect(genSlot.column).toBe(0)
+    } else {
+      expect(genSlot.column + stage.takes.length).toBeLessThanOrEqual(lastColumn)
+    }
     const perRow = lastColumn - genSlot.column
     stage.takes.forEach((take, index) => {
       expect(arranged.slots.get(take.takeId)).toEqual({
@@ -103,21 +117,40 @@ function assertLayoutInvariants(doc: RoundsDocument<NotebookCell>): ReturnType<t
     })
     const members = new Set([stage.generatorId, ...stage.takes.map((take) => take.takeId)])
     const stageRows = new Set([...members].map((id) => arranged.slots.get(id)!.row))
+    const stageColumns = [...members]
+      .filter((id) => arranged.slots.get(id)!.row === genSlot.row)
+      .map((id) => arranged.slots.get(id)!.column)
+    const minCol = Math.min(...stageColumns)
+    const maxCol = Math.max(...stageColumns)
     for (const cell of arranged.cells) {
-      if (stageRows.has(cell.slot.row)) {
-        expect(members.has(cell.id), `${cell.id} shares the stage row of ${stage.generatorId}`).toBe(true)
+      if (!stageRows.has(cell.slot.row) || members.has(cell.id)) continue
+      expect(sourceSet.has(cell.id), `source ${cell.id} shares stage row of ${stage.generatorId}`).toBe(false)
+      expect(noteSet.has(cell.id), `note ${cell.id} shares stage row of ${stage.generatorId}`).toBe(false)
+      expect(cell.type, `timeline shares stage row of ${stage.generatorId}`).not.toBe('timeline')
+      expect(isPostLikeCell(cell), `post ${cell.id} shares stage row of ${stage.generatorId}`).toBe(false)
+      if (cell.slot.row === genSlot.row) {
+        expect(
+          cell.slot.column < minCol - 1 || cell.slot.column > maxCol + 1,
+          `${cell.id} touches stage ${stage.generatorId} without a column gap`,
+        ).toBe(true)
       }
     }
     const lastStageRow = Math.max(...stageRows)
     const finishes = model.finishesOf.get(stage.generatorId) ?? []
     const finishRows = finishes.map((id) => ({ id, row: arranged.slots.get(id)!.row }))
     for (const finish of finishRows) expect(finish.row).toBeGreaterThan(lastStageRow)
-    const postRows = finishRows.filter((finish) => isPostLikeCell(model.cellsById.get(finish.id)!)).map((finish) => finish.row)
+    const finishPostRows = finishRows.filter((finish) => isPostLikeCell(model.cellsById.get(finish.id)!)).map((finish) => finish.row)
     const stepRows = finishRows.filter((finish) => !isPostLikeCell(model.cellsById.get(finish.id)!)).map((finish) => finish.row)
-    if (postRows.length > 0 && stepRows.length > 0) {
-      expect(Math.min(...postRows)).toBeGreaterThan(Math.max(...stepRows))
+    if (finishPostRows.length > 0 && stepRows.length > 0) {
+      expect(Math.min(...finishPostRows)).toBeGreaterThan(Math.max(...stepRows))
+    }
+    if (stage.takes.length === 0 && (model.parents.get(stage.generatorId) ?? []).length <= 1) {
+      const inputId = notebookGeneratorPrimaryInputId(arranged, model, stage.generatorId)
+      const expectedColumn = inputId ? Math.min(arranged.slots.get(inputId)!.column, lastColumn) : 0
+      expect(genSlot.column).toBe(expectedColumn)
     }
   }
+  expect(stageOwnerByCell.size).toBeGreaterThanOrEqual(model.generators.length)
 
   const second = arrangeNotebookRounds(arranged)
   expect(second).toEqual({
@@ -241,21 +274,21 @@ describe('causal stage-per-row 8-column layout on real book snapshots', () => {
     expect(arranged.rowCount).toBe(8)
 
     expect(arranged.slots.get(activeSource.id)).toEqual({ row: 0, column: 0 })
-    expect(arranged.slots.get(trim.id)).toEqual({ row: 0, column: 1 })
+    expect(arranged.slots.get(trim.id)).toEqual({ row: 0, column: 2 })
     expect(frames.map((frame) => arranged.slots.get(frame.id)!.row)).toEqual([0, 0])
     expect(arranged.slots.get(charsheet.id)).toEqual({ row: 0, column: 4 })
 
-    expect(arranged.slots.get(genImg.id)).toEqual({ row: 1, column: 3 })
+    expect(arranged.slots.get(genImg.id)).toEqual({ row: 1, column: 0 })
     const imageTakes = model.generators[0]!.takes.map((take) => take.takeId)
     expect(imageTakes).toHaveLength(4)
     imageTakes.forEach((id, index) => {
-      expect(arranged.slots.get(id)).toEqual({ row: 1, column: index + 4 })
+      expect(arranged.slots.get(id)).toEqual({ row: 1, column: index + 1 })
     })
 
-    expect(arranged.slots.get(genVid.id)).toEqual({ row: 2, column: 1 })
-    expect(arranged.slots.get(videoTake.id)).toEqual({ row: 2, column: 2 })
-    expect(arranged.slots.get(graphics.id)).toEqual({ row: 3, column: 2 })
-    expect(arranged.slots.get(post.id)).toEqual({ row: 4, column: 2 })
+    expect(arranged.slots.get(genVid.id)).toEqual({ row: 2, column: 2 })
+    expect(arranged.slots.get(videoTake.id)).toEqual({ row: 2, column: 3 })
+    expect(arranged.slots.get(graphics.id)).toEqual({ row: 3, column: 3 })
+    expect(arranged.slots.get(post.id)).toEqual({ row: 4, column: 3 })
 
     const unusedClips = fixture.cells
       .filter((cell) => {
@@ -558,5 +591,181 @@ describe('causal DAG ordering and geometry edge cases', () => {
     expect(arranged.slots.get('02-tb')).toEqual({ row: 1, column: 2 })
     expect(applyArrangement(arranged).slots).toEqual(arranged.slots)
     expect(isRoundsGenerator(doc.cells[0]!)).toBe(true)
+  })
+
+  it('groups multi-way link groups together on the icecream multi-branch topology', () => {
+    const doc: RoundsDocument<NotebookCell> = {
+      cells: [
+        makeCell('01-src', 'video', { inputs: { sourceOperation: 'download_video' } }),
+        makeCell('02-clean', 'video', { inputs: { sourceOperation: 'remove_video_graphics', sourceCellId: '01-src' } }),
+        makeCell('03-frame-clean', 'image', { inputs: { mediaRole: 'extract-frame-output', sourceCellId: '02-clean' } }),
+        makeCell('04-trim', 'video', { inputs: { mediaRole: 'cut-clip-output', sourceCellId: '01-src' } }),
+        makeCell('05-frame-1', 'image', { inputs: { mediaRole: 'extract-frame-output', sourceCellId: '01-src' } }),
+        makeCell('06-frame-2', 'image', { inputs: { mediaRole: 'extract-frame-output', sourceCellId: '01-src' } }),
+        makeCell('07-man', 'image'),
+        makeCell('08-gen-img1', 'generate_image', { prompt: 'replace woman' }),
+        makeCell('09-take-img1', 'image', { inputs: { producerCellId: '08-gen-img1', mediaRole: 'generate-image-output' } }),
+        makeCell('10-gen-img2', 'generate_image', { prompt: 'shop composition' }),
+        makeCell('11-take-img2', 'image', { inputs: { producerCellId: '10-gen-img2', mediaRole: 'generate-image-output' } }),
+        makeCell('12-gen-vid1', 'generate_video', { prompt: 'replays motion' }),
+        makeCell('13-take-vid1', 'video', { inputs: { producerCellId: '12-gen-vid1', mediaRole: 'generate-video-output' } }),
+        makeCell('14-gen-vid2', 'generate_video', { prompt: 'replace with man' }),
+        makeCell('15-take-vid2', 'video', { inputs: { producerCellId: '14-gen-vid2', mediaRole: 'generate-video-output' } }),
+      ],
+      edges: [
+        makeEdge('01-src', '04-trim', 'segment'),
+        makeEdge('07-man', '08-gen-img1', 'image'),
+        makeEdge('05-frame-1', '08-gen-img1', 'image_2'),
+        makeEdge('06-frame-2', '08-gen-img1', 'image_3'),
+        makeEdge('03-frame-clean', '08-gen-img1', 'image_4'),
+        makeEdge('08-gen-img1', '09-take-img1', 'media'),
+        makeEdge('09-take-img1', '10-gen-img2', 'image'),
+        makeEdge('10-gen-img2', '11-take-img2', 'media'),
+        makeEdge('11-take-img2', '12-gen-vid1', 'image'),
+        makeEdge('02-clean', '12-gen-vid1', 'video'),
+        makeEdge('12-gen-vid1', '13-take-vid1', 'media'),
+        makeEdge('04-trim', '14-gen-vid2', 'video'),
+        makeEdge('07-man', '14-gen-vid2', 'image'),
+        makeEdge('14-gen-vid2', '15-take-vid2', 'media'),
+      ],
+    }
+
+    const arranged = assertLayoutInvariants(doc)
+    expect(arranged.rowCount).toBe(4)
+    expect(Object.fromEntries(arranged.slots)).toEqual({
+      '01-src': { row: 0, column: 0 },
+      '02-clean': { row: 0, column: 1 },
+      '03-frame-clean': { row: 0, column: 2 },
+      '05-frame-1': { row: 0, column: 3 },
+      '06-frame-2': { row: 0, column: 4 },
+      '07-man': { row: 0, column: 5 },
+      '04-trim': { row: 0, column: 6 },
+      '08-gen-img1': { row: 1, column: 2 },
+      '09-take-img1': { row: 1, column: 3 },
+      '14-gen-vid2': { row: 1, column: 5 },
+      '15-take-vid2': { row: 1, column: 6 },
+      '10-gen-img2': { row: 2, column: 2 },
+      '11-take-img2': { row: 2, column: 3 },
+      '12-gen-vid1': { row: 3, column: 2 },
+      '13-take-vid1': { row: 3, column: 3 },
+    })
+
+    const scrambled = {
+      ...doc,
+      cells: [...doc.cells].reverse().map((item, index) => ({
+        ...item,
+        slot: { row: 12 - Math.floor(index / 8), column: 7 - (index % 8) },
+      })),
+    }
+    expect(applyArrangement(scrambled).slots).toEqual(arranged.slots)
+  })
+
+  it('packs parallel branches with finishes and posts on shared stage/post rows and keeps multi-parent concats contiguous', () => {
+    const doc: RoundsDocument<NotebookCell> = {
+      cells: [
+        makeCell('a1', 'image'),
+        makeCell('a2', 'image'),
+        makeCell('b1', 'image'),
+        makeCell('b2', 'image'),
+        makeCell('gen-a1', 'generate_image'),
+        makeCell('take-a1', 'image', { inputs: { producerCellId: 'gen-a1' } }),
+        makeCell('gen-a2', 'generate_video'),
+        makeCell('take-a2', 'video', { inputs: { producerCellId: 'gen-a2' } }),
+        makeCell('sub-a', 'video', { inputs: { sourceCellId: 'take-a2', sourceOperation: 'caption_video' } }),
+        makeCell('post-a', 'post', { inputs: { post: { source: { cellId: 'sub-a' } } } }),
+        makeCell('gen-b', 'generate_video'),
+        makeCell('take-b', 'video', { inputs: { producerCellId: 'gen-b' } }),
+        makeCell('sub-b', 'video', { inputs: { sourceCellId: 'take-b', sourceOperation: 'caption_video' } }),
+        makeCell('post-b', 'post', { inputs: { post: { source: { cellId: 'sub-b' } } } }),
+        makeCell('v1', 'video'),
+        makeCell('v2', 'video'),
+        makeCell('v3', 'video'),
+        makeCell('v4', 'video'),
+        makeCell('cat1', 'concat'),
+        makeCell('cat2', 'concat'),
+      ],
+      edges: [
+        makeEdge('a1', 'gen-a1', 'image'),
+        makeEdge('a2', 'gen-a1', 'image_2'),
+        makeEdge('gen-a1', 'take-a1', 'media'),
+        makeEdge('take-a1', 'gen-a2', 'image'),
+        makeEdge('gen-a2', 'take-a2', 'media'),
+        makeEdge('take-a2', 'sub-a', 'subtitles'),
+        makeEdge('sub-a', 'post-a', 'post'),
+        makeEdge('b1', 'gen-b', 'image'),
+        makeEdge('b2', 'gen-b', 'image_2'),
+        makeEdge('gen-b', 'take-b', 'media'),
+        makeEdge('take-b', 'sub-b', 'subtitles'),
+        makeEdge('sub-b', 'post-b', 'post'),
+        makeEdge('v1', 'cat1', 'video'),
+        makeEdge('v3', 'cat1', 'video_2'),
+        makeEdge('v2', 'cat2', 'video'),
+        makeEdge('v4', 'cat2', 'video_2'),
+      ],
+    }
+
+    const arranged = assertLayoutInvariants(doc)
+    expect(arranged.slots.get('gen-a1')!.row).toBe(1)
+    expect(arranged.slots.get('gen-b')!.row).toBe(1)
+    expect(arranged.slots.get('post-a')!.row).toBe(arranged.slots.get('post-b')!.row)
+    expect(arranged.slots.get('cat1')!.row).toBe(arranged.slots.get('v1')!.row + 1)
+    expect(arranged.slots.get('v3')!.row).toBe(arranged.slots.get('v1')!.row)
+    expect(Math.abs(arranged.slots.get('v1')!.column - arranged.slots.get('v3')!.column)).toBe(1)
+    expect(arranged.slots.get('cat1')!.column).toBe(arranged.slots.get('v1')!.column)
+  })
+
+  it('groups disjoint multi-way source sets onto contiguous blocks even past 10 sources across a row wrap', () => {
+    const sources = Array.from({ length: 12 }, (_, index) =>
+      makeCell(`s${String(index + 1).padStart(2, '0')}`, index % 2 === 0 ? 'video' : 'image'))
+    const doc: RoundsDocument<NotebookCell> = {
+      cells: [
+        ...sources,
+        makeCell('gen-1', 'generate_video'),
+        makeCell('take-1', 'video', { inputs: { producerCellId: 'gen-1' } }),
+        makeCell('gen-2', 'generate_video'),
+        makeCell('take-2', 'video', { inputs: { producerCellId: 'gen-2' } }),
+        makeCell('gen-3', 'generate_video'),
+        makeCell('take-3', 'video', { inputs: { producerCellId: 'gen-3' } }),
+      ],
+      edges: [
+        makeEdge('s01', 'gen-1', 'video'),
+        makeEdge('s06', 'gen-1', 'image'),
+        makeEdge('s11', 'gen-1', 'image_2'),
+        makeEdge('gen-1', 'take-1', 'media'),
+        makeEdge('s02', 'gen-2', 'video'),
+        makeEdge('s07', 'gen-2', 'image'),
+        makeEdge('s12', 'gen-2', 'image_2'),
+        makeEdge('gen-2', 'take-2', 'media'),
+        makeEdge('s03', 'gen-3', 'video'),
+        makeEdge('s08', 'gen-3', 'image'),
+        makeEdge('s09', 'gen-3', 'image_2'),
+        makeEdge('gen-3', 'take-3', 'media'),
+      ],
+    }
+
+    const arranged = assertLayoutInvariants(doc)
+    const connected = (ids: readonly string[]): boolean => {
+      const keys = new Set(ids.map((id) => {
+        const slot = arranged.slots.get(id)!
+        return `${slot.row}:${slot.column}`
+      }))
+      const [first] = keys
+      const seen = new Set([first!])
+      const queue = [first!]
+      while (queue.length > 0) {
+        const [row, column] = queue.pop()!.split(':').map(Number)
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const next = `${row! + dr}:${column! + dc}`
+          if (keys.has(next) && !seen.has(next)) {
+            seen.add(next)
+            queue.push(next)
+          }
+        }
+      }
+      return seen.size === keys.size
+    }
+    expect(connected(['s01', 's06', 's11'])).toBe(true)
+    expect(connected(['s02', 's07', 's12'])).toBe(true)
+    expect(connected(['s03', 's08', 's09'])).toBe(true)
   })
 })

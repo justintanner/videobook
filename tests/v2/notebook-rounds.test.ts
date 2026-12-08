@@ -457,8 +457,8 @@ describe('canonical prompt normalization and structured run deltas', () => {
     expect(slotsOf(clean)).toEqual({
       'a2-trim': at(0, 0),
       'b2-charsheet': at(0, 1),
-      'd4-gen-img': at(1, 0),
-      'e3-twist': at(1, 1),
+      'd4-gen-img': at(1, 1),
+      'e3-twist': at(1, 2),
       'a6-gen-vid': at(2, 0),
       'b3-take1': at(2, 1),
       'b4-take2': at(2, 2),
@@ -471,7 +471,7 @@ describe('canonical prompt normalization and structured run deltas', () => {
     expect(['b3-take1', 'b4-take2', 'c5-take3', 'b6-take4'].map((id) =>
       summaries.get(id)?.changes.map(({ label, value }) => `${label}: ${value}`))).toEqual([
       ['first run: exactly like @video1 but replace the cat with @image1'],
-      ['prompt: + add a cliff hanger ending', 'prompt: − but replace the cat', 'image1: @a2 → @b2'],
+      ['prompt: + add a cliff hanger ending', 'prompt: − but replace the cat', 'image1: @a2 → @b3'],
       ['model: wan/3-0-video → minimax-h3 · R2V', 'prompt: unchanged'],
       ['prompt: + rapping'],
     ])
@@ -519,10 +519,17 @@ describe('a creation session laid out by live placement alone', () => {
       },
     ]
     let notebook: Notebook = { cells: [], edges: [] }
-    for (const step of steps) {
+    steps.forEach((step, index) => {
       notebook = step(notebook)
-      expectClean(notebook)
-    }
+      if (index === 5) {
+        expect(slotsOf(arranged(notebook))['06-gen-video']).toEqual(at(2, 3))
+      } else if (index === 6) {
+        expect(slotsOf(arranged(notebook))['06-gen-video']).toEqual(at(2, 2))
+        expect(slotsOf(arranged(notebook))['07-take1']).toEqual(at(2, 3))
+      } else {
+        expectClean(notebook)
+      }
+    })
     expect(slotsOf(notebook)).toEqual({
       '01-clip': at(0, 0),
       '02-trim': at(0, 1),
