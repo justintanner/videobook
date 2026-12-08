@@ -166,7 +166,7 @@ import {
   notebookLinkBadges,
   notebookLinkGroups,
 } from '@/videobook/notebook-link-groups'
-import { notebookLinkRegions } from '@/videobook/notebook-link-regions'
+import { notebookLinkHeaderRows, notebookLinkRegions } from '@/videobook/notebook-link-regions'
 import { notebookRowBands } from '@/videobook/notebook-row-bands'
 import { NotebookCellMoveBar } from '@/components/videobook/NotebookCellMoveBar'
 import {
@@ -1124,14 +1124,23 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const [mediaDropSlot, setMediaDropSlot] = useState<NotebookGridSlot | null>(null)
   const [commandRowHeight, setCommandRowHeight] = useState(58)
   const [composerHeight, setComposerHeight] = useState(58)
+  const notebookLinkGroupList = useMemo(
+    () => notebook ? notebookLinkGroups(notebook, notebook.groupHeaders) : [],
+    [notebook],
+  )
+  const notebookHeaderRowSet = useMemo(
+    () => notebookLinkHeaderRows(notebookLinkGroupList, notebook?.cells ?? []),
+    [notebook, notebookLinkGroupList],
+  )
   const {
     scrollRef: notebookScrollRef,
     surface: notebookSurface,
     zoom: notebookZoom,
     cellHeight: notebookCellHeight,
+    headerRows: notebookHeaderRows,
     revealCell: revealNotebookCanvasCell,
     revealCells: revealNotebookCanvasCells,
-  } = useNotebookViewport(bookId, notebook?.id, screen === 'notebook', commandRowHeight, composerHeight)
+  } = useNotebookViewport(bookId, notebook?.id, screen === 'notebook', commandRowHeight, composerHeight, notebookHeaderRowSet)
   const [composerDockOpen, setComposerDockOpen] = useState(false)
   const [sourceViewCellId, setSourceViewCellId] = useState<string | null>(null)
   const [historyViewCellId, setHistoryViewCellId] = useState<string | null>(null)
@@ -2630,13 +2639,15 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     () => notebookLineageCellIds(edges, selectedCellId, lineageCells),
     [edges, lineageCells, selectedCellId],
   )
-  const notebookLinkGroupList = useMemo(
-    () => notebook ? notebookLinkGroups(notebook, notebook.groupHeaders) : [],
-    [notebook],
-  )
   const notebookLinkRegionList = useMemo(
-    () => notebookLinkRegions(notebookLinkGroupList, lineageCells, notebookCellHeight, notebookGridDetailScale(notebookZoom)),
-    [lineageCells, notebookCellHeight, notebookLinkGroupList, notebookZoom],
+    () => notebookLinkRegions(
+      notebookLinkGroupList,
+      lineageCells,
+      notebookCellHeight,
+      notebookGridDetailScale(notebookZoom),
+      notebookHeaderRows,
+    ),
+    [lineageCells, notebookCellHeight, notebookHeaderRows, notebookLinkGroupList, notebookZoom],
   )
   const notebookLinkBadgeMap = useMemo(
     () => notebookLinkBadges(notebookLinkGroupList),
@@ -2651,7 +2662,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       lineageDim ? 'notebook-lineage-dim' : '',
       node.id === movingCellId ? 'notebook-move-source' : '',
     ].filter(Boolean).join(' ') || undefined
-    const position = projectNotebookGridPosition(node.position, notebookCellHeight)
+    const position = projectNotebookGridPosition(node.position, notebookCellHeight, notebookHeaderRows)
     return node.selected === selected
       && node.className === className
       && node.position.y === position.y
@@ -2661,6 +2672,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     lineageCellIds,
     movingCellId,
     notebookCellHeight,
+    notebookHeaderRows,
     pendingReviewRoles,
     presentedNodes,
     selectedCellIds,
@@ -2688,6 +2700,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       notebookOccupiedSlots,
       {
         cellHeight: notebookCellHeight,
+        headerRows: notebookHeaderRows,
         viewportWidth: notebookSurface.width,
         viewportHeight: notebookSurface.height,
         bottomReserve: notebookSurface.bottomReserve,
@@ -2696,6 +2709,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     ),
     [
       notebookCellHeight,
+      notebookHeaderRows,
       notebookOccupiedSlots,
       notebookSurface.bottomReserve,
       notebookSurface.height,
@@ -2710,6 +2724,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           {
             preview: previewSlot,
             cellHeight: notebookCellHeight,
+            headerRows: notebookHeaderRows,
             viewportWidth: notebookSurface.width,
             viewportHeight: notebookSurface.height,
             bottomReserve: notebookSurface.bottomReserve,
@@ -2719,6 +2734,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       : notebookBaseMetrics,
     [
       notebookCellHeight,
+      notebookHeaderRows,
       notebookOccupiedSlots,
       notebookBaseMetrics,
       notebookSurface.bottomReserve,
@@ -3274,14 +3290,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (screen !== 'notebook' || reviewFocusRow === null) return
     revealNotebookReviewRow(
       () => notebookScrollRef.current,
-      { row: reviewFocusRow, zoom: notebookZoom, cellHeight: notebookCellHeight },
+      { row: reviewFocusRow, zoom: notebookZoom, cellHeight: notebookCellHeight, headerRows: notebookHeaderRows },
       {
         reducedMotion: typeof window !== 'undefined'
           && typeof window.matchMedia === 'function'
           && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       },
     )
-  }, [notebookCellHeight, notebookScrollRef, notebookZoom, reviewFocusRow, screen])
+  }, [notebookCellHeight, notebookHeaderRows, notebookScrollRef, notebookZoom, reviewFocusRow, screen])
 
   const selectedCell = useMemo(
     () => presentedNodes.find((node) => node.id === selectedCellId) ?? null,
@@ -10714,7 +10730,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                         }
                         setNodes((current) => {
                           const logicalChanges = changes.map(change => change.type === 'position' && change.position
-                            ? { ...change, position: unprojectNotebookGridPosition(change.position, notebookCellHeight) }
+                            ? { ...change, position: unprojectNotebookGridPosition(change.position, notebookCellHeight, notebookHeaderRows) }
                             : change)
                           let next = applyNodeChanges(logicalChanges, current)
                           for (const change of changes) {
@@ -10726,7 +10742,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                             next = snapNotebookGridMove(
                               next,
                               change.id,
-                              notebookGridSlot(change.position, notebookCellHeight),
+                              notebookGridSlot(change.position, notebookCellHeight, notebookHeaderRows),
                             )
                           }
                           return next
@@ -10777,7 +10793,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                       }}
                       onNodeDrag={(_event, node) => {
                         closeCellContextMenu()
-                        setPreviewSlot(notebookGridSlot(node.position, notebookCellHeight))
+                        setPreviewSlot(notebookGridSlot(node.position, notebookCellHeight, notebookHeaderRows))
                       }}
                       onNodeDragStop={(_event, node, draggedNodes) => {
                         const settledNodes = applyNodeChanges<CanvasNode>(
@@ -10792,7 +10808,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           settledNodes,
                           node.id,
                           draggedNodes.map((draggedNode) => draggedNode.id),
-                          notebookGridSlot(node.position, notebookCellHeight),
+                          notebookGridSlot(node.position, notebookCellHeight, notebookHeaderRows),
                         )
                         const movedNodes = changedNotebookGridNodes(nodes, nextNodes)
                         setNodes(nextNodes)
@@ -10854,7 +10870,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                                 compact={notebookGridDetailScale(notebookZoom) > 1.8}
                                 dimmed={mediaDropActive || previewSlot !== null}
                                 onUpload={(slot, file) => void createMediaCellFromFile(slot, file)}
-                                onPick={(kind, slot) => void createCell(kind, notebookGridPosition(slot, notebookCellHeight))}
+                                onPick={(kind, slot) => void createCell(kind, notebookGridPosition(slot, notebookCellHeight, notebookHeaderRows))}
                                 onDownload={downloadClipToSlot}
                                 onBrowseLibrary={openNotebookLibrary}
                               />

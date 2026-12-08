@@ -110,8 +110,8 @@ function CellLinkBadges({ badges }: { badges: readonly NotebookLinkBadge[] }) {
     <span
       className="cell-link-badges"
       role="img"
-      aria-label={badges.length === 1 ? `Feeds group ${numbers}` : `Feeds groups ${numbers}`}
-      title={badges.length === 1 ? `Feeds group ${numbers}` : `Feeds groups ${numbers}`}
+      aria-label={badges.length === 1 ? `Linked to group ${numbers}` : `Linked to groups ${numbers}`}
+      title={badges.length === 1 ? `Linked to group ${numbers}` : `Linked to groups ${numbers}`}
     >
       {badges.map((badge) => (
         <span key={badge.number} style={{ background: badge.tone.hex }}>{badge.number}</span>

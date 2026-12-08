@@ -1,6 +1,6 @@
 import type { NotebookGridSlot } from 'videobook-engine'
 import { notebookCellOccupiedSlots } from 'videobook-engine/notebook-grid'
-import { notebookGrid } from './notebook-grid'
+import { notebookGrid, type NotebookHeaderRows } from './notebook-grid'
 import type { NotebookLinkGroup } from './notebook-link-groups'
 
 export interface NotebookLinkRegionGrid {
@@ -10,6 +10,7 @@ export interface NotebookLinkRegionGrid {
   cellHeight: number
   columnGap: number
   rowGap: number
+  headerRows?: NotebookHeaderRows
 }
 
 export interface NotebookLinkHeaderSpan {
@@ -99,7 +100,7 @@ const CONVEX_RADIUS = 12
 const CONCAVE_RADIUS = 5
 const HEADER_HEIGHT = 26
 const HEADER_CARD_GAP = 6
-const HEADER_CLEARANCE = 8
+const HEADER_CLEARANCE = 4
 const HEADER_SIDE_INSET = 8
 
 const steps: ReadonlyArray<{ direction: Direction; row: number; column: number }> = [
@@ -136,8 +137,24 @@ function columnLeft(frame: Frame, column: number): number {
   return frame.grid.originX + column * (frame.grid.cellWidth + frame.grid.columnGap)
 }
 
+function headerRoom(frame: Frame, row: number, gap: number): number {
+  return row === 0 ? gap : gap - frame.grid.rowGap
+}
+
 function rowTop(frame: Frame, row: number): number {
-  return frame.grid.originY + row * (frame.grid.cellHeight + frame.grid.rowGap)
+  const top = frame.grid.originY + row * (frame.grid.cellHeight + frame.grid.rowGap)
+  const headerRows = frame.grid.headerRows
+  if (!headerRows) return top
+  let room = 0
+  for (const headerRow of headerRows.rows) {
+    if (headerRow >= 0 && headerRow <= row) room += headerRoom(frame, headerRow, headerRows.gap)
+  }
+  return top + room
+}
+
+function gapAbove(frame: Frame, row: number): number {
+  const headerRows = frame.grid.headerRows
+  return headerRows?.rows.has(row) ? headerRows.gap : frame.grid.rowGap
 }
 
 function columnGap(frame: Frame, index: number): [number, number] {
@@ -147,7 +164,7 @@ function columnGap(frame: Frame, index: number): [number, number] {
 
 function rowGap(frame: Frame, index: number): [number, number] {
   const bottom = rowTop(frame, index)
-  return [bottom - frame.grid.rowGap, bottom]
+  return [bottom - gapAbove(frame, index), bottom]
 }
 
 function memberRect(frame: Frame, tile: Tile): NotebookLinkRegionRect {
@@ -547,7 +564,7 @@ export function notebookLinkRegionPath(input: NotebookLinkRegionInput): string {
 }
 
 export function notebookLinkHeaderScale(detailScale: number): number {
-  const room = (notebookGrid.rowGap - HEADER_CARD_GAP - HEADER_CLEARANCE - NOTEBOOK_LINK_REGION_PAD) / HEADER_HEIGHT
+  const room = (notebookGrid.headerRowGap - HEADER_CARD_GAP - HEADER_CLEARANCE - NOTEBOOK_LINK_REGION_PAD) / HEADER_HEIGHT
   const scale = Number.isFinite(detailScale) && detailScale > 0 ? detailScale : 1
   return Math.min(scale, room)
 }
@@ -595,11 +612,28 @@ function headerBox(frame: Frame, span: NotebookLinkHeaderSpan, scale: number): N
   }
 }
 
+export function notebookLinkHeaderGap(detailScale: number): number {
+  const header = HEADER_HEIGHT * notebookLinkHeaderScale(detailScale)
+  return Math.max(notebookGrid.rowGap, header + HEADER_CARD_GAP + HEADER_CLEARANCE + NOTEBOOK_LINK_REGION_PAD)
+}
+
+export function notebookLinkHeaderRows(
+  groups: readonly NotebookLinkGroup[],
+  cells: readonly RegionCell[],
+): Set<number> {
+  const rows = new Map(cells.map((cell) => [cell.id, cell.slot.row]))
+  return new Set(groups.flatMap((group) => {
+    const row = rows.get(group.id)
+    return row === undefined ? [] : [row]
+  }))
+}
+
 export function notebookLinkRegions(
   groups: readonly NotebookLinkGroup[],
   cells: readonly RegionCell[],
   cellHeight: number,
   detailScale = 1,
+  headerRows: NotebookHeaderRows = { rows: notebookLinkHeaderRows(groups, cells), gap: notebookLinkHeaderGap(detailScale) },
 ): NotebookLinkRegion[] {
   const footprints = new Map(cells.map((cell) => [cell.id, notebookCellOccupiedSlots(cell)]))
   const grid: NotebookLinkRegionGrid = {
@@ -609,6 +643,7 @@ export function notebookLinkRegions(
     cellHeight,
     columnGap: notebookGrid.gap,
     rowGap: notebookGrid.rowGap,
+    headerRows,
   }
   const frame: Frame = { grid, pad: NOTEBOOK_LINK_REGION_PAD }
   const scale = notebookLinkHeaderScale(detailScale)

@@ -81,6 +81,34 @@ function storyDocument(): NotebookDocument {
   }
 }
 
+function sleepDocument(postSlot: { row: number; column: number } = { row: 3, column: 3 }): NotebookDocument {
+  const take = takeId(44)
+  return {
+    id: 'notebook-sleep',
+    name: 'sleep',
+    createdAt: '2026-12-06T09:00:00.000Z',
+    cells: [
+      { id: 'source', type: 'video', slot: { row: 0, column: 0 } },
+      { id: 'trim', type: 'video', slot: { row: 0, column: 1 }, inputs: { sourceCellId: 'source', mediaRole: 'cut-clip-output' } },
+      { id: 'man', type: 'image', slot: { row: 0, column: 2 } },
+      { id: 'lizard', type: 'generate_video', slot: { row: 1, column: 1 }, prompt: 'same as @video1 but man' },
+      { id: take, type: 'video', slot: { row: 1, column: 2 }, inputs: { producerCellId: 'lizard' } },
+      { id: 'subtitles', type: 'video', slot: { row: 2, column: 2 }, inputs: { sourceCellId: take, sourceOperation: 'caption_video' } },
+      { id: 'graphics', type: 'video', slot: { row: 2, column: 3 }, inputs: { sourceCellId: 'subtitles', sourceOperation: 'video_graphics' } },
+      { id: 'post', type: 'post', slot: postSlot },
+    ],
+    edges: [
+      { id: 'cut', source: 'source', target: 'trim', targetInput: 'segment' },
+      { id: 'video', source: 'trim', target: 'lizard', targetInput: 'video' },
+      { id: 'image', source: 'man', target: 'lizard', targetInput: 'image' },
+      { id: 'take', source: 'lizard', target: take, targetInput: 'media' },
+      { id: 'captions', source: take, target: 'subtitles', targetInput: 'subtitles' },
+      { id: 'overlay', source: 'subtitles', target: 'graphics', targetInput: 'graphics' },
+      { id: 'publish', source: 'graphics', target: 'post', targetInput: 'post' },
+    ],
+  }
+}
+
 describe('notebook link groups', () => {
   it('numbers one group per generator in the order it first ran', () => {
     const groups = notebookLinkGroups(storyDocument())
@@ -150,6 +178,38 @@ describe('notebook link groups', () => {
     expect(groups[3]?.header).toMatchObject({ what: 'Generated a video', why: null })
   })
 
+  it('frames the subtitles, graphics and post that finish a take inside its group', () => {
+    const [group] = notebookLinkGroups(sleepDocument())
+
+    expect(new Set(group?.members)).toEqual(new Set(['lizard', takeId(44), 'trim', 'man', 'subtitles', 'graphics', 'post']))
+    expect(group?.related).not.toContain('source')
+    expect(notebookLinkEmphasis(group!, 'graphics')).toBe('lit')
+  })
+
+  it('badges a finish that sits away from its group', () => {
+    const groups = notebookLinkGroups(sleepDocument({ row: 5, column: 7 }))
+
+    expect(groups[0]?.members).not.toContain('post')
+    expect(notebookLinkBadges(groups).get('post')?.map((badge) => badge.number)).toEqual([1])
+  })
+
+  it('leaves a finish two groups share outside both frames with both numbers', () => {
+    const document = storyDocument()
+    const shared = {
+      ...document,
+      cells: [...document.cells, { id: 'reel', type: 'video' as const, slot: { row: 3, column: 1 } }],
+      edges: [
+        ...document.edges,
+        { id: 'reel-1', source: take1, target: 'reel', targetInput: 'video' },
+        { id: 'reel-4', source: take4, target: 'reel', targetInput: 'video_2' },
+      ],
+    }
+    const groups = notebookLinkGroups(shared)
+
+    expect(groups.some((group) => group.members.includes('reel'))).toBe(false)
+    expect(notebookLinkBadges(groups).get('reel')?.map((badge) => badge.number)).toEqual([1, 4])
+  })
+
   it('lights every group that holds or uses the selected cell and fades the rest', () => {
     const groups = notebookLinkGroups(storyDocument())
 
@@ -177,7 +237,7 @@ describe('notebook link groups', () => {
       expect(region.path.match(/M /g)).toHaveLength(1)
       expect(region.path.endsWith('Z')).toBe(true)
       expect(region.band.endsWith('Z')).toBe(true)
-      expect(region.header.y + region.header.height).toBe(2 * (200 + 56) - 6)
+      expect(region.header.y + region.header.height).toBe(2 * (200 + 24) + (42 - 24) - 6)
     }
     expect(regions[0]?.header).toMatchObject({ x: 2, width: 500, scale: 1 })
   })

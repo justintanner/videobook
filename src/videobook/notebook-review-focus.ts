@@ -1,7 +1,7 @@
 // A pending review names an address it is about to write to and the addresses
 // it reads. The canvas should already be looking at the first and marking the
 // rest, so the review says what it will do somewhere you can see it happen.
-import { notebookGrid, notebookGridTopOffset } from './notebook-grid'
+import { notebookGrid, notebookGridRowTop, type NotebookHeaderRows } from './notebook-grid'
 
 export type NotebookReviewRole = 'target' | 'source'
 
@@ -41,6 +41,7 @@ export interface NotebookRowScrollInput {
   row: number
   zoom: number
   cellHeight?: number
+  headerRows?: NotebookHeaderRows
   clientHeight: number
   scrollHeight: number
 }
@@ -53,11 +54,9 @@ export function notebookRowScrollTop(input: NotebookRowScrollInput): number {
   if (!Number.isFinite(input.row) || input.row < 0) return 0
   const zoom = Number.isFinite(input.zoom) && input.zoom > 0 ? input.zoom : 1
   const cellHeight = input.cellHeight ?? notebookGrid.cellHeight
-  const center = notebookGrid.originY
-    + input.row * (cellHeight + notebookGrid.rowGap)
-    + cellHeight / 2
+  const center = notebookGridRowTop(input.row, cellHeight, input.headerRows) + cellHeight / 2
   const limit = Math.max(0, input.scrollHeight - input.clientHeight)
-  const top = notebookGridTopOffset(zoom) + center * zoom - input.clientHeight / 2
+  const top = notebookGrid.badgeClearance + center * zoom - input.clientHeight / 2
   return Math.min(limit, Math.max(0, Math.round(top)))
 }
 

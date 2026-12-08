@@ -4,6 +4,7 @@ import {
   notebookGridAddress,
   notebookGridTag,
   notebookGridPosition,
+  notebookGridRowTop,
   notebookGridSlotKey,
   type NotebookGridMetrics,
   type NotebookGridSlot,
@@ -33,22 +34,24 @@ const LANE_BAND_INSET = 10
 const ROW_BAND_SIDE = 16
 const ROW_BAND_EDGE = 10
 
-function rowBandStyle(row: number, cellHeight: number) {
+function rowBandStyle(row: number, metrics: NotebookGridMetrics) {
   const width = notebookGrid.columnCount * notebookGrid.columnPitch - notebookGrid.gap
-  const y = notebookGrid.originY + row * (cellHeight + notebookGrid.rowGap) - ROW_BAND_EDGE
+  const y = notebookGridRowTop(row, metrics.cellHeight, metrics.headerRows) - ROW_BAND_EDGE
   return {
     width: width + ROW_BAND_SIDE * 2,
-    height: cellHeight + ROW_BAND_EDGE * 2,
+    height: metrics.cellHeight + ROW_BAND_EDGE * 2,
     transform: `translate(${notebookGrid.originX - ROW_BAND_SIDE}px, ${y}px)`,
   }
 }
 
-function laneBandStyle(section: NotebookLaneSection, cellHeight: number) {
-  const rowPitch = cellHeight + notebookGrid.rowGap
+function laneBandStyle(section: NotebookLaneSection, metrics: NotebookGridMetrics) {
   const width = notebookGrid.columnCount * notebookGrid.columnPitch - notebookGrid.gap
-  const height = section.rowCount * rowPitch - notebookGrid.rowGap
+  const top = notebookGridRowTop(section.startRow, metrics.cellHeight, metrics.headerRows)
+  const bottom = notebookGridRowTop(section.startRow + section.rowCount - 1, metrics.cellHeight, metrics.headerRows)
+    + metrics.cellHeight
+  const height = bottom - top
   const x = notebookGrid.originX - LANE_BAND_INSET
-  const y = notebookGrid.originY + section.startRow * rowPitch - LANE_BAND_INSET
+  const y = top - LANE_BAND_INSET
   return {
     width: width + LANE_BAND_INSET * 2,
     height: height + LANE_BAND_INSET * 2,
@@ -67,7 +70,7 @@ export function NotebookGridBoard({
   reviewRoles,
   moveTargets,
 }: NotebookGridBoardProps) {
-  const previewPosition = previewSlot ? notebookGridPosition(previewSlot, metrics.cellHeight) : null
+  const previewPosition = previewSlot ? notebookGridPosition(previewSlot, metrics.cellHeight, metrics.headerRows) : null
   const occupiedSlotKeys = new Set(occupiedSlots.map(notebookGridSlotKey))
   const mediaDropSlotKey = mediaDropSlot
     ? notebookGridSlotKey(mediaDropSlot)
@@ -92,7 +95,7 @@ export function NotebookGridBoard({
               data-lane-row-count={section.rowCount}
               data-lane-start-row={section.startRow}
               key={`lane-${section.startRow}-${family}`}
-              style={laneBandStyle(section, metrics.cellHeight)}
+              style={laneBandStyle(section, metrics)}
             />
           )
         })}
@@ -101,7 +104,7 @@ export function NotebookGridBoard({
             key={`band-${band.row}`}
             className={`notebook-row-band notebook-row-band-${band.tone}`}
             data-row-band={band.row}
-            style={rowBandStyle(band.row, metrics.cellHeight)}
+            style={rowBandStyle(band.row, metrics)}
           />
         ))}
         {Array.from({ length: metrics.rowCount }, (_, row) => (
@@ -142,7 +145,7 @@ export function NotebookGridBoard({
                 style={{
                   width: notebookGrid.cellWidth,
                   height: metrics.cellHeight,
-                  transform: `translate(${notebookGrid.originX + index * notebookGrid.columnPitch}px, ${notebookGrid.originY + row * (metrics.cellHeight + notebookGrid.rowGap)}px)`,
+                  transform: `translate(${notebookGrid.originX + index * notebookGrid.columnPitch}px, ${notebookGridRowTop(row, metrics.cellHeight, metrics.headerRows)}px)`,
                 }}
               >
                 <span className="notebook-grid-square-label">

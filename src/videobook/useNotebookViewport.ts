@@ -1,6 +1,7 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { revealNotebookCells, selectedNotebookCellOnly, type NotebookRevealMode } from './notebook-result-reveal'
-import { fitNotebookGridCellHeight, fitNotebookGridZoom, notebookGrid } from './notebook-grid'
+import { fitNotebookGridCellHeight, fitNotebookGridZoom, notebookGrid, notebookGridDetailScale, type NotebookHeaderRows } from './notebook-grid'
+import { notebookLinkHeaderGap } from './notebook-link-regions'
 
 const CREATED_CELL_RENDER_WAIT_MS = 5_000
 
@@ -10,6 +11,7 @@ export function useNotebookViewport(
   active: boolean,
   commandRowHeight: number,
   composerHeight: number,
+  headerRowSet: ReadonlySet<number>,
 ) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [surface, setSurface] = useState({ width: 0, height: 0, fitHeight: 0, minimumZoom: 0, bottomReserve: 0 })
@@ -17,7 +19,11 @@ export function useNotebookViewport(
   const anchorTopRef = useRef(0)
   const revealCleanupRef = useRef<(() => void) | null>(null)
   const zoom = fitNotebookGridZoom(surface.width, surface.minimumZoom)
-  const cellHeight = fitNotebookGridCellHeight(surface.fitHeight, zoom)
+  const headerRows = useMemo<NotebookHeaderRows>(
+    () => ({ rows: headerRowSet, gap: notebookLinkHeaderGap(notebookGridDetailScale(zoom)) }),
+    [headerRowSet, zoom],
+  )
+  const cellHeight = fitNotebookGridCellHeight(surface.fitHeight, zoom, headerRows)
   const rowPitch = (cellHeight + notebookGrid.rowGap) * zoom
 
   const rememberPosition = useCallback(() => {
@@ -93,5 +99,5 @@ export function useNotebookViewport(
     })
   }, [])
 
-  return { scrollRef, surface, zoom, cellHeight, revealCell, revealCells }
+  return { scrollRef, surface, zoom, cellHeight, headerRows, revealCell, revealCells }
 }

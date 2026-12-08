@@ -1867,14 +1867,14 @@ describe('chat composer browser flow', () => {
     const rowBefore = await scroll.evaluate(element => {
       const viewport = element.querySelector('.react-flow__viewport')!
       const height = parseFloat(getComputedStyle(element.querySelector('.notebook-flow-frame')!).getPropertyValue('--notebook-cell-height'))
-      return element.scrollTop / ((height + 56) * new DOMMatrix(getComputedStyle(viewport).transform).a)
+      return element.scrollTop / ((height + 24) * new DOMMatrix(getComputedStyle(viewport).transform).a)
     })
     await page.setViewportSize({ width: 1280, height: 850 })
     await expect.poll(async () => (await readLayout()).overflow).toBeLessThanOrEqual(1)
     await expect.poll(async () => scroll.evaluate((element, expectedRow) => {
       const viewport = element.querySelector('.react-flow__viewport')!
       const height = parseFloat(getComputedStyle(element.querySelector('.notebook-flow-frame')!).getPropertyValue('--notebook-cell-height'))
-      return Math.abs(element.scrollTop / ((height + 56) * new DOMMatrix(getComputedStyle(viewport).transform).a) - expectedRow)
+      return Math.abs(element.scrollTop / ((height + 24) * new DOMMatrix(getComputedStyle(viewport).transform).a) - expectedRow)
     }, rowBefore)).toBeLessThanOrEqual(0.02)
     expect(await selected.getAttribute('data-selection')).toBe('primary')
     expect(await input.textContent()).toBe('Keep my draft while resizing the notebook')
