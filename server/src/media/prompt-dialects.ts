@@ -3,6 +3,7 @@ import {
   replaceNaturalAssetMentions,
   rewriteGeminiOmniReferenceMentions,
   rewriteGrokReferenceMentions,
+  rewriteHappyWanAssetMentions,
   rewriteImageRefMentionsToBrackets,
   rewriteKling4FrameMentions,
   rewriteKling4ReferenceMentions,
@@ -107,6 +108,12 @@ function rewrite(dialect: PromptDialect, prompt: string, refs: MediaRefs): strin
       return rewriteGrokReferenceMentions(prompt, refsFor(refs, "image"));
     case "happyhorse_edit":
       return replaceHappyHorseAssetMentions(prompt, refsFor(refs, "video")[0] ?? null, refsFor(refs, "image"));
+    case "happywan":
+      return rewriteHappyWanAssetMentions(prompt, {
+        imageRefs: refsFor(refs, "image"),
+        videoRefs: refsFor(refs, "video"),
+        audioRefs: refsFor(refs, "audio"),
+      });
     case "minimax_picture":
       return rewriteMiniMaxPictureMentions(prompt, refsFor(refs, "image"));
   }

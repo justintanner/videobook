@@ -85,6 +85,9 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.alibaba.wan3p0.imageToVideoSpicy": "Spicy variant of Wan 3.0 image-to-video, kept out like Grok's spicy mode",
   "api.v3.alibaba.wan3p0Prime.imageToVideoSpicy": "Spicy variant of Wan 3.0 Prime image-to-video, kept out like Grok's spicy mode",
   "api.v3.kwaivgi.klingImageV4p0.imageSet": "Kling Image 4.0 image sets return 2 to 10 images, and a generation keeps one",
+  "api.v3.blackForestLabs.flux3p1Image.textToImage": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
+  "api.v3.blackForestLabs.flux3p1Image.edit": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
+  "api.v3.bytedance.seedreamV5p5.layerDecomposition": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
 };
 
 describe("WaveSpeed catalog", () => {

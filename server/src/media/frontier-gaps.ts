@@ -9,4 +9,9 @@ export const FRONTIER_CATALOG_GAPS: Readonly<Record<string, string>> = {
   "kie:wan/2-7-videoedit": "This exact endpoint is not in the Videobook catalog.",
   "alibaba:wan2.7-videoedit": "This exact endpoint is not in the Videobook catalog.",
   "wavespeed:api.v3.kwaivgi.klingImageV4p0.imageSet": "Every image-set request returns 2 to 10 images, and a Videobook generation keeps one image, so the set is not offered until a generation can keep several.",
+  "machgen:MAI-Image-2.7": "Not adopted in Api City 0.32.4 (queued for the next adoption; MAI Image 2.7 is catalogued on fal).",
+  "machgen:MAI-Image-2.7-Flash": "Not adopted in Api City 0.32.4 (queued for the next adoption; MAI Image 2.7 Flash is catalogued on fal and WaveSpeed).",
+  "wavespeed:api.v3.blackForestLabs.flux3p1Image.textToImage": "Not adopted in Api City 0.32.4 (queued for the next adoption; FLUX 3.1 Image is catalogued on fal).",
+  "wavespeed:api.v3.blackForestLabs.flux3p1Image.edit": "Not adopted in Api City 0.32.4 (queued for the next adoption; FLUX 3.1 Image Edit is catalogued on fal).",
+  "wavespeed:api.v3.bytedance.seedreamV5p5.layerDecomposition": "Not adopted in Api City 0.32.4 (queued for the next adoption; Seedream 5.5 layer decomposition is catalogued on Kie).",
 };

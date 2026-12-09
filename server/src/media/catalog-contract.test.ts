@@ -320,9 +320,9 @@ describe("media request building", () => {
       refUrls: { image: ["https://example.com/a.png"] },
     });
     expect(textCost.ok && hdCost.ok && silent.ok && fiboCost.ok && editCost.ok).toBe(true);
-    if (textCost.ok) expect(textCost.estimate.usd).toBeCloseTo(5 * 0.1105);
-    if (hdCost.ok) expect(hdCost.estimate.usd).toBeCloseTo(10 * 0.1885);
-    if (silent.ok) expect(silent.estimate.usd).toBeCloseTo(5 * 0.1105);
+    if (textCost.ok) expect(textCost.estimate.usd).toBeCloseTo(5 * 0.17);
+    if (hdCost.ok) expect(hdCost.estimate.usd).toBeCloseTo(10 * 0.29);
+    if (silent.ok) expect(silent.estimate.usd).toBeCloseTo(5 * 0.17);
     if (fiboCost.ok) expect(fiboCost.estimate.usd).toBeCloseTo(0.04);
     if (editCost.ok) expect(editCost.estimate.usd).toBeCloseTo(0.04);
   });

@@ -156,7 +156,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       const t2v = build(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(AlibabaVideoSynthesisRequestSchema.safeParse(t2v).success).toBe(true);
       expect(refusal(id, { prompt: "x", refUrls: { first_frame: [IMAGE], image: [IMAGE_2] } })).toMatch(/can't be combined/u);
-      expect(boards(id)).toEqual([["t2v", 1], ["v2v", 1], ["r2v", 1]]);
+      expect(boards(id)).toEqual([["t2v", 2], ["v2v", 1], ["r2v", 1]]);
       const priced = await estimate(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(priced.warnings).toEqual([]);
       expect(priced.usd).toBeGreaterThan(0);
@@ -173,8 +173,8 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
   it("catalogs OpenAI GPT Image models with mask/markup guards, boards and hidden GPT Image 2 revealed by frontier", async () => {
     for (const [id, expectedBoards] of [
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
-      ["openai:gpt-image-2.6-flare", [["t2i", 3], ["i2i", 3]]],
-      ["openai:gpt-image-2.5-sunburst", [["t2i", 2], ["i2i", 4]]],
+      ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
+      ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
       ["openai:gpt-image-2.5-flare", [["t2i", 5], ["i2i", 5]]],
       ["openai:gpt-image-2", [["t2i", 6]]],
     ] as const) {
@@ -204,7 +204,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
     expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "720p" }] });
-    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 6], ["v2v", 2], ["r2v", 6]]);
+    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 7], ["v2v", 2], ["r2v", 6]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);
@@ -246,7 +246,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     });
     expect(GoogleFlowVideosRequestSchema.safeParse(v12).success).toBe(true);
     expect(v12).toMatchObject({ model: "omni-flash-1.2", async: true, duration: 12, referenceImage_1: IMAGE, referenceAudio_1: AUDIO });
-    expect(boards("googleflow:omni-flash-1.2")).toEqual([["t2v", 6], ["v2v", 2], ["r2v", 6]]);
+    expect(boards("googleflow:omni-flash-1.2")).toEqual([["t2v", 7], ["v2v", 2], ["r2v", 6]]);
     expect(refusal("googleflow:omni-flash-1.2", {
       prompt: "x",
       refUrls: { first_frame: [IMAGE], last_frame: [IMAGE_2] },

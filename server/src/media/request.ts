@@ -275,7 +275,8 @@ function dropModeOmissions(model: ResolvedModel, value: Record<string, unknown>,
 }
 
 export function modeSendsNoDuration(model: ResolvedModel, refs: MediaRefs, mode: string | undefined): boolean {
-  return activeMode(model, refs, mode)?.omit?.includes("duration") === true;
+  const active = activeMode(model, refs, mode);
+  return active?.omit?.includes("duration") === true || active?.defaults?.duration === -1;
 }
 
 function hasFrames(refs: MediaRefs): boolean {

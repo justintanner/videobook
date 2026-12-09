@@ -1951,3 +1951,61 @@ quality caps and the frontier ranks), `server/src/media/nunchux.test.ts`
 edits through the local stub), `server/src/media/wavespeed.test.ts`,
 `server/src/media/frontier.test.ts`, `server/src/image-edit-models.test.ts`
 and the regenerated goldens. No provider was called.
+
+## 66. Api City 0.32.4 and Kie HappyWan Video / Video Prime (2026-12-09)
+
+Every `@apicity/*` floor is raised to `^0.32.4` in `package.json` and
+`server/package.json` (`vb-muqc3`); only the 20 `@apicity/*` packages move in
+`package-lock.json`.
+
+Videobook catalogs both new Kie HappyWan video models on
+`api.v1.jobs.createTask`: `kie:happywan/video` (**HappyWan**, family
+`video:happywan`) and `kie:happywan/video-prime` (**HappyWan Prime**, family
+`video:happywan-prime`). Both share Kie's HappyWan input schema and wire all
+five modes onto existing Videobook controls:
+
+| Mode | Wire behavior | Limits and defaults |
+| --- | --- | --- |
+| Text to video (`t2v`) | Text `prompt` (up to 20,000 characters), `reference_task_type: "auto"`. | `1080P`, `9:16`, `duration: 12`, `audio: true`, `output_format: "mp4"`, `return_last_frame: false`, `nsfw_checker: false`. |
+| Frames (`i2v`) | `first_frame_url` and/or `last_frame_url` (either alone or both; cannot combine with `reference_*_urls`). Prompt is optional. | Same defaults; frames render as `the first frame` / `the last frame` in prompts. |
+| References (`r2v`) | Up to 50 `reference_image_urls`, 10 `reference_video_urls` and 10 `reference_audio_urls` (`reference_task_type: "auto"`, overridable to `"reference"`). Prompt mentions rewrite to `Image1`, `Video1`, `Audio1` in array order (`dialect: "happywan"`). | Video and audio clips: 2–45 s each, 45 s total per modality (`rules.refDurationMs`). |
+| Edit video (`v2v`) | Requires `reference_video_urls` (plus optional images/audio); sets `reference_task_type: "edit"`, `aspect_ratio: "adaptive"` and `duration: -1`. | Follows the source video's length; paygate and estimates pass the source length as output and input seconds. |
+| Extend video (`extend`) | Requires `reference_video_urls` (plus optional images/audio); sets `reference_task_type: "extend"` and `aspect_ratio: "adaptive"`. | Defaults `duration` to `12` (accepts 2–45 s or `-1`). |
+
+Pricing from `@apicity/cost` 0.32.4 (zero warnings when output and input video
+durations are known; fails closed on `duration: -1` with no source video or on
+reference videos without known length):
+
+- `kie:happywan/video`: $0.05 / $0.10 / $0.20 per second at `480P` / `720P` /
+  `1080P` on output plus input video seconds (default 12 s at `1080P`: $2.40;
+  5 s extend of a 10 s clip at `1080P`: $3.00; 8 s edit at `720P`: $1.60).
+- `kie:happywan/video-prime`: $0.068 / $0.14 / $0.28 per output second plus
+  $0.0408 / $0.084 / $0.168 per input video second at `480P` / `720P` / `1080P`
+  (default 12 s at `1080P`: $3.36; 5 s extend of a 10 s clip at `1080P`:
+  $3.08; 8 s edit at `1080P`: $3.584).
+- Neither HappyWan model appears on the 2026-12-08 frontier boards.
+
+Other Api City 0.32.4 changes in Videobook:
+
+| What changed | Effect in Videobook |
+| --- | --- |
+| fal FLUX 3 Max 35% promotion ended 2026-12-07 | `fal:blackforestlabs/flux-3-max/{text-to-video,image-to-video,keyframes-to-video}` move back to list rates: $0.17 / $0.29 / $0.40 / $0.80 per second at `720p` / `1080p` / `2K` / `4K` (up from $0.1105 / $0.1885 / $0.26 / $0.52). |
+| KIE `gpt-5-6-luna` token rates rise | `@apicity/cost` updates KIE `gpt-5-6-luna` to $0.10 / $0.60 per 1M input / output tokens ($0.01 cached read, $0.125 cache write; up from $0.056 / $0.336). Videobook does not call or estimate `gpt-5-6-luna` (chat uses `gpt-6-astra` and intelligence uses `gpt-5.6-sol` on OpenAI), so Videobook chat estimates are unchanged. |
+| Frontier boards refreshed to 2026-12-08 | HeyGen Video 1 returns to `i2v` #10 (`fal:heygen/heygen-video/image-to-video` and `wavespeed:heygen/video-1.0/image-to-video`), replacing SkyReels V4 on `i2v`. Utopai X enters `t2v` #1 (shifting Wan 3.0 to #2, Gemini Omni Flash 1.2 to #7, MAGI-2 to #8, HeyGen Video 1 to #10); Seedance 2.5 moves to `i2v` #1, `v2v` #3 and `r2v` #3 (MAGI-2 to `i2v` #2 and `r2v` #4; Hyperflow H3 to `v2v` #4); GPT Image 2.6 Flare moves to `t2i` #2 (GPT Image 2.5 Sunburst to #3) and FLUX 3.1 Image (Fast) moves to `t2i` #7 (FLUX 3.1 Image Quality to #8). |
+
+Not adopted:
+
+- WaveSpeed FLUX 3.1 Image text-to-image (`wavespeed:api.v3.blackForestLabs.flux3p1Image.textToImage`) and edit (`wavespeed:api.v3.blackForestLabs.flux3p1Image.edit`). Recorded in `FRONTIER_CATALOG_GAPS` for the next adoption.
+- WaveSpeed Seedream 5.5 layer decomposition (`wavespeed:api.v3.bytedance.seedreamV5p5.layerDecomposition`). Recorded in `FRONTIER_CATALOG_GAPS` for the next adoption.
+- MachGen `MAI-Image-2.7` (`machgen:MAI-Image-2.7`) and `MAI-Image-2.7-Flash` (`machgen:MAI-Image-2.7-Flash`) text-to-image and image-to-image. Recorded in `FRONTIER_CATALOG_GAPS` for the next adoption.
+
+Offline checks: `server/src/media/kie-0324.test.ts` (slots, modes, pinned
+defaults, schema cross-field validation, prompt dialect, `modeSendsNoDuration`,
+per-resolution pricing with and without input videos for both HappyWan Video
+and HappyWan Video Prime, KIE `gpt-5-6-luna` rates, fal FLUX 3 Max list rates,
+HeyGen Video 1 `i2v` return and the five not-adopted frontier gaps),
+`server/src/media/frontier.test.ts`, `server/src/media/catalog-contract.test.ts`,
+`server/src/media/prompt-dialects.test.ts`, `server/src/media/model-family.test.ts`,
+`tests/v2/generation-frontier.test.ts`, the updated 0.29–0.32.3 media suites,
+and the regenerated generation-input goldens and command docs. No provider was
+called.

@@ -45,6 +45,7 @@ const OPERATION_BY_TASK: Record<string, Operation> = {
 };
 
 const HIDDEN = ["Vidu-Q3", "Vidu-Q3-Pro", "Vidu-Q3-Pro-Fast", "Vidu-Q3-Turbo", "Vidu-Q4-Preview", "Wan2.2-A14B"];
+const DEFERRED_IMAGE_MODELS = ["MAI-Image-2.7", "MAI-Image-2.7-Flash"] as const;
 
 function request(id: string, call: WireRequestInput): Record<string, unknown> {
   const built = buildWireRequest(resolveModel(id), call);
@@ -76,8 +77,10 @@ describe("MachGen catalog", () => {
       expect(MACHGEN_MODELS[apiId]!.taskTypes).toEqual(tasks);
       for (const task of tasks) expect(MACHGEN_VIDEO_GRIDS[apiId]?.[task as "T2V" | "I2V" | "R2V"], `${apiId} ${task}`).toBeDefined();
     }
+    const adoptedImageModels = MACHGEN_IMAGE_MODELS.filter((apiId) => !(DEFERRED_IMAGE_MODELS as readonly string[]).includes(apiId));
+    expect(MACHGEN_IMAGE_MODELS.filter((apiId) => !adoptedImageModels.includes(apiId)).sort()).toEqual([...DEFERRED_IMAGE_MODELS].sort());
     expect(MODEL_ENTRIES.filter((entry) => entry.id.startsWith("machgen:")).map((entry) => entry.id.slice("machgen:".length)).sort())
-      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...MACHGEN_IMAGE_MODELS, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
+      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...adoptedImageModels, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
   });
 
   it("takes the frame and reference inputs each model's MachGen grids accept", () => {
@@ -412,8 +415,8 @@ describe("MachGen image catalog", () => {
       "GPT-Image-2": 16, "GPT-Image-2.5-Sunburst": 16, "GPT-Image-2.5-Flare": 16, "GPT-Image-2.6-Sunburst": 16, "GPT-Image-2.6-Flare": 16,
       "Nano-Banana-2": 14, "Nano-Banana-2.1": 14, "Seedream-5.5": 10,
     };
-    expect(Object.keys(MACHGEN_IMAGE_SPECS).sort()).toEqual([...MACHGEN_IMAGE_MODELS].sort());
-    for (const apiId of MACHGEN_IMAGE_MODELS) {
+    expect(MACHGEN_IMAGE_MODELS.filter((apiId) => !(apiId in MACHGEN_IMAGE_SPECS)).sort()).toEqual([...DEFERRED_IMAGE_MODELS].sort());
+    for (const apiId of Object.keys(MACHGEN_IMAGE_SPECS)) {
       const model = resolveModel(`machgen:${apiId}`);
       expect(model).toMatchObject({ provider: "machgen", apiId, media: "image", promptField: "prompt", promptRequired: true });
       expect(model.title).toMatch(/\(MachGen\)$/u);

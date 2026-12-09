@@ -38,6 +38,21 @@ const SEEDANCE_US_REFERENCE_MODES: readonly ModeSpec[] = [
   { id: "extend", label: "Extend video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { task: "extension" } },
 ];
 
+const HAPPYWAN_MODES: readonly ModeSpec[] = [
+  { id: "t2v", label: "Text to video", roles: [] },
+  { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame", "last_frame"] },
+  { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
+  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { reference_task_type: "edit", aspect_ratio: "adaptive", duration: -1 } },
+  { id: "extend", label: "Extend video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { reference_task_type: "extend", aspect_ratio: "adaptive" } },
+];
+
+const HAPPYWAN_CLIPS: InputRules = {
+  refDurationMs: {
+    video: { minimum: 2_000, maximum: 45_000, maximumTotal: 45_000 },
+    audio: { minimum: 2_000, maximum: 45_000, maximumTotal: 45_000 },
+  },
+};
+
 const GEMINI_OMNI_12_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
   { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame"], defaults: { duration: 10 } },
@@ -417,6 +432,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:ltx/2-5-pro-image-to-video", family: "LTX 2.5 Pro", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames" },
   { id: "kie:wan/3-0-video", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video"], dialect: "seedance", modes: SEEDANCE_MODES },
   { id: "kie:wan/3-0-video-prime", family: "Wan 3.0 Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video"], dialect: "seedance", modes: SEEDANCE_MODES },
+  { id: "kie:happywan/video", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS },
+  { id: "kie:happywan/video-prime", family: "HappyWan Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS },
   { id: "kie:happyhorse-1-1/text-to-video", media: "video", operations: ["text_to_video"] },
   { id: "kie:happyhorse-1-1/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
   { id: "kie:happyhorse-1-1/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "brackets" },

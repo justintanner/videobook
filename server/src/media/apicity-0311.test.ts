@@ -125,7 +125,7 @@ describe("apicity 0.31.1", () => {
   it.each(fluxModels)("offers and prices FLUX 3 Max 2K and 4K on %s", async (suffix, refUrls) => {
     const id = `fal:blackforestlabs/flux-3-max/${suffix}`;
     expect(option(id, "resolution")?.enumValues).toEqual(["720p", "1080p", "2K", "4K"]);
-    for (const [resolution, rate] of [["2K", 0.26], ["4K", 0.52]] as const) {
+    for (const [resolution, rate] of [["2K", 0.40], ["4K", 0.80]] as const) {
       const { request, estimate } = await quote(id, { refUrls, options: { resolution, duration: 5 } });
       expect(request).toMatchObject({ resolution, duration: 5 });
       expect(estimate.usd).toBeCloseTo(5 * rate, 9);

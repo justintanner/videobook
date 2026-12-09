@@ -27,11 +27,11 @@ describe('frontier model picker', () => {
     expect(initialGenerationSelection({ type: 'generate_image', model: flare.model }, actions)?.model).toBe(flare.model)
   })
 
-  it('ranks HeyGen video endpoints and ranks Kling 4 only on the 2026-12-04 reference board it holds', () => {
+  it('ranks HeyGen video endpoints and ranks Kling 4 only on the 2026-12-08 reference board it holds', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
-    for (const [type, suffix] of [['t2v', 'text-to-video'], ['r2v', 'reference-to-video']] as const) {
+    for (const [type, suffix] of [['t2v', 'text-to-video'], ['i2v', 'image-to-video'], ['r2v', 'reference-to-video']] as const) {
       const groups = frontierPickerGroups(videoActions, type)
       expect(groups[0]!.rows.some(row => row.action.model === `fal:heygen/heygen-video/${suffix}` && row.ranking?.type === type)).toBe(true)
     }

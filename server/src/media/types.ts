@@ -50,6 +50,7 @@ export type PromptDialect =
   | "gemini_omni"
   | "grok"
   | "happyhorse_edit"
+  | "happywan"
   | "minimax_picture";
 
 export type PromptGuide =

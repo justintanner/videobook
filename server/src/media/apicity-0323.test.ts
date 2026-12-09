@@ -222,9 +222,9 @@ describe("apicity 0.32.3 image endpoints", () => {
 
   it("ranks the newly mapped board rows", () => {
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => `${type}#${rank}`);
-    expect(boards("fal:blackforestlabs/flux-3.1/text-to-image")).toEqual(["t2i#7"]);
+    expect(boards("fal:blackforestlabs/flux-3.1/text-to-image")).toEqual(["t2i#8"]);
     expect(boards("fal:blackforestlabs/flux-3.1/fast/edit-image")).toEqual(["i2i#9"]);
-    expect(boards("nunchux:gpt-image-2.5-sunburst")).toEqual(["t2i#2", "i2i#4"]);
+    expect(boards("nunchux:gpt-image-2.5-sunburst")).toEqual(["t2i#3", "i2i#4"]);
     expect(boards("nunchux:klingai/image-generation/kling-image-4.0")).toEqual(["t2i#9", "i2i#6"]);
     expect(boards("nunchux:dola-seedream-5-5-261028")).toEqual(["i2i#10"]);
     expect(boards("wavespeed:kwaivgi/kling-image-v4.0/long-image")).toEqual(["t2i#9", "i2i#6"]);

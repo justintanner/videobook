@@ -93,6 +93,17 @@ export function rewriteSeedanceAssetMentions(
   ]);
 }
 
+export function rewriteHappyWanAssetMentions(
+  prompt: string,
+  refs: SeedanceMentionRefs,
+): string {
+  return replaceNotebookMentions(prompt, [
+    ...indexedMentions(refs.imageRefs ?? [], (index) => `Image${index + 1}`),
+    ...indexedMentions(refs.videoRefs ?? [], (index) => `Video${index + 1}`),
+    ...indexedMentions(refs.audioRefs ?? [], (index) => `Audio${index + 1}`),
+  ]);
+}
+
 function indexedMentions(
   refs: readonly string[],
   marker: (index: number) => string,

@@ -93,12 +93,12 @@
     }
   },
   "devDependencies": {
-    "@apicity/cost": "^0.32.3",
-    "@apicity/elevenlabs": "^0.32.3",
-    "@apicity/har": "^0.32.3",
-    "@apicity/kie": "^0.32.3",
-    "@apicity/openai": "^0.32.3",
-    "@apicity/x": "^0.32.3",
+    "@apicity/cost": "^0.32.4",
+    "@apicity/elevenlabs": "^0.32.4",
+    "@apicity/har": "^0.32.4",
+    "@apicity/kie": "^0.32.4",
+    "@apicity/openai": "^0.32.4",
+    "@apicity/x": "^0.32.4",
     "@dolthub/doltlite": "0.51.1",
     "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/node": "2.1.2",

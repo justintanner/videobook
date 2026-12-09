@@ -12,11 +12,21 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - Kling 4.0 Long Image makes one tall webpage or product page. Connected product photos (one to three) make a product page; without photos it designs a webpage, and on fal a webpage can take a Style image and a Subject image.
 - The image editor offers the new GPT Image 2 (WaveSpeed and Nunchux) and GPT Image 2.5 (Nunchux) endpoints next to the existing providers of those models.
 - WaveSpeed's Kling Image 4.0 image sets are not offered: every request returns 2 to 10 images, and a generation keeps one.
+- Kie HappyWan Video (`kie:happywan/video`) and HappyWan Video Prime (`kie:happywan/video-prime`) from Api City 0.32.4, supporting text-to-video, first/last frames, multi-reference video (up to 50 images, 10 videos and 10 audio clips), video edit and video extend at 480P, 720P and 1080P with output and input-video cost estimates.
+- Notebook `Group (AI)` (`relayout_notebook` `op: "group"`), which arranges the board in run order and writes a one-line header above each framed link group (group number, who ran it, what happened, when and why), with Undo.
 
 ### Changed
 
 - The cell menu item Edit cell is renamed Inspect cell. It still opens the cell inspector.
 - Render in the subtitle editor no longer burns in the video's saved graphics, and Render in the graphics editor no longer burns in the video's saved subtitles. The With graphics and With subtitles switches now start off each time an editor opens, so a draft left from an earlier session is not added to a render. Turn a switch on to render both in one pass.
+- Updated `@apicity/*` dependencies to `^0.32.4`: fal FLUX 3 Max returns to list rates ($0.17 / $0.29 / $0.40 / $0.80 per second at 720p / 1080p / 2K / 4K), KIE `gpt-5-6-luna` pricing updates in `@apicity/cost`, and frontier boards refresh to `2026-12-08` (HeyGen Video 1 returns to image-to-video at #10).
+- Replaced notebook wires with framed link groups carrying numbered badges on shared or distant cells, grouped finish chains (subtitles, graphics, edits and posts) inside their take's frame, tightened row gaps to 24 px outside header rows, and shortened the header to a 44 px breadcrumb bar.
+- Notebook Auto Arrange packs multi-way link groups and merge stages contiguously under their inputs in run order.
+- Thai TikTok research focuses on active and upcoming holidays and events, and nightly single-clip remakes compare MiniMax H3, Wan 3.0 and HeyGen side-by-side by default.
+
+### Fixed
+
+- Automatic ElevenLabs transcription failures no longer mark a finished generated video take as failed; the video stays ready and can be transcribed again.
 
 ## [0.11.0] - 2026-12-06
 
