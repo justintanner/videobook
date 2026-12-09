@@ -127,9 +127,18 @@ describe("notebook group headers", () => {
     }), facts);
 
     expect(Object.keys(headers)).toEqual([id]);
-    expect(headers[id]?.what).toBe("Swapped him in");
-    expect(headers[id]?.why.length).toBeLessThanOrEqual(64);
-    expect(headers[id]?.why.endsWith("…")).toBe(true);
+    const header = headers[id];
+    expect(header).toBeDefined();
+    if (!header) {
+      throw new Error("Expected parsed group header");
+    }
+    expect(header.what).toBe("Swapped him in");
+    expect(header.why).toBeDefined();
+    if (header.why === undefined) {
+      throw new Error("Expected parsed group header to define why");
+    }
+    expect(header.why.length).toBeLessThanOrEqual(64);
+    expect(header.why.endsWith("…")).toBe(true);
   });
 
   it("saves the headers per notebook in the book settings", async () => {

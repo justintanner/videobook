@@ -38,6 +38,11 @@ it("writes a short what and why for every group in a live call", async () => {
 
   expect(Object.keys(headers).sort()).toEqual(["place", "swap"]);
   for (const header of Object.values(headers)) {
+    expect(header.what).toBeDefined();
+    expect(header.why).toBeDefined();
+    if (header.what === undefined || header.why === undefined) {
+      throw new Error("Expected group header to define what and why");
+    }
     expect(header.what.split(" ").length).toBeLessThanOrEqual(6);
     expect(header.why.length).toBeGreaterThan(0);
     expect(header.why.endsWith(".")).toBe(false);
