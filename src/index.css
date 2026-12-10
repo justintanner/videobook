@@ -1600,11 +1600,15 @@ textarea:focus-visible {
 
 .notebook-horizontal-scroll {
   width: auto;
-  height: calc(100% - var(--notebook-chrome-top));
+  height: 100%;
   min-width: 0;
   min-height: 0;
-  margin: var(--notebook-chrome-top) calc(var(--notebook-chrome-inset) - var(--notebook-scrollbar-size)) 0 var(--notebook-chrome-inset);
+  box-sizing: border-box;
+  margin: 0;
+  padding-top: var(--notebook-chrome-top);
+  padding-right: calc(var(--notebook-chrome-inset) - var(--notebook-scrollbar-size));
   padding-bottom: var(--notebook-scroll-reserve, 0px);
+  padding-left: var(--notebook-chrome-inset);
   overflow-x: hidden;
   overflow-y: auto;
   overflow-anchor: none;
@@ -1656,6 +1660,15 @@ textarea:focus-visible {
   background:
     radial-gradient(circle at 50% 0, rgba(38, 117, 72, 0.08), transparent 34%),
     #030907;
+}
+
+.notebook-flow.react-flow {
+  overflow: visible !important;
+}
+
+.notebook-flow .react-flow__viewport {
+  width: 0;
+  height: 0;
 }
 
 .notebook-flow .react-flow__pane {
@@ -6979,11 +6992,8 @@ textarea:focus-visible {
   }
 
   .notebook-horizontal-scroll {
+    padding-right: calc(var(--notebook-chrome-inset) + var(--notebook-scrollbar-size));
     overflow-x: auto;
-  }
-
-  .notebook-flow.react-flow {
-    overflow: visible !important;
   }
 
   .brand-project {

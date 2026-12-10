@@ -27,7 +27,7 @@ export interface NotebookHeaderRows {
 
 
 export const notebookGrid = {
-  /* Origins are 0: the scroll container's --notebook-chrome-inset margin in
+  /* Origins are 0: the scroll container's --notebook-chrome-inset padding in
      src/index.css supplies the page gutter, so the first cell lands on the
      same line as the header logo. */
   originX: 0,

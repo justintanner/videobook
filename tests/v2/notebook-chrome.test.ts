@@ -242,13 +242,15 @@ describe('notebook chrome tokens', () => {
     expect(board).toContain("' notebook-grid-square-occupied'")
   })
 
-  it('keeps equal gutters with the scrollbar lane inside the right one', () => {
+  it('keeps equal gutters as scroll padding so groups can overflow top, left and right', () => {
     const scroll = rule(css, '.notebook-horizontal-scroll')
-    expect(declaration(scroll, 'margin'))
-      .toBe('var(--notebook-chrome-top) calc(var(--notebook-chrome-inset) - var(--notebook-scrollbar-size)) 0 var(--notebook-chrome-inset)')
-    expect(declaration(scroll, 'height'))
-      .toBe('calc(100% - var(--notebook-chrome-top))')
-    expect(scroll).not.toMatch(/(?:^|\n)\s*padding-right:/u)
+    expect(declaration(scroll, 'margin')).toBe('0')
+    expect(declaration(scroll, 'height')).toBe('100%')
+    expect(declaration(scroll, 'box-sizing')).toBe('border-box')
+    expect(declaration(scroll, 'padding-top')).toBe('var(--notebook-chrome-top)')
+    expect(declaration(scroll, 'padding-right'))
+      .toBe('calc(var(--notebook-chrome-inset) - var(--notebook-scrollbar-size))')
+    expect(declaration(scroll, 'padding-left')).toBe('var(--notebook-chrome-inset)')
     expect(declaration(scroll, 'overflow-x')).toBe('hidden')
     expect(declaration(scroll, 'overflow-y')).toBe('auto')
     expect(declaration(scroll, 'scrollbar-gutter')).toBe('stable')
@@ -259,6 +261,10 @@ describe('notebook chrome tokens', () => {
     expect(declaration(bar, 'height')).toBe('var(--notebook-scrollbar-size)')
     expect(declaration(rule(css, '.canvas'), '--notebook-scrollbar-size'))
       .toBe('10px')
+    expect(declaration(rule(css, '.notebook-flow.react-flow'), 'overflow')).toBe('visible !important')
+    const viewport = rule(css, '.notebook-flow .react-flow__viewport')
+    expect(declaration(viewport, 'width')).toBe('0')
+    expect(declaration(viewport, 'height')).toBe('0')
   })
 
   it('fits the grid to the width on desktop and keeps the phone floor scrollable', () => {
@@ -453,11 +459,14 @@ describe('notebook touch scrolling', () => {
     expect(at).toBeGreaterThan(css.indexOf('.cell-ref-address-draggable {'))
   })
 
-  it('lets a phone scroll the last column fully into view, outgoing badge included', () => {
+  it('lets a phone scroll the last column fully into view, group frame and outgoing badge included', () => {
     const phone = braceBlock(css, css.indexOf('@media (max-width: 720px) {'))
-    expect(declaration(rule(phone, '.notebook-horizontal-scroll'), 'overflow-x')).toBe('auto')
-    expect(declaration(rule(phone, '.notebook-flow.react-flow'), 'overflow')).toBe('visible !important')
-    expect(css.indexOf('.notebook-flow.react-flow {')).toBe(css.indexOf('.notebook-flow.react-flow {', css.indexOf('@media (max-width: 720px) {')))
+    const phoneScroll = rule(phone, '.notebook-horizontal-scroll')
+    expect(declaration(phoneScroll, 'overflow-x')).toBe('auto')
+    expect(declaration(phoneScroll, 'padding-right'))
+      .toBe('calc(var(--notebook-chrome-inset) + var(--notebook-scrollbar-size))')
+    expect(declaration(rule(css, '.notebook-flow.react-flow'), 'overflow')).toBe('visible !important')
+    expect(css.indexOf('.notebook-flow.react-flow {')).toBeLessThan(css.indexOf('@media (max-width: 720px) {'))
   })
 })
 

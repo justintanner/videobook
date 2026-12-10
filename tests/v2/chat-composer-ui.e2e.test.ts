@@ -1726,6 +1726,10 @@ describe('chat composer browser flow', () => {
       const viewport = element.querySelector('.react-flow__viewport')
       if (!header || !composer || !viewport) throw new Error('Missing notebook layout')
       const bounds = element.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      const paddingTop = parseFloat(style.paddingTop) || 0
+      const paddingLeft = parseFloat(style.paddingLeft) || 0
+      const paddingRight = parseFloat(style.paddingRight) || 0
       const zoom = new DOMMatrix(getComputedStyle(viewport).transform).a
       const squares = [...element.querySelectorAll('.notebook-grid-square')].slice(0, 8)
       const squareBounds = squares.map(square => square.getBoundingClientRect())
@@ -1739,20 +1743,17 @@ describe('chat composer browser flow', () => {
       return {
         zoom,
         fitZoom: (() => {
-          const style = getComputedStyle(element)
-          const width = Math.max(0, element.clientWidth
-            - (parseFloat(style.paddingLeft) || 0)
-            - (parseFloat(style.paddingRight) || 0))
+          const width = Math.max(0, element.clientWidth - paddingLeft - paddingRight)
           const widthZoom = width / 2088
           const minimumZoom = parseFloat(style.getPropertyValue('--notebook-minimum-zoom')) || 0
           return Math.max(minimumZoom, widthZoom)
         })(),
         fourthRowBottom: element.querySelectorAll('.notebook-grid-square')[24]!.getBoundingClientRect().bottom,
         composerTop: composer.getBoundingClientRect().top,
-        contentLeft: bounds.left,
+        contentLeft: bounds.left + paddingLeft,
         leftGutter: Math.min(...squareBounds.map(rect => rect.left)),
-        unusedWidth: bounds.left + element.clientWidth - Math.max(...squareBounds.map(rect => rect.right)),
-        topGap: bounds.top - header.getBoundingClientRect().bottom,
+        unusedWidth: bounds.left + element.clientWidth - paddingRight - Math.max(...squareBounds.map(rect => rect.right)),
+        topGap: bounds.top + paddingTop - header.getBoundingClientRect().bottom,
         bottomClearance: (() => {
           const occupied = [...element.querySelectorAll('.notebook-grid-square-occupied')]
           const lastRowBottom = Math.max(bounds.top, ...occupied.map(square => square.getBoundingClientRect().bottom))
@@ -5267,10 +5268,11 @@ describe('chat composer browser flow', () => {
     }
     const clickCanvasMargin = async () => {
       const scrollNow = await page!.locator('.notebook-horizontal-scroll').boundingBox()
-      if (!scrollNow) throw new Error('Could not measure the canvas margin above the grid')
-      const x = scrollNow.x + scrollNow.width / 2
-      const y = scrollNow.y - 10
-      expect(await page!.evaluate(([px, py]) => document.elementFromPoint(px, py)?.matches('.canvas'), [x, y])).toBe(true)
+      if (!scrollNow) throw new Error('Could not measure the canvas gutter beside the grid')
+      const x = scrollNow.x + 10
+      const y = scrollNow.y + 40
+      expect(await page!.evaluate(([px, py]) =>
+        document.elementFromPoint(px, py)?.matches('.notebook-horizontal-scroll, .canvas'), [x, y])).toBe(true)
       await page!.mouse.click(x, y)
     }
     for (const deselect of [
@@ -5646,6 +5648,144 @@ describe('chat composer browser flow', () => {
     expect(observedCalls.some((call) => call.name === 'move_notebook_cells'))
       .toBe(false)
     notebookDirty = true
+  }, 60_000)
+
+  it('lets link-group frames overflow the top, left and right gutters without clipping', async () => {
+    if (!page) throw new Error('Browser page was not initialized')
+    await openApp()
+    const input = page.getByLabel('Videobook command input')
+    await input.waitFor({ state: 'visible', timeout: 30_000 })
+    await expect.poll(async () => await input.isEnabled(), {
+      timeout: MCP_ROUNDTRIP_MS,
+    }).toBe(true)
+
+    const moveClient = new Client(
+      { name: 'videobook-group-overflow-e2e', version: '1.0.0' },
+      {
+        capabilities: {},
+        supportedProtocolVersions: ['2026-07-28'],
+        versionNegotiation: { mode: { pin: '2026-07-28' } },
+      },
+    )
+    await moveClient.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
+    try {
+      const arranged = await moveClient.callTool({
+        name: 'relayout_notebook',
+        arguments: { book_id: bookId, notebook_id: notebookId, op: 'group' },
+      })
+      expect(arranged.isError).not.toBe(true)
+      const response = await moveClient.callTool({
+        name: 'move_notebook_cells',
+        arguments: {
+          book_id: bookId,
+          notebook_id: notebookId,
+          slots: [
+            { id: fullscreenImageGenerationCellId, row: 1, column: 6 },
+            { id: fullscreenImageCellId, row: 1, column: 7 },
+          ],
+        },
+      })
+      expect(response.isError).not.toBe(true)
+    } finally {
+      await moveClient.close()
+    }
+
+    await expect.poll(async () => await notebookCellNode(page!, fullscreenImageCellId)
+      .locator('.cell-node-header .cell-ref-address').textContent(), {
+      timeout: MCP_ROUNDTRIP_MS,
+    }).toBe('@b8')
+    await expect.poll(async () => await notebookCellNode(page!, videoCellId)
+      .locator('.cell-node-header .cell-ref-address').textContent(), {
+      timeout: MCP_ROUNDTRIP_MS,
+    }).toBe('@a1')
+
+    const scroll = page.locator('.notebook-horizontal-scroll')
+    const leftTopGroup = page.locator(`.notebook-link-region[data-link-group="${generationCellId}"] .notebook-link-region-edge`)
+    const rightGroup = page.locator(`.notebook-link-region[data-link-group="${fullscreenImageGenerationCellId}"] .notebook-link-region-edge`)
+    await leftTopGroup.waitFor({ state: 'visible', timeout: MCP_ROUNDTRIP_MS })
+    await rightGroup.waitFor({ state: 'visible', timeout: MCP_ROUNDTRIP_MS })
+
+    const measure = () => scroll.evaluate((element, ids) => {
+      const flow = element.querySelector('.notebook-flow')
+      const topLeftPath = element.querySelector(`.notebook-link-region[data-link-group="${ids.leftGroupId}"] .notebook-link-region-edge`)
+      const rightPath = element.querySelector(`.notebook-link-region[data-link-group="${ids.rightGroupId}"] .notebook-link-region-edge`)
+      const topLeftCard = element.querySelector(`.react-flow__node[data-id="${ids.topLeftCellId}"] .cell-node`)
+      const rightCard = element.querySelector(`.react-flow__node[data-id="${ids.rightCellId}"] .cell-node`)
+      const squares = [...element.querySelectorAll('.notebook-grid-square')].slice(0, 8)
+      const lastSquare = squares[7]
+      if (!flow || !topLeftPath || !rightPath || !topLeftCard || !rightCard || !lastSquare) {
+        throw new Error('Missing group overflow elements')
+      }
+      const scrollRect = element.getBoundingClientRect()
+      const leftRect = topLeftPath.getBoundingClientRect()
+      const rightRect = rightPath.getBoundingClientRect()
+      const topLeftCardRect = topLeftCard.getBoundingClientRect()
+      const rightCardRect = rightCard.getBoundingClientRect()
+      const lastSquareRect = lastSquare.getBoundingClientRect()
+      return {
+        flowOverflow: getComputedStyle(flow).overflow,
+        horizontalOverflow: element.scrollWidth - element.clientWidth,
+        scrollLeftEdge: scrollRect.left,
+        scrollTopEdge: scrollRect.top,
+        scrollRightEdge: scrollRect.left + element.clientWidth,
+        leftGroupLeft: leftRect.left,
+        leftGroupTop: leftRect.top,
+        topLeftCardLeft: topLeftCardRect.left,
+        topLeftCardTop: topLeftCardRect.top,
+        rightGroupRight: rightRect.right,
+        rightCardRight: rightCardRect.right,
+        lastColumnRight: lastSquareRect.right,
+      }
+    }, {
+      leftGroupId: generationCellId,
+      rightGroupId: fullscreenImageGenerationCellId,
+      topLeftCellId: videoCellId,
+      rightCellId: fullscreenImageCellId,
+    })
+
+    try {
+      for (const [width, height] of [[1440, 900], [2000, 968], [2560, 900]] as const) {
+        await page.setViewportSize({ width, height })
+        await expect.poll(async () => {
+          const m = await measure()
+          return m.horizontalOverflow <= 1
+            && Math.abs(m.rightCardRight - m.lastColumnRight) < 1
+            && m.leftGroupLeft < m.topLeftCardLeft
+            && m.rightGroupRight > m.rightCardRight
+        }, { timeout: 10_000 }).toBe(true)
+        const m = await measure()
+        expect(m.flowOverflow).toBe('visible')
+        expect(m.leftGroupLeft).toBeLessThan(m.topLeftCardLeft)
+        expect(m.leftGroupLeft - 1).toBeGreaterThanOrEqual(m.scrollLeftEdge)
+        expect(m.leftGroupTop).toBeLessThan(m.topLeftCardTop)
+        expect(m.leftGroupTop - 1).toBeGreaterThanOrEqual(m.scrollTopEdge)
+        expect(m.rightGroupRight).toBeGreaterThan(m.rightCardRight)
+        expect(m.rightGroupRight + 1).toBeLessThanOrEqual(m.scrollRightEdge)
+        if (width === 2000 && process.env.OVERFLOW_SCREENSHOT_DESKTOP) {
+          await page.screenshot({ path: process.env.OVERFLOW_SCREENSHOT_DESKTOP })
+        }
+      }
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect.poll(async () => (await measure()).horizontalOverflow, { timeout: 10_000 }).toBeGreaterThan(0)
+      await scroll.evaluate((element) => { element.scrollTo({ left: 0, top: 0 }) })
+      const phoneLeft = await measure()
+      expect(phoneLeft.leftGroupLeft).toBeLessThan(phoneLeft.topLeftCardLeft)
+      expect(phoneLeft.leftGroupLeft - 1).toBeGreaterThanOrEqual(phoneLeft.scrollLeftEdge)
+      expect(phoneLeft.leftGroupTop).toBeLessThan(phoneLeft.topLeftCardTop)
+      expect(phoneLeft.leftGroupTop - 1).toBeGreaterThanOrEqual(phoneLeft.scrollTopEdge)
+
+      await scroll.evaluate((element) => { element.scrollTo({ left: element.scrollWidth, top: 0 }) })
+      const phoneRight = await measure()
+      expect(phoneRight.rightGroupRight).toBeGreaterThan(phoneRight.rightCardRight)
+      expect(phoneRight.rightGroupRight + 1).toBeLessThanOrEqual(phoneRight.scrollRightEdge)
+      if (process.env.OVERFLOW_SCREENSHOT_PHONE) {
+        await page.screenshot({ path: process.env.OVERFLOW_SCREENSHOT_PHONE })
+      }
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      notebookDirty = true
+    }
   }, 60_000)
 
   it('restores workspace navigation history and falls back for removed Library and Timeline links', async () => {
