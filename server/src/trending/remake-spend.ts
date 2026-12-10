@@ -14,7 +14,7 @@ export interface RemakeAttempt {
   night: string;
   usageId: string;
   artifactId: string;
-  kind: "generation" | "understanding";
+  kind: "generation" | "understanding" | "transcription";
   model?: TrendingRemakeModelId;
   candidate?: string;
   at: string;
@@ -80,7 +80,8 @@ export function remakeSpendUsd(control: Engine, day: Engine, scheduleId: string,
     const row = day.usage.read(attempt.usageId);
     const booked = row && row.status !== "pending" && (row.basis === "reported" || (row.basis === "estimated"
       && (row.status === "completed" || row.inputTokens !== null || row.outputTokens !== null)));
-    costs[attempt.kind] += (booked ? row.costUsd : null) ?? attempt.chargedUsd ?? 0;
+    const bucket = attempt.kind === "generation" ? "generation" : "understanding";
+    costs[bucket] += (booked ? row.costUsd : null) ?? attempt.chargedUsd ?? 0;
   }
   return costs;
 }
@@ -128,7 +129,7 @@ export function remakeSpend(
       if (entry.kind === "generation") writeGenerationAttempt(entry);
       else candidatesChanged = true;
     }
-    if (candidatesChanged) write(control, key(run.date), entries.filter((entry) => entry.kind === "understanding"));
+    if (candidatesChanged) write(control, key(run.date), entries.filter((entry) => entry.kind !== "generation"));
     return entries;
   };
 
@@ -204,9 +205,11 @@ export function remakeSpend(
         throw new Error(`One ${remakeModelLabel(blocked)} generation has already been attempted for this night or date`);
       }
     }
-    if (kind === "understanding" && (nightly.filter((entry) => entry.kind === kind).length >= MAX_REMAKE_CANDIDATES_CHECKED
+    if ((kind === "understanding" || kind === "transcription") && (
+      nightly.filter((entry) => entry.kind === kind).length >= MAX_REMAKE_CANDIDATES_CHECKED
       || entries.filter((entry) => entry.kind === kind).length >= MAX_REMAKE_CANDIDATES_CHECKED
-      || entries.some((entry) => entry.candidate === candidate))) throw new Error("Candidate check limit reached");
+      || entries.some((entry) => entry.kind === kind && entry.candidate === candidate)
+    )) throw new Error("Candidate check limit reached");
     return { at, night, nightKey, dates, estimateUsd: quote.usd };
   };
 
@@ -244,7 +247,7 @@ export function remakeSpend(
   };
 
   const truncated = (candidate: string) => write(control, key(run.date), candidates(run.date).map((entry) =>
-    entry.candidate === candidate ? { ...entry, truncated: true } : entry));
+    entry.kind === "understanding" && entry.candidate === candidate ? { ...entry, truncated: true } : entry));
 
   return {
     check,

@@ -147,6 +147,8 @@ export interface TrendingRemakeCandidateRecord {
     | "error";
   reason: string;
   checkedAt: string;
+  localCheck?: boolean;
+  transcriptStatus?: "cached" | "transcribed" | "no-audio" | "error";
   trimWindow?: { startSeconds: number; endSeconds: number };
 }
 

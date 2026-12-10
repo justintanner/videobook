@@ -56,6 +56,12 @@ interface FakeOpenAiAnswer {
   decision?: Record<string, unknown>;
 }
 
+interface FakeElevenLabsAnswer {
+  received?: () => void | Promise<void>;
+  status?: number;
+  body?: unknown;
+}
+
 interface FakeFalBehavior {
   loseAcknowledgement?: boolean;
   accepted?: () => Promise<void>;
@@ -83,6 +89,7 @@ interface FakeKieModelBehavior {
 interface ProviderStub {
   baseURL: string;
   openaiRequests: Array<Record<string, unknown>>;
+  elevenlabsRequests: Array<{ path: string; contentType: string; body: Buffer }>;
   falSubmissions: Array<{ path: string; body: Record<string, unknown>; sentAt: string; noRetry: string | undefined }>;
   kieSubmissions: Array<{ model: string; input: Record<string, unknown>; sentAt: string }>;
   historyQueries: URLSearchParams[];
@@ -91,6 +98,7 @@ interface ProviderStub {
   kiePolls: string[];
   uploads: Map<string, Buffer>;
   openaiQueue: FakeOpenAiAnswer[];
+  elevenlabsQueue: FakeElevenLabsAnswer[];
   falBehavior: FakeFalBehavior;
   kieBehavior: Record<string, FakeKieModelBehavior>;
   reset(): void;
@@ -154,6 +162,7 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
   const stub: ProviderStub = {
     baseURL: "",
     openaiRequests: [],
+    elevenlabsRequests: [],
     falSubmissions: [],
     kieSubmissions: [],
     historyQueries: [],
@@ -162,10 +171,12 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
     kiePolls: [],
     uploads: new Map(),
     openaiQueue: [],
+    elevenlabsQueue: [],
     falBehavior: {},
     kieBehavior: {},
     reset() {
       this.openaiRequests.length = 0;
+      this.elevenlabsRequests.length = 0;
       this.falSubmissions.length = 0;
       this.kieSubmissions.length = 0;
       this.historyQueries.length = 0;
@@ -174,6 +185,7 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
       this.kiePolls.length = 0;
       this.uploads.clear();
       this.openaiQueue.length = 0;
+      this.elevenlabsQueue.length = 0;
       this.falBehavior = {};
       this.kieBehavior = {};
       requestCounter = 0;
@@ -257,6 +269,24 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
       stub.uploads.set(`${stub.baseURL}/uploaded/${path.slice("/fal-storage/".length)}`, body);
       response.writeHead(200).end();
       return;
+    }
+    if (method === "POST" && path === "/v1/speech-to-text") {
+      stub.elevenlabsRequests.push({
+        path,
+        contentType: String(request.headers["content-type"] ?? ""),
+        body,
+      });
+      const next = stub.elevenlabsQueue.shift();
+      await next?.received?.();
+      if (next?.status && next.status >= 400) {
+        return sendJson(response, next.body ?? { detail: `ElevenLabs HTTP ${next.status}` }, next.status);
+      }
+      return sendJson(response, next?.body ?? {
+        language_code: "tha",
+        language_probability: 0.99,
+        text: "",
+        words: [],
+      });
     }
     if (method === "POST" && path.endsWith("/responses")) {
       stub.openaiRequests.push(JSON.parse(body.toString()) as Record<string, unknown>);
@@ -427,7 +457,15 @@ function usableDecision(overrides: Record<string, unknown> = {}): Record<string,
     rejectReason: null,
     hasSingleAdultPerson: true,
     hasChildSubject: false,
+    isAnimalSubject: false,
     hasObstructingText: false,
+    subjectSpeaksOnScreen: false,
+    jokeDependsOnSpeechOrLyrics: false,
+    jokeDependsOnCostumePropOrIdentity: false,
+    hasFaceCloseupOrImpactPunchline: false,
+    hasWaterOrVehiclePhysics: false,
+    isFixedCamera: true,
+    hasWholeBodyInFrame: true,
     sourceTextPosition: "none",
     swapTarget: "the man feeding the kittens",
     windowStartSeconds: 0,
@@ -445,7 +483,15 @@ function rejectedDecision(reason: string, overrides: Record<string, unknown> = {
     rejectReason: reason,
     hasSingleAdultPerson: false,
     hasChildSubject: false,
+    isAnimalSubject: false,
     hasObstructingText: false,
+    subjectSpeaksOnScreen: false,
+    jokeDependsOnSpeechOrLyrics: false,
+    jokeDependsOnCostumePropOrIdentity: false,
+    hasFaceCloseupOrImpactPunchline: false,
+    hasWaterOrVehiclePhysics: false,
+    isFixedCamera: false,
+    hasWholeBodyInFrame: false,
     sourceTextPosition: "none",
     swapTarget: "",
     windowStartSeconds: 0,
@@ -475,6 +521,7 @@ describe("trending nightly HeyGen remake", () => {
   let restoreStorage: (() => void) | undefined;
   const savedEnv = {
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+    ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY,
     FAL_API_KEY: process.env.FAL_API_KEY,
     KIE_API_KEY: process.env.KIE_API_KEY,
     VIDEOBOOK_HAR_CAPTURE: process.env.VIDEOBOOK_HAR_CAPTURE,
@@ -514,6 +561,7 @@ describe("trending nightly HeyGen remake", () => {
     books = new BookManager({ libraryDir: root });
     librarySeeded = false;
     process.env.OPENAI_API_KEY = "offline-openai-remake-key";
+    process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-remake-key";
     process.env.FAL_API_KEY = "offline-fal-remake-key";
     process.env.KIE_API_KEY = "offline-kie-remake-key";
     process.env.VIDEOBOOK_HAR_CAPTURE = "off";
@@ -523,6 +571,7 @@ describe("trending nightly HeyGen remake", () => {
       falBaseURL: stub.baseURL,
       kieBaseURL: stub.baseURL,
       kieUploadBaseURL: stub.baseURL,
+      elevenlabsBaseURL: stub.baseURL,
       openaiBaseURL: `${stub.baseURL}/v1`,
       pollIntervalMs: 10,
       timeoutMs: testBudget(15_000),
@@ -537,6 +586,8 @@ describe("trending nightly HeyGen remake", () => {
     await books?.close();
     if (savedEnv.OPENAI_API_KEY === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = savedEnv.OPENAI_API_KEY;
+    if (savedEnv.ELEVENLABS_API_KEY === undefined) delete process.env.ELEVENLABS_API_KEY;
+    else process.env.ELEVENLABS_API_KEY = savedEnv.ELEVENLABS_API_KEY;
     if (savedEnv.FAL_API_KEY === undefined) delete process.env.FAL_API_KEY;
     else process.env.FAL_API_KEY = savedEnv.FAL_API_KEY;
     if (savedEnv.KIE_API_KEY === undefined) delete process.env.KIE_API_KEY;
@@ -908,8 +959,12 @@ describe("trending nightly HeyGen remake", () => {
     const replay = await laterTool.handler({ op: "remake", date: run.date });
     expect(JSON.parse(replay.content[0].text)).toMatchObject({ date: run.date, spendNight: "2026-12-03" });
     const rows = day.engine.usage.recent(20);
-    const ownSpend = { understanding: rows.find(row => row.operation === "trending_remake")!.costUsd,
-      generation: rows.find(row => row.provider === "fal")!.costUsd };
+    const ownSpend = {
+      understanding: rows
+        .filter((row) => row.operation === "trending_remake")
+        .reduce((sum, row) => sum + (row.costUsd ?? 0), 0),
+      generation: rows.find((row) => row.provider === "fal")!.costUsd,
+    };
     const notebook = day.engine.notebooks.read(run.notebookId!);
     if (!notebook.ok) throw new Error(notebook.error.message);
     const summary = notebook.value.cells.find(cell => cell.inputs?.workflowRole === "trending-summary");
@@ -1059,21 +1114,22 @@ describe("trending nightly HeyGen remake", () => {
     } finally { reaper.stop(); vi.useRealTimers(); }
   }, testBudget(120_000));
 
-  it("counts an interrupted understanding call and tries at most seven more candidates after restart", async () => {
-    const delivered = Array.from({ length: 9 }, (_, i) => ({ video: makeRankedVideo("abort" + i, i + 1, "person"), bytes: media15 }));
+  it("counts an interrupted understanding call and tries at most eleven more candidates after restart", async () => {
+    const delivered = Array.from({ length: 13 }, (_, i) => ({ video: makeRankedVideo("abort" + i, i + 1, "person"), bytes: media15 }));
     const { control, run } = await seedDayBookRun({ delivered });
     const stop = new AbortController();
     stub.openaiQueue.push({ decision: usableDecision(), received: () => stop.abort() });
-    for (let i = 0; i < 7; i++) stub.openaiQueue.push({ decision: rejectedDecision("No adult") });
+    for (let i = 0; i < 11; i++) stub.openaiQueue.push({ decision: rejectedDecision("No adult") });
     await expect(remakeTrending(control.engine, books, run.date, {}, stop.signal)).rejects.toThrow();
     const result = await remakeTrending(control.engine, books, run.date);
     expect(result?.stage).toBe("skipped");
-    expect(result?.candidates).toHaveLength(8);
+    expect(result?.reason).toMatch(/no suitable clip/i);
+    expect(result?.candidates).toHaveLength(12);
     expect(result?.candidates[0]?.reason).toContain("interrupted");
     expect(result!.spendUsd + result!.pendingEstimateUsd).toBeGreaterThan(0);
-    expect(stub.openaiRequests).toHaveLength(8);
+    expect(stub.openaiRequests).toHaveLength(12);
     expect(stub.falSubmissions).toHaveLength(0);
-  }, testBudget(90_000));
+  }, testBudget(120_000));
 
   it("recovers a lost submit response from history, survives an interrupted completion and a retry snapshot", async () => {
     const { control, day, run } = await seedDayBookRun({ delivered: [{ video: makeRankedVideo("recover", 1, "person"), bytes: media15 }] });
@@ -1121,7 +1177,7 @@ describe("trending nightly HeyGen remake", () => {
     stub.falBehavior.pollStatuses = [{ status: "IN_PROGRESS" }];
     const payload = { type: "trending_remake", bookId: control.bookId, date: run.date, onDemand: true };
     const restore = configureProviderEndpoints({ falQueueBaseURL: stub.baseURL, falBaseURL: stub.baseURL,
-      openaiBaseURL: stub.baseURL + "/v1", pollIntervalMs: testBudget(10), timeoutMs: testBudget(120) });
+      elevenlabsBaseURL: stub.baseURL, openaiBaseURL: stub.baseURL + "/v1", pollIntervalMs: testBudget(10), timeoutMs: testBudget(120) });
     try {
       await queue.enqueueAndWait("slow-remake", payload, testBudget(90_000));
       expect(readRuns(control.engine)[0]?.remake?.stage).toBe("waiting");
@@ -1539,9 +1595,9 @@ describe("trending nightly HeyGen remake", () => {
   }, testBudget(90_000));
 
   it.each([
-    { count: 9, withSkips: false },
-    { count: 11, withSkips: true },
-  ])("(4) stops after eight rejected checks among $count candidates and reports every reason", async ({ count, withSkips }) => {
+    { count: 13, withSkips: false },
+    { count: 15, withSkips: true },
+  ])("(4) stops after twelve rejected checks among $count candidates, reports no suitable clip, and makes no take", async ({ count, withSkips }) => {
     const videos = Array.from({ length: count }, (_, i) => makeRankedVideo(String(2001 + i), i + 1, `u${i + 1}`));
     const first = videos[0]!;
     if (withSkips) {
@@ -1565,8 +1621,14 @@ describe("trending nightly HeyGen remake", () => {
     };
 
     const result = await remakeTrending(control.engine, books, date, { downloadRunnerUp });
-    expect(result).toMatchObject({ stage: "skipped", remakeSpendUsd: { generation: 0 } });
-    expect(stub.openaiRequests).toHaveLength(8);
+    expect(result).toMatchObject({
+      stage: "skipped",
+      reason: expect.stringMatching(/no suitable clip/i),
+      remakeSpendUsd: { generation: 0 },
+    });
+    expect(result?.takes).toBeUndefined();
+    expect(stub.openaiRequests).toHaveLength(12);
+    expect(stub.elevenlabsRequests).toHaveLength(12);
     expect(stub.falSubmissions).toHaveLength(0);
     expect(downloads).toEqual(runnersUp.slice(0, -1).map((video) => video.videoId));
     expect(result?.candidates.map((entry) => entry.videoId)).toEqual(videos.slice(0, -1).map((video) => video.videoId));
@@ -1577,25 +1639,30 @@ describe("trending nightly HeyGen remake", () => {
     }
 
     const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
-    expect(status.remake.lastRun).toMatchObject({ stage: "skipped", candidates: result!.candidates });
+    expect(status.remake.lastRun).toMatchObject({
+      stage: "skipped",
+      reason: expect.stringMatching(/no suitable clip/i),
+      candidates: result!.candidates,
+    });
     const notebook = day.engine.notebooks.read(run.notebookId!);
     if (!notebook.ok) throw new Error(notebook.error.message);
     const summary = notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
     expect(summary?.prompt).toContain("Remake: skipped");
+    expect(summary?.prompt).toMatch(/No suitable clip/i);
     for (const entry of result!.candidates) expect(summary?.prompt).toContain(entry.reason);
-  }, testBudget(90_000));
+  }, testBudget(120_000));
 
-  it("refuses a ninth understanding reservation on the same spend night across cut dates", async () => {
+  it("refuses a thirteenth understanding reservation on the same spend night across cut dates", async () => {
     const first = await seedDayBookRun({ date: "2026-12-01", nightlyBudgetUsd: 5, delivered: [] });
     const next = await seedDayBookRun({ date: "2026-12-02", nightlyBudgetUsd: 5, delivered: [] });
     const now = () => new Date("2026-12-03T01:00:00Z");
     const quote = estimateUnderstandingPass(6, 2500);
     const spend = remakeSpend(first.control.engine, first.day.engine, first.schedule.scheduleId, first.run, now, false);
-    for (let rank = 1; rank <= 8; rank++) {
+    for (let rank = 1; rank <= 12; rank++) {
       spend.reserve("understanding", quote, `usage-${rank}`, `asset-${rank}`, `video-${rank}`, 0.90);
     }
     const otherDate = remakeSpend(next.control.engine, next.day.engine, next.schedule.scheduleId, next.run, now, false);
-    expect(() => otherDate.reserve("understanding", quote, "usage-9", "asset-9", "video-9", 0.90)).toThrow("Candidate check limit reached");
+    expect(() => otherDate.reserve("understanding", quote, "usage-13", "asset-13", "video-13", 0.90)).toThrow("Candidate check limit reached");
   });
 
   it("stops before the fourth check when the budget only covers three checks and a 15-second take", async () => {
@@ -2126,6 +2193,7 @@ describe("trending nightly HeyGen remake", () => {
     const silentFinishedCaptionSource = await captionMediaSource(silentRun.day.engine, silentResult!.finishedArtifactId!);
     expect(silentFinishedCaptionSource.hasAudio).toBe(false);
     expect(silentFinishedCaptionSource.audioFile).toBeNull();
+    expect(stub.elevenlabsRequests).toHaveLength(0);
   }, testBudget(90_000));
 
   it("(16) replaces audio and clears stale generated transcripts when finishing a legacy take", async () => {
@@ -2187,5 +2255,202 @@ describe("trending nightly HeyGen remake", () => {
     expect(legacyFinishedCaption.transcriptFile).toBeNull();
     expect(await measureAudioRms(legacyFinishedCaption.path, 0.5, 3.5)).toBeGreaterThan(0.25);
     expect(await measureAudioRms(legacyFinishedCaption.path, 6.5, 4.5)).toBeLessThan(0.02);
+  }, testBudget(90_000));
+
+  it("(17) rejects 1:1 square sources and cut skits locally for free before transcription or OpenAI and keeps reasons in status", async () => {
+    const squarePath = join(fixturesDir, "d10-square.mp4");
+    await runFfmpeg([
+      "-y",
+      "-f", "lavfi", "-i", "color=c=navy:s=720x720:r=12:d=6",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+      ...AUDIO_OPTS,
+      squarePath,
+    ]);
+    const skitCutPath = join(fixturesDir, "d08-skit.mp4");
+    await runFfmpeg([
+      "-y",
+      "-f", "lavfi", "-i", "color=c=0x203040:s=144x256:r=15:d=1.6,drawbox=x=20:y=40:w=80:h=160:color=0xd0d0d0:t=fill",
+      "-f", "lavfi", "-i", "color=c=0x101018:s=144x256:r=15:d=1.8,drawbox=x=10:y=10:w=120:h=220:color=0x906040:t=fill",
+      "-f", "lavfi", "-i", "color=c=0x050508:s=144x256:r=15:d=1.8,drawbox=x=50:y=120:w=40:h=80:color=0x3080ff:t=fill",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=5.2",
+      "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+      "-map", "[v]", "-map", "3:a:0",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+      ...AUDIO_OPTS,
+      skitCutPath,
+    ]);
+    const twoShotLongPath = join(fixturesDir, "long-with-cut.mp4");
+    await runFfmpeg([
+      "-y",
+      "-f", "lavfi", "-i", "color=c=0x203040:s=144x256:r=12:d=12",
+      "-f", "lavfi", "-i", "color=c=0x907040:s=144x256:r=12:d=12",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=24",
+      "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+      "-map", "[v]", "-map", "2:a:0",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+      ...AUDIO_OPTS,
+      twoShotLongPath,
+    ]);
+
+    const [squareBytes, skitBytes, longCutBytes] = await Promise.all([
+      readFile(squarePath),
+      readFile(skitCutPath),
+      readFile(twoShotLongPath),
+    ]);
+
+    const { control, date } = await seedDayBookRun({
+      date: "2026-12-10",
+      delivered: [
+        { video: makeRankedVideo("7703234860713921813", 1, "tun.love.khabib", { durationSeconds: 6 }), bytes: squareBytes },
+        { video: makeRankedVideo("7703234860713921814", 2, "oat_the_content", { durationSeconds: 5 }), bytes: skitBytes },
+        { video: makeRankedVideo("7703234860713921815", 3, "twoshot", { durationSeconds: 24 }), bytes: longCutBytes },
+        { video: makeRankedVideo("7703234860713921816", 4, "fixedcctv", { durationSeconds: 15 }), bytes: media15 },
+      ],
+      ownHandle: "jtbkk",
+    });
+
+    stub.openaiQueue.push(
+      { decision: usableDecision({ windowStartSeconds: 6, windowEndSeconds: 18 }) },
+      { decision: usableDecision({ swapTarget: "the man dancing beside the fuel pump" }) },
+    );
+
+    const result = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(result?.stage).toBe("completed");
+    expect(result?.selectedHandle).toBe("fixedcctv");
+    expect(stub.elevenlabsRequests).toHaveLength(2);
+    expect(stub.openaiRequests).toHaveLength(2);
+    expect(stub.falSubmissions).toHaveLength(1);
+
+    const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
+    const candidates = status.remake.lastRun.candidates as Array<{ handle: string; outcome: string; localCheck?: boolean; reason: string }>;
+    expect(candidates).toHaveLength(4);
+    expect(candidates[0]).toMatchObject({
+      handle: "tun.love.khabib",
+      outcome: "rejected",
+      localCheck: true,
+      reason: expect.stringMatching(/720x720.*1:1.*9:16/),
+    });
+    expect(candidates[1]).toMatchObject({
+      handle: "oat_the_content",
+      outcome: "rejected",
+      localCheck: true,
+      reason: expect.stringMatching(/scene cut/i),
+    });
+    expect(candidates[2]).toMatchObject({
+      handle: "twoshot",
+      outcome: "rejected",
+      reason: expect.stringMatching(/Selected window.*scene cut.*12\.0s/i),
+    });
+    expect(candidates[3]).toMatchObject({
+      handle: "fixedcctv",
+      outcome: "selected",
+    });
+  }, testBudget(90_000));
+
+  it("(18) transcribes candidates with ElevenLabs scribe_v2 before OpenAI, passes transcripts into the check, caches elevenlabs.json, and stops if ELEVENLABS_API_KEY is missing", async () => {
+    const canoSpeech = "ไม่ท่วมเลยครับ ที่นี่ไม่ท่วมครับ เดินทางสะดวกมาก ไม่มีปัญหาครับ";
+    const songLyrics = "ก๊อก ก๊อก ก๊อก เปิดประตู เปิดออกดูว่าใครมา แล้วใครจะมาเปิดประตูหัวใจ";
+    const { control, day, date } = await seedDayBookRun({
+      date: "2026-12-08",
+      delivered: [
+        { video: makeRankedVideo("9001", 1, "snack_stou"), bytes: media15 },
+        { video: makeRankedVideo("9002", 2, "user9476033616860"), bytes: media15 },
+        { video: makeRankedVideo("9003", 3, "poppular"), bytes: media15 },
+      ],
+      ownHandle: "jtbkk",
+    });
+    stub.elevenlabsQueue.push(
+      {
+        body: {
+          language_code: "tha",
+          language_probability: 0.99,
+          text: canoSpeech,
+          words: [
+            { text: "ไม่ท่วมเลยครับ", start: 0.4, end: 1.4, type: "word", speaker_id: "speaker_0" },
+            { text: " ", start: 1.4, end: 1.6, type: "spacing" },
+            { text: "เดินทางสะดวกมาก", start: 1.6, end: 3.1, type: "word", speaker_id: "speaker_0" },
+          ],
+        },
+      },
+      {
+        body: {
+          language_code: "tha",
+          language_probability: 0.99,
+          text: songLyrics,
+          words: [
+            { text: "(singing)", start: 0.1, end: 1.0, type: "audio_event" },
+            { text: "ก๊อก ก๊อก ก๊อก เปิดประตู", start: 1.0, end: 3.5, type: "word", speaker_id: "speaker_0" },
+          ],
+        },
+      },
+      {
+        body: { language_code: "tha", language_probability: 0.95, text: "", words: [{ text: "(music)", start: 0.2, end: 4.0, type: "audio_event" }] },
+      },
+    );
+    stub.openaiQueue.push(
+      {
+        decision: rejectedDecision("Water/kayak physics and sarcastic off-screen Thai commentary carry the joke", {
+          hasWaterOrVehiclePhysics: true,
+          jokeDependsOnSpeechOrLyrics: true,
+        }),
+      },
+      {
+        decision: rejectedDecision("Dog squeezing through door gap (animal subject) carried by sung Thai lyrics", {
+          isAnimalSubject: true,
+          jokeDependsOnSpeechOrLyrics: true,
+        }),
+      },
+      {
+        decision: rejectedDecision("Joke depends on Captain Jack Sparrow pirate costume", {
+          jokeDependsOnCostumePropOrIdentity: true,
+        }),
+      },
+    );
+
+    const result = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(result).toMatchObject({
+      stage: "skipped",
+      reason: expect.stringMatching(/no suitable clip/i),
+      remakeSpendUsd: { generation: 0 },
+    });
+    expect(result?.takes).toBeUndefined();
+    expect(stub.elevenlabsRequests).toHaveLength(3);
+    expect(stub.openaiRequests).toHaveLength(3);
+    expect(stub.falSubmissions).toHaveLength(0);
+
+    const reqTexts = stub.openaiRequests.map((req) => {
+      const input = req.input as Array<{ content: Array<{ type: string; text?: string }> }>;
+      return input[0]!.content.find((part) => part.type === "input_text")?.text ?? "";
+    });
+    expect(reqTexts[0]).toContain("ไม่ท่วมเลยครับ");
+    expect(reqTexts[0]).toContain("เดินทางสะดวกมาก");
+    expect(reqTexts[1]).toContain("(singing)");
+    expect(reqTexts[1]).toContain("ก๊อก ก๊อก ก๊อก เปิดประตู");
+    expect(reqTexts[2]).toContain("(music)");
+
+    const firstArtifactId = readRuns(control.engine).find((r) => r.date === date)!.downloads[0]!.artifactId!;
+    const cachedSidecar = await day.engine.files.read(firstArtifactId, "elevenlabs.json");
+    expect(cachedSidecar.ok).toBe(true);
+    expect(cachedSidecar.ok && cachedSidecar.value.toString("utf8")).toContain("ไม่ท่วมเลยครับ");
+
+    const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
+    expect(status.remake.lastRun.candidates.map((c: { handle: string; outcome: string; transcriptStatus?: string }) => [c.handle, c.outcome, c.transcriptStatus])).toEqual([
+      ["snack_stou", "rejected", "transcribed"],
+      ["user9476033616860", "rejected", "transcribed"],
+      ["poppular", "rejected", "transcribed"],
+    ]);
+
+    stub.reset();
+    delete process.env.ELEVENLABS_API_KEY;
+    const noKeyRun = await seedDayBookRun({
+      date: "2026-12-09",
+      delivered: [{ video: makeRankedVideo("9010", 1, "needskey"), bytes: media15 }],
+    });
+    const stopped = await remakeTrending(noKeyRun.control.engine, books, noKeyRun.date, { pollIntervalMs: 10 });
+    expect(stopped).toMatchObject({ stage: "stopped", reason: "ELEVENLABS_API_KEY is not set" });
+    expect(stub.elevenlabsRequests).toHaveLength(0);
+    expect(stub.openaiRequests).toHaveLength(0);
+    expect(stub.falSubmissions).toHaveLength(0);
   }, testBudget(90_000));
 });

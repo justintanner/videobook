@@ -7,7 +7,7 @@ import { BOOK_AUTOMATION_PAUSED_KEY, findPrimaryMediaFile, type Engine, type Not
 import { getApiKey } from "../api-key.js";
 import type { BookManager } from "../book-manager.js";
 import { appendDiagnostic } from "../diagnostics.js";
-import { AUDIO_OPTS, h264VisuallyLossless, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { AUDIO_OPTS, h264VisuallyLossless, probeVideo, runFfmpeg, type ProbeResult } from "../ffmpeg.js";
 import { sourceCredit } from "../graphics/credit.js";
 import { bookWatermarkProfile } from "../graphics/service.js";
 import { describeFalError, falResponseError } from "../jobs/_fal-shared.js";
@@ -35,6 +35,16 @@ import {
   understandingPromptBytes,
   verdictClearlyUnsuitable,
 } from "./remake-analysis.js";
+import {
+  checkRemakeAspectRatio,
+  checkRemakeSceneCutsForClip,
+  detectRemakeSceneCuts,
+  estimateTranscriptionPass,
+  MissingRemakeApiKeyError,
+  readCachedCandidateTranscript,
+  transcribeRemakeCandidate,
+  type CandidateTranscript,
+} from "./remake-preflight.js";
 import {
   checkRemakeCharacter,
   DEFAULT_REMAKE_CHARACTER_DESCRIPTION,
@@ -96,6 +106,7 @@ export type RunnerUpDownloader = (input: {
 export interface RemakeTrendingOptions {
   automatic?: boolean;
   finishModel?: TrendingRemakeModelId;
+  estimateTranscription?: typeof estimateTranscriptionPass;
   estimateUnderstanding?: typeof estimateUnderstandingPass;
   estimateGeneration?: typeof estimateGeneration;
   now?: () => Date;
@@ -1158,7 +1169,7 @@ async function runRemake(
       if (remake.candidates.some((entry) => entry.videoId === candidate.video.videoId)) continue;
 
       const checkedCount = remake.candidates.filter((entry) =>
-        entry.outcome === "selected" || entry.outcome === "rejected" || entry.outcome === "error").length;
+        !entry.localCheck && (entry.outcome === "selected" || entry.outcome === "rejected" || entry.outcome === "error")).length;
       if (checkedCount >= MAX_REMAKE_CANDIDATES_CHECKED) break;
 
       const verdictSkip = verdictClearlyUnsuitable(candidate.video.authentic?.verdict);
@@ -1244,13 +1255,12 @@ async function runRemake(
         continue;
       }
 
-      let probeDuration = 0;
+      let probe: ProbeResult;
       try {
-        const probe = await probeVideo(path, { signal });
+        probe = await probeVideo(path, { signal });
         if (!probe.videoCodec || probe.width <= 0 || probe.height <= 0 || probe.duration <= 0) {
           throw new Error("Video has no playable stream");
         }
-        probeDuration = probe.duration;
       } catch (probeErr) {
         if (isAbortError(probeErr, signal)) throw probeErr;
         const entry: TrendingRemakeCandidateRecord = {
@@ -1259,7 +1269,60 @@ async function runRemake(
           handle: candidate.video.author.handle,
           source: candidate.source,
           outcome: "rejected",
+          localCheck: true,
           reason: errorMessage(probeErr),
+          checkedAt: now().toISOString(),
+        };
+        await persist({ candidates: [...remake.candidates, entry] });
+        continue;
+      }
+
+      const probeDuration = probe.duration;
+      const aspectCheck = checkRemakeAspectRatio(probe);
+      if (!aspectCheck.ok) {
+        const entry: TrendingRemakeCandidateRecord = {
+          videoId: candidate.video.videoId,
+          rank: candidate.video.rank,
+          handle: candidate.video.author.handle,
+          source: candidate.source,
+          outcome: "rejected",
+          localCheck: true,
+          reason: aspectCheck.reason,
+          checkedAt: now().toISOString(),
+        };
+        await persist({ candidates: [...remake.candidates, entry] });
+        continue;
+      }
+
+      let sceneCuts: number[] = [];
+      try {
+        sceneCuts = await detectRemakeSceneCuts(path, probeDuration, signal);
+      } catch (sceneErr) {
+        if (isAbortError(sceneErr, signal)) throw sceneErr;
+        const entry: TrendingRemakeCandidateRecord = {
+          videoId: candidate.video.videoId,
+          rank: candidate.video.rank,
+          handle: candidate.video.author.handle,
+          source: candidate.source,
+          outcome: "rejected",
+          localCheck: true,
+          reason: `Scene cut detection failed: ${errorMessage(sceneErr)}`,
+          checkedAt: now().toISOString(),
+        };
+        await persist({ candidates: [...remake.candidates, entry] });
+        continue;
+      }
+
+      const clipCutCheck = checkRemakeSceneCutsForClip(sceneCuts, probeDuration);
+      if (!clipCutCheck.ok) {
+        const entry: TrendingRemakeCandidateRecord = {
+          videoId: candidate.video.videoId,
+          rank: candidate.video.rank,
+          handle: candidate.video.author.handle,
+          source: candidate.source,
+          outcome: "rejected",
+          localCheck: true,
+          reason: clipCutCheck.reason,
           checkedAt: now().toISOString(),
         };
         await persist({ candidates: [...remake.candidates, entry] });
@@ -1274,6 +1337,7 @@ async function runRemake(
           handle: candidate.video.author.handle,
           source: candidate.source,
           outcome: "rejected",
+          localCheck: true,
           reason: "Could not sample frames from candidate video",
           checkedAt: now().toISOString(),
         };
@@ -1281,9 +1345,20 @@ async function runRemake(
         continue;
       }
 
-      const promptBytes = understandingPromptBytes(characterDescription, candidate.video, probeDuration, frames);
-      const quote = (options.estimateUnderstanding ?? estimateUnderstandingPass)(frames.length, promptBytes);
-      if (!pricedEstimate(quote)) {
+      const cachedTranscript = probe.hasAudio
+        ? await readCachedCandidateTranscript(dayEngine, artifactId)
+        : null;
+      const needsTranscription = probe.hasAudio && cachedTranscript === null;
+      const basePromptBytes = understandingPromptBytes(
+        characterDescription,
+        candidate.video,
+        probeDuration,
+        frames,
+        cachedTranscript ?? (probe.hasAudio ? undefined : { kind: "no-audio", languageCode: null, text: "", segments: [], audioEvents: [] }),
+        sceneCuts,
+      );
+      const baseUnderstandingQuote = (options.estimateUnderstanding ?? estimateUnderstandingPass)(frames.length, basePromptBytes);
+      if (!pricedEstimate(baseUnderstandingQuote)) {
         return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "Candidate cost estimate is unavailable or has warnings" });
       }
       const headroom = await quoteModelsHeadroom(options.estimateGeneration ?? estimateGeneration, configuredModels);
@@ -1291,12 +1366,114 @@ async function runRemake(
         return persist({ stage: "stopped", completedAt: now().toISOString(), reason: headroom.reason });
       }
       const generationUsd = headroom.totalUsd;
+      const audioDuration = probe.audioDuration ?? probeDuration;
+      const transcribeQuote = needsTranscription
+        ? (options.estimateTranscription ?? estimateTranscriptionPass)(audioDuration)
+        : null;
+      if (transcribeQuote && !pricedEstimate(transcribeQuote)) {
+        return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "Candidate transcription cost estimate is unavailable or has warnings" });
+      }
+      if (needsTranscription && !getApiKey("ELEVENLABS_API_KEY")) {
+        return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "ELEVENLABS_API_KEY is not set" });
+      }
+      if (!getApiKey("OPENAI_API_KEY")) {
+        return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "OPENAI_API_KEY is not set" });
+      }
+
       const attempt: TrendingRemakeCandidateRecord = {
         videoId: candidate.video.videoId, rank: candidate.video.rank, handle: candidate.video.author.handle,
         source: candidate.source, outcome: "error", reason: "Candidate check interrupted", checkedAt: now().toISOString(),
       };
       await persist({ candidates: [...remake.candidates, attempt] });
       const otherCandidates = remake.candidates.filter((entry) => entry.videoId !== candidate.video.videoId);
+
+      let transcript: CandidateTranscript;
+      let transcriptStatus: TrendingRemakeCandidateRecord["transcriptStatus"];
+      if (!probe.hasAudio) {
+        transcript = { kind: "no-audio", languageCode: null, text: "", segments: [], audioEvents: [] };
+        transcriptStatus = "no-audio";
+      } else if (cachedTranscript) {
+        transcript = cachedTranscript;
+        transcriptStatus = "cached";
+      } else {
+        let transcribeStopReason: string | undefined;
+        try {
+          transcript = await withProviderDispatch({ reserve: (usageId) => {
+            try {
+              spend.reserve(
+                "transcription",
+                transcribeQuote!,
+                usageId,
+                artifactId,
+                candidate.video.videoId,
+                generationUsd + baseUnderstandingQuote.usd,
+              );
+            } catch (error) {
+              transcribeStopReason = errorMessage(error);
+              throw error;
+            }
+          } }, () => withQuotedEstimate(transcribeQuote!, () => transcribeRemakeCandidate({
+            engine: dayEngine,
+            bookId: dayBookId,
+            artifactId,
+            videoPath: path,
+            durationSeconds: audioDuration,
+            signal,
+          })));
+          transcriptStatus = "transcribed";
+        } catch (transcribeError) {
+          if (isAbortError(transcribeError, signal)) throw transcribeError;
+          if (transcribeStopReason) return stopBeforeDispatch(transcribeStopReason, { candidates: otherCandidates });
+          if (transcribeError instanceof MissingRemakeApiKeyError) {
+            return persist({
+              stage: "stopped",
+              completedAt: now().toISOString(),
+              reason: transcribeError.message,
+              candidates: otherCandidates,
+            });
+          }
+          const msg = errorMessage(transcribeError);
+          const entry: TrendingRemakeCandidateRecord = {
+            videoId: candidate.video.videoId,
+            rank: candidate.video.rank,
+            handle: candidate.video.author.handle,
+            source: candidate.source,
+            outcome: "error",
+            transcriptStatus: "error",
+            reason: `Candidate transcription failed: ${msg}`,
+            checkedAt: now().toISOString(),
+          };
+          if (isPaymentOrAuthError(transcribeError)) {
+            return persist({
+              stage: "stopped",
+              completedAt: now().toISOString(),
+              reason: `Provider returned 402/403 during clip transcription: ${msg}`,
+              candidates: [...otherCandidates, entry],
+            });
+          }
+          await persist({ candidates: [...otherCandidates, entry] });
+          continue;
+        }
+      }
+
+      const promptBytes = understandingPromptBytes(
+        characterDescription,
+        candidate.video,
+        probeDuration,
+        frames,
+        transcript,
+        sceneCuts,
+      );
+      const quote = (options.estimateUnderstanding ?? estimateUnderstandingPass)(frames.length, promptBytes);
+      if (!pricedEstimate(quote)) {
+        return persist({
+          stage: "stopped",
+          completedAt: now().toISOString(),
+          reason: "Candidate cost estimate is unavailable or has warnings",
+          candidates: otherCandidates,
+        });
+      }
+
       let stopReason: string | undefined;
       try {
         const outcome = await withProviderDispatch({ reserve: (usageId) => {
@@ -1309,6 +1486,8 @@ async function runRemake(
           video: candidate.video,
           durationSeconds: probeDuration,
           frames,
+          transcript,
+          sceneCuts,
           characterDescription,
           signal,
         })));
@@ -1319,6 +1498,7 @@ async function runRemake(
             handle: candidate.video.author.handle,
             source: candidate.source,
             outcome: "selected",
+            transcriptStatus,
             reason: outcome.reason,
             checkedAt: now().toISOString(),
             ...(outcome.plan.trimStartSeconds !== undefined && outcome.plan.trimEndSeconds !== undefined
@@ -1343,6 +1523,7 @@ async function runRemake(
           handle: candidate.video.author.handle,
           source: candidate.source,
           outcome: "rejected",
+          transcriptStatus,
           reason: outcome.reason,
           checkedAt: now().toISOString(),
         };
@@ -1357,6 +1538,7 @@ async function runRemake(
           handle: candidate.video.author.handle,
           source: candidate.source,
           outcome: "error",
+          transcriptStatus,
           reason: msg,
           checkedAt: now().toISOString(),
         };
@@ -1380,7 +1562,9 @@ async function runRemake(
       return persist({
         stage: "skipped",
         completedAt: now().toISOString(),
-        reason: "No usable adult person-swap clip found among checked candidates",
+        reason: remake.candidates.length > 0
+          ? "No suitable clip found among checked candidates"
+          : "No suitable clip available",
       });
     }
   }
