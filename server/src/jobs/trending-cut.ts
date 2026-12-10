@@ -10,7 +10,7 @@ import { resolveCriteria } from "../trending/authenticity.js";
 import type { CoverFetchPolicy } from "../trending/cover.js";
 import { buildDayBook, syncDayBookDownloads } from "../trending/day-book.js";
 import { judgeCandidates } from "../trending/judge.js";
-import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, writeRun } from "../trending/ledger.js";
+import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, writeRemakePool, writeRun } from "../trending/ledger.js";
 import { prepareAuthenticCandidates, rankAuthentic, rankLegacyCut, runnerUpCapacity, validateRanking } from "../trending/ranking.js";
 import { substitutedVideo } from "../trending/substitution.js";
 import { resolveEventContext } from "../trending/thai-events.js";
@@ -137,6 +137,7 @@ async function cut(
     });
     let videos: RankedVideo[];
     let runnersUp: RankedVideo[];
+    let remakePool: RankedVideo[];
     let funnel: TrendingFunnel | undefined;
     const spare = schedule.substituteFailures ? runnerUpCapacity(schedule.topN) : 0;
     if (schedule.ranking === "authentic") {
@@ -156,9 +157,10 @@ async function cut(
       }, spare);
       videos = ranked.videos;
       runnersUp = ranked.runnersUp;
+      remakePool = ranked.remakePool;
       funnel = ranked.funnel;
     } else {
-      ({ videos, runnersUp } = rankLegacyCut(sightings, schedule, {
+      ({ videos, runnersUp, remakePool } = rankLegacyCut(sightings, schedule, {
         cutAt, fallback: sightings.filter((row) => row.source === "tiktok-creative-center"),
       }, spare));
     }
@@ -175,6 +177,7 @@ async function cut(
       spend: 0,
       errors: [],
     };
+    await writeRemakePool(engine, date, remakePool);
     await writeRun(engine, run);
   }
   const record = run;

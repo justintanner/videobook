@@ -20,7 +20,7 @@ import { bookUsageDef } from "../../server/src/tools/book-usage.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import {
-  localDate, pruneLedgers, readHistory, readRetention, readRuns, readSchedule, updateLedger, writeHistory, writeRetention,
+  localDate, pruneLedgers, readHistory, readRemakePool, readRetention, readRuns, readSchedule, updateLedger, writeHistory, writeRetention,
   writeRun, writeSchedule,
 } from "../../server/src/trending/ledger.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
@@ -65,11 +65,13 @@ async function exists(path: string): Promise<boolean> {
 
 describe("trending day-book retention", () => {
   it("deletes expired day books after summarizing them and keeps newer, control and untracked books", async () => {
-    const control = await setup();
-    const expired = await cutDay(control, "2026-09-20", ["old-a", "old-b"]);
+    const control = await setup({ topN: 2, substituteFailures: true });
+    const expired = await cutDay(control, "2026-09-20", Array.from({ length: 12 }, (_, i) => i === 0 ? "old-a" : i === 1 ? "old-b" : `old-extra-${i + 1}`));
     const pendingExpired = await cutDay(control, "2026-09-24", ["old-c"]);
-    const boundary = await cutDay(control, "2026-09-28", ["edge"]);
+    const boundary = await cutDay(control, "2026-09-28", Array.from({ length: 12 }, (_, i) => i === 0 ? "edge" : `edge-extra-${i + 1}`));
     const recent = await cutDay(control, "2026-10-27", ["new"]);
+    expect(readRemakePool(control.engine, "2026-09-20")).toHaveLength(2);
+    expect(readRemakePool(control.engine, "2026-09-28")).toHaveLength(2);
     const untracked = await books.create("tiktok-th-2026-09-01");
     if (!untracked.ok) throw new Error(untracked.error.message);
     const queue = expired.day.engine.jobs.queue;
@@ -92,6 +94,8 @@ describe("trending day-book retention", () => {
     }
     expect(books.getByName("tiktok-th-2026-09-01").ok).toBe(true);
     expect(readRuns(control.engine).map((run) => run.date)).toEqual(["2026-09-28", "2026-10-27"]);
+    expect(readRemakePool(control.engine, "2026-09-20")).toEqual([]);
+    expect(readRemakePool(control.engine, "2026-09-28")).toHaveLength(2);
     const history = readHistory(control.engine);
     expect(history.map((entry) => [entry.date, entry.dayBookName, entry.dayBookId])).toEqual([
       ["2026-09-20", "tiktok-th-2026-09-20", expired.day.bookId],
@@ -111,6 +115,8 @@ describe("trending day-book retention", () => {
     expect(rerun).toMatchObject({ lastDate: "2026-10-28", deleted: [], errors: [] });
     expect(readHistory(control.engine)).toEqual(history);
     expect(readRuns(control.engine).map((run) => run.date)).toEqual(["2026-09-28", "2026-10-27"]);
+    expect(readRemakePool(control.engine, "2026-09-20")).toEqual([]);
+    expect(readRemakePool(control.engine, "2026-09-28")).toHaveLength(2);
   }, testBudget(90_000));
 
   it("keeps a renamed day book and finishes day books that are already gone", async () => {

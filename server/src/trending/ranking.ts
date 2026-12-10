@@ -46,12 +46,14 @@ export interface AuthenticCandidatesResult {
 export interface AuthenticRankingResult {
   videos: RankedVideo[];
   runnersUp: RankedVideo[];
+  remakePool: RankedVideo[];
   funnel: TrendingFunnel;
 }
 
 export interface RankedCut {
   videos: RankedVideo[];
   runnersUp: RankedVideo[];
+  remakePool: RankedVideo[];
 }
 
 export function runnerUpCapacity(topN: number): number {
@@ -207,7 +209,9 @@ export function rankAuthentic(
     || right.candidate.organic - left.candidate.organic
     || right.candidate.metrics.views - left.candidate.metrics.views
     || left.candidate.videoId.localeCompare(right.candidate.videoId));
-  const ranked: RankedVideo[] = qualified.slice(0, schedule.topN + (hasVerdicts ? runnersUp : 0))
+  const runnerUpCount = hasVerdicts ? runnersUp : 0;
+  const poolLimit = hasVerdicts ? qualified.length : Math.max(schedule.topN, MAX_RANK);
+  const ranked: RankedVideo[] = qualified.slice(0, poolLimit)
     .map(({ candidate, score, verdict }, index) => {
       const { coverUrl: _coverUrl, organic, ...rest } = candidate;
       return {
@@ -228,7 +232,13 @@ export function rankAuthentic(
     checked: funnelInput.checked ?? 0,
     fit: fitCount,
   };
-  return { videos: ranked.slice(0, schedule.topN), runnersUp: ranked.slice(schedule.topN), funnel };
+  const runnerUpEnd = schedule.topN + runnerUpCount;
+  return {
+    videos: ranked.slice(0, schedule.topN),
+    runnersUp: ranked.slice(schedule.topN, runnerUpEnd),
+    remakePool: ranked.slice(runnerUpEnd),
+    funnel,
+  };
 }
 
 export function rankVideos(
@@ -267,6 +277,11 @@ export function rankLegacyCut(
 ): RankedCut {
   const cut = validateRanking(schedule, options.cutAt);
   if (schedule.ranking === "authentic") throw new Error("Authentic cuts rank with rankAuthentic");
-  const ranked = rankLegacyVideos(sightings, schedule, options, cut, schedule.ranking, schedule.topN + runnersUp);
-  return { videos: ranked.slice(0, schedule.topN), runnersUp: ranked.slice(schedule.topN) };
+  const runnerUpEnd = schedule.topN + runnersUp;
+  const ranked = rankLegacyVideos(sightings, schedule, options, cut, schedule.ranking, Math.max(runnerUpEnd, MAX_RANK));
+  return {
+    videos: ranked.slice(0, schedule.topN),
+    runnersUp: ranked.slice(schedule.topN, runnerUpEnd),
+    remakePool: ranked.slice(runnerUpEnd),
+  };
 }

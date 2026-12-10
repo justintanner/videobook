@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import type { Engine } from "videobook-engine";
 import { normalizeBookSlug } from "videobook-engine/book-slug";
 import type {
-  SourceHealth, TrendingHistoryEntry, TrendingLedger, TrendingRetentionState, TrendingRunRecord, TrendingSchedule,
-  TrendingVerdictStore,
+  RankedVideo, SourceHealth, TrendingHistoryEntry, TrendingLedger, TrendingRetentionState, TrendingRunRecord,
+  TrendingSchedule, TrendingVerdictStore,
 } from "./types.js";
 
 const chains = new WeakMap<Engine, Promise<unknown>>();
@@ -143,8 +143,33 @@ export function updateRun(engine: Engine, date: string, update: (current: Trendi
   });
 }
 
+function remakePoolKey(date: string): string {
+  return `trending.remake-pool.${validateLocalDate(date)}`;
+}
+
+export function readRemakePool(engine: Engine, date: string): RankedVideo[] {
+  return engine.settings.get<RankedVideo[]>(remakePoolKey(date)) ?? [];
+}
+
+export function writeRemakePool(engine: Engine, date: string, videos: readonly RankedVideo[]): Promise<void> {
+  const key = remakePoolKey(date);
+  return serialize(engine, () => {
+    if (videos.length === 0) {
+      const deleted = engine.settings.delete(key);
+      if (!deleted.ok) throw new Error(deleted.error.message);
+      return;
+    }
+    write(engine, key, [...videos]);
+  });
+}
+
 export function removeRun(engine: Engine, date: string): Promise<void> {
-  return serialize(engine, () => write(engine, "trending.runs.v1", readRuns(engine).filter((entry) => entry.date !== date)));
+  const poolKey = remakePoolKey(date);
+  return serialize(engine, () => {
+    write(engine, "trending.runs.v1", readRuns(engine).filter((entry) => entry.date !== date));
+    const deleted = engine.settings.delete(poolKey);
+    if (!deleted.ok) throw new Error(deleted.error.message);
+  });
 }
 
 export function readHistory(engine: Engine): TrendingHistoryEntry[] {

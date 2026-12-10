@@ -30,7 +30,7 @@ import { trendingResearchDef } from "../../server/src/tools/trending-research.js
 import { declinesTranscription } from "../../server/src/transcript-components.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { buildDayBook } from "../../server/src/trending/day-book.js";
-import { dayBookSlug, readRuns, readSchedule, updateRun, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
+import { dayBookSlug, readRemakePool, readRuns, readSchedule, updateLedger, updateRun, writeRemakePool, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
 import {
   DEFAULT_REMAKE_MODELS,
   H3_R2V_MODEL,
@@ -616,6 +616,7 @@ describe("trending nightly HeyGen remake", () => {
     remakeEnabled?: boolean;
     delivered: Array<{ video: RankedVideo; bytes?: Buffer; status?: "completed" | "failed"; error?: string }>;
     runnersUp?: RankedVideo[];
+    remakePool?: RankedVideo[];
     ownHandle?: string;
     models?: TrendingRemakeModelId[] | null;
   }) {
@@ -706,6 +707,7 @@ describe("trending nightly HeyGen remake", () => {
       spend: 0,
       errors: [],
     };
+    await writeRemakePool(control.engine, date, input.remakePool ?? []);
     await writeRun(control.engine, run);
     const day = books.get(dayBook.bookId);
     if (!day.ok) throw new Error(day.error.message);
@@ -2453,4 +2455,316 @@ describe("trending nightly HeyGen remake", () => {
     expect(stub.openaiRequests).toHaveLength(0);
     expect(stub.falSubmissions).toHaveLength(0);
   }, testBudget(90_000));
+
+  it("(19) replays the 2026-12-11 ten-candidate night across a 32-fit cut, walks into the remake pool, and selects rank 12 inside 12 paid checks", async () => {
+    const cutDate = "2026-12-11";
+    const cutTimestamp = "2026-12-10T17:30:00.000Z";
+    const observedAt = "2026-12-10T17:01:00.000Z";
+    const postedAt = "2026-12-06T09:00:00.000Z";
+
+    const cutClipPath = join(fixturesDir, "r19-cuts.mp4");
+    const landscapePath = join(fixturesDir, "r19-16x9.mp4");
+    const ratio3x4Path = join(fixturesDir, "r19-3x4.mp4");
+    await Promise.all([
+      runFfmpeg([
+        "-y",
+        "-f", "lavfi", "-i", "color=c=0x203040:s=144x256:r=15:d=1.6,drawbox=x=20:y=40:w=80:h=160:color=0xd0d0d0:t=fill",
+        "-f", "lavfi", "-i", "color=c=0x101018:s=144x256:r=15:d=1.8,drawbox=x=10:y=10:w=120:h=220:color=0x906040:t=fill",
+        "-f", "lavfi", "-i", "color=c=0x050508:s=144x256:r=15:d=1.8,drawbox=x=50:y=120:w=40:h=80:color=0x3080ff:t=fill",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=5.2",
+        "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+        "-map", "[v]", "-map", "3:a:0",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        ...AUDIO_OPTS,
+        cutClipPath,
+      ]),
+      runFfmpeg([
+        "-y",
+        "-f", "lavfi", "-i", "color=c=navy:s=320x180:r=12:d=6",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        ...AUDIO_OPTS,
+        landscapePath,
+      ]),
+      runFfmpeg([
+        "-y",
+        "-f", "lavfi", "-i", "color=c=teal:s=180x240:r=12:d=6",
+        "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        ...AUDIO_OPTS,
+        ratio3x4Path,
+      ]),
+    ]);
+    const [cutClipBytes, landscapeBytes, ratio3x4Bytes] = await Promise.all([
+      readFile(cutClipPath),
+      readFile(landscapePath),
+      readFile(ratio3x4Path),
+    ]);
+
+    const firstTen = [
+      { videoId: "7716361728421858578", handle: "user9704260074252" },
+      { videoId: "7714375442928585991", handle: "user3593319540848" },
+      { videoId: "7716122140973681940", handle: "vsn1686_" },
+      { videoId: "7716108720043756801", handle: "kea.xxv" },
+      { videoId: "7714650564927196437", handle: "homiekittyhotel" },
+      { videoId: "7705444786320280839", handle: "taohoobipolar" },
+      { videoId: "7716387157492911381", handle: "nichat87" },
+      { videoId: "7694946327599353096", handle: "dorakitichai" },
+      { videoId: "7711366205344337172", handle: "kimpungpa" },
+      { videoId: "7714201854573317397", handle: "pphatt67" },
+    ];
+    const thirtyTwo = [
+      ...firstTen,
+      ...Array.from({ length: 22 }, (_, offset) => {
+        const rank = offset + 11;
+        return {
+          videoId: `7716400000000000${String(rank).padStart(3, "0")}`,
+          handle: rank === 11 ? "rank11_animal" : rank === 12 ? "rank12_cctv" : `rank${rank}_clip`,
+        };
+      }),
+    ];
+
+    const control = await ensureControlBook(books, {
+      ...baseSchedule,
+      ranking: "authentic",
+      topN: 2,
+      substituteFailures: true,
+      criteria: { judgeLimit: 40, maxAgeDays: 90, minViews: 100_000, maxDurationSeconds: 60 },
+      sources: [{ id: "omkar" }],
+    });
+    const characterArtifactId = await seedCharacterImage(control.engine);
+    await writeSchedule(control.engine, {
+      ...readSchedule(control.engine)!,
+      remake: {
+        enabled: true,
+        nightlyBudgetUsd: NIGHTLY_BUDGET_USD,
+        character: {
+          bookId: control.bookId,
+          artifactId: characterArtifactId,
+          description: "the man in the green shirt",
+        },
+        ownHandle: "jtbkk",
+        models: [HEYGEN_R2V_MODEL],
+      },
+    });
+
+    await updateLedger(control.engine, "2026-12-11", (ledger) => ({
+      ...ledger,
+      sightings: thirtyTwo.map((clip, index) => {
+        const views = 1_500_000 - index * 30_000;
+        const likeRate = 0.029 - index * 0.0007;
+        return sighting(clip.videoId, {
+          url: `https://www.tiktok.com/@${clip.handle}/video/${clip.videoId}`,
+          author: { handle: clip.handle },
+          caption: `Clip ${index + 1}`,
+          originRegion: "TH",
+          createdAt: postedAt,
+          observedAt,
+          durationSeconds: 15,
+          kind: "video",
+          aiGenerated: false,
+          isAd: false,
+          source: "omkar",
+          sourceRank: index + 1,
+          metrics: {
+            views,
+            likes: Math.round(views * likeRate),
+            shares: Math.round(views * 0.015),
+            saves: Math.round(views * 0.003),
+            comments: Math.round(views * 0.0004),
+          },
+        });
+      }),
+    }));
+
+    for (let i = 0; i < thirtyTwo.length; i += 1) {
+      stub.openaiQueue.push({
+        decision: { kind: "candid", fit: 7, why: "Real everyday Thai clip caught on camera." },
+      });
+    }
+
+    const cutRun = (await cutTrending(control.engine, books, cutDate, cutTimestamp, {
+      enqueue: async (key, payload) => {
+        const selected = books.get(String(payload.bookId));
+        if (!selected.ok) throw new Error(selected.error.message);
+        return selected.value.engine.jobs.queue.enqueue(enqueueOptions(key, payload)).job;
+      },
+    }))!;
+
+    expect(cutRun.funnel).toMatchObject({ seen: 32, candidates: 32, checked: 32, fit: 32 });
+    expect(cutRun.videos.map((video) => [video.rank, video.videoId])).toEqual([
+      [1, firstTen[0]!.videoId],
+      [2, firstTen[1]!.videoId],
+    ]);
+    expect(cutRun.runnersUp).toHaveLength(8);
+    expect(cutRun.runnersUp?.map((video) => video.rank)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+    const pool = readRemakePool(control.engine, cutDate);
+    expect(pool).toHaveLength(22);
+    expect(pool[0]).toMatchObject({ rank: 11, videoId: thirtyTwo[10]!.videoId });
+    expect(pool[21]).toMatchObject({ rank: 32, videoId: thirtyTwo[31]!.videoId });
+
+    const daySelected = books.get(cutRun.dayBookId);
+    if (!daySelected.ok) throw new Error(daySelected.error.message);
+    const dayEngine = daySelected.value.engine;
+    for (const download of cutRun.downloads) {
+      const wrote = await dayEngine.files.write(download.artifactId!, "original.mp4", media15);
+      if (!wrote.ok) throw new Error(wrote.error.message);
+      const job = dayEngine.jobs.queue.get(download.queueJobId!);
+      if (job) await dayEngine.jobs.queue.complete(job.id);
+    }
+    await updateRun(control.engine, cutDate, (current) => ({
+      ...current!,
+      downloads: current!.downloads.map((download) => ({ ...download, status: "completed" as const })),
+    }));
+
+    const statusBeforeRemake = JSON.parse((await makeTool(() => new Date("2026-12-10T17:32:00.000Z")).handler({ op: "status", date: cutDate })).content[0].text).schedules[0];
+    expect(statusBeforeRemake.lastRun.videos).toHaveLength(2);
+    expect(statusBeforeRemake.lastRun.runnersUp).toHaveLength(8);
+
+    stub.openaiRequests.length = 0;
+    stub.elevenlabsRequests.length = 0;
+    stub.openaiQueue.push(
+      { decision: rejectedDecision("The main subject performing the action is a cat; animal-to-person swaps are not allowed.", { isAnimalSubject: true, hasSingleAdultPerson: false }) },
+      { decision: rejectedDecision("Main action is performed by a tiger-costumed dog, not one clear adult person.", { isAnimalSubject: true, hasSingleAdultPerson: false }) },
+      { decision: rejectedDecision("Multiple men with no single clear swap target; filmed from a moving car.", { hasSingleAdultPerson: false }) },
+      { decision: rejectedDecision("The main subject performing the action is a dog, not an adult human.", { isAnimalSubject: true, hasSingleAdultPerson: false }) },
+      { decision: rejectedDecision("The main subject performing the action is an animal, not a single adult human.", { isAnimalSubject: true, hasSingleAdultPerson: false }) },
+      { decision: rejectedDecision("The clip centers on a cat as the comedic subject with spoken Thai narration.", { isAnimalSubject: true, hasSingleAdultPerson: false, jokeDependsOnSpeechOrLyrics: true }) },
+      { decision: rejectedDecision("Rank 11 shows a pet dog, not an adult person.", { isAnimalSubject: true, hasSingleAdultPerson: false }) },
+      { decision: usableDecision({ swapTarget: "the customer dancing beside the coin fuel pump" }) },
+    );
+
+    const downloadedIds: string[] = [];
+    const downloadRunnerUp: RunnerUpDownloader = async ({ day: targetDay, video, artifactId }) => {
+      downloadedIds.push(video.videoId);
+      if (video.videoId === firstTen[8]!.videoId) {
+        throw new Error("geo-blocked: 7711366205344337172: TikTok shows this post only in its home region (status code 10231, cross_border_violation)");
+      }
+      const bytes = video.videoId === firstTen[5]!.videoId
+        ? cutClipBytes
+        : video.videoId === firstTen[7]!.videoId
+          ? landscapeBytes
+          : video.videoId === firstTen[9]!.videoId
+            ? ratio3x4Bytes
+            : media15;
+      const wrote = await targetDay.files.write(artifactId, "original.mp4", bytes);
+      if (!wrote.ok) throw new Error(wrote.error.message);
+    };
+
+    const result = await remakeTrending(control.engine, books, cutDate, {
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+      downloadRunnerUp,
+      now: () => new Date("2026-12-10T17:35:00.000Z"),
+    });
+
+    expect(result?.stage).toBe("completed");
+    expect(result?.selectedRank).toBe(12);
+    expect(result?.selectedVideoId).toBe(thirtyTwo[11]!.videoId);
+    expect(result?.selectedHandle).toBe("rank12_cctv");
+    expect(stub.openaiRequests).toHaveLength(8);
+    expect(stub.elevenlabsRequests).toHaveLength(8);
+    expect(stub.falSubmissions).toHaveLength(1);
+    expect(downloadedIds).toEqual(thirtyTwo.slice(2, 12).map((clip) => clip.videoId));
+
+    const status = JSON.parse((await makeTool(() => new Date("2026-12-10T17:40:00.000Z")).handler({ op: "status", date: cutDate })).content[0].text).schedules[0];
+    expect(status.remake.lastRun.candidates.map((c: { rank: number; source: string; outcome: string; localCheck?: boolean }) => [c.rank, c.source, c.outcome, Boolean(c.localCheck)])).toEqual([
+      [1, "delivered", "rejected", false],
+      [2, "delivered", "rejected", false],
+      [3, "runner-up", "rejected", false],
+      [4, "runner-up", "rejected", false],
+      [5, "runner-up", "rejected", false],
+      [6, "runner-up", "rejected", true],
+      [7, "runner-up", "rejected", false],
+      [8, "runner-up", "rejected", true],
+      [9, "runner-up", "download-failed", false],
+      [10, "runner-up", "rejected", true],
+      [11, "ranked", "rejected", false],
+      [12, "ranked", "selected", false],
+    ]);
+    expect(status.lastRun.videos).toHaveLength(2);
+    expect(status.lastRun.runnersUp).toHaveLength(8);
+
+    const credit = await sourceCredit(dayEngine, result!.finishedArtifactId!);
+    expect(credit?.handle).toBe("rank12_cctv");
+
+    const notebook = dayEngine.notebooks.read(cutRun.notebookId!);
+    if (!notebook.ok) throw new Error(notebook.error.message);
+    const summaryText = notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")?.prompt ?? "";
+    expect(summaryText).toContain("32 fit the brief");
+    expect(summaryText).toContain("picked #12 rank12_cctv");
+    const tableRows = summaryText.split("\n").filter((line) => /^\| \d/.test(line));
+    expect(tableRows).toHaveLength(2);
+  }, testBudget(120_000));
+
+  it("(20) stops at the 12-paid-check limit across a 32-fit pool when none is suitable and keeps the present skip reason", async () => {
+    const landscapePath = join(fixturesDir, "r20-16x9.mp4");
+    await runFfmpeg([
+      "-y",
+      "-f", "lavfi", "-i", "color=c=navy:s=320x180:r=12:d=6",
+      "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+      ...AUDIO_OPTS,
+      landscapePath,
+    ]);
+    const landscapeBytes = await readFile(landscapePath);
+
+    const all32 = Array.from({ length: 32 }, (_, index) => makeRankedVideo(
+      `880000000000000${String(index + 1).padStart(2, "0")}`,
+      index + 1,
+      `clip_${index + 1}`,
+    ));
+    const { control, date } = await seedDayBookRun({
+      date: "2026-12-12",
+      delivered: all32.slice(0, 2).map((video) => ({ video, bytes: media15 })),
+      runnersUp: all32.slice(2, 10),
+      remakePool: all32.slice(10),
+    });
+
+    for (let check = 1; check <= 12; check += 1) {
+      stub.openaiQueue.push({
+        decision: rejectedDecision(`Paid check ${check} rejected: animal subject`, { isAnimalSubject: true, hasSingleAdultPerson: false }),
+      });
+    }
+    stub.openaiQueue.push({ decision: usableDecision() });
+
+    const localRejectRanks = new Set([6, 8, 10, 12]);
+    const geoBlockedRanks = new Set([9, 11]);
+    const downloadedRanks: number[] = [];
+    const downloadRunnerUp: RunnerUpDownloader = async ({ day: targetDay, video, artifactId }) => {
+      downloadedRanks.push(video.rank);
+      if (geoBlockedRanks.has(video.rank)) {
+        throw new Error(`geo-blocked: ${video.videoId}: TikTok shows this post only in its home region (status code 10231, cross_border_violation)`);
+      }
+      const bytes = localRejectRanks.has(video.rank) ? landscapeBytes : media15;
+      const wrote = await targetDay.files.write(artifactId, "original.mp4", bytes);
+      if (!wrote.ok) throw new Error(wrote.error.message);
+    };
+
+    const result = await remakeTrending(control.engine, books, date, {
+      downloadRunnerUp,
+      pollIntervalMs: 10,
+    });
+
+    expect(result).toMatchObject({
+      stage: "skipped",
+      reason: "No suitable clip found among checked candidates",
+      remakeSpendUsd: { generation: 0 },
+    });
+    expect(result?.takes).toBeUndefined();
+    expect(stub.openaiRequests).toHaveLength(12);
+    expect(stub.elevenlabsRequests).toHaveLength(12);
+    expect(stub.falSubmissions).toHaveLength(0);
+    expect(downloadedRanks).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+
+    const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
+    const candidates = status.remake.lastRun.candidates as Array<{ rank: number; source: string; outcome: string; localCheck?: boolean }>;
+    expect(candidates).toHaveLength(18);
+    expect(candidates.filter((c) => c.source === "delivered")).toHaveLength(2);
+    expect(candidates.filter((c) => c.source === "runner-up")).toHaveLength(8);
+    expect(candidates.filter((c) => c.source === "ranked")).toHaveLength(8);
+    expect(candidates.filter((c) => c.outcome === "download-failed").map((c) => c.rank)).toEqual([9, 11]);
+    expect(candidates.filter((c) => c.localCheck === true).map((c) => c.rank)).toEqual([6, 8, 10, 12]);
+    expect(candidates.filter((c) => !c.localCheck && c.outcome === "rejected")).toHaveLength(12);
+  }, testBudget(120_000));
 });

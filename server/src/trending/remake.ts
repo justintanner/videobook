@@ -24,7 +24,7 @@ import { withProviderDispatch, withQuotedEstimate } from "../provider-usage.js";
 import { queue, type JobHandlerContext, type LeaseToken } from "../queue.js";
 import { normalizeHandle } from "../watermark-config.js";
 import { syncDayBookDownloads } from "./day-book.js";
-import { readRuns, readSchedule, updateRun } from "./ledger.js";
+import { readRemakePool, readRuns, readSchedule, updateRun } from "./ledger.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
 import { generationReceipts, hasGenerationReceipt, pricedEstimate, remakeSpend, remakeSpendUsd, type RemakeAttempt } from "./remake-spend.js";
 import {
@@ -117,7 +117,7 @@ export interface RemakeTrendingOptions {
 
 interface RemakeCandidate {
   video: RankedVideo;
-  source: "delivered" | "runner-up";
+  source: TrendingRemakeCandidateRecord["source"];
   artifactId?: string;
 }
 
@@ -181,7 +181,11 @@ function isAbortError(error: unknown, signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted) || (error instanceof Error && error.name === "AbortError");
 }
 
-function buildCandidates(run: TrendingRunRecord, dayEngine: Engine): RemakeCandidate[] {
+function buildCandidates(
+  run: TrendingRunRecord,
+  dayEngine: Engine,
+  remakePool: readonly RankedVideo[] = [],
+): RemakeCandidate[] {
   const candidates: RemakeCandidate[] = [];
   const seen = new Set<string>();
   const delivered = [...run.videos].sort((a, b) => a.rank - b.rank);
@@ -197,6 +201,12 @@ function buildCandidates(run: TrendingRunRecord, dayEngine: Engine): RemakeCandi
     if (seen.has(video.videoId)) continue;
     seen.add(video.videoId);
     candidates.push({ video, source: "runner-up" });
+  }
+  const extraRanked = [...remakePool].sort((a, b) => a.rank - b.rank);
+  for (const video of extraRanked) {
+    if (seen.has(video.videoId)) continue;
+    seen.add(video.videoId);
+    candidates.push({ video, source: "ranked" });
   }
   return candidates;
 }
@@ -1154,6 +1164,7 @@ async function runRemake(
 
   const downloadRunnerUp = options.downloadRunnerUp ?? defaultDownloadRunnerUp;
   const characterDescription = config.character?.description?.trim() || DEFAULT_REMAKE_CHARACTER_DESCRIPTION;
+  const remakePool = readRemakePool(control, date);
 
   if (!remake.plan || !remake.sourceArtifactId) {
     for (const envKey of requiredRemakeEnvKeys(configuredModels)) {
@@ -1162,7 +1173,7 @@ async function runRemake(
       }
     }
     await persist({ stage: "selecting" });
-    const candidates = buildCandidates(run, dayEngine);
+    const candidates = buildCandidates(run, dayEngine, remakePool);
 
     for (const candidate of candidates) {
       signal.throwIfAborted();
@@ -1570,7 +1581,10 @@ async function runRemake(
   }
 
   const plan = remake.plan;
-  const selectedVideo = [...run.videos, ...(run.runnersUp ?? [])].find((video) => video.videoId === remake.selectedVideoId)!;
+  const selectedVideo = [...run.videos, ...(run.runnersUp ?? []), ...remakePool].find((video) => video.videoId === remake.selectedVideoId);
+  if (!selectedVideo) {
+    throw new Error(`Selected remake clip ${remake.selectedVideoId ?? "(unknown)"} not found in run or remake pool`);
+  }
   const notebookRead = dayEngine.notebooks.read(notebookId);
   if (!notebookRead.ok) throw new Error(notebookRead.error.message);
   const remakeRow = remakeBaseRow(notebookRead.value, schedule.scheduleId);

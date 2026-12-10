@@ -137,7 +137,7 @@ export interface TrendingRemakeCandidateRecord {
   videoId: string;
   rank: number;
   handle: string;
-  source: "delivered" | "runner-up";
+  source: "delivered" | "runner-up" | "ranked";
   outcome:
     | "selected"
     | "skipped-verdict"

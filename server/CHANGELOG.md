@@ -13,6 +13,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Nightly research remakes now walk past `topN` and the substitution runners-up through every remaining ranked fit clip from the night's cut (stored in a separate per-date pool on the control book so day books, substitution, and `op=status` stay unchanged) until a clip passes or the existing 12-paid-check limit is reached.
 - The default image model is now Nano Banana 3 on Kie instead of Nano Banana 2.1, for new image cells, Lightning scenes, chat image generation and the image editor. A default image still costs $0.03 (9:16 at 2K). Cells, books and edits that already name Nano Banana 2.1 keep it, and Nano Banana 2.1 stays in the pickers. Nano Banana 3 has no output format setting, so a default edit in the image editor comes back as a JPEG and is stored as a PNG, where Nano Banana 2.1 was asked for a PNG.
 - Updated `@apicity/*` dependencies to `^0.32.5`: new rates for fal HeyGen Video 1 (a 12 s 1080p video now quotes $0.90 instead of $0.72), WaveSpeed Wan 3.0 Prime ($0.28 a second at 1080p instead of $0.30), fal MiniMax H3 Max insert-video ($0.08 a second at 768p instead of $0.06) and Kie Gemini Omni (per second), and frontier boards refreshed to `2026-12-09`, where Nano Banana 3 ranks fourth for text-to-image and fifth for image editing.
 - A Kie Gemini Omni video edit is quoted, authorized and recorded by the length of its source video, which Kie now bills, instead of the requested duration. Without a known source length the quote shows a warning and no price.
