@@ -193,7 +193,7 @@ describe('v2 notebook domain tools', () => {
     }
     expect(image).toMatchObject({
       provider: 'kie',
-      model: 'kie:nano-banana-2-1',
+      model: 'kie:nano-banana-3',
       operation: 'text_to_image',
       tool: 'generate_image',
     })

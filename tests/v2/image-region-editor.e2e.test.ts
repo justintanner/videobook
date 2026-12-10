@@ -459,8 +459,8 @@ describe('drawn region image editor through real MCP', () => {
     await page.getByRole('button', { name: 'Edit @a1 image', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Fullscreen preview for @a1' })
     const instruction = dialog.getByLabel('What should change?')
-    await expect.poll(() => dialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('nano-banana-2-1')
-    expect(await dialog.getByLabel('Generation model', { exact: true }).inputValue()).toBe('image:nano-banana-2-1')
+    await expect.poll(() => dialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('nano-banana-3')
+    expect(await dialog.getByLabel('Generation model', { exact: true }).inputValue()).toBe('image:nano-banana-3')
     const draw = dialog.getByRole('button', { name: 'Draw region', exact: true })
     const drawRegion = async (left: number, top: number, width: number, height: number) => {
       await draw.click()
@@ -493,10 +493,10 @@ describe('drawn region image editor through real MCP', () => {
     await rejectedByProviderConfig()
     expect(observed[1]?.arguments).toMatchObject({
       operation: 'remove', edit_regions: observed[0]!.arguments.edit_regions,
-      model: 'nano-banana-2-1',
+      model: 'nano-banana-3',
     })
     expect(await dialog.getByLabel('Generation provider', { exact: true }).locator('option').allTextContents())
-      .toEqual(['Kie', 'Fal', 'WaveSpeed', 'MachGen', 'Nunchux', 'Google', 'Google Flow']
+      .toEqual(['Kie', 'Fal', 'WaveSpeed', 'Nunchux', 'Google']
         .map((provider) => expect.stringMatching(new RegExp(`^${provider} · `))))
     await selectGenerationAction(dialog, 'seedream/5-pro-image-to-image')
     expect(await dialog.getByLabel('Generation provider', { exact: true }).isDisabled()).toBe(true)
@@ -628,8 +628,8 @@ describe('drawn region image editor through real MCP', () => {
     await page.locator(`.react-flow__node[data-id="${sourceCellId}"] .cell-node`).click()
     await page.getByRole('button', { name: 'Edit @m1 image', exact: true }).click()
     const movedDialog = page.getByRole('dialog', { name: 'Fullscreen preview for @m1' })
-    await expect.poll(() => movedDialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('nano-banana-2-1')
-    expect(await movedDialog.getByLabel('Generation model', { exact: true }).inputValue()).toBe('image:nano-banana-2-1')
+    await expect.poll(() => movedDialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('nano-banana-3')
+    expect(await movedDialog.getByLabel('Generation model', { exact: true }).inputValue()).toBe('image:nano-banana-3')
     expect(await movedDialog.getByLabel('What should change?').inputValue()).toBe(prompt)
     await movedDialog.getByRole('button', { name: 'Draw region', exact: true }).click()
     const image = await movedDialog.locator('.notebook-subject-stage-svg > image').boundingBox()

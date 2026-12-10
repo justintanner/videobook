@@ -30,8 +30,14 @@ describe("lightning defaults", () => {
     });
   });
 
-  it("defaults the Nano Banana 2.1 catalog model to the lightning scene profile", () => {
-    expect(defaults(LIGHTNING_SCENE_MODEL)).toMatchObject({
+  it("defaults the Nano Banana 3 catalog model to the lightning scene profile", () => {
+    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
+    expect(defaults(LIGHTNING_SCENE_MODEL)).toEqual({
+      aspect_ratio: "9:16",
+      resolution: "2K",
+      background: "auto",
+    });
+    expect(defaults("kie:nano-banana-2-1")).toEqual({
       aspect_ratio: "9:16",
       resolution: "2K",
       output_format: "jpg",

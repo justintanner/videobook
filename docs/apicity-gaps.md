@@ -11,7 +11,7 @@ Videobook now uses Apicity 0.32.3 (2026-12-06). Image, video and audio
 generation run through the media catalog in `server/src/media/catalog.ts`: each
 entry names one provider endpoint, and its fields, enums, ranges, defaults and
 prices come from the installed `@apicity/*` zod schemas and `@apicity/cost`.
-Nano Banana 2.1 and Seedance 2.5 through KIE are the default image and video
+Nano Banana 3 and Seedance 2.5 through KIE are the default image and video
 models. GPT Image 2.5 Sunburst and Flare remain selectable; GPT Image 2 stays
 hidden for historical records and already queued work.
 
@@ -2032,10 +2032,13 @@ offers Nano Banana 2.1 through Api City 0.32.5:
 
 Nano Banana 3 is also in the image editor on all five providers, labelled
 **Nano Banana 3 Edit**. The default image model and the default image edit
-model stay Nano Banana 2.1 on Kie (`kie:nano-banana-2-1`); changing them is a
-product decision. Google's shared image size schema gained `8K` for Nano Banana
-3, so `google:gemini-nano-banana-2.1` now pins its own `1K`-`4K` list. The
-Nunchux usage ledger records the `/v2/google/v1beta/interactions` path.
+model then moved from Nano Banana 2.1 to Nano Banana 3 on Kie
+(`kie:nano-banana-3`), pinned to `9:16` at `2K` so a default image still quotes
+$0.03; `kie:nano-banana-2-1` keeps its own `9:16`, `2K`, `jpg` defaults for
+cells and books that already name it. Google's shared image size schema gained
+`8K` for Nano Banana 3, so `google:gemini-nano-banana-2.1` now pins its own
+`1K`-`4K` list. The Nunchux usage ledger records the
+`/v2/google/v1beta/interactions` path.
 
 Nano Banana 3 takes `t2i` #4 and `i2i` #5 on the 2026-12-09 boards, which push
 Nano Banana 2.1 off `t2i`: `fal:google/nano-banana-2.1` is hidden again, and

@@ -206,7 +206,7 @@ function generateDef(engine: Engine, media: Media): ToolDef {
       + "Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.",
     schema: {
       book_id: z.string().describe("Book id"),
-      model: z.string().describe("Model id such as kie:nano-banana-2-1 or fal:fal-ai/nano-banana-pro; see list_generation_models"),
+      model: z.string().describe("Model id such as kie:nano-banana-3 or fal:fal-ai/nano-banana-pro; see list_generation_models"),
       prompt: z.string().optional().describe("Prompt; name inputs as @image1, @video1, @audio1, @firstframe or @lastframe"),
       refs: refsSchema(),
       field_refs: fieldRefsSchema(),

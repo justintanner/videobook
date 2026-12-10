@@ -257,8 +257,8 @@ function h3MaxStyle(style: string): ModelEntry {
 }
 
 export const MODEL_ENTRIES: readonly ModelEntry[] = [
-  { id: "kie:nano-banana-3", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural_numbered" },
-  { id: "kie:nano-banana-2-1", media: "image", operations: ["text_to_image", "edit_image"], dialect: "natural_numbered", defaults: { ...LIGHTNING_SCENE_OPTIONS } },
+  { id: "kie:nano-banana-3", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural_numbered", defaults: { ...LIGHTNING_SCENE_OPTIONS }, pinnedDefaults: ["aspect_ratio", "resolution"] },
+  { id: "kie:nano-banana-2-1", media: "image", operations: ["text_to_image", "edit_image"], dialect: "natural_numbered", defaults: { aspect_ratio: "9:16", resolution: "2K", output_format: "jpg" } },
   { id: "kie:flux-3/klein-text-to-image", media: "image", operations: ["text_to_image"], dialect: "natural", defaults: { resolution: "1K" } },
   { id: "kie:flux-3/klein-edit-image", media: "image", operations: ["edit_image"], dialect: "natural", defaults: { resolution: "1K" } },
   { id: "kie:nano-banana-pro", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural" },

@@ -1,7 +1,6 @@
-export const LIGHTNING_SCENE_MODEL = "kie:nano-banana-2-1";
+export const LIGHTNING_SCENE_MODEL = "kie:nano-banana-3";
 export const LIGHTNING_SCENE_ASPECT_RATIO = "9:16";
 export const LIGHTNING_SCENE_RESOLUTION = "2K";
-export const LIGHTNING_SCENE_OUTPUT_FORMAT = "jpg";
 
 export const LIGHTNING_VIDEO_MODEL = "kie:bytedance/seedance-2-5";
 export const LIGHTNING_VIDEO_ASPECT_RATIO = "9:16";
@@ -21,7 +20,6 @@ export const LIGHTNING_VIDEO_OPTIONS = {
 export const LIGHTNING_SCENE_OPTIONS = {
   aspect_ratio: LIGHTNING_SCENE_ASPECT_RATIO,
   resolution: LIGHTNING_SCENE_RESOLUTION,
-  output_format: LIGHTNING_SCENE_OUTPUT_FORMAT,
 } as const;
 
 const LIGHTNING_COLD_OPEN_SECONDS = 2.3;

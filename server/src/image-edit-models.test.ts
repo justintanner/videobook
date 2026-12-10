@@ -210,9 +210,19 @@ describe("image edit model catalog", () => {
     }
   });
 
-  it("uses Nano Banana 2.1 as the default and keeps ids unique", () => {
-    expect(DEFAULT_IMAGE_EDIT_MODEL_ID).toBe("nano-banana-2-1");
-    expect(findImageEditModel(DEFAULT_IMAGE_EDIT_MODEL_ID)?.provider).toBe("kie");
+  it("uses Nano Banana 3 on Kie as the default, keeps Nano Banana 2.1, and keeps ids unique", () => {
+    expect(DEFAULT_IMAGE_EDIT_MODEL_ID).toBe("nano-banana-3");
+    expect(findImageEditModel(DEFAULT_IMAGE_EDIT_MODEL_ID)).toMatchObject({
+      catalogModel: "kie:nano-banana-3",
+      label: "Nano Banana 3 Edit",
+      provider: "kie",
+    });
+    expect(IMAGE_EDIT_MODELS[0]?.id).toBe(DEFAULT_IMAGE_EDIT_MODEL_ID);
+    expect(findImageEditModel("nano-banana-2-1")).toMatchObject({
+      catalogModel: "kie:nano-banana-2-1",
+      label: "Nano Banana 2.1 Edit",
+      provider: "kie",
+    });
     expect(new Set(IMAGE_EDIT_MODELS.map((entry) => entry.id)).size).toBe(IMAGE_EDIT_MODELS.length);
   });
 

@@ -9,9 +9,7 @@ import {
   WaveSpeedGoogleNanoBanana3TextToImageRequestSchema,
 } from "@apicity/wavespeed/zod";
 import type { ZodType } from "zod";
-import { DEFAULT_IMAGE_EDIT_MODEL_ID } from "../image-edit-default.js";
 import { IMAGE_EDIT_MODELS } from "../image-edit-models.js";
-import { LIGHTNING_SCENE_MODEL } from "../lightning-defaults.js";
 import { estimateGeneration, installFalDynamicEstimator } from "./cost.js";
 import { resolveModel } from "./descriptor.js";
 import { FRONTIER_CATALOG_GAPS } from "./frontier-gaps.js";
@@ -114,7 +112,7 @@ describe("apicity 0.32.5", () => {
     expect(buildWireRequest(resolveModel("google:gemini-nano-banana-2.1"), { prompt, options: { image_size: "8K" } }).ok).toBe(false);
   });
 
-  it("adds Nano Banana 3 to the image editor on all five providers and keeps Nano Banana 2.1 as every default", () => {
+  it("adds Nano Banana 3 to the image editor on all five providers", () => {
     expect(IMAGE_EDIT_MODELS.filter((model) => model.label === "Nano Banana 3 Edit").map((model) => model.catalogModel)).toEqual([
       "kie:nano-banana-3",
       "fal:google/nano-banana-3/edit",
@@ -123,8 +121,6 @@ describe("apicity 0.32.5", () => {
       "google:gemini-nano-banana-3",
     ]);
     expect(IMAGE_EDIT_MODELS.find((model) => model.catalogModel === "kie:nano-banana-3")).toMatchObject({ id: "nano-banana-3", maxInputImages: 14 });
-    expect(DEFAULT_IMAGE_EDIT_MODEL_ID).toBe("nano-banana-2-1");
-    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-2-1");
   });
 
   it("offers Kie Veo 3.1 Lite at its per-video prices", async () => {

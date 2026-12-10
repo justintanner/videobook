@@ -280,7 +280,7 @@ describe('notebook chat generation', () => {
         slot: { row: 1, column: 2 },
         prompt: 'neon rain',
         provider: 'kie',
-        model: 'kie:nano-banana-2-1',
+        model: 'kie:nano-banana-3',
         operation: 'text_to_image',
         tool: 'generate_image',
       })
@@ -293,7 +293,7 @@ describe('notebook chat generation', () => {
     const existingCell = connected.value.cells.find((cell) => cell.id === materialized.cellId)!
     const existing = existingNotebookCellGenerationDraft({ actions, cell: existingCell, document: connected.value })
     expect(existing).toMatchObject({
-      action: { model: 'kie:nano-banana-2-1', tool: 'generate_image' },
+      action: { model: 'kie:nano-banana-3', tool: 'generate_image' },
       cell: { id: materialized.cellId, prompt: 'neon rain' },
       connections: [{ sourceCellId: source.id, targetInput: 'image' }],
       sourceCellIds: [source.id],
@@ -321,7 +321,7 @@ describe('notebook chat generation', () => {
       input: {
         cell_id: materialized.cellId,
         generation_input: {
-          model: 'kie:nano-banana-2-1',
+          model: 'kie:nano-banana-3',
           prompt: 'neon rain',
           refs: { image: [artifact.value.artifactId] },
         },

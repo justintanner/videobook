@@ -8,11 +8,12 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Nano Banana 3 for text-to-image and image editing on Kie, fal, WaveSpeed, Nunchux and Google (Vertex), and in the image editor as Nano Banana 3 Edit on all five. It starts at 2K and goes up to 8K (4K on Nunchux), takes up to 14 images, and on Kie offers a Background setting (auto, transparent or opaque). Kie, WaveSpeed and Nunchux show its price before a run ($0.03, $0.07 and $0.0504 at 2K); fal and Google bill by tokens and are priced after the call. The default image and image edit model stays Nano Banana 2.1.
+- Nano Banana 3 for text-to-image and image editing on Kie, fal, WaveSpeed, Nunchux and Google (Vertex), and in the image editor as Nano Banana 3 Edit on all five. It starts at 2K and goes up to 8K (4K on Nunchux), takes up to 14 images, and on Kie offers a Background setting (auto, transparent or opaque). Kie, WaveSpeed and Nunchux show its price before a run ($0.03, $0.07 and $0.0504 at 2K); fal and Google bill by tokens and are priced after the call.
 - Veo 3.1 Lite on Kie (`kie:veo3_lite`), for text and image to video at $0.15, $0.175 or $0.75 a video at 720p, 1080p or 4K.
 
 ### Changed
 
+- The default image model is now Nano Banana 3 on Kie instead of Nano Banana 2.1, for new image cells, Lightning scenes, chat image generation and the image editor. A default image still costs $0.03 (9:16 at 2K). Cells, books and edits that already name Nano Banana 2.1 keep it, and Nano Banana 2.1 stays in the pickers. Nano Banana 3 has no output format setting, so a default edit in the image editor comes back as a JPEG and is stored as a PNG, where Nano Banana 2.1 was asked for a PNG.
 - Updated `@apicity/*` dependencies to `^0.32.5`: new rates for fal HeyGen Video 1 (a 12 s 1080p video now quotes $0.90 instead of $0.72), WaveSpeed Wan 3.0 Prime ($0.28 a second at 1080p instead of $0.30), fal MiniMax H3 Max insert-video ($0.08 a second at 768p instead of $0.06) and Kie Gemini Omni (per second), and frontier boards refreshed to `2026-12-09`, where Nano Banana 3 ranks fourth for text-to-image and fifth for image editing.
 - A Kie Gemini Omni video edit is quoted, authorized and recorded by the length of its source video, which Kie now bills, instead of the requested duration. Without a known source length the quote shows a warning and no price.
 - A Google Flow Omni 1.2 Flash video edit with no known source length now quotes the 15-second upper bound ($1.20 at 720p) with a warning instead of no price.

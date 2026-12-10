@@ -475,7 +475,7 @@ describe("applyGenerationRoutingDefaults", () => {
       expect(result).toEqual({ prompt: "a red fox", model: CHAT_DEFAULT_MODELS[tool] });
     }
     expect(CHAT_DEFAULT_MODELS).toEqual({
-      generate_image: "kie:nano-banana-2-1",
+      generate_image: "kie:nano-banana-3",
       generate_video: "kie:bytedance/seedance-2-5",
       generate_audio: "elevenlabs:text-to-speech",
     });

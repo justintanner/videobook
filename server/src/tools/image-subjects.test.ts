@@ -1488,6 +1488,7 @@ describe("image subject tools", () => {
           artifact_id: source.artifactId,
           object_hash: source.objectHash,
           operation: "replace",
+          model: "nano-banana-2-1",
           regions: [
             {
               box: { x: 0.1, y: 0.1, width: 0.2, height: 0.3 },
@@ -1895,6 +1896,86 @@ describe("image subject tools", () => {
     }
   });
 
+  it("stores original.png when the default Nano Banana 3 edit answers with a JPEG", async () => {
+    const originalKey = process.env.KIE_API_KEY;
+    process.env.KIE_API_KEY = "kie-stub-key";
+    const realFetch = globalThis.fetch;
+    const edited = await sharp({
+      create: { width: 100, height: 100, channels: 3, background: { r: 240, g: 200, b: 10 } },
+    }).jpeg().toBuffer();
+    const submitted: Array<{ model: string; input: Record<string, unknown> }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.protocol === "data:" || url.hostname === "127.0.0.1" || url.hostname === "localhost") return realFetch(input, init);
+      if (url.pathname === "/api/file-stream-upload") {
+        return Response.json({ code: 200, msg: "success", data: { downloadUrl: "https://cdn.example.test/upload.png" } });
+      }
+      if (url.pathname === "/api/v1/jobs/createTask" && typeof init?.body === "string") {
+        submitted.push(JSON.parse(init.body) as { model: string; input: Record<string, unknown> });
+        return Response.json({ code: 200, msg: "success", data: { taskId: "nb3-edit-id" } });
+      }
+      if (url.pathname === "/api/v1/jobs/recordInfo" && url.searchParams.get("taskId") === "nb3-edit-id") {
+        return Response.json({ code: 200, msg: "success", data: {
+          taskId: "nb3-edit-id",
+          state: "success",
+          resultJson: JSON.stringify({ resultUrls: ["https://cdn.edit.test/nb3-edit.jpg"] }),
+        } });
+      }
+      if (url.href === "https://cdn.edit.test/nb3-edit.jpg") {
+        return new Response(new Uint8Array(edited), { headers: { "Content-Type": "image/jpeg" } });
+      }
+      return new Response("unexpected provider call", { status: 418 });
+    }) as typeof fetch;
+    try {
+      const source = copySource();
+      const result = await client.callTool({
+        name: "edit_image_subjects",
+        arguments: {
+          book_id: bookId,
+          notebook_id: source.notebookId,
+          source_cell_id: source.sourceCellId,
+          artifact_id: source.artifactId,
+          object_hash: source.objectHash,
+          operation: "edit",
+          subject_ids: ["person"],
+          prompt: "Make the person yellow",
+        },
+      });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      const parsed = resultJson(result) as { job_id: string; output_artifact_id: string; producer_cell_id: string };
+      await waitForJob(parsed.job_id, testBudget(30_000));
+
+      expect(submitted).toHaveLength(1);
+      expect(submitted[0]).toMatchObject({
+        model: "nano-banana-3",
+        input: {
+          prompt: expect.stringContaining("Modify only these selected subjects"),
+          image_input: ["https://cdn.example.test/upload.png"],
+          aspect_ratio: "1:1",
+          resolution: "2K",
+          background: "auto",
+        },
+      });
+      expect(submitted[0]?.input).not.toHaveProperty("output_format");
+      const output = await engine.files.read(parsed.output_artifact_id, "original.png");
+      if (!output.ok) throw new Error(output.error.message);
+      expect(await sharp(Buffer.from(output.value)).metadata()).toMatchObject({ format: "png", width: 100, height: 100 });
+      const provenance = await engine.metadata.artifacts.read<Record<string, unknown>>(parsed.output_artifact_id, "original");
+      expect(provenance.ok && provenance.value.model).toBe("nano-banana-3");
+      const notebook = engine.notebooks.read(source.notebookId);
+      if (!notebook.ok) throw new Error(notebook.error.message);
+      expect(notebook.value.cells.find((cell) => cell.id === parsed.producer_cell_id)).toMatchObject({
+        provider: "kie",
+        model: "nano-banana-3",
+        inputs: expect.objectContaining({ state: "completed" }),
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+      if (originalKey) process.env.KIE_API_KEY = originalKey;
+      else delete process.env.KIE_API_KEY;
+    }
+  });
+
   for (const entry of IMAGE_EDIT_MODELS.filter((model) => model.provider !== "kie" && model.provider !== "fal")) {
     it(`runs subject, region replacement and whole-image edits through ${entry.id}`, async () => {
       const restoreKeys = setProviderKeys(CATALOG_EDIT_KEYS, "stub-key");
@@ -2091,14 +2172,14 @@ describe("image subject tools", () => {
         .find((candidate) => candidate.payload.jobId === parsed.job_id);
       expect(job?.payload).toMatchObject({
         operation: "whole_image",
-        modelId: "nano-banana-2-1",
+        modelId: "nano-banana-3",
         subjectIds: [],
         prompt: "Make it look like a snowy night",
       });
       const notebook = engine.notebooks.read(source.notebookId);
       if (!notebook.ok) throw new Error(notebook.error.message);
       const producer = notebook.value.cells.find((cell) => cell.id === parsed.producer_cell_id);
-      expect(producer?.model).toBe("nano-banana-2-1");
+      expect(producer?.model).toBe("nano-banana-3");
       expect(producer?.inputs?.generationMode).toBe("whole-image");
       const draft = {
         prompt: "Turn the white square into a spider portal",
@@ -2191,12 +2272,12 @@ describe("image subject tools", () => {
         label: "Fibo 2 Edit", provider: "fal", available: false, max_input_images: 4,
       });
       expect(catalog.models[0]).toMatchObject({
-        id: "nano-banana-2-1",
-        label: "Nano Banana 2.1 Edit",
+        id: "nano-banana-3",
+        label: "Nano Banana 3 Edit",
         provider: "kie",
         available: true,
       });
-      expect(catalog.default_model).toBe("nano-banana-2-1");
+      expect(catalog.default_model).toBe("nano-banana-3");
       expect(catalog.last_used_model).toBeNull();
       expect(catalog.models.filter((model) => model.family.id === "image:nano-banana-2-1")).toEqual([
         expect.objectContaining({ id: "nano-banana-2-1", provider: "kie", available: true }),
@@ -2208,6 +2289,10 @@ describe("image subject tools", () => {
         expect.objectContaining({ id: "googleflow:nano-banana-2", provider: "googleflow", available: true, max_input_images: 10 }),
       ]);
       expect(catalog.models[0]).toMatchObject({
+        family: { id: "image:nano-banana-3", title: "Nano Banana 3" },
+      });
+      expect(catalog.models.find((model) => model.id === "nano-banana-2-1")).toMatchObject({
+        label: "Nano Banana 2.1 Edit",
         family: { id: "image:nano-banana-2-1", title: "Nano Banana 2.1" },
         frontier: [],
       });

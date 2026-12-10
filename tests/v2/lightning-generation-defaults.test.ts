@@ -11,7 +11,6 @@ import {
 } from "videobook-engine";
 import {
   LIGHTNING_SCENE_ASPECT_RATIO,
-  LIGHTNING_SCENE_OUTPUT_FORMAT,
   LIGHTNING_SCENE_MODEL,
   LIGHTNING_SCENE_RESOLUTION,
   LIGHTNING_VIDEO_ASPECT_RATIO,
@@ -294,7 +293,7 @@ describe("lightning generation defaults and submitted prompts", () => {
     });
   });
 
-  it("previews a fresh Nano Banana 2.1 scene at 9:16 2K JPG", async () => {
+  it("previews a fresh Nano Banana 3 scene at 9:16 2K", async () => {
     const cell = engine.notebooks.createCell({
       type: "generate_image",
       label: "Lightning scene",
@@ -312,15 +311,38 @@ describe("lightning generation defaults and submitted prompts", () => {
     expect(prepared).toMatchObject({ tool: "generate_image", provider: "kie", model: LIGHTNING_SCENE_MODEL });
     const preview = previewGeneration(prepared.input);
     if (!preview.ok) throw new Error(preview.error);
-    expect(preview.preview.payload).toMatchObject({
-      model: "nano-banana-2-1",
+    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
+    expect(preview.preview.payload).toEqual({
+      model: "nano-banana-3",
       input: {
         prompt: SHORT,
         aspect_ratio: LIGHTNING_SCENE_ASPECT_RATIO,
         resolution: LIGHTNING_SCENE_RESOLUTION,
-        output_format: LIGHTNING_SCENE_OUTPUT_FORMAT,
+        background: "auto",
       },
     });
     expect(JSON.stringify(preview.preview.payload)).not.toContain(STALE);
+  });
+
+  it("keeps a stored Nano Banana 2.1 scene on 2.1 at 9:16 2K JPG", async () => {
+    const cell = engine.notebooks.createCell({
+      type: "generate_image",
+      label: "Stored scene",
+      slot: { row: 0, column: 0 },
+      prompt: SHORT,
+      provider: "kie",
+      model: "kie:nano-banana-2-1",
+      operation: "text_to_image",
+      tool: "generate_image",
+    });
+    const { document } = await writeCell(cell);
+    const prepared = await prepareNotebookGeneration(engine, document, cell, bookId);
+    expect(prepared).toMatchObject({ tool: "generate_image", provider: "kie", model: "kie:nano-banana-2-1" });
+    const preview = previewGeneration(prepared.input);
+    if (!preview.ok) throw new Error(preview.error);
+    expect(preview.preview.payload).toEqual({
+      model: "nano-banana-2-1",
+      input: { prompt: SHORT, aspect_ratio: "9:16", resolution: "2K", output_format: "jpg" },
+    });
   });
 });

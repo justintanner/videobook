@@ -4182,8 +4182,8 @@ describe('chat composer browser flow', () => {
       && call.arguments.cell_id === reviewGenerationCellId)).toBe(true)
 
     const imageModel = editor.getByLabel('Generation model')
-    expect(await imageModel.inputValue()).toBe('image:nano-banana-2-1')
-    expect(await editor.getByLabel('Generation provider').inputValue()).toBe('generation.kie:nano-banana-2-1')
+    expect(await imageModel.inputValue()).toBe('image:nano-banana-3')
+    expect(await editor.getByLabel('Generation provider').inputValue()).toBe('generation.kie:nano-banana-3')
     expect(await editor.getByLabel('Resolution', { exact: true }).inputValue()).toBe('string:2K')
     expect(await source.textContent()).toContain('"resolution": "2K"')
     const gptModels = (await imageModel.locator('option').allTextContents())

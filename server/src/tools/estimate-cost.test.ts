@@ -7,6 +7,7 @@ import type { CostEstimate } from "@apicity/cost";
 import type { Engine } from "videobook-engine";
 import { createTestClient } from "../test-client.js";
 import { createEngineForTest } from "../engine.js";
+import { LIGHTNING_SCENE_MODEL } from "../lightning-defaults.js";
 import { queue } from "../queue.js";
 
 type TextContent = Array<{ type: string; text: string }>;
@@ -186,6 +187,22 @@ describe("estimate_cost tool", () => {
       expect(call.estimate.warnings).toEqual([]);
     }
     expect(payload.estimate.usd).toBeCloseTo(payload.per_call[0]!.estimate.usd + payload.per_call[1]!.estimate.usd, 6);
+  });
+
+  it("quotes the default image and image edit at the price Nano Banana 2.1 had", async () => {
+    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
+    const payload = await estimate([
+      { tool_name: "generate_image", input: { model: "kie:nano-banana-2-1", prompt: "a cat" } },
+      { tool_name: "generate_image", input: { model: LIGHTNING_SCENE_MODEL, prompt: "a cat" } },
+      { tool_name: "edit_image_subjects", input: { model: "nano-banana-2-1", prompt: "a cat" } },
+      { tool_name: "edit_image_subjects", input: { prompt: "a cat" } },
+    ]);
+    expect(payload.per_call.map((call) => [call.estimate.usd, call.estimate.warnings])).toEqual([
+      [0.03, []],
+      [0.03, []],
+      [0.03, []],
+      [0.03, []],
+    ]);
   });
 
   it("prices speech by character count", async () => {

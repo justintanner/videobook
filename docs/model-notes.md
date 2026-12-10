@@ -2,10 +2,13 @@
 
 Notes on which models the picker offers and how their costs are estimated. The full catalog, generated from the code, is in [generation-models.md](generation-models.md).
 
-New image editing sessions also default to **Nano Banana 2.1 Edit**. Explicit
-model choices and saved producer reruns keep their chosen model. Apicity 0.15.0
-supplies the NB 2.1 schema and pricing; the OpenAI and xAI packages retain the
-repository's realtime patches, and the X package keeps its posting patches.
+New image editing sessions default to **Nano Banana 3 Edit** on Kie. Explicit
+model choices, a book's last-used edit model and saved producer reruns keep
+their chosen model, so an edit that already names Nano Banana 2.1 stays on it.
+Nano Banana 3 has no output format setting: Kie returns it as a JPEG (a PNG only
+with a transparent background), and the editor stores every result as
+`original.png`, so a default edit passes through JPEG once where Nano Banana 2.1
+was asked for a PNG.
 
 Video generation also includes **Vidu Q4 image-to-video** and **Vidu Q4
 reference-to-video** through KIE. Both support 3–16 seconds, 540p through 4k,

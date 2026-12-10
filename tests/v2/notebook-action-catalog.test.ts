@@ -552,7 +552,7 @@ describe("notebook action catalog", () => {
     };
     expect(generation.tool).toBe("generate_image");
     expect(generation.model).toBe(DEFAULT_IMAGE_MODEL);
-    expect(DEFAULT_IMAGE_MODEL).toBe("kie:nano-banana-2-1");
+    expect(DEFAULT_IMAGE_MODEL).toBe("kie:nano-banana-3");
     expect(resultJson(await invoke("preview_notebook_generation", {
       notebook_id: notebookId,
       cell_id: generation.id,
@@ -560,12 +560,12 @@ describe("notebook action catalog", () => {
       tool: "generate_image",
       model: DEFAULT_IMAGE_MODEL,
       payload: {
-        model: "nano-banana-2-1",
+        model: "nano-banana-3",
         input: {
           prompt: "persisted prompt",
           resolution: "2K",
           aspect_ratio: "9:16",
-          output_format: "jpg",
+          background: "auto",
         },
       },
     });
