@@ -1,5 +1,7 @@
 import { FalError } from "@apicity/fal";
 import { KieError } from "@apicity/kie";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Engine } from "videobook-engine";
@@ -13,8 +15,16 @@ import { providerResultUrls } from "../media/complete.js";
 import { providerEndpoints } from "../media/endpoints.js";
 import { settleFinishedUsage } from "../provider-usage.js";
 import { createFal, createKie } from "../usage-providers.js";
+import {
+  audioProvenanceFields,
+  clearStaleAudioArtifacts,
+  ensureTakeArtifactSourceAudio,
+  parseTrendingRemakeAudioRecord,
+  primaryVideoFilePath,
+  replaceTakeAudioWithSource,
+} from "./remake-audio.js";
 import { HEYGEN_R2V_MODEL, remakeModelSpec, type RemakeModelSpec } from "./remake-config.js";
-import type { TrendingRemakeModelId, TrendingRemakeTakeRecord } from "./types.js";
+import type { TrendingRemakeAudioRecord, TrendingRemakeModelId, TrendingRemakeTakeRecord } from "./types.js";
 
 const LOOKUP_HORIZON_MS = 2 * 3_600_000;
 const COLLECTION_HORIZON_MS = 48 * 3_600_000;
@@ -102,19 +112,49 @@ async function finishCollectionLease(day: Engine, artifactId: string, taskId: st
   await settleFinishedUsage(day);
 }
 
-async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spec: RemakeModelSpec }): Promise<void> {
+async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spec: RemakeModelSpec }): Promise<TrendingRemakeAudioRecord> {
   const { dayEngine, dayBookId, model, artifactId, taskId, videoUrl, workingArtifactId, characterArtifactId, prompt, signal, spec } = input;
   const bytes = await downloadVideoBytes(videoUrl, spec.label, signal);
   signal.throwIfAborted();
-  const written = await dayEngine.files.write(artifactId, "original.mp4", bytes);
-  if (!written.ok) throw new Error(written.error.message);
+  const sourceWindowPath = await primaryVideoFilePath(dayEngine, workingArtifactId);
+  if (!sourceWindowPath) {
+    throw new Error(`Remake source window video missing for ${workingArtifactId}`);
+  }
+  const scratch = await mkdtemp(join(tmpdir(), "videobook-remake-take-"));
+  let audioRecord: TrendingRemakeAudioRecord;
+  try {
+    const downloadedPath = join(scratch, "provider.mp4");
+    const finalPath = join(scratch, "final.mp4");
+    await writeFile(downloadedPath, bytes);
+    const providerProbe = await probeVideo(downloadedPath, { signal });
+    if (!providerProbe.videoCodec || providerProbe.width <= 0 || providerProbe.height <= 0 || providerProbe.duration <= 0) {
+      throw new Error(`${spec.label} output video is unusable`);
+    }
+    const replaced = await replaceTakeAudioWithSource({
+      takeVideoPath: downloadedPath,
+      sourceWindowPath,
+      outputPath: finalPath,
+      signal,
+    });
+    signal.throwIfAborted();
+    const written = await dayEngine.files.writeFromPath(artifactId, "original.mp4", finalPath);
+    if (!written.ok) throw new Error(written.error.message);
+    audioRecord = {
+      source: "source-window",
+      sourceArtifactId: workingArtifactId,
+      hasAudio: replaced.hasAudio,
+      fit: replaced.fit,
+      takeDurationSeconds: replaced.takeDurationSeconds,
+      sourceAudioDurationSeconds: replaced.sourceAudioDurationSeconds,
+      replacedAt: new Date().toISOString(),
+    };
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+  await clearStaleAudioArtifacts(dayEngine, artifactId);
   const manifest = await dayEngine.files.manifest(artifactId);
   if (!manifest.ok) throw new Error(manifest.error.message);
   const videoPath = join(manifest.value.path, "original.mp4");
-  const probe = await probeVideo(videoPath, { signal });
-  if (!probe.videoCodec || probe.width <= 0 || probe.height <= 0 || probe.duration <= 0) {
-    throw new Error(`${spec.label} output video is unusable`);
-  }
   await processVideoFiles(dayEngine, {
     type: "process_video",
     videoPath,
@@ -126,6 +166,7 @@ async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spe
       prompt,
       source_videos: [workingArtifactId],
       source_images: [characterArtifactId],
+      ...audioProvenanceFields(audioRecord),
       download_url: videoUrl,
       generated_at: new Date().toISOString(),
       transcribe: false,
@@ -133,9 +174,13 @@ async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spe
     skipDownstreamJobs: true,
     skipAssetTagging: true,
   }, signal);
-  const receipt = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", { taskId });
+  const receipt = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", {
+    taskId,
+    audio: audioRecord,
+  });
   if (!receipt.ok) throw new Error(receipt.error.message);
   await finishCollectionLease(dayEngine, artifactId, taskId, spec.label);
+  return audioRecord;
 }
 
 export async function failPendingTake(
@@ -205,9 +250,18 @@ async function ensureCollectionLease(
   if (!restored.ok || !restored.value) throw new Error(`Cannot restore the pending ${spec.label} take`);
 }
 
+async function readCollectionReceipt(
+  day: Engine,
+  artifactId: string,
+  taskId: string,
+): Promise<{ taskId: string; audio: TrendingRemakeAudioRecord | null } | null> {
+  const receipt = await day.metadata.artifacts.read<{ taskId?: unknown; audio?: unknown }>(artifactId, "trending-remake-completed");
+  if (!receipt.ok || receipt.value?.taskId !== taskId) return null;
+  return { taskId, audio: parseTrendingRemakeAudioRecord(receipt.value.audio) };
+}
+
 export async function collectionRecorded(day: Engine, artifactId: string, taskId: string): Promise<boolean> {
-  const receipt = await day.metadata.artifacts.read<{ taskId: string }>(artifactId, "trending-remake-completed");
-  return receipt.ok && receipt.value?.taskId === taskId;
+  return (await readCollectionReceipt(day, artifactId, taskId)) !== null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -318,7 +372,7 @@ async function pollKieTake(
 export async function pollAndCompleteTake(input: TakeInput & {
   pollIntervalMs: number;
   pollTimeoutMs: number;
-}): Promise<void> {
+}): Promise<TrendingRemakeAudioRecord> {
   const { dayEngine, artifactId, taskId } = input;
   const spec = remakeModelSpec(input.model ?? HEYGEN_R2V_MODEL);
   const pending = dayEngine.jobs.pending.read(artifactId);
@@ -332,13 +386,26 @@ export async function pollAndCompleteTake(input: TakeInput & {
   }
 
   await ensureCollectionLease(dayEngine, artifactId, taskId, spec);
-  if (await collectionRecorded(dayEngine, artifactId, taskId)) {
+  const recorded = await readCollectionReceipt(dayEngine, artifactId, taskId);
+  if (recorded) {
+    let audio = recorded.audio;
+    if (!audio) {
+      audio = await ensureTakeArtifactSourceAudio({
+        dayEngine,
+        dayBookId: input.dayBookId,
+        artifactId,
+        workingArtifactId: input.workingArtifactId,
+        signal: input.signal,
+      });
+      const updated = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", { taskId, audio });
+      if (!updated.ok) throw new Error(updated.error.message);
+    }
     await finishCollectionLease(dayEngine, artifactId, taskId, spec.label);
-    return;
+    return audio;
   }
 
   const videoUrl = spec.provider === "kie"
     ? await pollKieTake({ ...input, spec })
     : await pollFalTake({ ...input, spec });
-  await completeRemakeArtifact({ ...input, spec, videoUrl });
+  return completeRemakeArtifact({ ...input, spec, videoUrl });
 }

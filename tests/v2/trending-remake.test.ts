@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -8,7 +9,8 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOK_AUTOMATION_PAUSED_KEY, type Engine } from "videobook-engine";
 import { BookManager } from "../../server/src/book-manager.js";
-import { probeVideo, runFfmpeg } from "../../server/src/ffmpeg.js";
+import { captionMediaSource } from "../../server/src/captions/source.js";
+import { AUDIO_OPTS, FFMPEG, probeVideo, runFfmpeg, withQuietFfmpegArgs } from "../../server/src/ffmpeg.js";
 import { readGraphicsDraft } from "../../server/src/graphics/drafts.js";
 import { sourceCredit } from "../../server/src/graphics/credit.js";
 import { processVideoFiles, planVideoTranscriptJobs, shouldEnqueueAutomaticTagging } from "../../server/src/jobs/process-video.js";
@@ -346,6 +348,54 @@ async function solidClip(path: string, durationSec: number, color: string, fps =
   return readFile(path);
 }
 
+async function customAudioClip(path: string, durationSec: number, color: string, audioFilter: string | null): Promise<Buffer> {
+  await runFfmpeg([
+    "-y",
+    "-f", "lavfi", "-i", `color=c=${color}:s=144x256:r=12:d=${durationSec}`,
+    ...(audioFilter ? ["-f", "lavfi", "-i", audioFilter] : []),
+    "-map", "0:v:0",
+    ...(audioFilter ? ["-map", "1:a:0"] : []),
+    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+    ...(audioFilter ? AUDIO_OPTS : ["-an"]),
+    "-t", String(durationSec),
+    "-movflags", "+faststart",
+    path,
+  ]);
+  return readFile(path);
+}
+
+async function measureAudioRms(videoPath: string, startSec: number, durationSec: number): Promise<number> {
+  const chunks: Buffer[] = [];
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      FFMPEG,
+      withQuietFfmpegArgs([
+        "-ss", String(startSec),
+        "-t", String(durationSec),
+        "-i", videoPath,
+        "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1",
+      ]),
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.stderr.resume();
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`ffmpeg rms decode exited ${code}`));
+    });
+  });
+  const pcm = Buffer.concat(chunks);
+  const sampleCount = Math.floor(pcm.length / 2);
+  if (sampleCount === 0) return 0;
+  let sumSq = 0;
+  for (let i = 0; i < sampleCount * 2; i += 2) {
+    const normalized = pcm.readInt16LE(i) / 32768;
+    sumSq += normalized * normalized;
+  }
+  return Math.sqrt(sumSq / sampleCount);
+}
+
 async function makeTestPng(): Promise<Buffer> {
   return sharp({
     create: { width: 128, height: 192, channels: 3, background: { r: 64, g: 128, b: 64 } },
@@ -414,6 +464,7 @@ describe("trending nightly HeyGen remake", () => {
   let media15: Buffer;
   let media21: Buffer;
   let output15: Buffer;
+  let generatedNoisy12: Buffer;
   let characterPng: Buffer;
   let stub: ProviderStub;
 
@@ -431,10 +482,11 @@ describe("trending nightly HeyGen remake", () => {
 
   beforeAll(async () => {
     fixturesDir = await mkdtemp(join(tmpdir(), "trending-remake-fixtures-"));
-    [media15, media21, output15, characterPng] = await Promise.all([
+    [media15, media21, output15, generatedNoisy12, characterPng] = await Promise.all([
       solidClip(join(fixturesDir, "clip15.mp4"), 15, "navy"),
       solidClip(join(fixturesDir, "clip21.mp4"), 21, "teal", 21),
       solidClip(join(fixturesDir, "output15.mp4"), 15, "olive"),
+      customAudioClip(join(fixturesDir, "generated-noisy12.mp4"), 12, "olive", "aevalsrc='if(gt(t,6.0),0.6*sin(2*PI*1000*t),0)':s=32000:d=12"),
       makeTestPng(),
     ]);
     const dir = join(fixturesDir, "library");
@@ -448,7 +500,7 @@ describe("trending nightly HeyGen remake", () => {
     } finally {
       await template.close();
     }
-    stub = await startProviderStub({ output15, broken: Buffer.from("unplayable output") });
+    stub = await startProviderStub({ output15, generatedNoisy12, broken: Buffer.from("unplayable output") });
   }, testBudget(90_000));
 
   afterAll(async () => {
@@ -1814,10 +1866,18 @@ describe("trending nightly HeyGen remake", () => {
     expect(h3Sub?.input).toMatchObject({ duration: 15, resolution: "2K", aspect_ratio: "9:16" });
     expect(String(h3Sub?.input.prompt)).toContain("the source video");
     expect(String(h3Sub?.input.prompt)).toContain("reference image 1");
-    expect(wanSub?.input).toMatchObject({ duration: 15, resolution: "1080P", aspect_ratio: "9:16", audio: true, nsfw_checker: false });
+    expect(wanSub?.input).toMatchObject({ duration: 15, resolution: "1080P", aspect_ratio: "9:16", audio: false, nsfw_checker: false });
     expect(String(wanSub?.input.prompt)).toContain("@Video1");
     expect(String(wanSub?.input.prompt)).toContain("@Image1");
     expect(stub.falSubmissions[0]?.body).toMatchObject({ duration: 15, resolution: "2k", prompt_enhancement: "ultraquality" });
+    for (const take of result!.takes!) {
+      expect(take.audio).toMatchObject({
+        source: "source-window",
+        sourceArtifactId: result!.workingArtifactId,
+        hasAudio: true,
+        fit: "exact",
+      });
+    }
 
     expect(generationReceipts(control.engine, schedule.scheduleId, date)).toHaveLength(3);
     expect(result?.remakeSpendUsd?.generation).toBeGreaterThan(7.5);
@@ -1839,6 +1899,11 @@ describe("trending nightly HeyGen remake", () => {
     });
     expect(finished?.stage).toBe("completed");
     expect(finished?.selectedTakeModel).toBe(H3_R2V_MODEL);
+    expect(finished?.audio).toMatchObject({
+      source: "source-window",
+      sourceArtifactId: result!.workingArtifactId,
+      hasAudio: true,
+    });
     expect(finished?.finishedArtifactId).toBeTruthy();
     expect(finished?.postCellId).toBeTruthy();
     expect(stub.openaiRequests).toHaveLength(1);
@@ -1947,5 +2012,180 @@ describe("trending nightly HeyGen remake", () => {
     expect(collected?.takes?.every((take) => take.stage === "completed")).toBe(true);
     expect(stub.kieSubmissions).toHaveLength(2);
     expect(stub.falSubmissions).toHaveLength(1);
+  }, testBudget(90_000));
+
+  it("(14) ships trimmed source audio on every take, calls Wan with audio off, and preserves source audio through graphics and Post snapshot", async () => {
+    const trimmedSourceBytes = await customAudioClip(
+      join(fixturesDir, "windowed-source20.mp4"),
+      20,
+      "navy",
+      "aevalsrc='if(between(t,4.0,9.0),0.6*sin(2*PI*440*t),0)':s=44100:d=20",
+    );
+    const clip = makeRankedVideo("7712855322238429010", 1, "audiowindow", { durationSeconds: 20 });
+    const { control, day, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: trimmedSourceBytes }],
+      nightlyBudgetUsd: 9,
+      ownHandle: "jtbkk",
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL],
+    });
+    stub.openaiQueue.push({
+      decision: usableDecision({ windowStartSeconds: 4, windowEndSeconds: 16 }),
+    });
+    stub.kieBehavior["minimax-h3/reference-to-video"] = { pollStates: [{ state: "success", resultVideoKey: "generatedNoisy12" }] };
+    stub.kieBehavior["wan/3-0-video"] = { pollStates: [{ state: "success", resultVideoKey: "generatedNoisy12" }] };
+
+    const compared = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10, pollTimeoutMs: testBudget(10_000) });
+    expect(compared?.stage).toBe("completed");
+    const wanSub = stub.kieSubmissions.find((item) => item.model === "wan/3-0-video");
+    expect(wanSub?.input.audio).toBe(false);
+
+    for (const take of compared!.takes!) {
+      expect(take.audio).toMatchObject({
+        source: "source-window",
+        sourceArtifactId: compared!.workingArtifactId,
+        hasAudio: true,
+        fit: "exact",
+      });
+      const takeManifest = await day.engine.files.manifest(take.artifactId!);
+      if (!takeManifest.ok) throw new Error(takeManifest.error.message);
+      const takeVideoPath = join(takeManifest.value.path, "original.mp4");
+      const takeMp3Path = join(takeManifest.value.path, "original.mp3");
+      expect(await measureAudioRms(takeVideoPath, 0.5, 3.5)).toBeGreaterThan(0.25);
+      expect(await measureAudioRms(takeVideoPath, 6.5, 4.5)).toBeLessThan(0.02);
+      expect(await measureAudioRms(takeMp3Path, 0.5, 3.5)).toBeGreaterThan(0.25);
+      expect(await measureAudioRms(takeMp3Path, 6.5, 4.5)).toBeLessThan(0.02);
+      const meta = await day.engine.metadata.artifacts.read<Record<string, unknown>>(take.artifactId!, "original");
+      expect(meta.ok && meta.value).toMatchObject({
+        source_audio: "source-window",
+        source_audio_artifact_id: compared!.workingArtifactId,
+        hasAudio: true,
+      });
+    }
+
+    const finished = await remakeTrending(control.engine, books, date, {
+      finishModel: WAN_R2V_MODEL,
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(finished?.stage).toBe("completed");
+    expect(finished?.audio).toMatchObject({
+      source: "source-window",
+      sourceArtifactId: compared!.workingArtifactId,
+      hasAudio: true,
+    });
+    const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
+    expect(status.remake.lastRun.audio).toMatchObject({
+      source: "source-window",
+      sourceArtifactId: compared!.workingArtifactId,
+      hasAudio: true,
+    });
+    const finishedManifest = await day.engine.files.manifest(finished!.finishedArtifactId!);
+    if (!finishedManifest.ok) throw new Error(finishedManifest.error.message);
+    const finishedVideoPath = join(finishedManifest.value.path, "original.mp4");
+    expect(await measureAudioRms(finishedVideoPath, 0.5, 3.5)).toBeGreaterThan(0.25);
+    expect(await measureAudioRms(finishedVideoPath, 6.5, 4.5)).toBeLessThan(0.02);
+    const finishedMeta = await day.engine.metadata.artifacts.read<Record<string, unknown>>(finished!.finishedArtifactId!, "original");
+    expect(finishedMeta.ok && finishedMeta.value).toMatchObject({
+      source_audio: "source-window",
+      source_audio_artifact_id: compared!.workingArtifactId,
+    });
+    const postSnapshotId = listPosts(day.engine)[0]!.definition.source!.snapshotArtifactId!;
+    const snapshotManifest = await day.engine.files.manifest(postSnapshotId);
+    if (!snapshotManifest.ok) throw new Error(snapshotManifest.error.message);
+    expect(await measureAudioRms(join(snapshotManifest.value.path, "original.mp4"), 0.5, 3.5)).toBeGreaterThan(0.25);
+    expect(await measureAudioRms(join(snapshotManifest.value.path, "original.mp4"), 6.5, 4.5)).toBeLessThan(0.02);
+  }, testBudget(90_000));
+
+  it("(15) ships silent takes and finished graphics when the source window has no audio track", async () => {
+    const silentSourceBytes = await customAudioClip(join(fixturesDir, "silent-source12.mp4"), 12, "navy", null);
+    const silentClip = makeRankedVideo("7712855322238429011", 1, "silentsrc", { durationSeconds: 12 });
+    const silentRun = await seedDayBookRun({
+      date: "2026-12-05",
+      delivered: [{ video: silentClip, bytes: silentSourceBytes }],
+      nightlyBudgetUsd: 6,
+      ownHandle: "jtbkk",
+      models: [HEYGEN_R2V_MODEL],
+    });
+    stub.openaiQueue.push({ decision: usableDecision({ windowStartSeconds: 0, windowEndSeconds: 12 }) });
+    stub.falBehavior = { resultVideoKey: "generatedNoisy12" };
+
+    const silentResult = await remakeTrending(silentRun.control.engine, books, silentRun.date, {
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(silentResult?.stage).toBe("completed");
+    expect(silentResult?.audio).toMatchObject({
+      source: "source-window",
+      sourceArtifactId: silentResult!.workingArtifactId,
+      hasAudio: false,
+      fit: "silent-source",
+    });
+    const silentTakeCaptionSource = await captionMediaSource(silentRun.day.engine, silentResult!.generationArtifactId!);
+    expect(silentTakeCaptionSource.hasAudio).toBe(false);
+    expect(silentTakeCaptionSource.audioFile).toBeNull();
+    const silentFinishedCaptionSource = await captionMediaSource(silentRun.day.engine, silentResult!.finishedArtifactId!);
+    expect(silentFinishedCaptionSource.hasAudio).toBe(false);
+    expect(silentFinishedCaptionSource.audioFile).toBeNull();
+  }, testBudget(90_000));
+
+  it("(16) replaces audio and clears stale generated transcripts when finishing a legacy take", async () => {
+    const legacySourceBytes = await customAudioClip(
+      join(fixturesDir, "legacy-source12.mp4"),
+      12,
+      "navy",
+      "aevalsrc='if(lt(t,5.0),0.6*sin(2*PI*440*t),0)':s=44100:d=12",
+    );
+    const legacyClip = makeRankedVideo("7712855322238429012", 1, "legacyfinish", { durationSeconds: 12 });
+    const legacyRun = await seedDayBookRun({
+      date: "2026-12-06",
+      delivered: [{ video: legacyClip, bytes: legacySourceBytes }],
+      nightlyBudgetUsd: 9,
+      ownHandle: "jtbkk",
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL],
+    });
+    stub.openaiQueue.push({ decision: usableDecision({ windowStartSeconds: 0, windowEndSeconds: 12 }) });
+    stub.kieBehavior["minimax-h3/reference-to-video"] = { pollStates: [{ state: "success", resultVideoKey: "generatedNoisy12" }] };
+    stub.kieBehavior["wan/3-0-video"] = { pollStates: [{ state: "success", resultVideoKey: "generatedNoisy12" }] };
+    const preLegacy = await remakeTrending(legacyRun.control.engine, books, legacyRun.date, { pollIntervalMs: 10 });
+    const legacyTakeId = preLegacy!.takes![0]!.artifactId!;
+    await legacyRun.day.engine.files.write(legacyTakeId, "original.mp4", generatedNoisy12);
+    await legacyRun.day.engine.files.write(legacyTakeId, "elevenlabs.json", JSON.stringify({
+      text: "กูอยากไปเงียบๆ ป่ะ?",
+      words: [{ text: "กู", start: 1.0, end: 1.2, type: "word" }],
+    }));
+    await legacyRun.day.engine.metadata.artifacts.write(legacyTakeId, "trending-remake-completed", {
+      taskId: preLegacy!.takes![0]!.providerRequestId!,
+    });
+    const oldOriginal = await legacyRun.day.engine.metadata.artifacts.read<Record<string, unknown>>(legacyTakeId, "original");
+    if (oldOriginal.ok) {
+      const { source_audio: _a, source_audio_artifact_id: _b, audio_fit: _c, audio_replaced_at: _d, ...rest } = oldOriginal.value;
+      await legacyRun.day.engine.metadata.artifacts.write(legacyTakeId, "original", rest);
+    }
+    await updateRun(legacyRun.control.engine, legacyRun.date, (current) => ({
+      ...current!,
+      remake: {
+        ...current!.remake!,
+        audio: undefined,
+        takes: current!.remake!.takes!.map((take) => ({ ...take, audio: undefined })),
+      },
+    }));
+
+    const legacyFinished = await remakeTrending(legacyRun.control.engine, books, legacyRun.date, {
+      finishModel: H3_R2V_MODEL,
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(legacyFinished?.stage).toBe("completed");
+    expect(legacyFinished?.audio).toMatchObject({
+      source: "source-window",
+      sourceArtifactId: preLegacy!.workingArtifactId,
+      hasAudio: true,
+    });
+    const legacyTakeCaption = await captionMediaSource(legacyRun.day.engine, legacyTakeId);
+    expect(legacyTakeCaption.transcriptFile).toBeNull();
+    const legacyFinishedCaption = await captionMediaSource(legacyRun.day.engine, legacyFinished!.finishedArtifactId!);
+    expect(legacyFinishedCaption.transcriptFile).toBeNull();
+    expect(await measureAudioRms(legacyFinishedCaption.path, 0.5, 3.5)).toBeGreaterThan(0.25);
+    expect(await measureAudioRms(legacyFinishedCaption.path, 6.5, 4.5)).toBeLessThan(0.02);
   }, testBudget(90_000));
 });

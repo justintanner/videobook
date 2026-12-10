@@ -62,9 +62,11 @@ import {
   takeDeadline,
 } from "./remake-collection.js";
 import { lookupRemakeHistory } from "./remake-history.js";
+import { ensureTakeArtifactSourceAudio, primaryVideoFilePath, readTakeAudioRecord } from "./remake-audio.js";
 import { buildRemakeGraphicsDocument, renderRemakeGraphics } from "./remake-graphics.js";
 import type {
   RankedVideo,
+  TrendingRemakeAudioRecord,
   TrendingRemakeCandidateRecord,
   TrendingRemakeModelId,
   TrendingRemakePlan,
@@ -236,13 +238,6 @@ const defaultDownloadRunnerUp: RunnerUpDownloader = async ({ day, dayBookId, sch
   }, DOWNLOAD_TIMEOUT_MS);
 };
 
-async function videoFilePath(dayEngine: Engine, artifactId: string): Promise<string | null> {
-  const manifest = await dayEngine.files.manifest(artifactId);
-  if (!manifest.ok) return null;
-  const primary = findPrimaryMediaFile(manifest.value.files, "video");
-  return primary ? join(manifest.value.path, primary.name) : null;
-}
-
 function remakeBaseRow(notebook: NotebookDocument, scheduleId: string): number {
   const existingRemake = notebook.cells.filter((cell) => cell.inputs?.trendingRemakeScheduleId === scheduleId);
   if (existingRemake.length > 0) {
@@ -340,7 +335,7 @@ async function ensureTrimmedClip(input: {
   const start = plan.trimStartSeconds!;
   const end = plan.trimEndSeconds!;
   const durationSec = Math.max(HEYGEN_R2V_MIN_DURATION_SECONDS, Math.min(HEYGEN_R2V_MAX_DURATION_SECONDS, plan.durationSeconds));
-  const sourcePath = await videoFilePath(dayEngine, sourceArtifactId);
+  const sourcePath = await primaryVideoFilePath(dayEngine, sourceArtifactId);
   if (!sourcePath) throw new Error(`Source video bytes missing for ${sourceArtifactId}`);
 
   const trimmedArtifactId = input.trimmedArtifactId;
@@ -559,6 +554,7 @@ function initialTakes(
       ...(remake.nextPollAt ? { nextPollAt: remake.nextPollAt } : {}),
       ...(remake.generationAttempted ? { attempted: true } : {}),
       ...(remake.reason && stage !== "completed" ? { reason: remake.reason } : {}),
+      ...(remake.audio ? { audio: remake.audio } : {}),
     }];
   } else {
     takes = configuredModels.map((model) => ({
@@ -614,6 +610,7 @@ function mirrorSingleTakeFields(takes: readonly TrendingRemakeTakeRecord[]): Par
       generationStartedAt: only.startedAt ?? startedAt,
       pollAttempts: only.pollAttempts,
       nextPollAt: waitingPolls[0],
+      ...(only.audio ? { audio: only.audio } : {}),
     };
   }
   return {
@@ -761,11 +758,39 @@ async function runRemake(
       return remake.reason === reason ? remake : persist({ reason });
     }
     if (!remake.plan) throw new Error("Missing remake plan for finishing");
-    if (remake.selectedTakeModel !== winnerModel || remake.generationArtifactId !== artifactId) {
+    const matchingTake = remake.takes?.find((take) => take.model === winnerModel && take.artifactId === artifactId);
+    let audio = matchingTake?.audio ?? await readTakeAudioRecord(dayEngine, artifactId);
+    if (!audio) {
+      if (!remake.workingArtifactId) {
+        throw new Error("Missing remake source window artifact for audio replacement");
+      }
+      audio = await ensureTakeArtifactSourceAudio({
+        dayEngine,
+        dayBookId,
+        artifactId,
+        workingArtifactId: remake.workingArtifactId,
+        signal,
+      });
+    }
+    const updatedTakes = remake.takes?.map((take) => (
+      take.model === winnerModel && take.artifactId === artifactId && !take.audio
+        ? { ...take, audio }
+        : take
+    ));
+    const takesChanged = Boolean(updatedTakes?.some((take, index) => take !== remake.takes?.[index]));
+    if (
+      remake.selectedTakeModel !== winnerModel
+      || remake.generationArtifactId !== artifactId
+      || remake.audio?.sourceArtifactId !== audio.sourceArtifactId
+      || remake.audio?.replacedAt !== audio.replacedAt
+      || takesChanged
+    ) {
       await persist({
         selectedTakeModel: winnerModel,
         generationArtifactId: artifactId,
         ...(cellId ? { generationCellId: cellId } : {}),
+        audio,
+        ...(takesChanged && updatedTakes ? { takes: updatedTakes } : {}),
       });
     }
     const labelPrefix = `${remakeModelLabel(winnerModel)} remake — ${remake.selectedHandle} — Graphics`;
@@ -792,6 +817,7 @@ async function runRemake(
         document,
         outputArtifactId: await outputId("graphicsArtifactId", labelPrefix),
         requestId: remake.graphicsRequestId!,
+        audio,
         signal,
       });
       await persist({
@@ -932,8 +958,9 @@ async function runRemake(
       remake.plan.prompt,
       { video: [remake.workingArtifactId], image: [remake.characterArtifactId] },
     );
+    let audio: TrendingRemakeAudioRecord;
     try {
-      await pollAndCompleteTake({
+      audio = await pollAndCompleteTake({
         dayEngine,
         dayBookId,
         model: take.model,
@@ -982,6 +1009,7 @@ async function runRemake(
       ...updated,
       stage: "completed",
       completedAt: now().toISOString(),
+      audio,
       reason: undefined,
       nextPollAt: undefined,
       pollAttempts: undefined,
@@ -1201,7 +1229,7 @@ async function runRemake(
         }
       }
 
-      const path = await videoFilePath(dayEngine, artifactId);
+      const path = await primaryVideoFilePath(dayEngine, artifactId);
       if (!path) {
         const entry: TrendingRemakeCandidateRecord = {
           videoId: candidate.video.videoId,

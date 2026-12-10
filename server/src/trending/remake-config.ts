@@ -83,7 +83,7 @@ const MODEL_SPECS: Record<TrendingRemakeModelId, RemakeModelSpec> = {
       aspect_ratio: "9:16",
       duration,
       resolution: "1080P",
-      audio: true,
+      audio: false,
       nsfw_checker: false,
     }),
   },

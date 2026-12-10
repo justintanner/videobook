@@ -19,7 +19,8 @@ import {
 import { renderGraphicsStills } from "../graphics/render-stills.js";
 import { placeRenderedCell, writeRenderedVideo } from "../jobs/_render-output.js";
 import { processVideoFiles } from "../jobs/process-video.js";
-import type { TrendingRemakePlan } from "./types.js";
+import { audioProvenanceFields, clearStaleAudioArtifacts } from "./remake-audio.js";
+import type { TrendingRemakeAudioRecord, TrendingRemakePlan } from "./types.js";
 
 const SCRATCH_PREFIX = "videobook-remake-graphics-";
 const OUTPUT_NAME = "graphics.mp4";
@@ -125,6 +126,7 @@ export async function renderRemakeGraphics(input: {
   document: GraphicsDocument;
   requestId: string;
   outputArtifactId: string;
+  audio?: TrendingRemakeAudioRecord;
   signal: AbortSignal;
 }): Promise<{
   requestId: string;
@@ -159,6 +161,7 @@ export async function renderRemakeGraphics(input: {
       framing: ORIGINAL_GRAPHICS_FRAME, quality: "visually-lossless",
     });
     signal.throwIfAborted();
+    await clearStaleAudioArtifacts(engine, outputArtifactId);
     await writeRenderedVideo(engine, outputArtifactId, outputPath, source, signal);
     const provenance: GraphicsProvenance = {
       requestId,
@@ -189,6 +192,7 @@ export async function renderRemakeGraphics(input: {
       origin: "graphics",
       request_id: requestId,
       rendered_at: renderedAt,
+      ...(input.audio ? audioProvenanceFields(input.audio) : {}),
       transcribe: false,
     },
     skipDownstreamJobs: true,

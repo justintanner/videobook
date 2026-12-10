@@ -90,6 +90,18 @@ export type TrendingRemakeTakeStage =
   | "failed"
   | "stopped";
 
+export type TrendingRemakeAudioFit = "exact" | "trimmed" | "padded-silence" | "silent-source";
+
+export interface TrendingRemakeAudioRecord {
+  source: "source-window";
+  sourceArtifactId: string;
+  hasAudio: boolean;
+  fit: TrendingRemakeAudioFit;
+  takeDurationSeconds: number;
+  sourceAudioDurationSeconds: number | null;
+  replacedAt: string;
+}
+
 export interface TrendingRemakeTakeRecord {
   model: TrendingRemakeModelId;
   provider: "kie" | "fal";
@@ -105,6 +117,7 @@ export interface TrendingRemakeTakeRecord {
   nextPollAt?: string;
   attempted?: boolean;
   reason?: string;
+  audio?: TrendingRemakeAudioRecord;
 }
 
 export type TrendingRemakeStage =
@@ -191,6 +204,7 @@ export interface TrendingRemakeRecord {
   postAddress?: string;
   takes?: TrendingRemakeTakeRecord[];
   selectedTakeModel?: TrendingRemakeModelId;
+  audio?: TrendingRemakeAudioRecord;
 }
 
 export interface TrendingSchedule {
