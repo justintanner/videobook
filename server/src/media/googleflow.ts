@@ -178,6 +178,7 @@ const GOOGLEFLOW_MODELS: Readonly<Record<string, GoogleFlowModel>> = {
       modes: OMNI_11_MODES,
       defaults: { aspectRatio: "portrait", resolution: "720p", duration: 8 },
       pinnedDefaults: ["duration"],
+      retired: { by: "Google", on: "2026-12-05", replacement: "googleflow:omni-flash-1.2" },
     },
     input: omniVideoInput(
       7,

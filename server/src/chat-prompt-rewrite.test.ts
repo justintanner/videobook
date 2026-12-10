@@ -53,7 +53,7 @@ describe("rewriteGuideForModel", () => {
 
   it("returns null for a model with no guide or an unknown id", () => {
     expect(rewriteGuideForModel("elevenlabs:text-to-speech")).toBeNull();
-    expect(rewriteGuideForModel("kie:veo3")).toBeNull();
+    expect(rewriteGuideForModel("kie:veo3_lite")).toBeNull();
     expect(rewriteGuideForModel("generate_kie_seedance_2_5_video")).toBeNull();
   });
 });

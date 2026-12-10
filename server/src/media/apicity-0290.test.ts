@@ -84,7 +84,7 @@ describe("kie 0.29.0 catalog", () => {
     const text = await estimate(id, { prompt: "a fox" });
     const edit = await estimate(id, { prompt: "a fox", refUrls: { image: [IMAGE, IMAGE_2] } });
     expect(edit.usd).toBeGreaterThan(text.usd);
-    expect(boards(id)).toEqual([["t2i", 9], ["i2i", 6]]);
+    expect(boards(id)).toEqual([["t2i", 10], ["i2i", 7]]);
   });
 
   it("keeps GPT Image 2.6 Economy on PNG with KIE's aspect ratio always sent", () => {
@@ -142,9 +142,9 @@ describe("kie 0.29.0 catalog", () => {
 });
 
 const FAL_CASES: [string, readonly Operation[], MediaRefs, Array<[string, number]>][] = [
-  ["microsoft/mai-image-2.7/text-to-image", ["text_to_image"], {}, [["t2i", 4]]],
+  ["microsoft/mai-image-2.7/text-to-image", ["text_to_image"], {}, [["t2i", 6]]],
   ["microsoft/mai-image-2.7/edit", ["edit_image"], { image: [IMAGE] }, [["i2i", 1]]],
-  ["microsoft/mai-image-2.7/flash/edit", ["edit_image"], { image: [IMAGE] }, [["i2i", 7]]],
+  ["microsoft/mai-image-2.7/flash/edit", ["edit_image"], { image: [IMAGE] }, [["i2i", 8]]],
 ];
 
 describe("fal MAI Image 2.7", () => {
@@ -192,7 +192,7 @@ describe("MachGen 0.29.0 catalog", () => {
     expect(MachGenGenerateRequestSchema.safeParse(request).success).toBe(true);
     expect(request).toMatchObject({ task_type: "R2V", src_video_urls: [VIDEO], reference_video_operation: "edit" });
     expect((await estimate(id, { prompt: "a boat", options: { resolution: "720p", duration: 5 } })).usd).toBeCloseTo(5 * 0.069504, 9);
-    expect(boards(id)).toEqual([["t2v", 7], ["v2v", 2], ["r2v", 6]]);
+    expect(boards(id)).toEqual([["t2v", 8], ["v2v", 2], ["r2v", 6]]);
   });
 
   it("sizes Seedream 5.5 within MachGen's pixel range and prices the tier and each source", async () => {
@@ -207,11 +207,11 @@ describe("MachGen 0.29.0 catalog", () => {
     });
     expect((await estimate(id, { prompt: "a cat", refUrls: { image: [IMAGE] }, options: { aspect_ratio: "1:1", resolution: "1K" } })).usd).toBeCloseTo(0.028, 9);
     expect((await estimate(id, { prompt: "a cat" })).usd).toBeCloseTo(0.035, 9);
-    expect(boards(id)).toEqual([["i2i", 10]]);
+    expect(boards(id)).toEqual([]);
   });
 
   it("sends Hyperflow H3 and Pika H3 Flex as MiniMax H3 Turbo with MachGen's adapter", async () => {
-    for (const [adapter, title, ranks] of [["hyperflow", "Hyperflow H3 (MachGen)", [["t2v", 4], ["v2v", 4], ["r2v", 5]]], ["pika_h3_flex", "Pika H3 Flex (MachGen)", [["v2v", 9]]]] as const) {
+    for (const [adapter, title, ranks] of [["hyperflow", "Hyperflow H3 (MachGen)", [["t2v", 5], ["v2v", 4], ["r2v", 5]]], ["pika_h3_flex", "Pika H3 Flex (MachGen)", [["v2v", 9]]]] as const) {
       const id = `machgen:MiniMax-H3-Turbo/${adapter}`;
       expect(resolveModel(id).title).toBe(title);
       expect(optionsOf(id).resolution).toMatchObject({ enumValues: ["480p", "768p"] });

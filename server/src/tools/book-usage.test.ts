@@ -797,7 +797,7 @@ describe("provider usage through real HTTP and engine storage", () => {
       });
       expect(estimateResult.isError).toBeFalsy();
       const quoted = JSON.parse(estimateResult.content[0]!.text!) as { estimate: { usd: number; source: string; warnings: string[] } };
-      expect(quoted.estimate.usd).toBeCloseTo(0.9, 6);
+      expect(quoted.estimate.usd).toBeCloseTo(15 * 0.095, 6);
       expect(quoted.estimate.source).toBe("per-unit-table");
       expect(quoted.estimate.warnings).toEqual([]);
 
@@ -842,17 +842,17 @@ describe("provider usage through real HTTP and engine storage", () => {
         units: 45,
         unit: "billable-units",
       });
-      expect(completed?.costUsd).toBeCloseTo(0.9, 6);
-      expect(completed?.estimateUsd).toBeCloseTo(0.9, 6);
+      expect(completed?.costUsd).toBeCloseTo(15 * 0.095, 6);
+      expect(completed?.estimateUsd).toBeCloseTo(15 * 0.095, 6);
 
       const report = JSON.parse((await bookUsageDef(engine).handler({ book_id: bookId })).content[0]!.text!) as {
         totals: { count: number; estimatedUsd: number; reportedUsd: number; unpriced: number; pendingCount: number };
         rollup: { count: number; actualUsd: number; unsettled: number; estimateUsd: number; unestimated: number; unpriced: number };
       };
       expect(report.totals).toMatchObject({ count: 1, reportedUsd: 0, unpriced: 0, pendingCount: 0 });
-      expect(report.totals.estimatedUsd).toBeCloseTo(0.9, 6);
+      expect(report.totals.estimatedUsd).toBeCloseTo(15 * 0.095, 6);
       expect(report.rollup).toMatchObject({ count: 1, actualUsd: 0, unsettled: 1, unestimated: 0, unpriced: 0 });
-      expect(report.rollup.estimateUsd).toBeCloseTo(0.9, 6);
+      expect(report.rollup.estimateUsd).toBeCloseTo(15 * 0.095, 6);
     } finally {
       restore();
       headers = {};
@@ -893,7 +893,7 @@ describe("provider usage through real HTTP and engine storage", () => {
         warnings: [],
       });
       expect(settled?.costUsd).toBeCloseTo(0.9, 6);
-      expect(settled?.estimateUsd).toBeCloseTo(0.9, 6);
+      expect(settled?.estimateUsd).toBeCloseTo(15 * 0.095, 6);
 
       headers = {};
       reply = { request_id: "dynamic-settled", status: "IN_QUEUE" };
@@ -930,7 +930,7 @@ describe("provider usage through real HTTP and engine storage", () => {
       expect(report.totals.estimatedUsd).toBeCloseTo(2.5, 6);
       expect(report.rollup.unsettled).toBe(0);
       expect(report.rollup.actualUsd).toBeCloseTo(2.5, 6);
-      expect(report.rollup.settledEstimateUsd).toBeCloseTo(2.5, 6);
+      expect(report.rollup.settledEstimateUsd).toBeCloseTo(15 * 0.095 + 1.6, 6);
     } finally {
       restore();
       headers = {};
@@ -982,9 +982,9 @@ describe("provider usage through real HTTP and engine storage", () => {
         rollup: { actualUsd: number; unsettled: number; estimateUsd: number; unestimated: number };
       };
       expect(first.totals).toMatchObject({ count: 2, reportedUsd: 0, unpriced: 0 });
-      expect(first.totals.estimatedUsd).toBeCloseTo(1.5, 6);
+      expect(first.totals.estimatedUsd).toBeCloseTo(25 * 0.095, 6);
       expect(first.rollup).toMatchObject({ actualUsd: 0, unsettled: 2, unestimated: 0 });
-      expect(first.rollup.estimateUsd).toBeCloseTo(1.5, 6);
+      expect(first.rollup.estimateUsd).toBeCloseTo(25 * 0.095, 6);
 
       const afterFirst = engine.usage.read("stored-15s")!;
       expect(afterFirst).toMatchObject({
@@ -995,16 +995,16 @@ describe("provider usage through real HTTP and engine storage", () => {
         units: 45,
         unit: "billable-units",
       });
-      expect(afterFirst.costUsd).toBeCloseTo(0.9, 6);
-      expect(afterFirst.estimateUsd).toBeCloseTo(0.9, 6);
-      expect(engine.usage.read("stored-10s")?.costUsd).toBeCloseTo(0.6, 6);
+      expect(afterFirst.costUsd).toBeCloseTo(15 * 0.095, 6);
+      expect(afterFirst.estimateUsd).toBeCloseTo(15 * 0.095, 6);
+      expect(engine.usage.read("stored-10s")?.costUsd).toBeCloseTo(10 * 0.095, 6);
 
       await new Promise((resolve) => setTimeout(resolve, 10));
       const second = JSON.parse((await bookUsageDef(engine).handler({ book_id: bookId })).content[0]!.text!) as {
         totals: { estimatedUsd: number; unpriced: number };
       };
       expect(second.totals.unpriced).toBe(0);
-      expect(second.totals.estimatedUsd).toBeCloseTo(1.5, 6);
+      expect(second.totals.estimatedUsd).toBeCloseTo(25 * 0.095, 6);
       expect(engine.usage.read("stored-15s")?.updatedAt).toBe(afterFirst.updatedAt);
     } finally {
       restore();

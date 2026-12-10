@@ -14,6 +14,8 @@ const nano = actions.find(action => action.model === 'kie:nano-banana-2-1')!
 const sunburst = actions.find(action => action.model === 'kie:gpt-image-2-5-sunburst-text-to-image')!
 const flare = actions.find(action => action.model === 'kie:gpt-image-2-5-flare-text-to-image')!
 const sunburst26 = actions.find(action => action.model === 'fal:openai/gpt-image-2.6/sunburst/text-to-image')!
+const kling = actions.find(action => action.model === 'kie:kling-4-0/image')!
+const gptImage2 = actions.find(action => action.model === 'openai:gpt-image-2')!
 
 describe('frontier model picker', () => {
   it('ranks configured models while retaining other model order and default selection', () => {
@@ -27,17 +29,17 @@ describe('frontier model picker', () => {
     expect(initialGenerationSelection({ type: 'generate_image', model: flare.model }, actions)?.model).toBe(flare.model)
   })
 
-  it('ranks HeyGen video endpoints and ranks Kling 4 only on the 2026-12-08 reference board it holds', () => {
+  it('ranks HeyGen video only on the 2026-12-09 image-to-video board and Kling 4 only on the reference board it holds', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
-    for (const [type, suffix] of [['t2v', 'text-to-video'], ['i2v', 'image-to-video'], ['r2v', 'reference-to-video']] as const) {
+    for (const [type, suffix, ranked] of [['t2v', 'text-to-video', false], ['i2v', 'image-to-video', true], ['r2v', 'reference-to-video', false]] as const) {
       const groups = frontierPickerGroups(videoActions, type)
-      expect(groups[0]!.rows.some(row => row.action.model === `fal:heygen/heygen-video/${suffix}` && row.ranking?.type === type)).toBe(true)
+      expect(groups[0]!.rows.some(row => row.action.model === `fal:heygen/heygen-video/${suffix}` && row.ranking?.type === type), type).toBe(ranked)
     }
     expect(frontierPickerGroups(videoActions, 't2v')[1]!.rows.some(row => row.action.model === 'fal:kling/v4/text-to-video')).toBe(true)
     expect(frontierPickerGroups(videoActions, 'r2v')[0]!.rows.find(row => row.action.model === 'fal:kling/v4/reference-to-video')?.ranking)
-      .toMatchObject({ type: 'r2v', rank: 10 })
+      .toMatchObject({ type: 'r2v', rank: 9 })
   })
 
   it('ranks Kie MiniMax H3 and Kling 4 keyframes on the image-to-video board and keeps the Grok 1.5 preview and the other apicity 0.18.1 Kie video models in the other group', () => {
@@ -78,30 +80,30 @@ describe('frontier model picker', () => {
     const choices = actions.map(action => ({ value: action.model, label: action.title, available: action.model !== sunburst.model, frontier: action.frontier }))
     const text = generationModelChoices(choices, 'image', { operation: 'text_to_image' })
     const edit = generationModelChoices(choices, 'image', { operation: 'edit_image' })
-    expect(text.find(choice => choice.value === nano.model)).toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#10 · /u), detail: expect.stringContaining('Elo 1172') })
-    expect(edit.find(choice => choice.value === nano.model)).toMatchObject({ group: 'Other models', detail: expect.not.stringContaining('Elo') })
+    expect(text.find(choice => choice.value === gptImage2.model)).toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#7 · /u), detail: expect.stringContaining('Elo 1198') })
+    expect(edit.find(choice => choice.value === gptImage2.model)).toMatchObject({ group: 'Other models', detail: expect.not.stringContaining('Elo') })
     const html = renderToStaticMarkup(createElement(WorkspaceActionField, {
-      name: 'model', schema: { type: 'string' }, value: nano.model,
+      name: 'model', schema: { type: 'string' }, value: gptImage2.model,
       choices: { model: text }, onChange: () => undefined,
     }))
     expect(html).toContain('optgroup label="Frontier models"')
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain(`value="${sunburst.model}" disabled=""`)
-    expect(html).toContain(`value="${nano.model}" selected=""`)
+    expect(html).toContain(`value="${gptImage2.model}" selected=""`)
   })
 
   it('renders ranked families, a divider, the provider without a price and disabled unavailable families without switching selection', () => {
     const unavailable = { ...sunburst, available: false }
     const other = actions.find(action => !action.frontier?.length)!
     const html = renderToStaticMarkup(createElement(GenerationBody, {
-      actions: [nano, other, unavailable, flare],
+      actions: [kling, other, unavailable, flare],
       busy: false,
       draft: {
-        action: nano,
+        action: kling,
         cell: { id: '00000000-0000-7000-8000-000000000001', type: 'generate_image', slot: { row: 0, column: 0 }, prompt: 'A tree' },
         connections: [], sourceCellIds: [], sourceAddresses: [],
       },
-      modes: nano.inputContract.modes,
+      modes: kling.inputContract.modes,
       preview: null, previewError: null, previewLoading: false, previewStale: false,
       sources: [], sourceOptions: [],
       onActionChange: () => undefined, onAddSource: () => undefined,
@@ -112,10 +114,10 @@ describe('frontier model picker', () => {
     expect(html).toContain('optgroup label="Frontier models"')
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain('Unavailable · provider not configured')
-    expect(html).toContain('Elo 1212')
-    expect(html).toContain(`<option value="${nano.family.id}" selected="">#10 · Nano Banana 2.1 · Elo 1172</option>`)
-    expect(html).toContain(`<select aria-label="Generation provider" disabled=""><option value="${nano.id}" selected="">Kie</option></select>`)
+    expect(html).toContain('Elo 1211')
+    expect(html).toContain(`<option value="${kling.family.id}" selected="">#10 · Kling 4.0 Image · Elo 1178</option>`)
+    expect(html).toContain(`<select aria-label="Generation provider" disabled=""><option value="${kling.id}" selected="">Kie</option></select>`)
     expect(html).toContain(`value="${sunburst.family.id}" disabled=""`)
-    expect(html.indexOf(`value="${flare.family.id}"`)).toBeLessThan(html.indexOf(`value="${nano.family.id}"`))
+    expect(html.indexOf(`value="${flare.family.id}"`)).toBeLessThan(html.indexOf(`value="${kling.family.id}"`))
   })
 })

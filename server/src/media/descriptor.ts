@@ -41,6 +41,16 @@ function displayTitle(entry: ModelEntry, provider: string, apiId: string): strin
   return table[provider]?.[apiId] ?? apiId;
 }
 
+function retiredMessage(entry: ModelEntry, title: string): string | undefined {
+  if (!entry.retired) return undefined;
+  const { by, on, replacement } = entry.retired;
+  const next = modelEntry(replacement);
+  const parsed = parseModelId(replacement);
+  if (!next || next.retired || !parsed) throw new Error(`${entry.id}: retired model names no live replacement (${replacement})`);
+  const nextTitle = displayTitle(next, parsed.provider, parsed.apiId);
+  return `${by} retired ${title} on ${on}; ${nextTitle} replaces it: use ${replacement}.`;
+}
+
 function resolvePromptField(entry: ModelEntry, input: JsonSchema): string | null {
   if (entry.prompt === null) return null;
   if (entry.prompt !== undefined) {
@@ -148,13 +158,15 @@ function build(entry: ModelEntry): ResolvedModel {
   if (promptTop) excluded.add(promptTop);
   const preferred = preferredDefaults(entry, resolveOptions(entry, input, excluded, wire.fixed));
   const tuned: ModelEntry = { ...entry, defaults: { ...entry.defaults, ...preferred } };
+  const title = displayTitle(entry, parsed.provider, parsed.apiId);
+  const retired = retiredMessage(entry, title);
   return {
     entry: tuned,
     id: entry.id,
     provider: parsed.provider,
     apiId: parsed.apiId,
     media: entry.media,
-    title: displayTitle(entry, parsed.provider, parsed.apiId),
+    title,
     wire,
     promptField,
     promptRequired: promptTop !== undefined && promptField === promptTop && (input.required ?? []).includes(promptTop),
@@ -162,6 +174,7 @@ function build(entry: ModelEntry): ResolvedModel {
     fieldSlots,
     options: resolveOptions(tuned, input, excluded, wire.fixed),
     modes: entry.modes ? [...entry.modes] : defaultModes(slots),
+    ...(retired ? { retired } : {}),
   };
 }
 

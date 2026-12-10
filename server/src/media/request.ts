@@ -322,6 +322,7 @@ function formatIssues(model: ResolvedModel, error: ZodError): string {
 }
 
 export function buildWireRequest(model: ResolvedModel, call: WireRequestInput): WireRequestResult {
+  if (model.retired) return { ok: false, error: model.retired };
   const refs = call.refUrls ?? {};
   const refError = checkRefs(model, refs, call.mode) ?? fieldRefError(model, call.fieldUrls ?? {});
   if (refError) return { ok: false, error: refError };

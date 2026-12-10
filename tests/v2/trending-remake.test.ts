@@ -44,6 +44,9 @@ import type { RankedVideo, TrendingRemakeModelId, TrendingRunRecord, TrendingSch
 import { parseTrendingCommandArgs } from "../../src/lib/command-registry.js";
 import { cutAt, schedule as baseSchedule, sighting } from "./trending-fixtures.js";
 
+const HEYGEN_15S_TAKE_USD = 15 * 0.095;
+const NIGHTLY_BUDGET_USD = HEYGEN_15S_TAKE_USD + 0.6;
+
 interface FakeOpenAiAnswer {
   received?: () => void | Promise<void>;
   status?: number;
@@ -535,7 +538,7 @@ describe("trending nightly HeyGen remake", () => {
       ...(input.remakeEnabled !== false ? {
         remake: {
           enabled: true,
-          nightlyBudgetUsd: input.nightlyBudgetUsd ?? 1.5,
+          nightlyBudgetUsd: input.nightlyBudgetUsd ?? NIGHTLY_BUDGET_USD,
           character: {
             bookId: control.bookId,
             artifactId: characterArtifactId,
@@ -646,7 +649,7 @@ describe("trending nightly HeyGen remake", () => {
   });
 
   it("reserves against one night across dates and counts interrupted or unpriced usage beyond the recent window", async () => {
-    const { control, day, run } = await seedDayBookRun({ delivered: [] });
+    const { control, day, run } = await seedDayBookRun({ delivered: [], nightlyBudgetUsd: 1.5 });
     const at = () => new Date(run.date + "T01:00:00Z");
     const guard = remakeSpend(control.engine, day.engine, baseSchedule.scheduleId, run, at, false);
     const quote = { ...estimateUnderstandingPass(4, 2500), usd: 0.6 };
@@ -659,7 +662,7 @@ describe("trending nightly HeyGen remake", () => {
     day.engine.usage.record({ id: "candidate1", activity: "analysis", model: "test", provider: "openai", status: "completed", estimateUsd: 0.6 });
     for (let i = 0; i < 205; i++) day.engine.usage.record({ id: "free-" + i, provider: "test", activity: "analysis", model: "free", status: "completed", basis: "free", costUsd: 0 });
     expect(guard.totals().pendingUsd).toBeCloseTo(0.6);
-    const previous = await seedDayBookRun({ date: "2026-12-01", delivered: [] });
+    const previous = await seedDayBookRun({ date: "2026-12-01", delivered: [], nightlyBudgetUsd: 1.5 });
     const old = remakeSpend(control.engine, previous.day.engine, baseSchedule.scheduleId, previous.run, at, false);
     old.reserve("generation", quote, "take", "output");
     expect(() => guard.reserve("understanding", quote, "another", "asset", "two")).toThrow(/budget/);
@@ -1248,12 +1251,12 @@ describe("trending nightly HeyGen remake", () => {
       selectedVideoId: clip.videoId,
       selectedRank: 1,
       selectedHandle: "kezzo819",
-      nightlyBudgetUsd: 1.5,
+      nightlyBudgetUsd: NIGHTLY_BUDGET_USD,
       generationAttempted: true,
       providerRequestId: "heygen-req-1",
     });
-    expect(result?.spendUsd).toBeGreaterThan(0.9);
-    expect(result?.spendUsd).toBeLessThanOrEqual(1.5);
+    expect(result?.spendUsd).toBeGreaterThan(HEYGEN_15S_TAKE_USD);
+    expect(result?.spendUsd).toBeLessThanOrEqual(NIGHTLY_BUDGET_USD);
 
     expect(stub.openaiRequests).toHaveLength(1);
     expect(stub.falSubmissions).toHaveLength(1);
@@ -1548,7 +1551,7 @@ describe("trending nightly HeyGen remake", () => {
     const settled = computeEstimate({ provider: "openai", payload: { model: "gpt-5.6-sol" },
       costHints: { inputTokens: 1200, outputTokens: 400, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 } });
     const delivered = [1, 2, 3, 4].map((rank) => ({ video: makeRankedVideo(String(rank), rank, "person"), bytes: media15 }));
-    const { control, date } = await seedDayBookRun({ delivered, nightlyBudgetUsd: 0.90 + quote.usd! + 2.5 * settled.usd! });
+    const { control, date } = await seedDayBookRun({ delivered, nightlyBudgetUsd: HEYGEN_15S_TAKE_USD + quote.usd! + 2.5 * settled.usd! });
     stub.openaiQueue.push(...[1, 2, 3].map(() => ({ decision: rejectedDecision("No adult") })), { decision: usableDecision() });
 
     const result = await remakeTrending(control.engine, books, date, { estimateUnderstanding: () => quote });

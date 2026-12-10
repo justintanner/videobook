@@ -1,6 +1,7 @@
 import { extname } from "node:path";
 import {
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxGoogleV2InteractionsRequestSchema,
   NunchuxVideosGenerationsRequestSchema,
   NunchuxOpenAiImagesEditsRequestSchema,
   NunchuxOpenAiImagesGenerationsRequestSchema,
@@ -12,7 +13,7 @@ import { createNunchux } from "../../usage-providers.js";
 import { requireApiKey } from "../../api-key.js";
 import { uploadAssetFile } from "../../upload.js";
 import { providerEndpoints } from "../endpoints.js";
-import { isNunchuxTaskModel, nunchuxDotPath, nunchuxFamily, type NunchuxPendingImagePart } from "../nunchux.js";
+import { isNunchuxGoogleV2Model, isNunchuxTaskModel, nunchuxDotPath, nunchuxFamily, type NunchuxPendingImagePart } from "../nunchux.js";
 import { assetRef, readAssetRef } from "./asset-ref.js";
 import { nonEmpty, writePendingTask } from "./pending.js";
 import { MEDIA_TASK_TYPES, type ProviderAdapter, type ProviderOutput, type SubmitContext, type SubmitResult } from "./types.js";
@@ -59,11 +60,17 @@ function modelText(response: NunchuxGoogleInteractionsResponse): string {
 
 type NunchuxImageResult = { taskId: string; outputs: NunchuxImageOutput[] };
 
-async function generateImage(engine: Engine, request: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxImageResult> {
+async function interact(apiId: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxGoogleInteractionsResponse> {
+  const google = nunchuxProvider(IMAGE_TIMEOUT_MS);
+  return isNunchuxGoogleV2Model(apiId)
+    ? google.v2.google.v1beta.interactions(NunchuxGoogleV2InteractionsRequestSchema.parse(body), signal)
+    : google.v1.google.v1beta.interactions(NunchuxGoogleInteractionsRequestSchema.parse(body), signal);
+}
+
+async function generateImage(engine: Engine, apiId: string, request: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxImageResult> {
   const parts = Array.isArray(request.input) ? request.input as Array<Record<string, unknown>> : [];
   const input = await Promise.all(parts.map((part) => part.type === "image" ? inlineImage(engine, part as NunchuxPendingImagePart) : part));
-  const body = NunchuxGoogleInteractionsRequestSchema.parse({ ...request, input });
-  const response = await nunchuxProvider(IMAGE_TIMEOUT_MS).v1.google.v1beta.interactions(body, signal);
+  const response = await interact(apiId, { ...request, input }, signal);
   const outputs = imageOutputs(response);
   if (outputs.length === 0) {
     const reason = modelText(response);
@@ -109,7 +116,7 @@ async function generateGptImage(engine: Engine, apiId: string, request: Record<s
 
 export function runNunchuxImage(engine: Engine, apiId: string, request: Record<string, unknown>, signal?: AbortSignal): Promise<NunchuxImageResult> {
   const family = nunchuxFamily(apiId);
-  if (family === "google") return generateImage(engine, request, signal);
+  if (family === "google") return generateImage(engine, apiId, request, signal);
   if (family === "openai") return generateGptImage(engine, apiId, request, signal);
   throw new Error(`Nunchux ${apiId} runs as a task, not an image call`);
 }

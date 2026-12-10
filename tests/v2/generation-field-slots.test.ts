@@ -19,6 +19,7 @@ import { slotLayout, slotSourceKinds } from '../../src/videobook/generation-slot
 const INVENTORY = [
   'fal:bria/fibo-2/edit slot:mask_url image 1',
   'fal:fal-ai/gpt-image-1.5/edit slot:mask_image_url image 1',
+  'fal:google/nano-banana-3/edit slot:mask_url image 1',
   'fal:ideogram/v4.5/edit slot:mask_url image 1',
   'fal:kling/v4/long-image slot:style_image_url image 1',
   'fal:kling/v4/long-image slot:subject_image_url image 1',

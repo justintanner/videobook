@@ -24,7 +24,7 @@ describe("frontier catalog coverage", () => {
 
   it("keeps independent ranks for multi-operation models and never ranks a different model version", () => {
     expect(modelFrontierRankings("machgen:MiniMax-H3")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: "t2v", rank: 3 }),
+      expect.objectContaining({ type: "t2v", rank: 4 }),
       expect.objectContaining({ type: "i2v", rank: 7 }),
       expect.objectContaining({ type: "r2v", rank: 2 }),
     ]));
@@ -33,21 +33,23 @@ describe("frontier catalog coverage", () => {
       expect.objectContaining({ type: "i2i", rank: 4 }),
     ]);
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
-    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 4], ["v2v", 4], ["r2v", 5]]);
+    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 5], ["v2v", 4], ["r2v", 5]]);
     expect(boards("machgen:MiniMax-H3-Turbo/pika_h3_flex")).toEqual([["v2v", 9]]);
     expect(boards("machgen:MiniMax-H3-Turbo")).toEqual([]);
-    expect(modelFrontierRankings("machgen:GPT-Image-2")).toEqual([expect.objectContaining({ type: "t2i", rank: 6 })]);
+    expect(modelFrontierRankings("machgen:GPT-Image-2")).toEqual([expect.objectContaining({ type: "t2i", rank: 7 })]);
     expect(modelFrontierRankings("xai:grok-imagine-video")).toEqual([]);
     expect(modelFrontierRankings("fal:xai/grok-imagine-video/v1.5/lite/image-to-video")).toEqual([]);
   });
 
   it("includes catalog frontier variants even when previously hidden, and hides them again off the boards", () => {
     const models = listModels();
-    expect(models.some((model) => model.id === "fal:google/nano-banana-2.1")).toBe(true);
+    expect(models.some((model) => model.id === "fal:google/nano-banana-3")).toBe(true);
+    expect(models.some((model) => model.id === "fal:google/nano-banana-3/edit")).toBe(true);
+    expect(models.some((model) => model.id === "fal:google/nano-banana-2.1")).toBe(false);
     expect(models.some((model) => model.id === "fal:google/nano-banana-2.1/edit")).toBe(false);
     expect(models.some((model) => model.id === "kie:gpt-image-2-image-to-image")).toBe(false);
     expect(models.some((model) => model.id === "fal:fal-ai/nano-banana")).toBe(false);
-    expect(modelListing(models.find((model) => model.id === "fal:google/nano-banana-2.1")!).hidden).toBe(false);
+    expect(modelListing(models.find((model) => model.id === "fal:google/nano-banana-3")!).hidden).toBe(false);
   });
 
   it("refreshes availability after provider credentials change", () => {

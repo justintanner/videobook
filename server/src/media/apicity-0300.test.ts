@@ -79,7 +79,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const schemas = FAL_ENDPOINT_REQUEST_SCHEMAS as unknown as Record<string, ZodType>;
     const t2i = build("fal:kling/v4/text-to-image", { prompt: "a red fox" });
     expect(schemas["kling/v4/text-to-image"]!.safeParse(t2i).success).toBe(true);
-    expect(boards("fal:kling/v4/text-to-image")).toEqual([["t2i", 9]]);
+    expect(boards("fal:kling/v4/text-to-image")).toEqual([["t2i", 10]]);
     const t2iPrice = await estimate("fal:kling/v4/text-to-image", { prompt: "a red fox" });
     expect(t2iPrice.usd).toBeCloseTo(0.063, 9);
     expect(t2iPrice.warnings).toEqual([]);
@@ -90,14 +90,14 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       .toBe("put the hat from @Image2 on @Image1");
     const i2i = build("fal:kling/v4/image-to-image", { prompt: "edit @Image1", refUrls: { image: [IMAGE] } });
     expect(schemas["kling/v4/image-to-image"]!.safeParse(i2i).success).toBe(true);
-    expect(boards("fal:kling/v4/image-to-image")).toEqual([["i2i", 6]]);
+    expect(boards("fal:kling/v4/image-to-image")).toEqual([["i2i", 7]]);
     const i2iPrice = await estimate("fal:kling/v4/image-to-image", { prompt: "edit", refUrls: { image: [IMAGE] } });
     expect(i2iPrice.usd).toBeCloseTo(0.063 + 0.003, 9);
     expect(i2iPrice.warnings).toEqual([]);
 
     const seedream = build("fal:bytedance/seedream/v5.5/edit", { prompt: "make it snow", refUrls: { image: [IMAGE] } });
     expect(schemas["bytedance/seedream/v5.5/edit"]!.safeParse(seedream).success).toBe(true);
-    expect(boards("fal:bytedance/seedream/v5.5/edit")).toEqual([["i2i", 10]]);
+    expect(boards("fal:bytedance/seedream/v5.5/edit")).toEqual([]);
     expect(refusal("fal:bytedance/seedream/v5.5/edit", {
       prompt: "cut out subject",
       refUrls: { image: [IMAGE] },
@@ -109,7 +109,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
   it("catalogs WaveSpeed Kling 4.0 Image and GPT Image 2.5 edits with schemas, boards and pricing", async () => {
     const t2i = build("wavespeed:kwaivgi/kling-image-v4.0/text-to-image", { prompt: "a red fox" });
     expect(WaveSpeedKwaivgiKlingImageV4p0TextToImageRequestSchema.safeParse(t2i).success).toBe(true);
-    expect(boards("wavespeed:kwaivgi/kling-image-v4.0/text-to-image")).toEqual([["t2i", 9]]);
+    expect(boards("wavespeed:kwaivgi/kling-image-v4.0/text-to-image")).toEqual([["t2i", 10]]);
     expect((await estimate("wavespeed:kwaivgi/kling-image-v4.0/text-to-image", { prompt: "a red fox" })).usd).toBeGreaterThan(0);
 
     const klingEdit = resolveModel("wavespeed:kwaivgi/kling-image-v4.0/edit");
@@ -118,12 +118,12 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       .toBe("combine <<<image_1>>> and <<<image_2>>>");
     const editReq = build("wavespeed:kwaivgi/kling-image-v4.0/edit", { prompt: "combine <<<image_1>>>", refUrls: { image: [IMAGE] } });
     expect(WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema.safeParse(editReq).success).toBe(true);
-    expect(boards("wavespeed:kwaivgi/kling-image-v4.0/edit")).toEqual([["i2i", 6]]);
+    expect(boards("wavespeed:kwaivgi/kling-image-v4.0/edit")).toEqual([["i2i", 7]]);
     expect((await estimate("wavespeed:kwaivgi/kling-image-v4.0/edit", { prompt: "combine", refUrls: { image: [IMAGE] } })).usd).toBeGreaterThan(0);
 
     for (const [id, schema, rank] of [
       ["wavespeed:openai/gpt-image-2.5-sunburst/edit", WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema, 4],
-      ["wavespeed:openai/gpt-image-2.5-flare/edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema, 5],
+      ["wavespeed:openai/gpt-image-2.5-flare/edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema, 6],
     ] as const) {
       const model = resolveModel(id);
       expect(model.slots).toEqual([expect.objectContaining({ role: "image", field: "images", min: 1, max: 16 })]);
@@ -156,7 +156,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       const t2v = build(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(AlibabaVideoSynthesisRequestSchema.safeParse(t2v).success).toBe(true);
       expect(refusal(id, { prompt: "x", refUrls: { first_frame: [IMAGE], image: [IMAGE_2] } })).toMatch(/can't be combined/u);
-      expect(boards(id)).toEqual([["t2v", 2], ["v2v", 1], ["r2v", 1]]);
+      expect(boards(id)).toEqual([["t2v", 3], ["v2v", 1], ["r2v", 1]]);
       const priced = await estimate(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(priced.warnings).toEqual([]);
       expect(priced.usd).toBeGreaterThan(0);
@@ -175,8 +175,8 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
       ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
       ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
-      ["openai:gpt-image-2.5-flare", [["t2i", 5], ["i2i", 5]]],
-      ["openai:gpt-image-2", [["t2i", 6]]],
+      ["openai:gpt-image-2.5-flare", [["t2i", 5], ["i2i", 6]]],
+      ["openai:gpt-image-2", [["t2i", 7]]],
     ] as const) {
       const model = resolveModel(id);
       expect(model.slots).toEqual([expect.objectContaining({ role: "image", field: "images", min: 0, max: 16 })]);
@@ -199,12 +199,12 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
   it("catalogs Google Vertex Nano Banana 2.1 and Gemini Omni 1.2/1.1 with per-model credentials and schemas", () => {
     const nb = build("google:gemini-nano-banana-2.1", { prompt: "a blue ceramic vase" });
     expect(GoogleGenerateContentRequestSchema.safeParse(nb).success).toBe(true);
-    expect(boards("google:gemini-nano-banana-2.1")).toEqual([["t2i", 10]]);
+    expect(boards("google:gemini-nano-banana-2.1")).toEqual([]);
 
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
     expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "720p" }] });
-    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 7], ["v2v", 2], ["r2v", 6]]);
+    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 8], ["v2v", 2], ["r2v", 6]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);
@@ -230,11 +230,11 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     }
   });
 
-  it("catalogs Google Flow Omni Flash 1.2, Omni Flash 1.1 and Nano Banana 2 with guards, boards and pricing", async () => {
+  it("catalogs Google Flow Omni Flash 1.2 and Nano Banana 2 with guards, boards and pricing, and refuses the retired Omni Flash 1.1", async () => {
     const nb = build("googleflow:nano-banana-2", { prompt: "a blue vase", refUrls: { image: [IMAGE, IMAGE_2] }, options: { aspectRatio: "auto" } });
     expect(GoogleFlowImagesRequestSchema.safeParse(nb).success).toBe(true);
     expect(nb).toMatchObject({ model: "nano-banana-2", reference_1: IMAGE, reference_2: IMAGE_2, aspectRatio: "auto" });
-    expect(boards("googleflow:nano-banana-2")).toEqual([["t2i", 10]]);
+    expect(boards("googleflow:nano-banana-2")).toEqual([]);
     expect(refusal("googleflow:nano-banana-2", { prompt: "a vase", options: { aspectRatio: "auto" } }))
       .toMatch(/requires at least one reference image/u);
 
@@ -246,7 +246,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     });
     expect(GoogleFlowVideosRequestSchema.safeParse(v12).success).toBe(true);
     expect(v12).toMatchObject({ model: "omni-flash-1.2", async: true, duration: 12, referenceImage_1: IMAGE, referenceAudio_1: AUDIO });
-    expect(boards("googleflow:omni-flash-1.2")).toEqual([["t2v", 7], ["v2v", 2], ["r2v", 6]]);
+    expect(boards("googleflow:omni-flash-1.2")).toEqual([["t2v", 8], ["v2v", 2], ["r2v", 6]]);
     expect(refusal("googleflow:omni-flash-1.2", {
       prompt: "x",
       refUrls: { first_frame: [IMAGE], last_frame: [IMAGE_2] },
@@ -262,12 +262,9 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     expect(v12Price.warnings).toEqual([]);
     expect(v12Price.usd).toBeGreaterThan(0);
 
-    const v11 = build("googleflow:omni-flash", { prompt: "waves", options: { duration: 8 } });
-    expect(GoogleFlowVideosRequestSchema.safeParse(v11).success).toBe(true);
-    expect(boards("googleflow:omni-flash")).toEqual([["v2v", 5]]);
-    const v11Price = await estimate("googleflow:omni-flash", { prompt: "waves", options: { duration: 8, resolution: "720p" } });
-    expect(v11Price.warnings).toEqual([]);
-    expect(v11Price.usd).toBeGreaterThan(0);
+    expect(refusal("googleflow:omni-flash", { prompt: "waves", options: { duration: 8 } }))
+      .toBe("Google retired Gemini Omni 1.1 Flash (Google Flow) on 2026-12-05; Gemini Omni 1.2 Flash (Google Flow) replaces it: use googleflow:omni-flash-1.2.");
+    expect(boards("googleflow:omni-flash")).toEqual([]);
   });
 });
 

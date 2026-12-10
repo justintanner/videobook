@@ -55,7 +55,6 @@ const NOT_ADOPTED_GAPS = [
   "machgen:MAI-Image-2.7-Flash",
   "wavespeed:api.v3.blackForestLabs.flux3p1Image.edit",
   "wavespeed:api.v3.blackForestLabs.flux3p1Image.textToImage",
-  "wavespeed:api.v3.bytedance.seedreamV5p5.layerDecomposition",
 ] as const;
 
 function build(id: string, call: WireRequestInput): { model: string; input: Record<string, unknown> } {
@@ -344,7 +343,7 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
       expect(modelFrontierRankings(id), id).toContainEqual(expect.objectContaining({
         type: "i2v",
         rank: 10,
-        capturedOn: "2026-12-08",
+        capturedOn: "2026-12-09",
       }));
     }
 

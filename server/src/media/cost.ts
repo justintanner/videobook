@@ -179,6 +179,20 @@ export function generationCostHints(input: Record<string, unknown>, hints: CostH
     : combined;
 }
 
+const KIE_EDITS_BILLING_INPUT_LENGTH: ReadonlySet<string> = new Set(["gemini-omni-video", "google/gemini-omni-flash-1-1"]);
+
+export function editBillsInputVideoLength(model: ResolvedModel): boolean {
+  return model.provider === "kie" && KIE_EDITS_BILLING_INPUT_LENGTH.has(model.apiId);
+}
+
+function inputVideoLengthHints(model: ResolvedModel, input: Record<string, unknown>, hints: CostHints): CostHints | null {
+  if (!editBillsInputVideoLength(model) || !Array.isArray(input.video_list) || input.video_list.length === 0) return null;
+  const seconds = hints.durationSeconds ?? hints.inputDurationSeconds;
+  const rest: CostHints = { ...hints };
+  delete rest.durationSeconds;
+  return seconds === undefined ? rest : { ...rest, durationSeconds: seconds };
+}
+
 function quotableMachGenUpscale(model: ResolvedModel, payload: Record<string, unknown>): boolean {
   return model.provider === "machgen"
     && isMachGenQuotePriced(payload)
@@ -193,7 +207,7 @@ async function estimateWireRequest(
   hints: CostHints = {},
 ): Promise<CostEstimate> {
   const payload = costPayload(model, request, input);
-  const baseHints = generationCostHints(input, hints);
+  const baseHints = inputVideoLengthHints(model, input, hints) ?? generationCostHints(input, hints);
   const costHints = model.provider === "alibaba" && isAlibabaVideoModel(model.apiId)
     ? { alibabaDeploymentScope: "International" as const, ...baseHints }
     : baseHints;

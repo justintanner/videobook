@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NanoBanana21RequestSchema,
+  NanoBanana3RequestSchema,
   NanoBananaProRequestSchema,
   Flux3KleinEditImageRequestSchema,
   GptImage25FlareImageToImageRequestSchema,
@@ -15,6 +16,7 @@ import {
   FalBriaFibo2EditRequestSchema,
   FalNanoBanana2EditRequestSchema,
   FalNanoBanana2p1EditRequestSchema,
+  FalNanoBanana3EditRequestSchema,
   FalNanoBananaProEditRequestSchema,
   FalOpenaiGptImage2EditRequestSchema,
   FalOpenaiGptImage2p6FlareEditRequestSchema,
@@ -24,10 +26,12 @@ import {
 import { MachGenGenerateRequestSchema } from "@apicity/machgen/zod";
 import {
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxGoogleV2InteractionsRequestSchema,
   NunchuxOpenAiImagesEditsRequestSchema,
 } from "@apicity/nunchux/zod";
 import {
   WaveSpeedGoogleNanoBanana2p1EditRequestSchema,
+  WaveSpeedGoogleNanoBanana3EditRequestSchema,
   WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema,
   WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema,
   WaveSpeedOpenaiGptImage2EditRequestSchema,
@@ -65,6 +69,13 @@ const nunchuxNanoBananaField: ImageField = {
   ]),
 };
 
+const nunchuxNanoBanana3Field: ImageField = {
+  safeParse: (urls) => NunchuxGoogleV2InteractionsRequestSchema.shape.input.safeParse([
+    { type: "text", text: "x" },
+    ...(urls as string[]).map(() => ({ type: "image", data: "AA==", mime_type: "image/png" })),
+  ]),
+};
+
 const nunchuxGptImageField: ImageField = {
   safeParse: (urls) => NunchuxOpenAiImagesEditsRequestSchema.shape.images
     .safeParse((urls as string[]).map((url) => ({ image_url: url }))),
@@ -95,6 +106,14 @@ function imageFieldFor(entryId: string): ImageField | null {
       return Flux3KleinEditImageRequestSchema.shape.input.shape.image_urls;
     case "nano-banana-2-1":
       return NanoBanana21RequestSchema.shape.input.shape.image_input;
+    case "nano-banana-3":
+      return NanoBanana3RequestSchema.shape.input.shape.image_input;
+    case "google/nano-banana-3/edit":
+      return FalNanoBanana3EditRequestSchema.shape.image_urls;
+    case "wavespeed:google/nano-banana-3/edit":
+      return WaveSpeedGoogleNanoBanana3EditRequestSchema.shape.images;
+    case "nunchux:gemini-nano-banana-3":
+      return nunchuxNanoBanana3Field;
     case "google/nano-banana-2.1/edit":
       return FalNanoBanana2p1EditRequestSchema.shape.image_urls;
     case "seedream/5-pro-image-to-image":
@@ -148,6 +167,7 @@ function imageFieldFor(entryId: string): ImageField | null {
     case "nunchux:gpt-image-2":
       return nunchuxGptImageField;
     case "google:gemini-nano-banana-2.1":
+    case "google:gemini-nano-banana-3":
     case "openai:gpt-image-2.6-sunburst":
     case "openai:gpt-image-2.6-flare":
     case "openai:gpt-image-2.5-flare":
@@ -222,6 +242,7 @@ describe("image edit model catalog", () => {
     }
     for (const [family, list] of providers) expect(new Set(list).size, family).toBe(list.length);
     expect(Object.fromEntries([...providers].filter(([, list]) => list.length > 1))).toEqual({
+      "image:nano-banana-3": ["kie", "fal", "wavespeed", "nunchux", "google"],
       "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google", "googleflow"],
       "image:gpt-image-2-6-sunburst": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-6-flare": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],

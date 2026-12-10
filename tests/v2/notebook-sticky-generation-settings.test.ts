@@ -41,7 +41,7 @@ describe("preferred generation defaults", () => {
     expect(defaultsOf("kie:bytedance/seedance-2-5")).toMatchObject({ duration: 12, aspect_ratio: "9:16", resolution: "1080p" });
     expect(defaultsOf("kie:kling-3.0-omni/text-to-video")).toMatchObject({ duration: 12, aspect_ratio: "9:16", resolution: "4k" });
     expect(defaultsOf("fal:bytedance/seedance-2.5/us/text-to-video")).toMatchObject({ duration: "12", aspect_ratio: "9:16", resolution: "1080p", bitrate_mode: "high" });
-    expect(defaultsOf("kie:veo3")).toMatchObject({ duration: 8, aspectRatio: "9:16", resolution: "4k" });
+    expect(defaultsOf("kie:veo3_lite")).toMatchObject({ duration: 8, aspectRatio: "9:16", resolution: "4k" });
     expect(defaultsOf("kie:gemini-omni-video")).toMatchObject({ duration: "10", aspect_ratio: "9:16", resolution: "4k" });
   });
 
@@ -173,10 +173,10 @@ describe("notebook generation settings memory", () => {
       notebook_id: id,
       cell: videoCell(0, "kie:bytedance/seedance-2-5", { aspect_ratio: "21:9", duration: 20 }),
     });
-    const veo = await invoke("create_notebook_cell", { notebook_id: id, cell: videoCell(1, "kie:veo3") }) as CellJson;
+    const veo = await invoke("create_notebook_cell", { notebook_id: id, cell: videoCell(1, "kie:veo3_lite") }) as CellJson;
     expect(await settingsOf(id, veo.id)).toBeUndefined();
 
-    const seedance = await invoke("create_notebook_cell", { notebook_id: id, cell: videoCell(2, "kie:veo3") }) as CellJson;
+    const seedance = await invoke("create_notebook_cell", { notebook_id: id, cell: videoCell(2, "kie:veo3_lite") }) as CellJson;
     await invoke("update_notebook_cell", { notebook_id: id, cell_id: seedance.id, cell: { model: "kie:bytedance/seedance-2-5" } });
     expect(await settingsOf(id, seedance.id)).toEqual({ aspect_ratio: "21:9", duration: 20 });
   });

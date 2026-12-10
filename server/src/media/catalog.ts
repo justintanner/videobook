@@ -8,7 +8,7 @@ import { OPENAI_IMAGE_MODEL_ENTRIES } from "./openai.js";
 import { WAVESPEED_MODEL_ENTRIES } from "./wavespeed.js";
 import { NUNCHUX_MODEL_ENTRIES } from "./nunchux.js";
 import { H3_REFRAME_DESCRIPTION } from "./reframe-video.js";
-import type { InputLimit, InputRules, ItemParamSpec, ModeSpec, ModelEntry, Operation, PromptGuide, RefRole } from "./types.js";
+import type { InputLimit, InputRules, ItemParamSpec, ModeSpec, ModelEntry, Operation, PromptGuide, RefRole, RetiredModel } from "./types.js";
 
 const SEEDANCE_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
@@ -68,6 +68,8 @@ const GEMINI_OMNI_QUOTA: InputLimit = {
 };
 
 const KEEP_1080P_DEFAULT = { defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"] } as const;
+
+const KIE_VEO_RETIRED: RetiredModel = { by: "Kie", on: "2026-12-09", replacement: "kie:veo3_lite" };
 
 const KLING_40_LONG_IMAGE_MODES: readonly ModeSpec[] = [
   { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], defaults: { skill: "ecommerce" } },
@@ -255,6 +257,7 @@ function h3MaxStyle(style: string): ModelEntry {
 }
 
 export const MODEL_ENTRIES: readonly ModelEntry[] = [
+  { id: "kie:nano-banana-3", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural_numbered" },
   { id: "kie:nano-banana-2-1", media: "image", operations: ["text_to_image", "edit_image"], dialect: "natural_numbered", defaults: { ...LIGHTNING_SCENE_OPTIONS } },
   { id: "kie:flux-3/klein-text-to-image", media: "image", operations: ["text_to_image"], dialect: "natural", defaults: { resolution: "1K" } },
   { id: "kie:flux-3/klein-edit-image", media: "image", operations: ["edit_image"], dialect: "natural", defaults: { resolution: "1K" } },
@@ -315,6 +318,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:google/nano-banana-lite/edit", media: "image", operations: ["edit_image"], guide: "nano_banana", hidden: true },
   { id: "fal:fal-ai/nano-banana-pro", media: "image", operations: ["text_to_image"], guide: "nano_banana", hidden: true },
   { id: "fal:fal-ai/nano-banana-pro/edit", media: "image", operations: ["edit_image"], guide: "nano_banana", hidden: true },
+  { id: "fal:google/nano-banana-3", media: "image", operations: ["text_to_image"], guide: "nano_banana", hidden: true },
+  { id: "fal:google/nano-banana-3/edit", media: "image", operations: ["edit_image"], guide: "nano_banana", hidden: true },
   { id: "fal:google/nano-banana-2.1", media: "image", operations: ["text_to_image"], guide: "nano_banana", hidden: true },
   { id: "fal:google/nano-banana-2.1/edit", media: "image", operations: ["edit_image"], guide: "nano_banana", hidden: true },
   { id: "fal:fal-ai/bytedance/seedream/v5/lite/text-to-image", media: "image", operations: ["text_to_image"], hidden: true },
@@ -448,8 +453,9 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:vidu-q4/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "natural_kinds" },
   { id: "kie:pixverse-v6-max/text-to-video", media: "video", operations: ["text_to_video"], defaults: { quality: "1080p" } },
   { id: "kie:pixverse-v6-max/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames", defaults: { quality: "1080p" } },
-  { id: "kie:veo3", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3 (Kie)" },
-  { id: "kie:veo3_fast", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3 Fast (Kie)" },
+  { id: "kie:veo3_lite", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3.1 Lite (Kie)" },
+  { id: "kie:veo3", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3 (Kie)", retired: KIE_VEO_RETIRED },
+  { id: "kie:veo3_fast", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3 Fast (Kie)", retired: KIE_VEO_RETIRED },
   { id: "xai:grok-imagine-video", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video"], guide: "grok_imagine", title: "Grok Imagine Video (xAI)", dialect: "natural", refs: { first_frame: "image", last_frame: null, audio: null }, modes: XAI_MODES, defaults: { resolution: "720p" }, pinnedDefaults: ["resolution"] },
   { id: "xai:grok-imagine-video-1.5", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video"], guide: "grok_imagine", title: "Grok Imagine Video 1.5 (xAI)", dialect: "grok", refs: { first_frame: "image", last_frame: "last_frame", audio: null, keyframe: "keyframes" }, itemParams: { keyframe: [XAI_KEYFRAME_TIME] }, modes: XAI_15_MODES },
   { id: "xai:grok-imagine-video-1.5-lite", media: "video", operations: ["text_to_video", "image_to_video"], guide: "grok_imagine", title: "Grok Imagine Video 1.5 Lite (xAI)", dialect: "natural", refs: { first_frame: "image", last_frame: null, image: null, video: null, audio: null }, modes: XAI_LITE_MODES },

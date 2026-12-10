@@ -603,6 +603,39 @@ describe("generic media generation", () => {
     expect(usage?.costUsd).toBeCloseTo(0.02);
   });
 
+  it("prices a Kie Gemini Omni video edit by its source video's length in the estimate, the paygate and the usage row", async () => {
+    const book_id = engine.book.get().bookId;
+    const input = { book_id, model: "kie:gemini-omni-video", prompt: "make it snow on @video1", refs: { video: [await probedVideoArtifact(shortClip)] }, options: { resolution: "720p" } };
+    const estimated = toolJson(await client.callTool({ name: "estimate_cost", arguments: { calls: [{ tool_name: "generate_video", input }] } }));
+    expect((estimated as { estimate: { usd: number; warnings: string[] } }).estimate).toMatchObject({ usd: expect.closeTo(6 * 0.045, 9), warnings: [] });
+    const enqueued = toolJson(await client.callTool({ name: "generate_video", arguments: input }));
+    const assetId = String(enqueued.asset_id);
+    await runGenerateMedia(engine, queuedJob(assetId), await ownerContext(assetId));
+    const submitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { model: string; input: Record<string, unknown> };
+    expect(submitted).toMatchObject({ model: "gemini-omni-video", input: { resolution: "720p", video_list: [{ url: expect.stringMatching(/^http:\/\/127\.0\.0\.1:/u), start: 0, ends: 8 }] } });
+    const persisted = await engine.metadata.artifacts.read(assetId, "generation-cost-hints");
+    expect(persisted.ok && persisted.value).toEqual({ inputDurationSeconds: 6, durationSeconds: 6 });
+    expect(engine.logs.read("generation-cost-estimate")).toEqual([]);
+    const usage = engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
+    expect(usage).toMatchObject({ provider: "kie", model: "gemini-omni-video", activity: "video", basis: "estimated", status: "pending", warnings: [], units: 6 });
+    expect(usage?.costUsd).toBeCloseTo(6 * 0.045);
+  });
+
+  it.each([
+    ["kie:veo3", "Kie retired Veo 3 (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite."],
+    ["kie:veo3_fast", "Kie retired Veo 3 Fast (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite."],
+    ["googleflow:omni-flash", "Google retired Gemini Omni 1.1 Flash (Google Flow) on 2026-12-05; Gemini Omni 1.2 Flash (Google Flow) replaces it: use googleflow:omni-flash-1.2."],
+  ] as const)("refuses a new %s generation with its retirement message before creating work or calling the provider", async (model, message) => {
+    const book_id = engine.book.get().bookId;
+    const before = engine.artifacts.list().length;
+    const calls = requests.length;
+    expect(toolError(await client.callTool({ name: "generate_video", arguments: { book_id, model, prompt: "a lighthouse at dusk" } }))).toContain(message);
+    const estimated = toolJson(await client.callTool({ name: "estimate_cost", arguments: { calls: [{ tool_name: "generate_video", input: { book_id, model, prompt: "a lighthouse at dusk" } }] } }));
+    expect((estimated as { estimate: { usd: number; warnings: string[] } }).estimate).toMatchObject({ usd: 0, warnings: [message] });
+    expect(engine.artifacts.list()).toHaveLength(before);
+    expect(requests).toHaveLength(calls);
+  });
+
   it("holds Kling 4.0 Flash reference videos to 20 s together before creating work", async () => {
     const book_id = engine.book.get().bookId;
     const model = "kie:kling-4.0/flash-reference-to-video";
@@ -661,7 +694,7 @@ describe("generic media generation", () => {
     const bookId = engine.book.get().bookId;
     const enqueued = toolJson(await client.callTool({
       name: "generate_video",
-      arguments: { book_id: bookId, model: "kie:veo3_fast", prompt: "a lighthouse at dusk" },
+      arguments: { book_id: bookId, model: "kie:veo3_lite", prompt: "a lighthouse at dusk" },
     }));
     const assetId = String(enqueued.asset_id);
     expect(await runGenerateMedia(engine, queuedJob(assetId), await ownerContext(assetId))).toMatchObject({ status: "pending", taskId: "veo-task-1" });
@@ -675,7 +708,7 @@ describe("generic media generation", () => {
     expect(failed.pending).toEqual([]);
     const settled = await pollPendingProviderTasks(engine, bookId);
     expect([...settled.pending, ...settled.failed]).toEqual([]);
-    expect(engine.usage.recent(20).find((entry) => entry.artifactId === assetId)).toMatchObject({ provider: "kie", model: "veo3_fast", status: "failed" });
+    expect(engine.usage.recent(20).find((entry) => entry.artifactId === assetId)).toMatchObject({ provider: "kie", model: "veo3_lite", status: "failed" });
   });
 
   it("writes synchronous ElevenLabs audio straight into the artifact", async () => {

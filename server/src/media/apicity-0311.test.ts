@@ -136,12 +136,13 @@ describe("apicity 0.31.1", () => {
   const videoModes: [string, MediaRefs][] = [
     ["text-to-video", {}], ["image-to-video", { first_frame: [image] }], ["reference-to-video", { image: [image] }],
   ];
+  const heygen1080pRates: Record<string, number> = { "text-to-video": 0.075, "image-to-video": 0.075, "reference-to-video": 0.08 };
   it.each(videoModes)("accepts and prices 30 seconds of HeyGen %s", async (suffix, refUrls) => {
     const id = `fal:heygen/heygen-video/${suffix}`;
     expect(option(id, "duration")?.maximum).toBe(30);
     const { request, estimate } = await quote(id, { refUrls, options: { duration: 30, resolution: "1080p" } });
     expect(request.duration).toBe(30);
-    expect(estimate.usd).toBeCloseTo(30 * 0.06, 9);
+    expect(estimate.usd).toBeCloseTo(30 * heygen1080pRates[suffix]!, 9);
     expect(buildWireRequest(resolveModel(id), { prompt, refUrls, options: { duration: 31 } }).ok).toBe(false);
   });
 

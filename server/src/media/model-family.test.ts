@@ -25,6 +25,15 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     "wavespeed:kwaivgi/kling-image-v4.0/text-to-image",
     "wavespeed:kwaivgi/kling-image-v4.0/edit",
   ],
+  "image:nano-banana-3": [
+    "kie:nano-banana-3",
+    "fal:google/nano-banana-3",
+    "fal:google/nano-banana-3/edit",
+    "wavespeed:google/nano-banana-3/text-to-image",
+    "wavespeed:google/nano-banana-3/edit",
+    "nunchux:gemini-nano-banana-3",
+    "google:gemini-nano-banana-3",
+  ],
   "image:nano-banana-2-1": [
     "kie:nano-banana-2-1",
     "fal:google/nano-banana-2.1",

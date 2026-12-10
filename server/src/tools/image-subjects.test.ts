@@ -236,7 +236,7 @@ function stubCatalogEditProviders(edited: Buffer) {
         return Response.json({ code: 200, message: "success", data: { id, model: url.pathname, status: "created", outputs: [] } });
       }
       if (url.href === "https://api.machgen.ai/api/v0/generate") return Response.json({ task_id: id });
-      if (url.href === "https://api.nunchux.com/v1/google/v1beta/interactions") {
+      if (url.href === "https://api.nunchux.com/v1/google/v1beta/interactions" || url.href === "https://api.nunchux.com/v2/google/v1beta/interactions") {
         return Response.json({ id, object: "interaction", model: body.model, status: "completed",
           steps: [{ type: "model_output", content: [{ type: "image", mime_type: "image/png", data: edited.toString("base64") }] }] });
       }
@@ -2183,7 +2183,7 @@ describe("image subject tools", () => {
         default_model: string;
         last_used_model: string | null;
       };
-      expect(catalog.models).toHaveLength(44);
+      expect(catalog.models).toHaveLength(49);
       expect(catalog.models.find((model) => model.id === "flux-3/klein-edit-image")).toMatchObject({
         label: "FLUX 3 Klein Edit", provider: "kie", available: true, max_input_images: 10,
       });
@@ -2209,8 +2209,15 @@ describe("image subject tools", () => {
       ]);
       expect(catalog.models[0]).toMatchObject({
         family: { id: "image:nano-banana-2-1", title: "Nano Banana 2.1" },
-        frontier: [expect.objectContaining({ type: "t2i", rank: 10, elo: expect.any(Number) })],
+        frontier: [],
       });
+      expect(catalog.models.filter((model) => model.family.id === "image:nano-banana-3").map((model) => [model.id, model.provider, model.frontier])).toEqual([
+        ["nano-banana-3", "kie", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["google/nano-banana-3/edit", "fal", [expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["wavespeed:google/nano-banana-3/edit", "wavespeed", [expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+      ]);
       expect(catalog.models.find((model) => model.id === "gpt-image-2-6/sunburst-image-to-image")).toMatchObject({
         family: { id: "image:gpt-image-2-6-sunburst" },
         frontier: [expect.objectContaining({ type: "i2i", rank: 2, elo: expect.any(Number) })],

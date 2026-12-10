@@ -27,14 +27,19 @@ function list(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.length > 0) : [];
 }
 
-const NANO_BANANA_INPUT = z.object({
-  prompt: PROMPT,
-  images: z.array(z.string().min(1)).max(14).optional().describe("Reference or edit images, up to 14"),
-  aspect_ratio: GoogleImageAspectRatioSchema.default("9:16").describe("Output aspect ratio"),
-  image_size: GoogleImageSizeSchema.default("2K").describe("Output image size"),
-  output_format: z.enum(["png", "jpeg"]).default("png").describe("Output image format"),
-  thinking_level: GoogleThinkingLevelSchema.optional().describe("Model thinking effort"),
-});
+function nanoBananaInput(imageSize: ZodType): AnyObject {
+  return z.object({
+    prompt: PROMPT,
+    images: z.array(z.string().min(1)).max(14).optional().describe("Reference or edit images, up to 14"),
+    aspect_ratio: GoogleImageAspectRatioSchema.default("9:16").describe("Output aspect ratio"),
+    image_size: imageSize,
+    output_format: z.enum(["png", "jpeg"]).default("png").describe("Output image format"),
+    thinking_level: GoogleThinkingLevelSchema.optional().describe("Model thinking effort"),
+  }) as unknown as AnyObject;
+}
+
+const NANO_BANANA_21_INPUT = nanoBananaInput(GoogleImageSizeSchema.exclude(["8K"]).default("2K").describe("Output image size"));
+const NANO_BANANA_3_INPUT = nanoBananaInput(GoogleImageSizeSchema.default("2K").describe("Output image size; 8K is Nano Banana 3 only"));
 
 function nanoBananaRequest(value: Value): Value {
   const parts: Array<Record<string, unknown>> = [
@@ -103,6 +108,20 @@ const OMNI_MODES: readonly ModeSpec[] = [
 ];
 
 const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
+  "gemini-nano-banana-3": {
+    interaction: false,
+    entry: {
+      media: "image",
+      operations: ["text_to_image", "edit_image"],
+      title: "Nano Banana 3 (Google)",
+      family: "Nano Banana 3",
+      guide: "nano_banana",
+      dialect: "natural",
+    },
+    input: NANO_BANANA_3_INPUT,
+    wrap: nanoBananaRequest,
+    request: GoogleGenerateContentRequestSchema,
+  },
   "gemini-nano-banana-2.1": {
     interaction: false,
     entry: {
@@ -113,7 +132,7 @@ const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
       guide: "nano_banana",
       dialect: "natural",
     },
-    input: NANO_BANANA_INPUT,
+    input: NANO_BANANA_21_INPUT,
     wrap: nanoBananaRequest,
     request: GoogleGenerateContentRequestSchema,
   },

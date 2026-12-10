@@ -12,6 +12,7 @@ import {
   NunchuxBytedanceGenerationTasksRequestSchema,
   NunchuxBytedanceV2GenerationTasksRequestSchema,
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxGoogleV2InteractionsRequestSchema,
   NunchuxKling4FlashImageToVideoRequestSchema,
   NunchuxKling4FlashOmniVideoRequestSchema,
   NunchuxKling4FlashTextToVideoRequestSchema,
@@ -125,14 +126,15 @@ describe("Nunchux catalog", () => {
       ...enumModels(NunchuxBytedanceGenerationTasksRequestSchema),
       ...enumModels(NunchuxBytedanceV2GenerationTasksRequestSchema),
       ...enumModels(NunchuxGoogleInteractionsRequestSchema),
+      ...enumModels(NunchuxGoogleV2InteractionsRequestSchema),
       ...enumModels(NunchuxMinimaxVideoGenerationRequestSchema),
       ...enumModels(NunchuxVideosGenerationsRequestSchema),
     ];
-    expect(accepted.filter((model) => !PRICED.includes(model)).sort()).toEqual(UNPRICED);
+    expect([...new Set(accepted.filter((model) => !PRICED.includes(model)))].sort()).toEqual(UNPRICED);
     expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:")).sort()).toEqual(GAPS);
   });
 
-  it.each(OFFERED.filter((apiId) => apiId !== "gemini-nano-banana-2.1" && !apiId.startsWith("gpt-image-")))("%s builds every mode as a request apicity's schema accepts and @apicity/cost prices", async (apiId) => {
+  it.each(OFFERED.filter((apiId) => !apiId.startsWith("gemini-nano-banana-") && !apiId.startsWith("gpt-image-")))("%s builds every mode as a request apicity's schema accepts and @apicity/cost prices", async (apiId) => {
     const id = `nunchux:${apiId}`;
     const model = resolveModel(id);
     expect(model.title).toMatch(/\(Nunchux\)$/u);
@@ -164,6 +166,34 @@ describe("Nunchux catalog", () => {
     expect(refusal(id, { prompt: "x", refUrls: { image: Array.from({ length: 15 }, () => FRAME) } })).toMatch(/at most 14 image refs/u);
     expect((await estimate(id, { prompt: "a red boat", options: { resolution: "1K" } })).usd).toBeCloseTo(0.0336, 9);
     expect((await estimate(id, { prompt: "a red boat", options: { resolution: "4K" } })).usd).toBeCloseTo(0.113, 9);
+  });
+
+  it("builds Nano Banana 3 for Nunchux's /v2 interactions route, which alone serves it, and prices each size", async () => {
+    const id = "nunchux:gemini-nano-banana-3";
+    const model = resolveModel(id);
+    expect(model).toMatchObject({ media: "image", title: "Nano Banana 3 (Nunchux)", entry: { operations: ["text_to_image", "edit_image"], guide: "nano_banana" } });
+    expect(model.slots).toEqual([expect.objectContaining({ role: "image", field: "image_urls", min: 0, max: 14 })]);
+    expect(model.options.find((option) => option.name === "resolution")).toMatchObject({ enumValues: ["1K", "2K", "4K"], defaultValue: "2K" });
+    const text = request(id, { prompt: "a red boat" });
+    expect(text).toEqual({
+      model: "gemini-nano-banana-3",
+      input: [{ type: "text", text: "a red boat" }],
+      response_format: { type: "image", image_size: "2K", aspect_ratio: "9:16" },
+    });
+    expect(NunchuxGoogleV2InteractionsRequestSchema.safeParse(text).success).toBe(true);
+    expect(NunchuxGoogleInteractionsRequestSchema.safeParse(text).success).toBe(false);
+    const v2 = previewGeneration({ model: id, prompt: "a red boat" });
+    expect(v2.ok && v2.preview.providerPath).toBe("nunchux.v2.google.v1beta.interactions(request)");
+    const v1 = previewGeneration({ model: "nunchux:gemini-nano-banana-2.1", prompt: "a red boat" });
+    expect(v1.ok && v1.preview.providerPath).toBe("nunchux.v1.google.v1beta.interactions(request)");
+    const edit = request(id, { prompt: "add a hat", refUrls: { image: ["asset://a/original.png"] } });
+    expect(edit.input).toEqual([{ type: "text", text: "add a hat" }, { type: "image", ref: "asset://a/original.png" }]);
+    expect(refusal(id, { prompt: "x", refUrls: { image: Array.from({ length: 15 }, () => FRAME) } })).toMatch(/at most 14 image refs/u);
+    for (const [size, usd] of [["1K", 0.0336], ["2K", 0.0504], ["4K", 0.113]] as const) {
+      const priced = await estimate(id, { prompt: "a red boat", options: { resolution: size } });
+      expect(priced.warnings, size).toEqual([]);
+      expect(priced.usd, size).toBeCloseTo(usd, 9);
+    }
   });
 
   it("maps frames and references onto Wan's media list and keeps them apart", () => {
@@ -271,21 +301,22 @@ describe("Nunchux catalog", () => {
 
   it("ranks each Nunchux model on the boards it holds and previews its method", () => {
     const boards = (apiId: string) => modelFrontierRankings(`nunchux:${apiId}`).map((ranking) => [ranking.type, ranking.rank]);
-    expect(boards("gemini-nano-banana-2.1")).toEqual([["t2i", 10]]);
+    expect(boards("gemini-nano-banana-3")).toEqual([["t2i", 4], ["i2i", 5]]);
+    expect(boards("gemini-nano-banana-2.1")).toEqual([]);
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 2], ["i2i", 3]]);
-    expect(boards("wan3.0-video")).toEqual([["t2v", 2], ["r2v", 1]]);
-    expect(boards("wan3.0-video-prime")).toEqual([["t2v", 2], ["r2v", 1]]);
-    expect(boards("MiniMax-H3")).toEqual([["t2v", 3], ["i2v", 7], ["r2v", 2]]);
+    expect(boards("wan3.0-video")).toEqual([["t2v", 3], ["r2v", 1]]);
+    expect(boards("wan3.0-video-prime")).toEqual([["t2v", 3], ["r2v", 1]]);
+    expect(boards("MiniMax-H3")).toEqual([["t2v", 4], ["i2v", 7], ["r2v", 2]]);
     expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 5]]);
     expect(boards("wan2.7-videoedit")).toEqual([["v2v", 8]]);
-    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 8]]);
-    expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 3], ["i2v", 7]]);
+    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 8], ["r2v", 10]]);
+    expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 4], ["i2v", 7]]);
     expect(boards("nunchux-minimax-h3-fast-ref2va")).toEqual([["r2v", 2]]);
     expect(boards("klingai/image-to-video/kling-4.0")).toEqual([["i2v", 6]]);
-    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 10]]);
+    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 9]]);
     expect(boards("klingai/image-to-video/kling-4.0-flash")).toEqual([["i2v", 6]]);
-    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 10]]);
+    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 9]]);
     expect(boards("klingai/text-to-video/kling-4.0")).toEqual([]);
     const preview = previewGeneration({ model: "nunchux:MiniMax-H3", prompt: "a boat", options: { aspect_ratio: "16:9" } });
     expect(preview.ok && preview.preview.providerPath).toBe("nunchux.v1.minimax.v2.videoGeneration(request)");
@@ -428,6 +459,7 @@ describe("Nunchux provider tasks", () => {
     }
     if (method === "POST" && submitReply) return sendJson(response, submitReply.code, submitReply.body);
     if (method === "POST" && path === "/v1/google/v1beta/interactions") return sendJson(response, 200, interaction());
+    if (method === "POST" && path === "/v2/google/v1beta/interactions") return sendJson(response, 200, { ...interaction() as Record<string, unknown>, id: "v2_nunchux-interaction", model: "gemini-nano-banana-3" });
     if (method === "POST" && path.startsWith("/v2/openai/images/")) return sendJson(response, 200, gptImage());
     if (method === "POST" && path === "/v2/bytedance/images/generations") return sendJson(response, 200, seedream());
     if (method === "POST" && path === "/v1/videos/generations") return sendJson(response, 200, h3Fast());
@@ -686,6 +718,32 @@ describe("Nunchux provider tasks", () => {
     }, { timeout: testBudget(30_000) }).toBe(true);
     expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({
       provider: "nunchux", model: "gemini-nano-banana-2.1", activity: "images", status: "completed", costUsd: expect.closeTo(0.0336, 6),
+    });
+  });
+
+  it("edits a book image with Nano Banana 3 on Nunchux's /v2 route and records the call at its list price", async () => {
+    const created = await engine.artifacts.create("image", "cat");
+    if (!created.ok) throw new Error(created.error.message);
+    const source = await sharp({ create: { width: 32, height: 32, channels: 3, background: "#2878b4" } }).png().toBuffer();
+    expect((await engine.files.write(created.value.artifactId, "original.png", source)).ok).toBe(true);
+    const { assetId, jobId } = await enqueued("generate_image", {
+      model: "nunchux:gemini-nano-banana-3", prompt: "put a small red hat on it", refs: { image: [created.value.artifactId] }, options: { resolution: "2K" },
+    });
+    await waitForJob(jobId, testBudget(30_000));
+    expect(recorded.some((entry) => entry.path === "/v1/google/v1beta/interactions")).toBe(false);
+    const submit = recorded.find((entry) => entry.path === "/v2/google/v1beta/interactions")!;
+    expect(submit.authorization).toBe("Bearer local-nunchux-key");
+    expect(JSON.parse(submit.body)).toEqual({
+      model: "gemini-nano-banana-3",
+      input: [{ type: "text", text: "put a small red hat on it" }, { type: "image", data: source.toString("base64"), mime_type: "image/png" }],
+      response_format: { type: "image", image_size: "2K", aspect_ratio: "9:16" },
+    });
+    await expect.poll(async () => {
+      const stored = await engine.files.read(assetId, "original.png");
+      return stored.ok ? Buffer.from(stored.value).equals(png) : false;
+    }, { timeout: testBudget(30_000) }).toBe(true);
+    expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({
+      provider: "nunchux", model: "gemini-nano-banana-3", activity: "images", status: "completed", costUsd: expect.closeTo(0.0504, 6),
     });
   });
 

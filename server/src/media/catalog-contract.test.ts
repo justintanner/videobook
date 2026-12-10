@@ -30,6 +30,9 @@ const SAMPLE_REFS: Record<string, MediaRefs> = {
   "machgen:MiniMax-H3/sharpen": { video: [machgenTaskUrl("task-1", 10)] },
 };
 
+const RETIRED_ENTRIES = MODEL_ENTRIES.filter((entry) => entry.retired);
+const LIVE_ENTRIES = MODEL_ENTRIES.filter((entry) => !entry.retired);
+
 const SAMPLE_REF_PARAMS: Record<string, RefParams> = {
   "wavespeed:runwayml/aleph-2": { keyframe: [{ timestamp_s: 2 }] },
 };
@@ -84,7 +87,17 @@ describe("media catalog contract", () => {
     if (kieType) expect(kieType).toBe(model.media);
   });
 
-  it.each(MODEL_ENTRIES.map((entry) => [entry.id]))("%s builds a valid request for every mode", (id) => {
+  it.each(RETIRED_ENTRIES.map((entry) => [entry.id]))("%s refuses every mode and every estimate with its retirement message", async (id) => {
+    const model = resolveModel(id);
+    expect(model.retired).toMatch(/^(Kie|Google) retired .+ on 2026-12-0\d; .+ replaces it: use [a-z]+:\S+\.$/u);
+    for (const mode of model.modes) {
+      const call = { prompt: "a red fox in snow", refUrls: sampleRefs(model, mode), options: requiredOptions(model), mode: mode.id };
+      expect(buildWireRequest(model, call), `${id} mode ${mode.id}`).toEqual({ ok: false, error: model.retired });
+      expect(await estimateGeneration(model, call), `${id} mode ${mode.id}`).toEqual({ ok: false, error: model.retired });
+    }
+  });
+
+  it.each(LIVE_ENTRIES.map((entry) => [entry.id]))("%s builds a valid request for every mode", (id) => {
     const model = resolveModel(id);
     for (const mode of model.modes) {
       const built = buildWireRequest(model, {
@@ -98,7 +111,7 @@ describe("media catalog contract", () => {
     }
   });
 
-  it.each(MODEL_ENTRIES.map((entry) => [entry.id]))("%s has a cost estimate path", async (id) => {
+  it.each(LIVE_ENTRIES.map((entry) => [entry.id]))("%s has a cost estimate path", async (id) => {
     const model = resolveModel(id);
     const mode = model.modes[0]!;
     const result = await estimateGeneration(model, {

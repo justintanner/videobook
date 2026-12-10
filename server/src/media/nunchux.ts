@@ -3,6 +3,7 @@ import {
   NunchuxBytedanceGenerationTasksRequestSchema,
   NunchuxBytedanceV2GenerationTasksRequestSchema,
   NunchuxGoogleInteractionsRequestSchema,
+  NunchuxGoogleV2InteractionsRequestSchema,
   NunchuxKling4FlashImageToVideoRequestSchema,
   NunchuxKling4FlashOmniVideoRequestSchema,
   NunchuxKling4FlashTextToVideoRequestSchema,
@@ -533,15 +534,20 @@ const NANO_BANANA_INPUT = z.object({
 
 const PendingImagePartSchema = z.object({ type: z.literal("image"), ref: z.string().min(1) });
 
-const NunchuxPendingInteractionsRequestSchema = NunchuxGoogleInteractionsRequestSchema.extend({
-  input: z.array(z.union([z.object({ type: z.literal("text"), text: z.string() }), PendingImagePartSchema])).min(1),
-});
+const PENDING_INTERACTION_INPUT = z.array(z.union([z.object({ type: z.literal("text"), text: z.string() }), PendingImagePartSchema])).min(1);
+
+const NunchuxPendingInteractionsRequestSchema = z.object({ ...NunchuxGoogleInteractionsRequestSchema.shape, input: PENDING_INTERACTION_INPUT });
+
+const NunchuxPendingV2InteractionsRequestSchema = z.object({ ...NunchuxGoogleV2InteractionsRequestSchema.shape, input: PENDING_INTERACTION_INPUT });
 
 export type NunchuxPendingImagePart = z.infer<typeof PendingImagePartSchema>;
 
-function nanoBananaRequest(value: Value): Value {
+const NANO_BANANA_3_MODEL = "gemini-nano-banana-3";
+const GOOGLE_V2_DOT_PATH = "v2.google.v1beta.interactions";
+
+function nanoBananaRequest(model: string, value: Value): Value {
   return {
-    model: "gemini-nano-banana-2.1",
+    model,
     input: [{ type: "text", text: value.prompt }, ...list(value.image_urls).map((ref) => ({ type: "image", ref }))],
     response_format: {
       type: "image",
@@ -549,6 +555,10 @@ function nanoBananaRequest(value: Value): Value {
       ...(text(value.aspect_ratio) ? { aspect_ratio: value.aspect_ratio } : {}),
     },
   };
+}
+
+export function isNunchuxGoogleV2Model(apiId: string): boolean {
+  return nunchuxModel(apiId)?.dotPath === GOOGLE_V2_DOT_PATH;
 }
 
 const GPT_IMAGE_SIZES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -729,11 +739,19 @@ const NUNCHUX_MODELS: Readonly<Record<string, NunchuxModel>> = {
     wrap: klingImageRequest,
     request: KLING_IMAGE_PENDING_REQUEST,
   },
+  [NANO_BANANA_3_MODEL]: {
+    family: "google",
+    dotPath: GOOGLE_V2_DOT_PATH,
+    entry: { media: "image", operations: ["text_to_image", "edit_image"], title: "Nano Banana 3 (Nunchux)", guide: "nano_banana", dialect: "natural" },
+    input: NANO_BANANA_INPUT,
+    wrap: (value) => nanoBananaRequest(NANO_BANANA_3_MODEL, value),
+    request: NunchuxPendingV2InteractionsRequestSchema,
+  },
   "gemini-nano-banana-2.1": {
     family: "google",
     entry: { media: "image", operations: ["text_to_image", "edit_image"], title: "Nano Banana 2.1 (Nunchux)", guide: "nano_banana", dialect: "natural" },
     input: NANO_BANANA_INPUT,
-    wrap: nanoBananaRequest,
+    wrap: (value) => nanoBananaRequest("gemini-nano-banana-2.1", value),
     request: NunchuxPendingInteractionsRequestSchema,
   },
   "wan3.0-video": wan30Model("wan3.0-video", "Wan 3.0 (Nunchux)"),

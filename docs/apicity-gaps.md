@@ -2009,3 +2009,136 @@ HeyGen Video 1 `i2v` return and the five not-adopted frontier gaps),
 `tests/v2/generation-frontier.test.ts`, the updated 0.29–0.32.3 media suites,
 and the regenerated generation-input goldens and command docs. No provider was
 called.
+
+## 67. Api City 0.32.5: Nano Banana 3, Kie Veo 3.1 Lite and three retired models (2026-12-10)
+
+Every `@apicity/*` floor is raised to `^0.32.5` in `package.json` and
+`server/package.json` (`vb-g5319`); only the `@apicity/*` packages move in
+`package-lock.json`.
+
+### Nano Banana 3
+
+Nano Banana 3 (family `image:nano-banana-3`, prompt guide `nano_banana`) joins
+the catalog for text-to-image and image editing on every provider that already
+offers Nano Banana 2.1 through Api City 0.32.5:
+
+| Catalog id | Route | Defaults and limits | Default quote |
+| --- | --- | --- | --- |
+| `kie:nano-banana-3` | `api.v1.jobs.createTask`, model `nano-banana-3` | `2K`, `9:16`, `background: "auto"`; `1K`-`8K`; `background` `auto`, `transparent` or `opaque`; up to 14 images | $0.03 ($0.02 / $0.045 / $0.09 at `1K` / `4K` / `8K`) |
+| `fal:google/nano-banana-3`, `fal:google/nano-banana-3/edit` | `google/nano-banana-3`, `google/nano-banana-3/edit` | `2K`; `1K`-`8K` | none: fal bills tokens, so the quote warns until fal reports the billed units |
+| `wavespeed:google/nano-banana-3/text-to-image`, `wavespeed:google/nano-banana-3/edit` | `api.v3.google.nanoBanana3.textToImage`, `.edit` | `2k`, `9:16`; `1k`-`8k`; edit takes 1-14 images | $0.07 text, $0.075 edit |
+| `nunchux:gemini-nano-banana-3` | `v2.google.v1beta.interactions` (the `/v2` route alone serves it) | `2K`, `9:16`; `1K`-`4K`; up to 14 images | $0.0504 |
+| `google:gemini-nano-banana-3` | Vertex `generateContent`, model `gemini-nano-banana-3` | `2K`, `9:16`, `png`; `1K`-`8K`; up to 14 images | none: Google bills tokens, so the quote warns |
+
+Nano Banana 3 is also in the image editor on all five providers, labelled
+**Nano Banana 3 Edit**. The default image model and the default image edit
+model stay Nano Banana 2.1 on Kie (`kie:nano-banana-2-1`); changing them is a
+product decision. Google's shared image size schema gained `8K` for Nano Banana
+3, so `google:gemini-nano-banana-2.1` now pins its own `1K`-`4K` list. The
+Nunchux usage ledger records the `/v2/google/v1beta/interactions` path.
+
+Nano Banana 3 takes `t2i` #4 and `i2i` #5 on the 2026-12-09 boards, which push
+Nano Banana 2.1 off `t2i`: `fal:google/nano-banana-2.1` is hidden again, and
+the two fal Nano Banana 3 endpoints are shown because they rank.
+
+### Kie Veo 3.1 Lite and the retired models
+
+`kie:veo3_lite` (**Veo 3.1 Lite (Kie)**) takes the same text and image modes as
+the Kie Veo 3 entries, at $0.15 / $0.175 / $0.75 a video at `720p` / `1080p` /
+`4k` (default `4k`, 8 s: $0.75).
+
+A catalog entry can now carry `retired: { by, on, replacement }`. A retired
+entry keeps its id, request builder and family, so books and jobs that name it
+still open and read, but it leaves every offer (pickers, `list_generation_models`
+without `include_hidden`, notebook actions), and a new generation, notebook run
+or estimate with it is refused before any credential check, upload or provider
+call, with this message:
+
+| Id | Message |
+| --- | --- |
+| `kie:veo3` | Kie retired Veo 3 (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite. |
+| `kie:veo3_fast` | Kie retired Veo 3 Fast (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite. |
+| `googleflow:omni-flash` | Google retired Gemini Omni 1.1 Flash (Google Flow) on 2026-12-05; Gemini Omni 1.2 Flash (Google Flow) replaces it: use googleflow:omni-flash-1.2. |
+
+Google Flow has run the `omni-flash` id as Omni 1.2 Flash since 2026-12-05, at
+the Omni 1.2 price, so the entry is retired instead of retitled. Videobook
+never switches a request to the replacement on its own. The rows of the three
+ids in `tests/v2/fixtures/generation-input-goldens/` stay, with the refusal in
+place of the payload, and `googleflow:omni-flash` stays in the
+`video:gemini-omni-1-1-flash` family in `server/src/media/model-family.test.ts`,
+because a stored book still shows it there.
+
+### Moved estimates
+
+Default requests (old 0.32.4 quote, new 0.32.5 quote):
+
+| Model | Request | Old | New |
+| --- | --- | --- | --- |
+| `googleflow:omni-flash` (retired; stored payloads) | 8 s at `720p` | $0.24 | $0.48 |
+| `googleflow:omni-flash` (retired; stored payloads) | edit, no slice and no source length | $0.40 | $1.20 (15 s upper bound, with a warning) |
+| `googleflow:omni-flash-1.2` | edit, no slice and no source length | $0 (warning) | $1.20 (15 s upper bound, with a warning) |
+| `googleflow:omni-flash-1.2` | edit of an 8 s source | $0.48 | $0.48 |
+| `kie:gemini-omni-video` | image to video, 10 s at `4k` | $1.05 | $1.10 |
+| `kie:gemini-omni-video` | edit of an 8 s source at `4k` | $1.26 | $0.88 |
+| `fal:heygen/heygen-video/text-to-video`, `/image-to-video` | 12 s at `1080p` | $0.72 | $0.90 |
+| `fal:heygen/heygen-video/reference-to-video` | 12 s at `2k` | $0.72 | $1.14 |
+| `wavespeed:alibaba/wan-3.0-prime/{text,image,reference}-to-video` | 12 s at `1080p` | $3.60 | $3.36 |
+| `wavespeed:alibaba/wan-3.0-prime/video-edit` | 8 s source at `1080p` | $4.80 | $4.48 |
+| `fal:minimax/h3-max/insert-video` | 5 s at `768p` | $0.30 | $0.40 |
+
+Kie now bills a Gemini Omni video edit (`kie:gemini-omni-video` with a
+`video_list` clip) by the length of the source video and ignores `duration`.
+Videobook passes the probed source length as `durationSeconds` to the quote,
+the Kie paygate and the usage row; with no known length the quote fails closed
+with a warning. Google Flow Omni edits already pass the source length. Videobook
+offers no Google Flow extend (`v1.videos.extend` takes only `omni-flash-1.2`)
+and no Google Flow upscale, so those price changes reach no Videobook request.
+
+### Frontier boards
+
+All six boards are captured 2026-12-09. Nano Banana 3 enters `t2i` #4 and
+`i2i` #5; Nano Banana 2.1 and Seedream 5.5 leave their boards; Agnes Video 3.0
+Preview (no API) enters `t2v` #1, moving every other `t2v` row down one place
+and HeyGen Video 1 off `t2v`; Seedance 2.5 Flash enters `r2v` #10 and HeyGen
+Video 1 leaves `r2v`; fal MAGI-2 image-to-video joins the `i2v` #2 row; the
+Gemini Omni Flash 1.1 `v2v` row no longer names Google Flow. The WaveSpeed
+Seedream 5.5 layer decomposition gap is gone with its board row.
+
+Not adopted:
+
+- Nano Banana 3 upsample, segment, layer decomposition, SVG layering, dense
+  perception and video-to-image on fal: each returns something other than one
+  image from a prompt and references (a mask set, layers, SVG, detections or a
+  frame), and Videobook has no cell that keeps that output.
+- Kie `nano-banana-3-layer-decomposition`: returns a set of layers, and a
+  Videobook generation keeps one image.
+- fal Seedream 5.5 Layerize: returns a layer set, as above.
+- fal MAGI-2 image-to-video (`fal:sandAi.magi2.imageToVideo`, recorded in
+  `FRONTIER_CATALOG_GAPS`): MAGI-2 image-to-video is catalogued on WaveSpeed,
+  and adding a second provider for it is left to a later adoption.
+- Vertex AI Veo `predictLongRunning` / `fetchPredictOperation`: Videobook
+  offers Veo through Kie, fal and MachGen, and a Vertex long-running video
+  route needs a new adapter and polling path.
+- Google `imageConfig.background` and `imageConfig.task`: no existing control
+  on the Google Nano Banana entries maps onto them without a product decision
+  (a background control for one provider, and a task selector Videobook does
+  not have).
+- Nano Banana 3 on Google Flow (`v1.images`) is not in Api City 0.32.5.
+
+Still queued from 0.32.4 and not part of this adoption: WaveSpeed FLUX 3.1
+Image text-to-image and edit, and MachGen `MAI-Image-2.7` and
+`MAI-Image-2.7-Flash`.
+
+Offline checks: `server/src/media/apicity-0325.test.ts` (Nano Banana 3 requests
+against each provider schema, defaults, the Kie `background` option, prices,
+image editor rows, Veo 3.1 Lite, the retired Flow payload price, Flow and Kie
+Omni edit pricing, the moved default quotes and the 2026-12-09 boards),
+`tests/v2/retired-generation-models.test.ts` (offer list, refusal messages and
+a stored book that names each retired id reopening),
+`server/src/media/generate-media.test.ts` (a Kie Gemini Omni edit of a probed
+source video priced in the estimate, paygate hints and usage row; retired ids
+refused before work is created), `server/src/media/nunchux.test.ts` (the `/v2`
+route end to end), `server/src/media/catalog-contract.test.ts`,
+`server/src/media/frontier.test.ts`, the updated 0.29–0.32.4 media suites, and
+the regenerated generation-input goldens and command docs. No provider was
+called.

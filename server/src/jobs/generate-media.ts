@@ -12,6 +12,7 @@ import { isDubVideoModel } from "../dub-video.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
 import { resolveModel } from "../media/descriptor.js";
 import { buildWireRequest, modeSendsNoDuration, type RefParams } from "../media/request.js";
+import { editBillsInputVideoLength } from "../media/cost.js";
 import { applyPromptDialect } from "../media/prompt-dialects.js";
 import { checkSeedanceEditSource, checkInsertVideoTiming, checkReframeVideoGeometry, checkRefDurations, resolveRefInput, uploadFieldRefs, uploadRefs, type ResolvedRefs } from "../media/refs.js";
 import { kieTaskSourceCostHints } from "../media/kie-task-source.js";
@@ -74,7 +75,8 @@ export async function generationSourceCostHints(engine: Engine, refs: ResolvedRe
   }
   const videoSeconds = await referenceVideoDuration(engine, refs.sourceVideoIds, { probeMissing: isDubVideoModel(model.id) });
   if (videoSeconds !== undefined) {
-    const followsVideo = model.entry.outputLength === "video" || isSeedanceEdit(job.model, job.mode) || modeSendsNoDuration(model, refs.urls, job.mode);
+    const followsVideo = model.entry.outputLength === "video" || isSeedanceEdit(job.model, job.mode) || modeSendsNoDuration(model, refs.urls, job.mode)
+      || editBillsInputVideoLength(model);
     return { inputDurationSeconds: videoSeconds, ...(followsVideo ? { durationSeconds: videoSeconds } : {}) };
   }
   if (model.provider !== "fal") return {};

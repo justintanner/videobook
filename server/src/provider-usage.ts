@@ -209,7 +209,7 @@ async function priceRequest(provider: Provider, model: string, payload: RecordVa
 
 const MEDIA_ACTIVITY: Record<Media, UsageEntry["activity"]> = { image: "images", video: "video", audio: "audio" };
 const MACHGEN_IMAGE_TASKS = new Set(["T2I", "I2I"]);
-const NUNCHUX_SUBMIT_PATH = /^\/(v1\/(alibaba\/services\/aigc\/video-generation\/video-synthesis|bytedance\/contents\/generations\/tasks|google\/v1beta\/interactions|minimax\/v2\/video_generation|videos\/generations)|v2\/(openai\/images\/(generations|edits)|bytedance\/(contents\/generations\/tasks|images\/generations)))$/u;
+const NUNCHUX_SUBMIT_PATH = /^\/(v1\/(alibaba\/services\/aigc\/video-generation\/video-synthesis|bytedance\/contents\/generations\/tasks|google\/v1beta\/interactions|minimax\/v2\/video_generation|videos\/generations)|v2\/(openai\/images\/(generations|edits)|bytedance\/(contents\/generations\/tasks|images\/generations)|google\/v1beta\/interactions))$/u;
 const NUNCHUX_KLING_PATH = /^\/v[12]\/(klingai\/(?:(?:image-to-video|omni-video|text-to-video)\/kling-4\.0(?:-flash)?|image-generation\/kling-image-4\.0))$/u;
 const NUNCHUX_KLING_TASKS_PATH = /^\/v[12]\/klingai\/(?:image-)?tasks$/u;
 const NUNCHUX_IMAGES_PATH = /\/v2\/openai\/images\/(generations|edits)$/u;

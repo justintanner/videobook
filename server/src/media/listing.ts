@@ -37,7 +37,7 @@ export interface ListingFilter {
 }
 
 export function modelIsHidden(entry: ModelEntry): boolean {
-  return entry.hidden === true && modelFrontierRankings(entry.id).length === 0;
+  return entry.retired !== undefined || (entry.hidden === true && modelFrontierRankings(entry.id).length === 0);
 }
 
 export function modelListing(model: ResolvedModel): ModelListing {

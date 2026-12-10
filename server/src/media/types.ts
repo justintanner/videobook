@@ -113,6 +113,12 @@ export type InputLimit =
     }
   | { kind: "requires"; role: RefRole; requires: RefRole; message: string };
 
+export interface RetiredModel {
+  by: string;
+  on: string;
+  replacement: string;
+}
+
 export interface ModelEntry {
   id: string;
   media: Media;
@@ -137,6 +143,7 @@ export interface ModelEntry {
   rules?: InputRules;
   outputLength?: "audio" | "video";
   hidden?: boolean;
+  retired?: RetiredModel;
 }
 
 export interface ParsedModelId {
@@ -216,6 +223,7 @@ export interface ResolvedModel {
   fieldSlots: FieldSlotSpec[];
   options: OptionSpec[];
   modes: ModeSpec[];
+  retired?: string;
 }
 
 export type MediaRefs = Partial<Record<RefRole, string[]>>;

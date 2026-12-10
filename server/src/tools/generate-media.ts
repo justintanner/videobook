@@ -114,6 +114,7 @@ export type EnqueueMediaResult =
   | { ok: false; error: string };
 
 export async function validateMediaGeneration(engine: Engine, model: ResolvedModel, args: Record<string, unknown>, refs: MediaRefs): Promise<string | null> {
+  if (model.retired) return model.retired;
   const envKey = PROVIDER_ENV_KEYS[model.provider];
   if (!process.env[envKey]) return `${envKey} environment variable is not set`;
   const operationError = checkOperation(model, args.operation);
