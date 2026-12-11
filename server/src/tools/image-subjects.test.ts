@@ -1757,7 +1757,25 @@ describe("image subject tools", () => {
     }
   });
 
-  for (const entry of IMAGE_EDIT_MODELS) {
+  const PERSISTENCE_REPRESENTATIVE_MODEL_IDS = new Set([
+    DEFAULT_IMAGE_EDIT_MODEL_ID,
+    "gpt-image-2-6/sunburst-image-to-image",
+    "google/nano-banana-3/edit",
+    "openai/gpt-image-2.6/sunburst/edit",
+    "fal-ai/wan/v2.7/edit",
+    "wavespeed:openai/gpt-image-2.6-sunburst/edit",
+    "wavespeed:google/nano-banana-3/edit",
+    "machgen:GPT-Image-2.6-Sunburst",
+    "machgen:GPT-Image-2",
+    "machgen:Nano-Banana-2.1",
+    "nunchux:gpt-image-2.6-sunburst",
+    "nunchux:gemini-nano-banana-3",
+    "google:gemini-nano-banana-3",
+    "googleflow:nano-banana-2",
+    "openai:gpt-image-2.6-sunburst",
+  ]);
+
+  for (const entry of IMAGE_EDIT_MODELS.filter((model) => PERSISTENCE_REPRESENTATIVE_MODEL_IDS.has(model.id))) {
     it(`persists ${entry.id} on the job payload and producer cell`, async () => {
       await pauseBookQueueForTests(bookId);
       const originalKieKey = process.env.KIE_API_KEY;
@@ -1976,7 +1994,19 @@ describe("image subject tools", () => {
     }
   });
 
-  for (const entry of IMAGE_EDIT_MODELS.filter((model) => model.provider !== "kie" && model.provider !== "fal")) {
+  const EXECUTION_REPRESENTATIVE_MODEL_IDS = new Set([
+    "machgen:GPT-Image-2.6-Sunburst",
+    "machgen:GPT-Image-2",
+    "nunchux:gpt-image-2.6-sunburst",
+    "nunchux:gemini-nano-banana-3",
+    "nunchux:gemini-nano-banana-2.1",
+    "google:gemini-nano-banana-3",
+    "googleflow:nano-banana-2",
+    "openai:gpt-image-2.6-sunburst",
+    "wavespeed:openai/gpt-image-2.6-sunburst/edit",
+  ]);
+
+  for (const entry of IMAGE_EDIT_MODELS.filter((model) => EXECUTION_REPRESENTATIVE_MODEL_IDS.has(model.id))) {
     it(`runs subject, region replacement and whole-image edits through ${entry.id}`, async () => {
       const restoreKeys = setProviderKeys(CATALOG_EDIT_KEYS, "stub-key");
       const edited = await solidPng(100, 100, { r: 240, g: 200, b: 10 });

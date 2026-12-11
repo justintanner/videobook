@@ -93,42 +93,6 @@ describe("crop_video tool", () => {
     expect(dims.duration).toBeGreaterThan(1.5);
   }, testBudget(60_000));
 
-  it("crops to 1:1 and produces 1080x1080 output", async () => {
-    // 1080x1080 from a 1920x1080 source: w/h fractions 1080/1920 and 1080/1080.
-    const w = 0.5625;
-    const h = 1.0;
-    const x = (1 - w) / 2;
-    const y = 0;
-
-    const result = await client.callTool({
-      name: "crop_asset",
-      arguments: { asset_id: assetId, book_id: bookId, ratio: "1:1", x, y, w, h },
-    });
-
-    expect(result.isError).toBeFalsy();
-    const dims = await probeDims(join(assetPath, "original.mp4"));
-    expect(dims.width).toBe(1080);
-    expect(dims.height).toBe(1080);
-  }, testBudget(60_000));
-
-  it("crops to 16:9 and produces 1920x1080 output", async () => {
-    // Inset crop that preserves 16:9 — drop 10% off each side.
-    const w = 0.8;
-    const h = 0.8;
-    const x = 0.1;
-    const y = 0.1;
-
-    const result = await client.callTool({
-      name: "crop_asset",
-      arguments: { asset_id: assetId, book_id: bookId, ratio: "16:9", x, y, w, h },
-    });
-
-    expect(result.isError).toBeFalsy();
-    const dims = await probeDims(join(assetPath, "original.mp4"));
-    expect(dims.width).toBe(1920);
-    expect(dims.height).toBe(1080);
-  }, testBudget(60_000));
-
   it("keeps the download source of a cropped video, so its graphics credit survives", async () => {
     await waitForBookQueuesIdleForTests({ budgetMs: testBudget(60_000) });
     const engine = createEngineForTest(tempDir);

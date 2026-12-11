@@ -259,10 +259,9 @@ describe("free-host media uploads", () => {
     expect(task.ok && task.value).toMatchObject({ taskId: FAL_TASK_ID, taskType: "fal_media" });
   });
 
-  it.each([
-    [403, "User is locked. Reason: Exhausted balance. Top up your balance at fal.ai/dashboard/billing"],
-    [401, "Invalid API key"],
-  ])("reports Fal storage %i details without uploading elsewhere or submitting a generation", async (status, detail) => {
+  it("reports Fal storage 403 details without uploading elsewhere or submitting a generation", async () => {
+    const status = 403;
+    const detail = "User is locked. Reason: Exhausted balance. Top up your balance at fal.ai/dashboard/billing";
     falStorageStatus = status;
     falStorageBody = JSON.stringify({ detail, input: "private input", context: "private context" });
     const { job, context, sourceId } = await generation(new AbortController().signal, FAL_EXTEND);

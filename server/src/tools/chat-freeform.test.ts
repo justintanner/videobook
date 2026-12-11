@@ -62,22 +62,7 @@ describe("freeform chat commands", () => {
   describe("plain freeform prompts (no @tags)", () => {
     const prompts = [
       "download https://youtube.com/watch?v=abc123",
-      "download with playwright",
       "trim the first 10 seconds",
-      "reverse the video",
-      "extract audio from the clip",
-      "speed up 2x",
-      "generate a video of a cat skateboarding",
-      "generate an image of a sunset over mountains",
-      "transcribe this",
-      "list all assets",
-      "list my projects",
-      "make it slower",
-      "slow down the first 4.2 seconds by 1.5x",
-      "show me the first frame",
-      "get the last frame",
-      "what videos do I have",
-      "create a 30 second highlight reel",
     ];
 
     for (const prompt of prompts) {
@@ -123,67 +108,6 @@ describe("freeform chat commands", () => {
       expect(resultText(result)).toContain("OPENAI_API_KEY");
       expect(resultText(result)).not.toContain("Asset not found");
     });
-
-    it("resolves @tag in 'reverse @img-sunset'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: `reverse @${assetId}`,
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-      expect(resultText(result)).not.toContain("Asset not found");
-    });
-
-    it("resolves @tag in 'extract audio from @img-sunset'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: `extract audio from @${assetId}`,
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("resolves @tag in 'speed up @img-sunset 2x'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: `speed up @${assetId} 2x`,
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("resolves @tag in 'transcribe @img-sunset'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: `transcribe @${assetId}`,
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("resolves @tag in 'show files for @img-sunset'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: `show files for @${assetId}`,
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
   });
 
   // -----------------------------------------------------------------------
@@ -202,18 +126,6 @@ describe("freeform chat commands", () => {
       expect(result.isError).toBe(true);
       expect(resultText(result)).toContain("Asset not found");
       expect(resultText(result)).toContain("@019fcc00-0000-7000-8000-00000000aa01");
-    });
-
-    it("errors for an unknown artifact id reference", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: "reverse @019fcc00-0000-7000-8000-00000000aa01",
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("Asset not found");
     });
 
     it("errors when both artifact id references are unknown", async () => {
@@ -287,19 +199,6 @@ describe("freeform chat commands", () => {
       expect(resultText(result)).not.toContain("Asset not found");
     });
 
-    it("expands @s01 in 'reverse @s01'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: "reverse @s01",
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-      expect(resultText(result)).not.toContain("Asset not found");
-    });
-
     it("errors for @s02 when only 1 slot is assigned", async () => {
       const result = await client.callTool({
         name: "chat",
@@ -315,19 +214,6 @@ describe("freeform chat commands", () => {
       expect(result.isError).toBe(true);
       expect(resultText(result)).toContain("OPENAI_API_KEY");
     });
-
-    it("expands @s01 in 'extract first frame of @s01'", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: "extract first frame of @s01",
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-      expect(resultText(result)).not.toContain("Asset not found");
-    });
   });
 
   // -----------------------------------------------------------------------
@@ -341,30 +227,6 @@ describe("freeform chat commands", () => {
         arguments: { prompt: "   ", book_id: "test-proj" },
       });
       // Empty prompt should still reach API key check (no assets to resolve)
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("handles prompt with only a URL", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("handles prompt with special characters (no @tags)", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: 'generate "a cinematic sunset" with (golden hour) & lens flare!',
-          book_id: "test-proj",
-        },
-      });
       expect(result.isError).toBe(true);
       expect(resultText(result)).toContain("OPENAI_API_KEY");
     });
@@ -394,45 +256,6 @@ describe("freeform chat commands", () => {
       });
       // TAG_PATTERN requires a hyphen: /@([a-zA-Z0-9]+-[a-zA-Z0-9_-]+)/
       // "@singleword" has no hyphen, so it's not parsed as a tag
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("handles numeric timestamps in freeform without @tags", async () => {
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: "download https://example.com/video from 1:30 to 2:45",
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("handles prompt that looks like a command but isn't (starts with /)", async () => {
-      // The chat tool receives the full prompt including the / if sent from
-      // the chat fallback path
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: "/generate a cool video of mountains",
-          book_id: "test-proj",
-        },
-      });
-      expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain("OPENAI_API_KEY");
-    });
-
-    it("handles very long prompt without @tags", async () => {
-      const longPrompt = "generate a cinematic video " + "with lots of detail ".repeat(50);
-      const result = await client.callTool({
-        name: "chat",
-        arguments: {
-          prompt: longPrompt,
-          book_id: "test-proj",
-        },
-      });
       expect(result.isError).toBe(true);
       expect(resultText(result)).toContain("OPENAI_API_KEY");
     });

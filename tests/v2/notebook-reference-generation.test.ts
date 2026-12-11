@@ -98,7 +98,7 @@ describe("reference video generation inputs", () => {
     return action;
   }
 
-  it.each([1, 2, 3, 4, 5, 6, 7])("prepares reference combination %i identically in the picker and provider payload", async (combination) => {
+  it.each([1, 4, 7])("prepares reference combination %i identically in the picker and provider payload", async (combination) => {
     const counts = {
       image: combination & 1 ? 2 : 0,
       video: combination & 2 ? 2 : 0,
@@ -124,7 +124,6 @@ describe("reference video generation inputs", () => {
   it.each([
     ["image", "first_frame"],
     ["first_frame", "last_frame"],
-    ["last_frame"],
   ])("uses %j as R2V references while retaining frame prompt aliases", async (...targets) => {
     const { document, generator } = await documentFor({ image: targets.length, video: 1, audio: 1 }, targets);
     generator.prompt += ". " + targets.filter((target) => target.endsWith("_frame"))

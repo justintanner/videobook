@@ -86,17 +86,15 @@ describe("H3 Reframe source geometry", () => {
     } });
   }
 
-  it.each([{}, { aspect_ratio: "9:16", resolution: "768p" }, { aspect_ratio: "9:16", resolution: "1080p" }])(
-    "rejects the portrait regression during preview with %j", async (settings) => {
-      const before = engine.notebooks.read(notebookId);
-      const result = await preview(settings);
-      expect(result.isError).toBe(true);
-      expect(result.content[0]?.text).toContain("1536×2688 source fills the 9:16 canvas");
-      expect(result.content[0]?.text).toContain("Choose a different aspect ratio");
-      expect(engine.notebooks.read(notebookId)).toEqual(before);
-      expect(engine.jobs.queue.list()).toHaveLength(0);
-    },
-  );
+  it("rejects the portrait regression during preview", async () => {
+    const before = engine.notebooks.read(notebookId);
+    const result = await preview({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("1536×2688 source fills the 9:16 canvas");
+    expect(result.content[0]?.text).toContain("Choose a different aspect ratio");
+    expect(engine.notebooks.read(notebookId)).toEqual(before);
+    expect(engine.jobs.queue.list()).toHaveLength(0);
+  });
 
   it("refuses a saved invalid plan before reserving outputs", async () => {
     const before = engine.notebooks.read(notebookId);

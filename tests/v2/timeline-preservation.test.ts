@@ -41,7 +41,8 @@ describe('canonical track settings through compatibility edits', () => {
     await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
   })
 
-  it.each([{ muted: true }, { solo: true }, { enabled: false }])('preserves audio routing when an overlap needs another lane: %s', async (settings) => {
+  it('preserves audio routing when an overlap needs another lane', async () => {
+    const settings = { muted: true, solo: true, enabled: false }
     const original = engine.sequences.getPrimary()
     const track = original.tracks.find((item) => item.kind === 'audio')!
     expect((await engine.sequences.updateTrack(track.trackId, settings)).ok).toBe(true)

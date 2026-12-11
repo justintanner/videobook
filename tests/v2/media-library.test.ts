@@ -705,9 +705,11 @@ describe('media Library slots', () => {
     })
 
     const collected: string[] = []
+    const offsets: number[] = []
     let offset = 0
     let hasMore = true
     while (hasMore) {
+      offsets.push(offset)
       const page = await searchLibraryAssets(books, {
         kinds: ['image'],
         browseStatus: 'ready',
@@ -719,6 +721,7 @@ describe('media Library slots', () => {
       offset += page.assets.length
       if (page.assets.length === 0) break
     }
+    expect(offsets).toEqual([0, 10, 20])
     expect(new Set(collected).size).toBe(collected.length)
     expect([...collected].sort()).toEqual([...readyIds].sort())
 
@@ -752,40 +755,5 @@ describe('media Library slots', () => {
     })
     expect(queryReadyOnly.assets).toEqual([])
     expect(queryReadyOnly.page.total).toBe(0)
-  }, testBudget(120_000))
-
-  it('walks three All-books Ready pages using the Library Load more offset', async () => {
-    const created = await books.create('ready-pages')
-    expect(created.ok).toBe(true)
-    if (!created.ok) return
-    const managed = books.get(created.value.bookId)
-    expect(managed.ok).toBe(true)
-    if (!managed.ok) return
-    const catalog = await seedMixedStatusCatalog(managed.value.engine, {
-      ready: 201,
-      error: 0,
-      processing: 0,
-    })
-    const loaded: string[] = []
-    const offsets: number[] = []
-    let hasMore = true
-    while (hasMore) {
-      const offset = loaded.length
-      offsets.push(offset)
-      const page = await searchLibraryAssets(books, {
-        kinds: ['image'],
-        browseStatus: 'ready',
-        limit: 100,
-        offset,
-      })
-      loaded.push(...page.assets.map((asset) => asset.artifact_id))
-      hasMore = page.page.hasMore
-      if (page.assets.length === 0) break
-    }
-    expect(offsets).toEqual([0, 100, 200])
-    expect(offsets[2]).not.toBe(300)
-    expect(new Set(loaded).size).toBe(loaded.length)
-    expect(loaded).toHaveLength(catalog.ready.length)
-    expect([...loaded].sort()).toEqual([...catalog.ready].sort())
   }, testBudget(120_000))
 })

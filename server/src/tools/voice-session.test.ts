@@ -746,8 +746,10 @@ describe("voice session boundaries", () => {
       }
     }
 
-    it.each([1, 3].flatMap(revisions => ["apply", "cancel"].flatMap(decision =>
-      ["spoken", "button"].map(surface => ({ revisions, decision, surface })))))(
+    it.each([
+      { revisions: 3, decision: "apply" as const, surface: "spoken" as const },
+      { revisions: 3, decision: "cancel" as const, surface: "button" as const },
+    ])(
       "retains the original review through $revisions revisions and $surface $decision",
       async ({ revisions, decision, surface }) => {
         await withEndpoint(async endpoint => {

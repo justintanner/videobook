@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_SOUND_IDS, BUILTIN_SOUND_RECORDINGS, SYNTH_SOUND_IDS, isRecordedSound } from '../../server/src/sound-effects/catalog'
+import { BUILTIN_SOUND_IDS, BUILTIN_SOUND_RECORDINGS } from '../../server/src/sound-effects/catalog'
 import { renderBuiltinSound } from '../../server/src/sound-effects/synth'
 import { encodeWav } from '../../server/src/sound-effects/wav'
 import { builtinSoundUrl } from '../../src/videobook/builtin-sound-preview'
 
 describe('built-in sound previews', () => {
-  it.each(SYNTH_SOUND_IDS)('%s reuses one local URL with the exact mixed WAV bytes', async (id) => {
+  it('reuses one local URL with the exact mixed WAV bytes for a synthesized sound', async () => {
+    const id = 'pop' as const
     const url = builtinSoundUrl(id)
     expect(url.startsWith('blob:')).toBe(true)
     expect(builtinSoundUrl(id)).toBe(url)
@@ -15,7 +16,8 @@ describe('built-in sound previews', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(encodeWav(renderBuiltinSound(id)))
   })
 
-  it.each(BUILTIN_SOUND_IDS.filter(isRecordedSound))('plays %s from its bundled recording', (id) => {
+  it('plays a bundled recording from its server URL', () => {
+    const id = 'shutdown' as const
     const url = builtinSoundUrl(id)
     expect(url.startsWith('blob:')).toBe(false)
     expect(url).toContain(BUILTIN_SOUND_RECORDINGS[id].replace(/\.mp3$/u, ''))

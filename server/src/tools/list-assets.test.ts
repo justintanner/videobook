@@ -426,9 +426,11 @@ describe("list_assets tool", () => {
       expect(readyPage.status_counts).toEqual(unfiltered.status_counts);
 
       const readyIds: string[] = [];
+      const offsets: number[] = [];
       let offset = 0;
       let hasMore = true;
       while (hasMore) {
+        offsets.push(offset);
         const page = await parse({
           sort: "newest",
           limit: 10,
@@ -440,6 +442,7 @@ describe("list_assets tool", () => {
         offset += page.assets.length;
         if (page.assets.length === 0) break;
       }
+      expect(offsets).toEqual([0, 10, 20]);
       expect(new Set(readyIds).size).toBe(readyIds.length);
       expect([...readyIds].sort()).toEqual([...catalog.ready].sort());
       expect(offset).toBe(catalog.ready.length);
@@ -530,54 +533,4 @@ describe("list_assets tool", () => {
       await rm(root, { recursive: true, force: true, maxRetries: 3 });
     }
   });
-
-  it("walks three Ready pages using the Library Load more offset", async () => {
-    const { createEngineForTest, closeEngineForTest } = await import("../engine.js");
-    const { listAssetsDef } = await import("./list-assets.js");
-    const root = await mkdtemp(join(tmpdir(), "list-assets-ready-pages-"));
-    const engine = createEngineForTest(root);
-    try {
-      const bookId = engine.book.get().bookId;
-      const catalog = await seedMixedStatusCatalog(engine, {
-        ready: 201,
-        error: 0,
-        processing: 0,
-      });
-      const handler = listAssetsDef(engine).handler;
-      const parse = async (offset: number) => {
-        const result = await handler({
-          book_id: bookId,
-          sort: "newest",
-          limit: 100,
-          offset,
-          browse_status: "ready",
-        });
-        return JSON.parse(
-          (result.content as Array<{ type: string; text: string }>)[0]!.text,
-        ) as {
-          assets: Array<{ artifact_id: string; status: string }>;
-          page: { offset: number; hasMore: boolean; total: number };
-        };
-      };
-      const loaded: string[] = [];
-      const offsets: number[] = [];
-      let hasMore = true;
-      while (hasMore) {
-        const offset = loaded.length;
-        offsets.push(offset);
-        const page = await parse(offset);
-        loaded.push(...page.assets.map((asset) => asset.artifact_id));
-        hasMore = page.page.hasMore;
-        if (page.assets.length === 0) break;
-      }
-      expect(offsets).toEqual([0, 100, 200]);
-      expect(offsets[2]).not.toBe(300);
-      expect(new Set(loaded).size).toBe(loaded.length);
-      expect(loaded).toHaveLength(catalog.ready.length);
-      expect([...loaded].sort()).toEqual([...catalog.ready].sort());
-    } finally {
-      closeEngineForTest(root, engine);
-      await rm(root, { recursive: true, force: true, maxRetries: 3 });
-    }
-  }, testBudget(120_000));
 });

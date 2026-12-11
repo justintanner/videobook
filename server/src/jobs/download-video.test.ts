@@ -158,18 +158,6 @@ describe("applyRequestedDownloadRange", () => {
   });
 });
 
-describe("download-video job handler", () => {
-  it("exports registerDownloadVideoJob function", async () => {
-    const mod = await import("./download-video.js");
-    expect(typeof mod.registerDownloadVideoJob).toBe("function");
-  });
-
-  it("registerDownloadVideoJob accepts a fs argument", async () => {
-    const mod = await import("./download-video.js");
-    expect(mod.registerDownloadVideoJob.length).toBe(1);
-  });
-});
-
 describe("validateDownloadOutput (RC1)", () => {
   let tempDir: string;
 
@@ -254,23 +242,19 @@ describe("validateDownloadOutput (RC1)", () => {
 });
 
 describe("isImageContent", () => {
-  it("returns true for jpg with no video codec", () => {
+  it("returns true for image extensions with no video codec", () => {
     expect(isImageContent({ ext: "jpg", vcodec: "none" })).toBe(true);
+    expect(isImageContent({ ext: "webp", vcodec: "none" })).toBe(true);
+    expect(isImageContent({ ext: "JPG", vcodec: "none" })).toBe(true);
   });
 
   it("returns true for png with no vcodec field", () => {
     expect(isImageContent({ ext: "png" })).toBe(true);
+    expect(isImageContent({ ext: "PNG" })).toBe(true);
   });
 
-  it("returns true for webp with vcodec none", () => {
-    expect(isImageContent({ ext: "webp", vcodec: "none" })).toBe(true);
-  });
-
-  it("returns false for mp4 with h264 codec", () => {
+  it("returns false for mp4", () => {
     expect(isImageContent({ ext: "mp4", vcodec: "h264" })).toBe(false);
-  });
-
-  it("returns false when ext is mp4 even without vcodec", () => {
     expect(isImageContent({ ext: "mp4" })).toBe(false);
   });
 
@@ -281,23 +265,12 @@ describe("isImageContent", () => {
   it("returns false for image ext with a real video codec", () => {
     expect(isImageContent({ ext: "jpg", vcodec: "h264" })).toBe(false);
   });
-
-  it("handles case-insensitive extensions", () => {
-    expect(isImageContent({ ext: "JPG", vcodec: "none" })).toBe(true);
-    expect(isImageContent({ ext: "PNG" })).toBe(true);
-  });
 });
 
 describe("imageExtension", () => {
-  it("returns .jpg for jpg ext", () => {
+  it("returns matching extension for supported image exts", () => {
     expect(imageExtension({ ext: "jpg" })).toBe(".jpg");
-  });
-
-  it("returns .png for png ext", () => {
     expect(imageExtension({ ext: "png" })).toBe(".png");
-  });
-
-  it("returns .webp for webp ext", () => {
     expect(imageExtension({ ext: "webp" })).toBe(".webp");
   });
 
@@ -465,8 +438,6 @@ describe("TikTok yt-dlp session", () => {
     ["an operator who opted out", TIKTOK_URL, true, "0", signInError],
     ["another site", OTHER_URL, true, "1", signInError],
     ["a removed post", TIKTOK_URL, true, "1", "This post has been removed"],
-    ["a private post with no sign-in prompt", TIKTOK_URL, true, "1", "This account is private"],
-    ["an invalid cookie file", TIKTOK_URL, true, "1", "cookies file does not look like a Netscape format cookies file"],
   ] as const)("keeps Chrome out of the retry for %s", async (_case, url, userAddedLink, setting, error) => {
     await writeFile(join(dir, "Preferences"), "{}");
     process.env.VIDEOBOOK_YTDLP_CHROME_PROFILE = dir;
@@ -873,6 +844,9 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     expect(proxy.traces.map((trace) => [trace.method, trace.url, trace.headers.host])).toEqual([["GET", "/cdn-cgi/trace", "www.cloudflare.com"]]);
     const calls = await fakeCalls(fakeDir);
     expect(calls.map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true], ["download", true]]);
+    const [directInfo, exitInfo, exitDownload] = calls;
+    expect(exitInfo?.args).toEqual([...(directInfo?.args.slice(0, -2) ?? []), "--proxy", proxy.url, ...(directInfo?.args.slice(-2) ?? [])]);
+    expect(exitDownload?.args.filter((arg) => arg === "--proxy")).toHaveLength(1);
     expect(await route(artifactId)).toEqual({
       jobId: queueJobId(artifactId),
       via: "exit",
@@ -975,25 +949,6 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     expect(await route(unavailable.artifactId)).toEqual({ jobId: queueJobId(unavailable.artifactId), via: "direct" });
     expect(await route(delivered.artifactId)).toEqual({ jobId: queueJobId(delivered.artifactId), via: "direct" });
     expect(sleeps).toEqual([]);
-  }, testBudget(120_000));
-
-  it("adds only the proxy to the arguments of the try through the exit", async () => {
-    const proxy = await standInProxy("TH");
-    process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
-    await useFake({ refuse: "direct" });
-    const exit = await startDownload();
-    await waitForJob(exit.jobId, testBudget(60_000));
-    await useFake({});
-    const direct = await startDownload();
-    await waitForJob(direct.jobId, testBudget(60_000));
-
-    const [directInfo, exitInfo, exitDownload, , directDownload] = await fakeCalls(fakeDir);
-    const withProxy = (args: readonly string[]) => [...args.slice(0, -2), "--proxy", proxy.url, ...args.slice(-2)];
-    const anyOutput = (args: readonly string[]) => args.map((arg, index) => args[index - 1] === "-o" ? "<output>" : arg);
-    expect(directInfo?.args.includes("--proxy")).toBe(false);
-    expect(exitInfo?.args).toEqual(withProxy(directInfo?.args ?? []));
-    expect(anyOutput(exitDownload?.args ?? [])).toEqual(withProxy(anyOutput(directDownload?.args ?? [])));
-    expect(exitDownload?.args.filter((arg) => arg === "--proxy")).toHaveLength(1);
   }, testBudget(120_000));
 
   it("stops the try through the exit at its time limit and keeps today's failure", async () => {

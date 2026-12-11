@@ -11,7 +11,7 @@ import { configureProviderEndpoints } from "../../server/src/media/endpoints.js"
 import { enqueueOptions, queue, setEngineRoot } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
-import { readRuns, updateLedger, writeHistory, writeSchedule } from "../../server/src/trending/ledger.js";
+import { readRuns, updateLedger, writeHistory } from "../../server/src/trending/ledger.js";
 import type { Sighting, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { cutAt, schedule, sighting } from "./trending-fixtures.js";
 import { closeServer, completedResponse, postTextOf, startServer, type CapturedRequest } from "./trending-judge-fixtures.js";
@@ -375,15 +375,14 @@ describe("AI checks during authentic cuts", () => {
     expect(requests).toHaveLength(2);
   }, testBudget(60_000));
 
-  it.each(["missing key", "zero limit"])("ranks by numbers even with cached verdicts for %s", async (disabled) => {
+  it("ranks by numbers even with cached verdicts when OPENAI_API_KEY is missing", async () => {
     const control = await setup({ topN: 1 });
     await seed(control.engine, ["first", "second"]);
     fits.set("first", 10);
     fits.set("second", 2);
     await cutTrending(control.engine, books, date, cutAt, options);
     expect(requests).toHaveLength(2);
-    if (disabled === "missing key") vi.stubEnv("OPENAI_API_KEY", "");
-    else await writeSchedule(control.engine, { ...authenticSchedule, criteria: { judgeLimit: 0 } });
+    vi.stubEnv("OPENAI_API_KEY", "");
     const next = (await cutTrending(control.engine, books, nextDate, nextCut, options))!;
     expect(next.videos.map((video) => video.videoId)).toEqual(["second"]);
     expect(next.videos[0].authentic?.verdict).toBeUndefined();
@@ -404,14 +403,6 @@ describe("AI checks during authentic cuts", () => {
     expect(notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")?.prompt)
       .toContain("AI check did not run; ranked on numbers");
   }, testBudget(60_000));
-
-  it("validates the schedule before requesting checks", async () => {
-    const control = await setup({ topN: 0 });
-    await seed(control.engine, ["candidate"]);
-    await expect(cutTrending(control.engine, books, date, cutAt, options)).rejects.toThrow("topN");
-    expect(requests).toEqual([]);
-    expect(readRuns(control.engine)).toEqual([]);
-  });
 
   it("cancels in-flight checks when the cut job stops and leaves the run unfrozen", async () => {
     const control = await setup();

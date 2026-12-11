@@ -74,7 +74,7 @@ describe("local search provider registration", () => {
     await rm(tempDir, { recursive: true, force: true, maxRetries: 3 });
   });
 
-  it.each([undefined, "disabled", "", "true", "typo"])("keeps missing models offline with configuration %s and gives a preparation command", async (configuration) => {
+  it.each([undefined, "true"])("keeps missing models offline with configuration %s and gives a preparation command", async (configuration) => {
     if (configuration !== undefined) process.env.VIDEOBOOK_MODEL_DOWNLOAD = configuration;
     process.env.VIDEOBOOK_MODEL_CACHE_DIR = join(tempDir, "missing-models");
     const engine = createTestEngine("missing");

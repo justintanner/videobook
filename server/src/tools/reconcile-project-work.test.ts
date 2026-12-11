@@ -104,23 +104,6 @@ describe("list_assets tool", () => {
     await rm(tempDir, { recursive: true, force: true, maxRetries: 3 });
   });
 
-  it("new book returns no artifacts", async () => {
-    const slug = "list-empty";
-    await client.callTool({
-      name: "create_project",
-      arguments: { book_id: slug },
-    });
-
-    const result = await client.callTool({
-      name: "list_assets",
-      arguments: { book_id: slug },
-    });
-    expect(result.isError).toBeFalsy();
-    const content = result.content as Array<{ type: string; text: string }>;
-    const data = JSON.parse(content[0].text);
-    expect(data.assets).toEqual([]);
-  });
-
   it("lists assets after upload", async () => {
     const slug = "list-populated";
     await client.callTool({
@@ -191,19 +174,6 @@ describe("buildAssetList", () => {
     expect(assets[0]).toHaveProperty("height");
   });
 
-  it("finds mp4 video as primary media file", async () => {
-    const { buildAssetList } = await import("./reconcile-project-work.js");
-    const createResult = await fs.artifacts.create("vid", "video-test");
-    if (!createResult.ok) throw new Error(createResult.error.message);
-    const assetDir = createResult.value.path;
-
-    await writeNativeFile(fs, join(assetDir, "original.mp4"), "fake-video-data");
-
-    const assets = await buildAssetList(fs, fs.book.get().bookId);
-    expect(assets.length).toBe(1);
-    expect(assets[0].media_url).toContain("original.mp4");
-  });
-
   it("defers waveform extraction to a background job instead of blocking", async () => {
     const { buildAssetList } = await import("./reconcile-project-work.js");
     const createResult = await fs.artifacts.create("vid", "wf-defer");
@@ -211,7 +181,10 @@ describe("buildAssetList", () => {
     await writeNativeFile(fs, join(createResult.value.path, "original.mp4"), "fake-video-data");
 
     const assets = await buildAssetList(fs, fs.book.get().bookId);
-    // An uncached video does NOT run ffmpeg inline — waveform is deferred.
+    expect(assets).toHaveLength(1);
+    expect(assets[0].media_url).toContain("original.mp4");
+    expect(assets[0].thumbnail_url).toBeNull();
+    expect(assets[0].status).toBe("processing");
     expect(assets[0].waveform).toBeNull();
 
     // ...and a single extract_waveform job is enqueued. The enqueue is
@@ -235,6 +208,9 @@ describe("buildAssetList", () => {
     await writeNativeFile(fs, join(createResult.value.path, "original.m4a"), "fake-audio-data");
 
     const assets = await buildAssetList(fs, fs.book.get().bookId);
+    expect(assets).toHaveLength(1);
+    expect(assets[0].media_url).toContain("original.m4a");
+    expect(assets[0].status).toBe("ready");
     expect(assets[0].waveform).toBeNull();
 
     let wfJobs: Awaited<ReturnType<typeof fs.jobs.queue.list>> = [];
@@ -260,36 +236,6 @@ describe("buildAssetList", () => {
     const assets = await buildAssetList(fs, fs.book.get().bookId);
     expect(assets.length).toBe(1);
     expect(assets[0].media_url).toContain("original.png");
-  });
-
-  it("finds audio as primary media file", async () => {
-    const { buildAssetList } = await import("./reconcile-project-work.js");
-    const createResult = await fs.artifacts.create("aud", "audio-test");
-    if (!createResult.ok) throw new Error(createResult.error.message);
-    const assetDir = createResult.value.path;
-
-    await writeNativeFile(fs, join(assetDir, "original.mp3"), "fake-audio-data");
-
-    const assets = await buildAssetList(fs, fs.book.get().bookId);
-    expect(assets.length).toBe(1);
-    expect(assets[0].media_url).toContain("original.mp3");
-  });
-
-  it("finds m4a audio as primary media file", async () => {
-    const { buildAssetList } = await import("./reconcile-project-work.js");
-    const createResult = await fs.artifacts.create("aud", "m4a-audio-test");
-    if (!createResult.ok) throw new Error(createResult.error.message);
-
-    await writeNativeFile(
-      fs,
-      join(createResult.value.path, "original.m4a"),
-      "fake-m4a-data",
-    );
-
-    const assets = await buildAssetList(fs, fs.book.get().bookId);
-    expect(assets).toHaveLength(1);
-    expect(assets[0].media_url).toContain("original.m4a");
-    expect(assets[0].status).toBe("ready");
   });
 
   it("measures a missing audio duration in a background job instead of probing inline", async () => {
@@ -368,32 +314,6 @@ describe("buildAssetList", () => {
     const assets = await buildAssetList(fs, fs.book.get().bookId);
     expect(assets.length).toBe(1);
     expect(assets[0].thumbnail_url).toContain("original.jpg");
-  });
-
-  it("returns null thumbnail for video without frame files", async () => {
-    const { buildAssetList } = await import("./reconcile-project-work.js");
-    const createResult = await fs.artifacts.create("vid", "no-thumb");
-    if (!createResult.ok) throw new Error(createResult.error.message);
-    const assetDir = createResult.value.path;
-
-    await writeNativeFile(fs, join(assetDir, "original.mp4"), "fake-video-data");
-
-    const assets = await buildAssetList(fs, fs.book.get().bookId);
-    expect(assets.length).toBe(1);
-    expect(assets[0].thumbnail_url).toBeNull();
-  });
-
-  it("shows status processing for fresh video without original metadata", async () => {
-    const { buildAssetList } = await import("./reconcile-project-work.js");
-    const createResult = await fs.artifacts.create("vid", "fresh-test");
-    if (!createResult.ok) throw new Error(createResult.error.message);
-    const assetDir = createResult.value.path;
-
-    await writeNativeFile(fs, join(assetDir, "original.mp4"), "fake-video-data");
-
-    const assets = await buildAssetList(fs, fs.book.get().bookId);
-    expect(assets.length).toBe(1);
-    expect(assets[0].status).toBe("processing");
   });
 
   it("shows status ready for processed video without analysis (analysis is lazy)", async () => {

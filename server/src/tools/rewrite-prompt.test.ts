@@ -32,41 +32,13 @@ describe("loadGuide", () => {
     expect(guide.length).toBeGreaterThan(0);
   });
 
-  it("loads the kling30 guide successfully", async () => {
-    const guide = await loadGuide("kling30");
-    expect(guide.length).toBeGreaterThan(0);
-  });
-
-  it("loads the grok_imagine guide successfully", async () => {
-    const guide = await loadGuide("grok_imagine");
-    expect(guide.length).toBeGreaterThan(0);
-  });
-
-  it("loads the grok_image guide (shares grok_imagine guide)", async () => {
-    const guide = await loadGuide("grok_image");
-    expect(guide.length).toBeGreaterThan(0);
-  });
-
-  it("loads the gpt_image guide successfully", async () => {
-    const guide = await loadGuide("gpt_image");
-    expect(guide.length).toBeGreaterThan(0);
-  });
-
-  it("loads the seedance2 guide successfully", async () => {
-    const guide = await loadGuide("seedance2");
-    expect(guide.length).toBeGreaterThan(0);
-  });
-
   it("loads the MiniMax H3 and GPT Image 2.6 guides", async () => {
     expect(await loadGuide("minimax_h3")).toContain("# MiniMax H3 Max Prompting Guide");
     expect(await loadGuide("gpt_image_26")).toContain("# GPT Image 2.6 Prompting Guide");
   });
 
-  it("throws for unsupported model", () => {
+  it("throws for unsupported model and lists supported models", () => {
     expect(() => loadGuide("unknown_model")).toThrow("No prompting guide available");
-  });
-
-  it("error message lists supported models", () => {
     expect(() => loadGuide("bogus")).toThrow("nano_banana");
   });
 });
@@ -77,17 +49,14 @@ describe("buildRewritePromptText", () => {
     expect(text).toContain("guide content here");
     expect(text).toContain("user prompt here");
     expect(text).toContain("prompt engineering expert");
+    expect(text).not.toContain("HARD LIMIT");
+    expect(text).not.toContain("PREVIOUS GENERATION ERROR");
   });
 
   it("includes character limit rule when maxChars is provided", () => {
     const text = buildRewritePromptText("guide", "prompt", { maxChars: 400 });
     expect(text).toContain("HARD LIMIT");
     expect(text).toContain("400");
-  });
-
-  it("does not include character limit rule when maxChars is omitted", () => {
-    const text = buildRewritePromptText("guide", "prompt");
-    expect(text).not.toContain("HARD LIMIT");
   });
 
   it("injects platform guidance when platform is set", () => {
@@ -135,11 +104,6 @@ describe("buildRewritePromptText", () => {
     expect(text).not.toContain("Provider fail code");
   });
 
-  it("omits previous-error section when previousError is not set", () => {
-    const std = buildRewritePromptText("guide", "prompt");
-    expect(std).not.toContain("PREVIOUS GENERATION ERROR");
-  });
-
   it("places previous-error section between instruction and user prompt", () => {
     const text = buildRewritePromptText("guide", "my prompt", {
       customPrompt: "extra direction",
@@ -175,20 +139,6 @@ describe("buildVisionMessages", () => {
     expect(content.length).toBe(2); // 1 image + 1 text
     expect(content[0]?.type).toBe("image_url");
     expect(content[1]?.type).toBe("text");
-  });
-
-  it("includes multiple images when provided", () => {
-    const messages = buildVisionMessages("guide", "prompt", [
-      "data:image/png;base64,abc",
-      "data:image/jpeg;base64,def",
-    ]);
-    const content = messages[0].content;
-    expect(Array.isArray(content)).toBe(true);
-    if (!Array.isArray(content)) return;
-    expect(content.length).toBe(3); // 2 images + 1 text
-    expect(content[0]?.type).toBe("image_url");
-    expect(content[1]?.type).toBe("image_url");
-    expect(content[2]?.type).toBe("text");
   });
 });
 

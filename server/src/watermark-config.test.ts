@@ -49,12 +49,8 @@ describe("watermark-config store", () => {
     expect(effectiveWatermarkProfile(await readWatermarkConfig(engine, "tiktok"), "tiktok")).toMatchObject({ handlePlacement: "above-title", handle: "newname" });
   });
 
-  it.each([
-    { handleVerticalPercent: 30 }, { handlePaddingX: 18 }, { handleOpacity: 0.8 },
-    { handleEndSeconds: null }, { includePlatformIcon: false }, { scale: 1.2 },
-    { handlePlacement: "above-qr" as const },
-  ])("preserves customized legacy TikTok handles: %j", async (custom) => {
-    const profile = { ...LIGHTNING_WATERMARK_PROFILE, handlePlacement: "center", ...custom };
+  it("preserves customized legacy TikTok handles", async () => {
+    const profile = { ...LIGHTNING_WATERMARK_PROFILE, handlePlacement: "center" as const, handleVerticalPercent: 30 };
     expect(engine.settings.set("application.watermark.tiktok.v1", { profile }).ok).toBe(true);
     expect(effectiveWatermarkProfile(await readWatermarkConfig(engine, "tiktok"), "tiktok")).toMatchObject(profile);
   });

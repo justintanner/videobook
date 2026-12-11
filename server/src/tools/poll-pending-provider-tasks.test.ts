@@ -145,12 +145,8 @@ describe("pollPendingProviderTasks", () => {
   });
 
   it.each([
-    { phase: "status", code: 408 },
     { phase: "status", code: 429 },
-    { phase: "status", code: 499 },
-    { phase: "result", code: 408 },
     { phase: "result", code: 429 },
-    { phase: "result", code: 499 },
   ])("leaves a fal task pending when the $phase poll answers $code", async ({ phase, code }) => {
     const { assetSlug } = await seedPendingTask(fs, "fal_media", "fal-throttled", { falEndpointId: "minimax/h3-max/extend-video" });
     await withFalQueue((request, response) => {

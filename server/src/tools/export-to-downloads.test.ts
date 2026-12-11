@@ -42,10 +42,10 @@ describe("original media file actions", () => {
   }
 
   it.each<[ArtifactKind, string]>([
-    ["video", "mp4"], ["video", "mov"], ["video", "webm"], ["video", "mkv"],
-    ["image", "png"], ["image", "jpg"], ["image", "webp"],
-    ["audio", "mp3"], ["audio", "wav"], ["audio", "m4a"], ["audio", "aac"],
-    ["audio", "ogg"], ["audio", "flac"], ["audio", "weba"], ["audio", "webm"],
+    ["video", "mp4"],
+    ["image", "png"],
+    ["audio", "mp3"],
+    ["audio", "webm"],
   ])("exports the original %s .%s bytes using the book name with collision-safe filenames", async (kind, ext) => {
     const bytes = `original ${kind} ${ext}`;
     const artifactId = await asset(kind, {

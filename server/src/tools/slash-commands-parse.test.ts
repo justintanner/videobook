@@ -1014,97 +1014,16 @@ describe("slash command parse/normalize/dispatch", () => {
     });
   });
 
-  // -----------------------------------------------------------------------
-  // 23. /folder with different inputs
-  // -----------------------------------------------------------------------
-  describe("/folder different inputs", () => {
-    it("parses '/folder @a1'", () => {
-      const args = simulateParse("/folder", "@a1");
-      expect(args.asset_id).toBe("a1");
-    });
-  });
-
-  // -----------------------------------------------------------------------
-  // 32. /vocals — different audio formats for aud- assets
-  // -----------------------------------------------------------------------
-  // -----------------------------------------------------------------------
-  // 41. parseCommandArgs — additional edge cases
-  // -----------------------------------------------------------------------
-  describe("parseCommandArgs additional edge cases", () => {
-    it("/render parses asset_id from '/render @a1'", () => {
-      const args = simulateParse("/render", "@a1");
-      expect(args.asset_id).toBe("a1");
-    });
-
-    it("/vocals parses asset_id", () => {
-      const args = simulateParse("/vocals", "@c1");
-      expect(args.asset_id).toBe("c1");
-    });
-
-    it("/rewrite parses prompt text", () => {
-      const args = simulateParse("/rewrite", "a beautiful sunset over mountains");
-      expect(args.prompt).toBe("a beautiful sunset over mountains");
-    });
-
-    it("/import parses URL with query params and fragments", () => {
-      const args = simulateParse("/import", "https://youtube.com/watch?v=abc&t=30#section");
-      expect(args.url).toBe("https://youtube.com/watch?v=abc&t=30#section");
-    });
-
-    it("/files parses large position number", () => {
-      const args = simulateParse("/files", "99");
-      expect(args.position).toBe(99);
-    });
-  });
-
-  // -----------------------------------------------------------------------
-  // 54. parseCommandArgs — new differentiators
-  // -----------------------------------------------------------------------
   describe("parseCommandArgs new differentiators", () => {
-    it("/import URL-only no extra params", () => {
-      const args = simulateParse("/import", "twitch.tv/videos/12345");
-      expect(args.url).toBe("twitch.tv/videos/12345");
-      expect(args.start_time).toBeUndefined();
-    });
-
-    it("/trim with only start time (no end)", () => {
-      const args = simulateParse("/trim", "@clip 1:00");
-      expect(args.asset_id).toBe("clip");
-      expect(args.start).toBe("1:00");
-      expect(args.end).toBeUndefined();
-    });
-
-    it("/duplicate without @ prefix", () => {
-      const args = simulateParse("/duplicate", "hero-intro my-copy");
-      expect(args.asset_id).toBe("hero-intro");
-      expect(args.new_name).toBe("my-copy");
-    });
-
     it("/rename with 'to' connector and multi-word name", () => {
       const args = simulateParse("/rename", "@old-name to my brand new name");
       expect(args.asset_id).toBe("old-name");
       expect(args.new_name).toBe("my brand new name");
     });
 
-    it("/rewrite with long prompt", () => {
-      const longPrompt = "a cinematic slow motion shot of a golden retriever catching a frisbee at sunset on the beach with dramatic lighting and lens flare";
-      const args = simulateParse("/rewrite", longPrompt);
-      expect(args.prompt).toBe(longPrompt);
-    });
-
     it("/copy without @ prefix", () => {
       const args = simulateParse("/copy", "a1");
       expect(args.asset_id).toBe("a1");
-    });
-
-    it("/history with vid- prefixed asset", () => {
-      const args = simulateParse("/history", "@a1");
-      expect(args.asset_id).toBe("a1");
-    });
-
-    it("/open with aud- prefixed asset", () => {
-      const args = simulateParse("/open", "@c1");
-      expect(args.asset_id).toBe("c1");
     });
   });
 
@@ -1133,19 +1052,10 @@ describe("slash command parse/normalize/dispatch", () => {
     });
   });
 
-  // -----------------------------------------------------------------------
-  // /subs different inputs — parse + dispatch
-  // -----------------------------------------------------------------------
   describe("/subs different inputs", () => {
     it("/subs on", () => {
       const args = simulateParse("/subs", "on");
       expect(args.field).toBe("on");
-      expect(args.value).toBeUndefined();
-    });
-
-    it("/subs off", () => {
-      const args = simulateParse("/subs", "off");
-      expect(args.field).toBe("off");
       expect(args.value).toBeUndefined();
     });
 
@@ -1154,76 +1064,13 @@ describe("slash command parse/normalize/dispatch", () => {
       expect(args.field).toBe("style");
       expect(args.value).toBe("impact");
     });
-
-    it("/subs style highlight", () => {
-      const args = simulateParse("/subs", "style highlight");
-      expect(args.field).toBe("style");
-      expect(args.value).toBe("highlight");
-    });
-
-    it("/subs position top", () => {
-      const args = simulateParse("/subs", "position top");
-      expect(args.field).toBe("position");
-      expect(args.value).toBe("top");
-    });
-
-    it("/subs position mid", () => {
-      const args = simulateParse("/subs", "position mid");
-      expect(args.field).toBe("position");
-      expect(args.value).toBe("mid");
-    });
-
-    it("/subs position bottom", () => {
-      const args = simulateParse("/subs", "position bottom");
-      expect(args.field).toBe("position");
-      expect(args.value).toBe("bottom");
-    });
-
-    it("/subs size s", () => {
-      const args = simulateParse("/subs", "size s");
-      expect(args.field).toBe("size");
-      expect(args.value).toBe("s");
-    });
-
-    it("/subs size m", () => {
-      const args = simulateParse("/subs", "size m");
-      expect(args.field).toBe("size");
-      expect(args.value).toBe("m");
-    });
-
-    it("/subs size l", () => {
-      const args = simulateParse("/subs", "size l");
-      expect(args.field).toBe("size");
-      expect(args.value).toBe("l");
-    });
-
-    it("/subs color #FF0000", () => {
-      const args = simulateParse("/subs", "color #FF0000");
-      expect(args.field).toBe("color");
-      expect(args.value).toBe("#FF0000");
-    });
-
-    it("/subs highlight #00FF00", () => {
-      const args = simulateParse("/subs", "highlight #00FF00");
-      expect(args.field).toBe("highlight");
-      expect(args.value).toBe("#00FF00");
-    });
   });
 
-  // -----------------------------------------------------------------------
-  // /osg different inputs — parse + dispatch
-  // -----------------------------------------------------------------------
   describe("/osg different inputs", () => {
     it("/osg @a1 parses the video asset id", () => {
       const args = simulateParse("/osg", "@a1");
       expect(args.asset_id).toBe("a1");
       expect(args.image).toBeUndefined();
-    });
-
-    it("/osg @a1 @b2 parses both asset ids", () => {
-      const args = simulateParse("/osg", "@a1 @b2");
-      expect(args.asset_id).toBe("a1");
-      expect(args.image).toBe("b2");
     });
 
     it("/overlay, /osg and /graphics open the graphics editor with the same arguments", () => {

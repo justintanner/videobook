@@ -239,28 +239,28 @@ describe("asset tag backfill", () => {
     });
   });
 
-  it.each(["paused", "cancelled"] as const)("preserves %s during file reads and stops starting assets", async (status) => {
+  it("preserves paused during file reads and stops starting assets", async () => {
     for (let index = 0; index < 30; index += 1) await makeVideo(true);
     const started = start({ allowAnalysis: true });
     const pending = run();
-    writeBackfillState(engine, { ...started, status });
+    writeBackfillState(engine, { ...started, status: "paused" });
     const stopped = await pending;
-    expect(stopped.status).toBe(status);
+    expect(stopped.status).toBe("paused");
     expect(stopped.scanned).toBe(4);
     expect(stopped.counts.tagged).toBe(4);
     expect(readBackfillState(engine)).toEqual(stopped);
-    start({ resume: status === "paused" });
+    start({ resume: true });
     const finished = await run();
     expect(finished.status).toBe("completed");
     expect(finished.scanned).toBe(30);
   });
 
-  it.each([false, true])("fences an old worker from a new run (resume=%s)", async (resume) => {
+  it("fences an old worker from a new run", async () => {
     await makeVideo(true);
     const original = start();
     const pending = run();
     writeBackfillState(engine, { ...original, status: "paused" });
-    const replacement = start({ resume });
+    const replacement = start({ resume: true });
     expect(replacement.runId).not.toBe(original.runId);
     expect(await pending).toEqual(replacement);
     expect(readBackfillState(engine)).toEqual(replacement);

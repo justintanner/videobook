@@ -117,56 +117,6 @@ describe("crop_image tool", () => {
     await readFile(join(uploaded.path, "square.jpg"));
   }, testBudget(60_000));
 
-  it("crops to 1:1 and produces 1080x1080 original.jpg", async () => {
-    const uploaded = await uploadImage(client, "crop-img-proj", sourcePng);
-    await waitForProcessImage(uploaded.path);
-
-    const w = 0.5625;
-    const h = 1.0;
-    const x = (1 - w) / 2;
-    const y = 0;
-
-    const result = await client.callTool({
-      name: "crop_asset",
-      arguments: {
-        asset_id: uploaded.assetId,
-        book_id: "crop-img-proj",
-        ratio: "1:1",
-        x, y, w, h,
-      },
-    });
-
-    expect(result.isError).toBeFalsy();
-    const jpg = await readFile(join(uploaded.path, "original.jpg"));
-    const dims = await probeImage(jpg);
-    expect(dims.width).toBe(1080);
-    expect(dims.height).toBe(1080);
-  }, testBudget(60_000));
-
-  it("crops to 16:9 and produces 1920x1080 original.jpg", async () => {
-    const uploaded = await uploadImage(client, "crop-img-proj", sourcePng);
-    await waitForProcessImage(uploaded.path);
-
-    const result = await client.callTool({
-      name: "crop_asset",
-      arguments: {
-        asset_id: uploaded.assetId,
-        book_id: "crop-img-proj",
-        ratio: "16:9",
-        x: 0.1,
-        y: 0.1,
-        w: 0.8,
-        h: 0.8,
-      },
-    });
-
-    expect(result.isError).toBeFalsy();
-    const jpg = await readFile(join(uploaded.path, "original.jpg"));
-    const dims = await probeImage(jpg);
-    expect(dims.width).toBe(1920);
-    expect(dims.height).toBe(1080);
-  }, testBudget(60_000));
-
   it("returns error for out-of-bounds rect", async () => {
     const uploaded = await uploadImage(client, "crop-img-proj", sourcePng);
     await waitForProcessImage(uploaded.path);

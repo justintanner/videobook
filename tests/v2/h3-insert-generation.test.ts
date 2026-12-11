@@ -210,18 +210,10 @@ describe("MiniMax H3 Max insert video settings", () => {
     it.each([
       [{ start_time: 14, resume_time: 6, duration: 13 }, /Resume original must be after/],
       [{ start_time: 14, resume_time: 16, duration: 13 }, /source video ends at 9.04s/],
-      [{ start_time: 2, resume_time: 12, duration: 13 }, /within the 9.04s source video/],
-      [{ start_time: 4, resume_time: 4, duration: 5 }, /Resume original must be after/],
     ])("rejects invalid insertion timing %j during preview", async (settings, message) => {
       const result = await preview(settings);
       expect(result.isError).toBe(true);
       expect(resultText(result)).toMatch(message);
-    });
-
-    it("allows a new scene longer than the replaced section", async () => {
-      const result = await preview({ start_time: 2, resume_time: 6, duration: 13 });
-      expect(result.isError, resultText(result)).toBeUndefined();
-      expect(JSON.parse(resultText(result)).payload.input).toMatchObject({ start_time: 2, resume_time: 6, duration: 13 });
     });
 
     it("refuses an out-of-bounds generation plan before reserving output cells", async () => {

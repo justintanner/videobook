@@ -132,16 +132,6 @@ describe('asset tag lifecycle', () => {
     })
   }
 
-  it('tags an asset that was never placed on a timeline', async () => {
-    const assetId = await makeAsset('video', 'original.mp4', 'a', KITCHEN_ANALYSIS)
-    // No notebook, no cell, no slot: the asset exists only in the Library.
-    expect(engine.notebooks.list().every((notebook) =>
-      notebook.cells.every((cell) => cell.outputArtifactId !== assetId))).toBe(true)
-
-    expect((await tag(assetId)).outcome).toBe('tagged')
-    expect(tagsOf(assetId)).toContain('places/kitchen')
-  })
-
   it('deduplicates a case and accent variant of a tag someone already added', async () => {
     const assetId = await makeAsset('video', 'original.mp4', 'a')
     await invoke('edit_asset_tag', {
@@ -164,7 +154,10 @@ describe('asset tag lifecycle', () => {
 
   it('keeps a dismissal through forced re-analysis and keeps manual tags too', async () => {
     const assetId = await makeAsset('video', 'original.mp4', 'a', KITCHEN_ANALYSIS)
+    expect(engine.notebooks.list().every((notebook) =>
+      notebook.cells.every((cell) => cell.outputArtifactId !== assetId))).toBe(true)
     expect((await tag(assetId)).outcome).toBe('tagged')
+    const indexJobsBefore = engine.jobs.queue.list({ type: 'semantic_index' }).length
     await invoke('edit_asset_tag', {
       op: 'add',
       asset_id: assetId,
@@ -177,6 +170,7 @@ describe('asset tag lifecycle', () => {
       facet: 'places',
       label: 'kitchen',
     })
+    expect(engine.jobs.queue.list({ type: 'semantic_index' }).length).toBe(indexJobsBefore)
 
     expect((await tag(assetId, true)).outcome).toBe('tagged')
     expect(tagsOf(assetId)).not.toContain('places/kitchen')
@@ -258,29 +252,6 @@ describe('asset tag lifecycle', () => {
       label: 'By hand',
     }))
     expect((manual.tags as { effective: unknown[] }).effective).toHaveLength(1)
-  })
-
-  it('does not queue index work for a tag edit', async () => {
-    const assetId = await makeAsset('video', 'original.mp4', 'a', KITCHEN_ANALYSIS)
-    await tag(assetId)
-    const before = engine.jobs.queue.list({ type: 'semantic_index' }).length
-
-    await invoke('edit_asset_tag', {
-      op: 'add',
-      asset_id: assetId,
-      facet: 'custom',
-      label: 'Keeper',
-    })
-    await invoke('edit_asset_tag', {
-      op: 'remove',
-      asset_id: assetId,
-      facet: 'custom',
-      label: 'Keeper',
-    })
-
-    // Editing a tag changes text, not pixels: rebuilding visual or audio
-    // embeddings for it would be pure waste.
-    expect(engine.jobs.queue.list({ type: 'semantic_index' }).length).toBe(before)
   })
 
   it('keeps a copy independent of the asset it came from', async () => {

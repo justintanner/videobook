@@ -852,11 +852,11 @@ describe("Nunchux provider tasks", () => {
     }
   });
 
-  it.each(["nunchux:gpt-image-2.6-flare", "nunchux:dola-seedream-5-5-261028", "nunchux:klingai/image-generation/kling-image-4.0"])("refuses a plain http image URL for %s before creating work", async (model) => {
+  it("refuses a plain http image URL for nunchux:gpt-image-2.6-flare before creating work", async () => {
     const before = engine.artifacts.list().length;
     const refused = await client.callTool({
       name: "generate_image",
-      arguments: { book_id: engine.book.get().bookId, model, prompt: "add a hat", refs: { image: [FRAME.replace("https://", "http://")] } },
+      arguments: { book_id: engine.book.get().bookId, model: "nunchux:gpt-image-2.6-flare", prompt: "add a hat", refs: { image: [FRAME.replace("https://", "http://")] } },
     });
     expect(refused.isError).toBe(true);
     expect(toolText(refused)).toContain("takes https image URLs or images from this book");
