@@ -2,6 +2,7 @@ import { Check, Copy, RotateCcw } from 'lucide-react'
 import { Suspense, startTransition, use, useState, type ReactNode } from 'react'
 import type { ArtifactThumbAsset } from './ArtifactThumb'
 import { GenerationHarActions, type DownloadGenerationHar } from './GenerationHarActions'
+import { SkeletonCodeLines } from './LoadingSkeleton'
 import { RichJson } from './RichJson'
 import { ProviderTaskLink } from './ProviderTaskLink'
 import { formatMediaTime } from '@/videobook/notebook-cell-presentation'
@@ -340,7 +341,7 @@ function GeneratingPayloadPanel({
             disabled={loading}
             onClick={onRefresh}
           >
-            <RotateCcw size={14} aria-hidden="true" />
+            <RotateCcw size={14} className={loading ? 'vb-spin' : undefined} aria-hidden="true" />
           </button>
         )}
         {payload !== null && (
@@ -359,11 +360,17 @@ function GeneratingPayloadPanel({
             />
           </div>
         )
-        : (
-          <p className="inspector-analysis-json-status" role="status">
-            {loading ? 'Loading request payload…' : payloadEmptyMessage(facts, outcome)}
-          </p>
-        )}
+        : loading
+          ? (
+            <div className="inspector-analysis-json-status">
+              <SkeletonCodeLines lines={5} label="Loading request payload…" />
+            </div>
+          )
+          : (
+            <p className="inspector-analysis-json-status" role="status">
+              {payloadEmptyMessage(facts, outcome)}
+            </p>
+          )}
     </aside>
   )
 }

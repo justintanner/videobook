@@ -4,6 +4,7 @@ import type { SpeakVoice } from '@/videobook/use-elevenlabs-voices'
 import { speakVoiceCategoryLabel, speakVoiceView } from '@/videobook/speak-preview'
 import { DockClose, DockHeader } from './dock/DockHeader'
 import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
+import { LoadingScanBar, SkeletonRows } from './LoadingSkeleton'
 import './SpeakCommandPreview.css'
 
 function keepInputFocus(event: MouseEvent) {
@@ -189,15 +190,21 @@ export function SpeakCommandPreview({
         <button
           type="button"
           className="dock-button-quiet speak-preview-refresh"
+          aria-busy={loading || undefined}
           disabled={loading}
           onMouseDown={keepInputFocus}
           onClick={onRefresh}
         >
-          <RefreshCw aria-hidden="true" />
+          <RefreshCw className={loading ? 'vb-spin' : undefined} aria-hidden="true" />
           <span className="speak-preview-refresh-label">{refreshLabel(loading, error, voices.length)}</span>
         </button>
       </div>
-      {loading && voices.length === 0 && <p className="speak-preview-status">Loading voices…</p>}
+      {loading && voices.length > 0 && <LoadingScanBar label="Refreshing voices…" />}
+      {loading && voices.length === 0 && (
+        <div className="speak-preview-status">
+          <SkeletonRows count={4} label="Loading voices…" pill />
+        </div>
+      )}
       {error && <p className="speak-preview-error" role="alert">{error}</p>}
       {warning && <p className="speak-preview-warning">{warning}</p>}
       <div className="speak-preview-list" role="listbox" aria-label="ElevenLabs voices">

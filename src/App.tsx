@@ -149,6 +149,12 @@ import {
 } from '@/components/videobook/CommandComposer'
 import { composerReferences } from '@/videobook/composer-references'
 import { ComposerDockClose } from '@/components/videobook/ComposerDockClose'
+import {
+  CanvasLoadingSkeleton,
+  SheetLoadingSkeleton,
+  TimelineLoadingFallback,
+  TopbarActivityBar,
+} from '@/components/videobook/LoadingSkeleton'
 import { DockBack, DockHeader, DockToggle } from '@/components/videobook/dock/DockHeader'
 import { dockCellIcon } from '@/components/videobook/dock/dock-cell-icon'
 import {
@@ -1085,6 +1091,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const xPostMaxLength = xPostMaxCharacters(xConnection.status)
   const [storage, setStorage] = useState<SettingsStorageSnapshot | null>(null)
   const [settingsLoading, setSettingsLoading] = useState(false)
+  const [jobsRefreshing, setJobsRefreshing] = useState(false)
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const [settingsRefreshed, setSettingsRefreshed] = useState(false)
   const settingsRequestRef = useRef(0)
@@ -4561,7 +4568,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             : {}),
         },
       }))
-      const updatedNotebook = await refreshBookData(bookId, notebook.id)
+      const updatedNotebook = await refreshNotebook(bookId, notebook.id)
       const createdCellId = asString(created?.id)
       rememberLastWorkSlot(slot)
       if (type === 'timeline' && createdCellId) selectCanvasCell(createdCellId)
@@ -4717,14 +4724,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       if (mediaFullscreen && deletedIds.has(mediaFullscreen.cellId)) {
         closeMediaFullscreen()
       }
-      await refreshBookData(bookId, notebook.id)
+      await refreshNotebook(bookId, notebook.id)
       reconcileDeletedSelection()
       setNotice(count === 1 ? `${addresses[0]} deleted` : `${count} cells deleted`)
     } catch (error) {
       if (mediaFullscreen && deletedIds.has(mediaFullscreen.cellId)) {
         closeMediaFullscreen()
       }
-      await refreshBookData(bookId, notebook.id).catch(() => undefined)
+      await refreshNotebook(bookId, notebook.id).catch(() => undefined)
       reconcileDeletedSelection()
       const message = error instanceof Error ? error.message : String(error)
       setNotice(
@@ -9029,17 +9036,25 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     void createCell(raw, point)
   }
 
+  const refreshJobsScreen = useCallback(async () => {
+    if (!bookId) return
+    setJobsRefreshing(true)
+    try {
+      await refreshBookData(bookId, notebook?.id)
+    } catch (error: unknown) {
+      setNotice(error instanceof Error ? error.message : String(error), 'error')
+    } finally {
+      setJobsRefreshing(false)
+    }
+  }, [bookId, notebook?.id, refreshBookData, setNotice])
+
   const navigate = (next: Screen) => {
     setActionDiscovery(null)
     setActionComposer(null)
     closeCellContextMenu()
     if (mediaLibraryPicker) closeMediaLibrary()
     showScreen(next)
-    if (next === 'jobs' && bookId) {
-      void refreshBookData(bookId, notebook?.id).catch((error: unknown) => {
-        setNotice(error instanceof Error ? error.message : String(error), 'error')
-      })
-    }
+    if (next === 'jobs' && bookId) void refreshJobsScreen()
   }
 
   const mediaSlotContextValue: MediaSlotContextValue = {
@@ -9416,7 +9431,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           : {}),
       })
       rememberLastWorkSlot(draft.cell.slot)
-      const updatedNotebook = await refreshBookData(bookId, notebookId)
+      const updatedNotebook = await refreshNotebook(bookId, notebookId)
       openCellInspector(materialized.cellId)
       selectGenerationCellPreview(materialized.cellId, undefined, updatedNotebook)
       revealNotebookCanvasCell(materialized.cellId)
@@ -9737,7 +9752,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
     if (pendingChatAction?.kind === 'auto-edit') {
       return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoadingSkeleton label="Opening edit review…" />}>
           <AutoEditSheet editor={autoEdit} applyFormId={COMMAND_COMPOSER_FORM_ID} onClose={dismissPendingChatAction} />
         </Suspense>
       )
@@ -10656,6 +10671,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             onRetry={bookUsage.retry}
           />
         </div>
+        <TopbarActivityBar
+          active={busy || mcp.state !== 'ready'}
+          label={mcp.state !== 'ready' ? 'Connecting to Videobook…' : 'Working…'}
+        />
       </header>
       {!online && (
         <div className="offline-banner" role="status">
@@ -10667,10 +10686,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             <>
               <section className="canvas" style={notebookCanvasStyle} data-composer-focus="return">
                 {!notebook ? (
-                  <div className="canvas-empty-state">
-                    <strong>No notebook available</strong>
-                    <button type="button" onClick={() => void loadBooks(bookId)}>Reload book</button>
-                  </div>
+                  busy || mcp.state !== 'ready' ? (
+                    <CanvasLoadingSkeleton label={mcp.state !== 'ready' ? 'Connecting to Videobook…' : 'Loading notebook…'} />
+                  ) : (
+                    <div className="canvas-empty-state">
+                      <strong>No notebook available</strong>
+                      <button type="button" onClick={() => void loadBooks(bookId)}>Reload book</button>
+                    </div>
+                  )
                 ) : (
                   <div
                     className="notebook-horizontal-scroll"
@@ -10906,16 +10929,17 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               cells={notebook?.cells ?? EMPTY_NOTEBOOK_CELLS}
               now={jobSnapshotAt}
               busy={busy}
-              onRefresh={() => bookId && void refreshBookData(bookId, notebook?.id)}
-              onCancelJob={(jobId) => void cancelJob(jobId)}
-              onRetryJob={(jobId) => void retryJob(jobId)}
+              refreshing={jobsRefreshing}
+              onRefresh={() => void refreshJobsScreen()}
+              onCancelJob={(jobId) => cancelJob(jobId)}
+              onRetryJob={(jobId) => retryJob(jobId)}
               onContinuePlan={(planId) => {
                 const plan = generationPlans.find((candidate) => candidate.planId === planId)
-                if (plan) void continueGenerationPlan(plan)
+                return plan ? continueGenerationPlan(plan) : Promise.resolve()
               }}
               onRevisePlan={(planId, action) => {
                 const plan = generationPlans.find((candidate) => candidate.planId === planId)
-                if (plan) void reviseGenerationPlan(plan, action)
+                return plan ? reviseGenerationPlan(plan, action) : Promise.resolve()
               }}
             />
           )}
@@ -10975,7 +10999,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       )}
 
       {timelinePreviewOpen && timelinePreview && timelinePreviewCell && sequence && (
-        <Suspense fallback={<div role="status">Opening timeline preview…</div>}>
+        <Suspense fallback={<TimelineLoadingFallback />}>
           <TimelineEditor
             key={`${bookId}:${timelinePreviewCell.id}`}
             sequence={sequence}

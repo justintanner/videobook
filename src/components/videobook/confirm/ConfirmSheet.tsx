@@ -1,6 +1,7 @@
 import { Suspense, useContext, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { PaneResizeHandle } from '../PaneResizeHandle'
+import { SheetLoadingSkeleton } from '../LoadingSkeleton'
 import { ComposerOutcomeContext } from '@/components/videobook/composer-outcome-context'
 import {
   confirmSheetStatus,
@@ -134,7 +135,7 @@ export function ConfirmSheet({
         tone={tone ?? confirmSheetTone(kind)}
       />
       <div className="confirm-sheet-body">
-        <Suspense fallback={null}>
+        <Suspense fallback={<SheetLoadingSkeleton label="Loading review…" />}>
           {children}
           <ConfirmSheetInitialFocus sheetRef={sheetRef} />
         </Suspense>

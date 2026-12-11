@@ -13,6 +13,7 @@ import { usePostActions } from '@/videobook/use-post-actions'
 import type { PostToolCall } from '@/videobook/use-post-actions'
 import type { AssetRecord } from '@/videobook/workspace-responses'
 import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
+import { BusyIndicator } from './BusyIndicator'
 import { PlatformPicker, PostPreview, PostProgress } from './PostInspectorParts'
 import { PostRail } from './PostInspectorRail'
 import type { PostLinkArgs } from './PostLinkField'
@@ -44,16 +45,18 @@ function sourceDetails(post: PostView, asset?: AssetRecord): string | undefined 
   return [version, postClipShape(asset?.width, asset?.height)].filter(Boolean).join(' · ')
 }
 
-function PostSaveButton({ formId, label, disabled, wide }: { formId: string; label: string; disabled: boolean; wide: boolean }) {
+function PostSaveButton({ formId, label, busy, disabled, wide }: { formId: string; label: string; busy: boolean; disabled: boolean; wide: boolean }) {
+  const text = busy ? 'Saving…' : label
   if (wide) {
-    return <button type="submit" form={formId} className="dock-primary-wide" disabled={disabled}>
-      <span className="dock-primary-wide-label">{label}</span>
+    return <button type="submit" form={formId} className="dock-primary-wide" aria-busy={busy || undefined} disabled={disabled}>
+      <span className="dock-primary-wide-label">{busy && <BusyIndicator size={14} />}{text}</span>
     </button>
   }
   return <section className="dock-header-action" aria-label="Primary cell action">
-    <button type="submit" form={formId} className="dock-primary" disabled={disabled} aria-keyshortcuts="Meta+Enter Control+Enter" title={`${label} (⌘Enter / Ctrl+Enter)`}>
-      {label}
-      <kbd aria-hidden="true">⌘↵</kbd>
+    <button type="submit" form={formId} className="dock-primary" aria-busy={busy || undefined} disabled={disabled} aria-keyshortcuts="Meta+Enter Control+Enter" title={`${label} (⌘Enter / Ctrl+Enter)`}>
+      {busy && <BusyIndicator size={14} />}
+      {text}
+      {!busy && <kbd aria-hidden="true">⌘↵</kbd>}
     </button>
   </section>
 }
@@ -93,7 +96,10 @@ function PostSourcePicker({ cells, busy, onSave }: { cells: readonly NotebookCel
         <option value="">Choose a finished image or video</option>
         {choices.map(cell => <option key={cell.id} value={cell.id}>{notebookGridTag(cell.slot)} · {cell.label ?? cell.type}</option>)}
       </select>
-      <button className="dock-button" disabled={busy || !sourceId}>Save source version</button>
+      <button className="dock-button" aria-busy={busy || undefined} disabled={busy || !sourceId}>
+        {busy && <BusyIndicator size={13} />}
+        {busy ? 'Saving…' : 'Save source version'}
+      </button>
     </div>
     <p className="dock-help">Choose the finished clip this publication will represent.</p>
   </form>
@@ -169,7 +175,7 @@ export function PostInspector({ post, cells, asset, bookId, bookName, call, head
     await onRefresh()
   }
   return <section className="post-inspector" aria-label="Post details">
-    {headerSave && headerActionHost && createPortal(<PostSaveButton formId={formId} label={saveLabel} disabled={saveDisabled} wide={false} />, headerActionHost)}
+    {headerSave && headerActionHost && createPortal(<PostSaveButton formId={formId} label={saveLabel} busy={actions.busy} disabled={saveDisabled} wide={false} />, headerActionHost)}
     <PostProgress post={post} />
     <div className="post-layout">
       <div className="post-main">
@@ -204,7 +210,7 @@ export function PostInspector({ post, cells, asset, bookId, bookName, call, head
       </div>
     </div>
     <PostFooter state={saveState(dirty, locked)} saveLabel={saveLabel}>
-      {!headerSave && <PostSaveButton formId={formId} label={saveLabel} disabled={saveDisabled} wide />}
+      {!headerSave && <PostSaveButton formId={formId} label={saveLabel} busy={actions.busy} disabled={saveDisabled} wide />}
     </PostFooter>
   </section>
 }

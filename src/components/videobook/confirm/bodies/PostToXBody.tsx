@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { ChevronRight, Film } from 'lucide-react'
+import { SkeletonCodeLines } from '@/components/videobook/LoadingSkeleton'
 import {
   defaultXPostScheduledFor,
   xPostIsoDateTimeValue,
@@ -586,7 +587,7 @@ function ThreadStatus({
   children: ReactNode
   review: XPostThreadReview
 }) {
-  if (review.loading) return <small className="dock-help">Loading generation details…</small>
+  if (review.loading) return <SkeletonCodeLines lines={2} label="Loading generation details…" />
   if (review.error) return <small className="dock-field-error">{review.error}</small>
   if (!available) return <small className="dock-help">No generation details were found.</small>
   return review.options.enabled ? children : null

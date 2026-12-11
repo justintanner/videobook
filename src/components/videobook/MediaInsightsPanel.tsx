@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
 } from 'lucide-react'
+import { SkeletonCodeLines } from './LoadingSkeleton'
 import {
   canDownloadTranscriptSrt,
   ELEVENLABS_TRANSCRIPT_CARD_TITLE,
@@ -229,15 +230,21 @@ function TranscriptSourceCard({
           )}
         </div>
       </header>
-      <div className="inspector-insight-body">
+      <div className="inspector-insight-body" aria-busy={jsonLoading || undefined}>
         {meta && <p className="inspector-insight-meta">{meta}</p>}
         {body && !emptyMessage
           ? <TranscriptText text={body} label={`${title} ${view}`} format={format} />
-          : (
-            <div className="inspector-insight-empty">
-              <p>{emptyMessage ?? 'No transcript yet.'}</p>
-            </div>
-          )}
+          : jsonLoading
+            ? (
+              <div className="inspector-insight-empty">
+                <SkeletonCodeLines lines={4} label={emptyMessage ?? 'Loading JSON…'} />
+              </div>
+            )
+            : (
+              <div className="inspector-insight-empty">
+                <p>{emptyMessage ?? 'No transcript yet.'}</p>
+              </div>
+            )}
       </div>
     </section>
   )

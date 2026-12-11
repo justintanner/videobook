@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { BusyIndicator } from '@/components/videobook/BusyIndicator'
+import { MediaLoadingOverlay } from '@/components/videobook/LoadingSkeleton'
 import { VideoCropOverlay } from '@/components/videobook/VideoCropOverlay'
 import {
   ImageEditorWorkspace,
@@ -80,12 +81,16 @@ function VideoStage({
   posterUrl,
   videoRef,
   cropping,
+  onReady,
+  onWaiting,
 }: {
   address: string
   playbackUrl: string | null
   posterUrl: string | null
   videoRef: React.RefObject<HTMLVideoElement | null>
   cropping: boolean
+  onReady: () => void
+  onWaiting: () => void
 }) {
   if (!playbackUrl) {
     return (
@@ -109,6 +114,11 @@ function VideoStage({
       playsInline
       autoPlay
       preload="auto"
+      onLoadedData={onReady}
+      onCanPlay={onReady}
+      onPlaying={onReady}
+      onWaiting={onWaiting}
+      onError={onReady}
     />
   )
 }
@@ -143,6 +153,7 @@ export function NotebookMediaFullscreen({
 }: NotebookMediaFullscreenProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const cropButtonRef = useRef<HTMLButtonElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
@@ -161,7 +172,28 @@ export function NotebookMediaFullscreen({
   const [cropping, setCropping] = useState(false)
   const [cropPending, setCropPending] = useState(false)
   const [mediaStatus, setMediaStatus] = useState<{ tone: 'error' | 'success'; text: string } | null>(null)
+  const stageMediaKey = isVideo ? (playbackUrl ?? '') : (mediaUrl ?? '')
+  const [loadedStageKey, setLoadedStageKey] = useState<string | null>(null)
+  const [videoBuffering, setVideoBuffering] = useState(false)
   const editing = mode === 'edit' && !isVideo
+  const stageLoading = Boolean(stageMediaKey) && (loadedStageKey !== stageMediaKey || videoBuffering)
+
+  useEffect(() => {
+    if (!stageMediaKey || editing) return
+    if (isVideo) {
+      const video = videoRef.current
+      if (!video || video.readyState < 2) return
+      const frame = window.requestAnimationFrame(() => {
+        setLoadedStageKey(stageMediaKey)
+        setVideoBuffering(false)
+      })
+      return () => window.cancelAnimationFrame(frame)
+    }
+    const image = imageRef.current
+    if (!image || !image.complete || image.naturalWidth <= 0) return
+    const frame = window.requestAnimationFrame(() => setLoadedStageKey(stageMediaKey))
+    return () => window.cancelAnimationFrame(frame)
+  }, [editing, isVideo, stageMediaKey])
 
   useEffect(() => {
     mountedRef.current = true
@@ -364,10 +396,34 @@ export function NotebookMediaFullscreen({
           )}
         </div>
       </header>
-      <div className={`media-fullscreen-stage${cropping ? ' cropping' : ''}`}>
+      <div className={`media-fullscreen-stage${cropping ? ' cropping' : ''}`} aria-busy={stageLoading || undefined}>
         {isVideo
-          ? <VideoStage address={address} playbackUrl={playbackUrl} posterUrl={posterUrl} videoRef={videoRef} cropping={cropping} />
-          : <img src={mediaUrl ?? ''} alt={`@${address}`} />}
+          ? (
+            <VideoStage
+              address={address}
+              playbackUrl={playbackUrl}
+              posterUrl={posterUrl}
+              videoRef={videoRef}
+              cropping={cropping}
+              onReady={() => {
+                setLoadedStageKey(stageMediaKey)
+                setVideoBuffering(false)
+              }}
+              onWaiting={() => setVideoBuffering(true)}
+            />
+          )
+          : (
+            <img
+              ref={imageRef}
+              src={mediaUrl ?? ''}
+              alt={`@${address}`}
+              onLoad={() => setLoadedStageKey(stageMediaKey)}
+              onError={() => setLoadedStageKey(stageMediaKey)}
+            />
+          )}
+        {stageLoading && !cropping && (
+          <MediaLoadingOverlay label={isVideo ? (videoBuffering ? 'Buffering video…' : 'Loading video…') : 'Loading image…'} />
+        )}
         {cropping && (
           <VideoCropOverlay
             videoRef={videoRef}

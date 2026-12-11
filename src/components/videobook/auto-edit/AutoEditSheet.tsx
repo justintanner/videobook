@@ -26,6 +26,7 @@ import {
 } from '@/videobook/auto-edit-review'
 import type { AutoEditEditor, AutoEditSource, AutoEditTarget } from '@/videobook/useAutoEdit'
 import { ConfirmSheet } from '../confirm/ConfirmSheet'
+import { EditorWorkspaceSkeleton } from '../LoadingSkeleton'
 import { AutoEditAnalysis } from './AutoEditAnalysis'
 import { AutoEditBeats } from './AutoEditBeats'
 import { AutoEditInspector } from './AutoEditInspector'
@@ -278,9 +279,16 @@ function AutoEditReview({ editor, source, anchors, plan, target }: AutoEditRevie
 export function AutoEditBody({ editor }: { editor: AutoEditEditor }) {
   const { state } = editor
   if (!state.source || !state.anchors || !state.plan || !state.target) {
+    if (state.loading) {
+      return (
+        <div className="auto-edit-body">
+          <EditorWorkspaceSkeleton label="Loading the edit…" timeline />
+        </div>
+      )
+    }
     return (
       <div className="auto-edit-body auto-edit-body-empty">
-        <p className="auto-edit-muted">{state.loading ? 'Loading the edit…' : state.error ?? 'Select a video to edit.'}</p>
+        <p className="auto-edit-muted">{state.error ?? 'Select a video to edit.'}</p>
       </div>
     )
   }

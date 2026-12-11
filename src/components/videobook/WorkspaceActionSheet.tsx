@@ -50,6 +50,7 @@ import { WORKSPACE_ACTION_FORM_ID } from '@/videobook/workspace-action-form'
 import { generationModelsSplit } from '@/videobook/generation-frontier'
 import { confirmSheetToolTag } from '@/videobook/confirm-sheet-chrome'
 import { ConfirmSheet } from './confirm/ConfirmSheet'
+import { SheetLoadingSkeleton } from './LoadingSkeleton'
 import type { ConfirmSheetEffect } from './confirm/ConfirmSheetHints'
 import { useConfirmSheetCompact } from './confirm/useConfirmSheetChrome'
 import { useVoicePreviewPlayer } from '@/videobook/voice-preview-player'
@@ -377,8 +378,10 @@ export function WorkspaceActionSheet(props: WorkspaceActionSheetProps) {
     applyFormId={applyFormId}
     onCancel={onCancel}
   >
-    {action && draft && !loading
-      ? dub ? <DubVideoActionBody {...props} action={action} draft={draft} dub={dub} /> : <WorkspaceActionBody {...props} action={action} draft={draft} />
-      : !loading && <div className="workspace-action-empty"><WorkspaceActionBar busy={false} onBack={onBack} /></div>}
+    {loading
+      ? <SheetLoadingSkeleton label={action ? `Loading ${action.title}…` : 'Loading action…'} />
+      : action && draft
+        ? dub ? <DubVideoActionBody {...props} action={action} draft={draft} dub={dub} /> : <WorkspaceActionBody {...props} action={action} draft={draft} />
+        : <div className="workspace-action-empty"><WorkspaceActionBar busy={false} onBack={onBack} /></div>}
   </ConfirmSheet>
 }

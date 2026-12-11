@@ -36,6 +36,8 @@ import type {
   NotebookEdge,
 } from 'videobook-engine'
 import { ArtifactThumb } from './ArtifactThumb'
+import { BusyIndicator } from './BusyIndicator'
+import { SkeletonCodeLines, SkeletonRows } from './LoadingSkeleton'
 import type { FailedDownload } from '../../../server/src/download-recovery'
 import { mediaFileAccept } from '@/videobook/notebook-media-drop'
 import { CellWaveform, CellWaveformSkeleton } from './CellWaveform'
@@ -2392,7 +2394,7 @@ function AnalysisJsonPanel({
     return (
       <div id={id} className="inspector-analysis-json-status" role="status">
         {slot.loading
-          ? 'Loading complete JSON…'
+          ? <SkeletonCodeLines lines={4} label="Loading complete JSON…" />
           : slot.error ?? 'Complete JSON is unavailable for this run.'}
       </div>
     )
@@ -4216,9 +4218,10 @@ function ExecutableCellInspector({
           <button
             type="submit"
             className="inspector-save-button"
+            aria-busy={saving || undefined}
             disabled={busy || saving || !dirty || !valid}
           >
-            <Save size={15} />
+            {saving ? <BusyIndicator size={15} /> : <Save size={15} />}
             <span>{saving ? 'Saving…' : 'Save changes'}</span>
           </button>
         )}
@@ -4395,9 +4398,9 @@ function CellAssetHistoryPanel({
         <code>{revisions.length} revision{revisions.length === 1 ? '' : 's'}</code>
       </header>
       {loading && (
-        <p className="inspector-source-status" role="status">
-          Loading asset history…
-        </p>
+        <div className="inspector-source-status">
+          <SkeletonRows count={3} label="Loading asset history…" />
+        </div>
       )}
       {error && (
         <p className="inspector-source-status inspector-source-error" role="alert">{error}</p>
@@ -4474,9 +4477,9 @@ function CellGenerationsPanel({
         />
       </header>
       {loading && (
-        <p className="inspector-analysis-json-status" role="status">
-          Loading generation history…
-        </p>
+        <div className="inspector-analysis-json-status">
+          <SkeletonRows count={3} label="Loading generation history…" thumb pill />
+        </div>
       )}
       {error && (
         <p className="inspector-run-error" role="alert">{error}</p>

@@ -3,6 +3,7 @@ import type { ChangeEvent, CSSProperties, FormEvent, ReactNode } from 'react'
 import { ViewportPortal } from '@xyflow/react'
 import { Download, Image, Library, Link2, Plus, Video } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { BusyIndicator } from '@/components/videobook/BusyIndicator'
 import { mediaFileAccept } from '@/videobook/notebook-media-drop'
 import { notebookGrid, notebookGridPosition, notebookGridTag } from '@/videobook/notebook-grid'
 import type { NotebookGridSlot } from '@/videobook/notebook-grid'
@@ -181,9 +182,10 @@ function StartDownloadTile({ busy, onDownload }: StartDownloadTileProps) {
         <button
           type="submit"
           className="notebook-start-tile-primary"
+          aria-busy={downloading || undefined}
           disabled={disabled || !trimmedUrl}
         >
-          <Download aria-hidden="true" />
+          {downloading ? <BusyIndicator size={14} /> : <Download aria-hidden="true" />}
           <span>{downloading ? 'Queuing…' : 'Download'}</span>
         </button>
       </form>

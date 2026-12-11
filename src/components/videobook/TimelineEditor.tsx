@@ -26,6 +26,8 @@ import type { Sequence, SequenceClip, TimedSequenceClip } from 'videobook-engine
 import type { TimelineAsset } from '@/videobook/useTimelineAssembly'
 import { formatTimecode } from '@/videobook/timecode'
 import { restoreFocusElement } from '@/videobook/command-composer-focus'
+import { BusyIndicator } from './BusyIndicator'
+import { TopbarActivityBar } from './LoadingSkeleton'
 import { NotebookTimeline, type NotebookTimelineProps } from './NotebookTimeline'
 import { TimelineClipSheet } from './TimelineClipSheet'
 import { TimelineClipInspector, type ClipFit } from './TimelineClipInspector'
@@ -235,6 +237,7 @@ export function TimelineEditor({
   const setSelectedClipId = assembly.selectClip
   const [trimDraft, setTrimDraft] = useState<TrimDraft | null>(null)
   const [working, setWorking] = useState<string | null>(null)
+  const [refreshingAssets, setRefreshingAssets] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [undoSteps, setUndoSteps] = useState<RevisionStep[]>([])
   const [redoSteps, setRedoSteps] = useState<RevisionStep[]>([])
@@ -667,6 +670,7 @@ export function TimelineEditor({
       onKeyDown={dialogKeyDown}
     >
       <header className="timeline-editor-header">
+        <TopbarActivityBar active={Boolean(working) || refreshingAssets} label={working ?? 'Refreshing media…'} />
         <button className="timeline-editor-close timeline-editor-icon" type="button" onClick={onClose} aria-label="Close timeline preview">
           <X size={20} />
         </button>
@@ -704,8 +708,21 @@ export function TimelineEditor({
                   aria-label="Search source clips"
                 />
               </label>
-              <button type="button" className="timeline-editor-icon" aria-label="Refresh media" title="Refresh media" onClick={() => void onRefreshAssets().catch((caught: unknown) => setError(String(caught)))}>
-                <RefreshCw size={15} />
+              <button
+                type="button"
+                className="timeline-editor-icon"
+                aria-label="Refresh media"
+                aria-busy={refreshingAssets || undefined}
+                title="Refresh media"
+                disabled={refreshingAssets}
+                onClick={() => {
+                  setRefreshingAssets(true)
+                  void onRefreshAssets()
+                    .catch((caught: unknown) => setError(String(caught)))
+                    .finally(() => setRefreshingAssets(false))
+                }}
+              >
+                <RefreshCw size={15} className={refreshingAssets ? 'vb-spin' : undefined} />
               </button>
             </div>
             <div className="timeline-editor-panel-meta">
@@ -888,7 +905,10 @@ export function TimelineEditor({
       )}
 
       <footer className="timeline-editor-status" aria-live="polite">
-        <span>{working ?? 'Saved'}</span>
+        <span className={working ? 'vb-inline-status' : undefined}>
+          {working && <BusyIndicator size={13} />}
+          {working ?? 'Saved'}
+        </span>
         {error && <strong role="alert">{error}</strong>}
         <span className="timeline-editor-shortcuts">Space play · J/L shuttle · ←/→ frame · I/O trim · S split · Delete · ⌘Z undo</span>
       </footer>

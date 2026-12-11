@@ -23,6 +23,7 @@ import {
   type SubtitlesSection,
   type SubtitlesTab,
 } from './subtitles-sections'
+import { EditorWorkspaceSkeleton } from '../LoadingSkeleton'
 import { SubtitlesControls } from './SubtitlesControls'
 import { SubtitlesHistory } from './SubtitlesHistory'
 import { SubtitlesOutputActions } from './SubtitlesOutput'
@@ -47,7 +48,7 @@ function BannerActions({ children }: { children: ReactNode }) {
 function StatusBanners({ editor }: { editor: SubtitleEditor }) {
   const { state } = editor
   const read = state.read
-  if (state.loading && !read) return <Banner>Loading subtitles…</Banner>
+  if (state.loading && !read) return null
   if (!read) return state.error ? <Banner tone="error">{state.error}</Banner> : null
   const paid = read.paid_work
   return (
@@ -193,6 +194,9 @@ export function SubtitlesBody({ editor }: { editor: SubtitleEditor }) {
     <div className="confirm-subtitles" data-layout={layout} data-portrait={aspect.height > aspect.width ? 'true' : undefined} onKeyDown={onKeyDown}>
       <div className="subtitles-status"><StatusBanners editor={editor} /></div>
       <div className="subtitles-layout">
+        {state.loading && !read && (
+          <EditorWorkspaceSkeleton label="Loading subtitles…" />
+        )}
         {document && state.target && read && (
           <SubtitlesPreview
             document={document}

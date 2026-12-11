@@ -26,6 +26,7 @@ import {
   type GraphicsTemplateChoice,
 } from '@/videobook/graphics-model'
 import { graphicsNudgePosition, graphicsShortcut, type GraphicsPoint } from '@/videobook/graphics-pointer'
+import { EditorWorkspaceSkeleton } from '../LoadingSkeleton'
 import { GraphicsInspector, type GraphicsInspectorTab } from './GraphicsInspector'
 import { GraphicsLayers } from './GraphicsLayers'
 import { GraphicsLogo } from './GraphicsLogo'
@@ -45,7 +46,7 @@ function Banner({ tone = 'info', children }: { tone?: 'info' | 'warning' | 'erro
 function StatusBanners({ editor, onOpenSource }: { editor: GraphicsEditor; onOpenSource: (artifactId: string) => void }) {
   const { state } = editor
   const read = state.read
-  if (state.loading && !read) return <Banner>Loading graphics…</Banner>
+  if (state.loading && !read) return null
   const burned = read && state.target ? graphicsBurnedNotice(read.burned, state.target.artifactId) : null
   return (
     <>
@@ -221,6 +222,9 @@ export function GraphicsBody({ editor, assets, mentions, books, onOpenSource }: 
     <div className="confirm-graphics" onKeyDown={onKeyDown}>
       <div className="graphics-status"><StatusBanners editor={editor} onOpenSource={onOpenSource} /></div>
       <div className="graphics-workspace">
+        {state.loading && !read && (
+          <EditorWorkspaceSkeleton label="Loading graphics…" />
+        )}
         {drawn && state.target && source && (
           <GraphicsPreview
             document={drawn}

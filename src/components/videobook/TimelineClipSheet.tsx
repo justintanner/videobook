@@ -3,7 +3,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { ConfirmValidation } from '@/videobook/confirm-validation'
 import { restoreFocusElement } from '@/videobook/command-composer-focus'
 import type { TimelineAsset } from '@/videobook/useTimelineAssembly'
+import { BusyIndicator } from './BusyIndicator'
 import { ConfirmSheet } from './confirm/ConfirmSheet'
+import { LoadingScanBar, SkeletonRows } from './LoadingSkeleton'
 import './TimelineClipSheet.css'
 
 const TIMELINE_CLIP_FORM_ID = 'timeline-clip-form'
@@ -96,7 +98,12 @@ export function TimelineClipSheet({
     applyLabel="Add clip"
     applyFormId={applyFormId}
     secondaryActions={hasMore
-      ? <button type="button" className="timeline-source-more" disabled={busy} onClick={onLoadMore}>Load more media</button>
+      ? (
+        <button type="button" className="timeline-source-more" aria-busy={busy || undefined} disabled={busy} onClick={onLoadMore}>
+          {busy && <BusyIndicator size={13} />}
+          {busy ? 'Loading…' : 'Load more media'}
+        </button>
+      )
       : null}
     onCancel={onCancel}
   >
@@ -112,10 +119,15 @@ export function TimelineClipSheet({
         </label>
         {items.length > 0 && <span className="timeline-clip-count">{clipCount(matches.length, items.length)}</span>}
       </div>
-      <div className="timeline-source-list" role="group" aria-label="Timeline sources">
+      <div className="timeline-source-list" role="group" aria-label="Timeline sources" aria-busy={busy || undefined}>
+        {busy && matches.length > 0 && <LoadingScanBar label="Loading timeline media…" />}
         {matches.map((asset) => <ClipTile key={asset.artifactId} asset={asset} pressed={asset.artifactId === selectedArtifactId}
           busy={busy} onSelect={onSelect} />)}
-        {matches.length === 0 && <p>No matching media on this page.</p>}
+        {matches.length === 0 && (
+          busy
+            ? <SkeletonRows count={4} label="Loading timeline media…" thumb />
+            : <p>No matching media on this page.</p>
+        )}
       </div>
     </form>
   </ConfirmSheet>

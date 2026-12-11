@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { BusyIndicator } from '@/components/videobook/BusyIndicator'
+import { LoadingScanBar, SkeletonRows } from '@/components/videobook/LoadingSkeleton'
 import { BOOK_SLUG_ERROR, normalizeBookSlug } from 'videobook-engine/book-slug'
 import {
   formatArtifactCount,
@@ -324,11 +325,11 @@ export function BookProjectMenu({
               <span>{operationError}</span>
             </div>
           )}
-          <div className="book-project-menu-list">
+          <div className="book-project-menu-list" aria-busy={loading || undefined}>
+            {loading && books.length > 0 && <LoadingScanBar label="Refreshing projects…" />}
             {loading && books.length === 0 && (
               <div className="book-project-menu-empty">
-                <BusyIndicator size={15} />
-                <span>Loading projects</span>
+                <SkeletonRows count={3} label="Loading projects" />
               </div>
             )}
             {!loading && books.length === 0 && (

@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { Group, ImageIcon, Library, Video } from 'lucide-react'
+import { BusyIndicator } from '@/components/videobook/BusyIndicator'
 import { NotebookCellAddMenu } from '@/components/videobook/NotebookCellAddMenu'
 import type { NotebookCellAddType } from '@/videobook/notebook-cell-add-menu'
+
+type PendingToolbarAction = 'image' | 'video' | 'group' | 'add' | null
 
 type NotebookToolbarProps = {
   busy: boolean
@@ -23,20 +27,40 @@ export function NotebookToolbar({
   assetsDisabled,
   onAssets,
 }: NotebookToolbarProps) {
+  const [pendingAction, setPendingAction] = useState<PendingToolbarAction>(null)
+
+  const runAction = async (
+    action: Exclude<PendingToolbarAction, null>,
+    task: () => void | Promise<void>,
+  ) => {
+    setPendingAction(action)
+    try {
+      await task()
+    } finally {
+      setPendingAction((current) => (current === action ? null : current))
+    }
+  }
+
   return (
     <div className="canvas-toolbar" data-composer-focus="return" role="group" aria-label="Notebook canvas controls">
       <div className="canvas-primary-actions" role="group" aria-label="Notebook editing tools">
         <div className="canvas-tool-group">
-          <NotebookCellAddMenu disabled={busy} onAdd={onAdd} onDragEnd={onAddDragEnd} />
+          <NotebookCellAddMenu
+            disabled={busy}
+            pending={pendingAction === 'add'}
+            onAdd={(type) => runAction('add', () => onAdd(type))}
+            onDragEnd={onAddDragEnd}
+          />
           <button
             type="button"
             className="canvas-auto-arrange canvas-quick-add canvas-quick-add-image"
             title="Add an image cell and pick from recent media"
             aria-label="Add image"
+            aria-busy={pendingAction === 'image' || undefined}
             disabled={busy}
-            onClick={() => void onAdd('image')}
+            onClick={() => void runAction('image', () => onAdd('image'))}
           >
-            <ImageIcon size={14} />
+            {pendingAction === 'image' ? <BusyIndicator size={14} /> : <ImageIcon size={14} />}
             <span>Image</span>
           </button>
           <button
@@ -44,10 +68,11 @@ export function NotebookToolbar({
             className="canvas-auto-arrange canvas-quick-add canvas-quick-add-video"
             title="Add a video cell and pick from recent media"
             aria-label="Add video"
+            aria-busy={pendingAction === 'video' || undefined}
             disabled={busy}
-            onClick={() => void onAdd('video')}
+            onClick={() => void runAction('video', () => onAdd('video'))}
           >
-            <Video size={14} />
+            {pendingAction === 'video' ? <BusyIndicator size={14} /> : <Video size={14} />}
             <span>Video</span>
           </button>
         </div>
@@ -57,11 +82,12 @@ export function NotebookToolbar({
             className="canvas-auto-arrange canvas-group"
             title="Group with AI: arrange the board and write one header line for each group: who, what happened, when, and why"
             aria-label="Group with AI"
+            aria-busy={pendingAction === 'group' || undefined}
             disabled={arrangeDisabled}
-            onClick={() => void onArrange()}
+            onClick={() => void runAction('group', onArrange)}
           >
-            <Group size={14} />
-            <span>Group</span>
+            {pendingAction === 'group' ? <BusyIndicator size={14} /> : <Group size={14} />}
+            <span>{pendingAction === 'group' ? 'Grouping…' : 'Group'}</span>
             <span className="canvas-ai-tag" aria-hidden="true">AI</span>
           </button>
           <button

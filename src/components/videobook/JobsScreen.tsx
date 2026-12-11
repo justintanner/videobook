@@ -15,6 +15,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { NotebookCell } from 'videobook-engine'
+import { BusyIndicator } from './BusyIndicator'
+import { LoadingScanBar, SkeletonRows } from './LoadingSkeleton'
 import { ProviderTaskLink } from './ProviderTaskLink'
 import {
   buildJobsRows,
@@ -44,11 +46,12 @@ interface JobsScreenProps {
   cells: NotebookCell[]
   now: number
   busy: boolean
+  refreshing?: boolean
   onRefresh: () => void
-  onCancelJob: (jobId: number) => void
-  onRetryJob: (jobId: number) => void
-  onContinuePlan: (planId: string) => void
-  onRevisePlan: (planId: string, action: JobsPlanRevision) => void
+  onCancelJob: (jobId: number) => void | Promise<void>
+  onRetryJob: (jobId: number) => void | Promise<void>
+  onContinuePlan: (planId: string) => void | Promise<void>
+  onRevisePlan: (planId: string, action: JobsPlanRevision) => void | Promise<void>
 }
 
 const TONE_ICONS: Record<JobsRowTone, LucideIcon> = {
@@ -144,12 +147,14 @@ function JobsBandHeader({
 function JobsRowActions({
   row,
   busy,
+  pendingActionKey,
   expanded,
   onAction,
   onToggleDetails,
 }: {
   row: JobsRow
   busy: boolean
+  pendingActionKey: string | null
   expanded: boolean
   onAction: (row: JobsRow, action: JobsRowAction) => void
   onToggleDetails: (key: string) => void
@@ -159,15 +164,18 @@ function JobsRowActions({
     <div className="jobs-cell jobs-cell-actions">
       {row.actions.map((action) => {
         const Icon = ACTION_ICONS[action]
+        const actionKey = `${row.key}:${action}`
+        const isPending = pendingActionKey === actionKey
         return (
           <button
             key={action}
             type="button"
-            className={PRIMARY_ACTIONS.has(action) ? 'jobs-action jobs-action-primary' : 'jobs-action'}
-            disabled={busy}
+            className={PRIMARY_ACTIONS.has(action) ? 'jobs-action jobs-action-primary jobs-action-button' : 'jobs-action jobs-action-button'}
+            aria-busy={isPending || undefined}
+            disabled={busy || pendingActionKey !== null}
             onClick={() => onAction(row, action)}
           >
-            {Icon && <Icon size={12} aria-hidden="true" />}
+            {isPending ? <BusyIndicator size={12} /> : Icon && <Icon size={12} aria-hidden="true" />}
             {ACTION_LABELS[action]}
           </button>
         )
@@ -193,12 +201,14 @@ function JobsRowActions({
 function JobsRowView({
   row,
   busy,
+  pendingActionKey,
   expanded,
   onAction,
   onToggleDetails,
 }: {
   row: JobsRow
   busy: boolean
+  pendingActionKey: string | null
   expanded: boolean
   onAction: (row: JobsRow, action: JobsRowAction) => void
   onToggleDetails: (key: string) => void
@@ -236,6 +246,7 @@ function JobsRowView({
       <JobsRowActions
         row={row}
         busy={busy}
+        pendingActionKey={pendingActionKey}
         expanded={expanded}
         onAction={onAction}
         onToggleDetails={onToggleDetails}
@@ -265,6 +276,7 @@ export function JobsScreen({
   cells,
   now,
   busy,
+  refreshing = false,
   onRefresh,
   onCancelJob,
   onRetryJob,
@@ -274,6 +286,7 @@ export function JobsScreen({
   const [filter, setFilter] = useState<JobsFilter>('all')
   const [showAllFinished, setShowAllFinished] = useState(false)
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [pendingActionKey, setPendingActionKey] = useState<string | null>(null)
 
   const bands = useMemo(
     () => groupJobsRows(buildJobsRows({ jobs, plans, cells, assets, now })),
@@ -282,14 +295,26 @@ export function JobsScreen({
   const counts = useMemo(() => countJobsBands(bands), [bands])
   const visibleBands = useMemo(() => filterJobsBands(bands, filter), [bands, filter])
 
+  const runRowAction = async (key: string, task: () => void | Promise<void>) => {
+    setPendingActionKey(key)
+    try {
+      await task()
+    } finally {
+      setPendingActionKey((current) => (current === key ? null : current))
+    }
+  }
+
   const handleAction = (row: JobsRow, action: JobsRowAction) => {
+    const key = `${row.key}:${action}`
     if (row.source.kind === 'job') {
-      if (action === 'cancel') onCancelJob(row.source.jobId)
-      if (action === 'retry') onRetryJob(row.source.jobId)
+      const { jobId } = row.source
+      if (action === 'cancel') void runRowAction(key, () => onCancelJob(jobId))
+      if (action === 'retry') void runRowAction(key, () => onRetryJob(jobId))
       return
     }
-    if (action === 'continue') onContinuePlan(row.source.planId)
-    if (action === 'retry' || action === 'switch' || action === 'omit') onRevisePlan(row.source.planId, action)
+    const { planId } = row.source
+    if (action === 'continue') void runRowAction(key, () => onContinuePlan(planId))
+    if (action === 'retry' || action === 'switch' || action === 'omit') void runRowAction(key, () => onRevisePlan(planId, action))
   }
 
   const handleToggleDetails = (key: string) => {
@@ -316,13 +341,25 @@ export function JobsScreen({
             ))}
           </div>
         </div>
-        <button type="button" className="jobs-refresh" disabled={busy} onClick={onRefresh}>
-          <RefreshCw size={15} />
-          Refresh
+        <button
+          type="button"
+          className="jobs-refresh"
+          aria-busy={refreshing || undefined}
+          disabled={busy || refreshing}
+          onClick={onRefresh}
+        >
+          <RefreshCw size={15} className={refreshing ? 'vb-spin' : undefined} aria-hidden="true" />
+          {refreshing ? 'Refreshing…' : 'Refresh'}
         </button>
       </header>
 
-      {counts.total === 0 && (
+      {refreshing && counts.total > 0 && <LoadingScanBar label="Refreshing jobs…" />}
+
+      {counts.total === 0 && refreshing && (
+        <SkeletonRows count={4} label="Loading jobs…" pill />
+      )}
+
+      {counts.total === 0 && !refreshing && (
         <div className="jobs-empty">
           <Activity size={16} aria-hidden="true" />
           <strong>No jobs recorded</strong>
@@ -364,6 +401,7 @@ export function JobsScreen({
                       key={row.key}
                       row={row}
                       busy={busy}
+                      pendingActionKey={pendingActionKey}
                       expanded={expandedKeys.has(row.key)}
                       onAction={handleAction}
                       onToggleDetails={handleToggleDetails}

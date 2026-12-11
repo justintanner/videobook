@@ -19,9 +19,12 @@ export function MediaLibraryAssetPreview({
   onMeasure?: (width: number, height: number) => void
 }) {
   const [imageFailed, setImageFailed] = useState(false)
+  const [imageLoaded, setImageLoaded] = useState(false)
   const [videoFailed, setVideoFailed] = useState(false)
+  const [videoLoaded, setVideoLoaded] = useState(false)
   const [videoActive, setVideoActive] = useState(eager)
   const previewRef = useRef<HTMLSpanElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
   const video = asset.type === 'video' || asset.type === 'final'
   const imageUrl = asset.thumbnailUrl
     ?? (asset.type === 'image' ? asset.mediaUrl : null)
@@ -30,11 +33,21 @@ export function MediaLibraryAssetPreview({
   if (activePreviewKey !== previewKey) {
     setActivePreviewKey(previewKey)
     setImageFailed(false)
+    setImageLoaded(false)
     setVideoFailed(false)
+    setVideoLoaded(false)
     setVideoActive(eager)
   }
   const hasImagePreview = Boolean(imageUrl && !imageFailed)
   const shouldLoadVideo = video && Boolean(asset.mediaUrl) && !hasImagePreview
+
+  useEffect(() => {
+    if (!hasImagePreview || imageLoaded) return
+    const img = imgRef.current
+    if (!img || !img.complete || img.naturalWidth <= 0) return
+    const frame = window.requestAnimationFrame(() => setImageLoaded(true))
+    return () => window.cancelAnimationFrame(frame)
+  }, [hasImagePreview, imageLoaded, imageUrl])
 
   useEffect(() => {
     if (!shouldLoadVideo || videoActive) return
@@ -58,19 +71,32 @@ export function MediaLibraryAssetPreview({
 
   if (hasImagePreview && imageUrl) {
     return (
-      <img
-        src={imageUrl}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        onLoad={(event) => onMeasure?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
-        onError={() => setImageFailed(true)}
-      />
+      <span
+        className="media-library-asset-preview vb-media-preview-frame"
+        data-loading={imageLoaded ? undefined : 'true'}
+      >
+        <img
+          ref={imgRef}
+          src={imageUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onLoad={(event) => {
+            setImageLoaded(true)
+            onMeasure?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+          }}
+          onError={() => setImageFailed(true)}
+        />
+      </span>
     )
   }
   if (video && asset.mediaUrl) {
     return (
-      <span ref={previewRef} className="media-library-asset-preview">
+      <span
+        ref={previewRef}
+        className="media-library-asset-preview vb-media-preview-frame"
+        data-loading={videoActive && !videoFailed && !videoLoaded ? 'true' : undefined}
+      >
         {videoActive && !videoFailed ? (
           <video
             src={asset.mediaUrl}
@@ -78,7 +104,10 @@ export function MediaLibraryAssetPreview({
             playsInline
             preload="metadata"
             aria-hidden="true"
-            onLoadedMetadata={(event) => onMeasure?.(event.currentTarget.videoWidth, event.currentTarget.videoHeight)}
+            onLoadedMetadata={(event) => {
+              setVideoLoaded(true)
+              onMeasure?.(event.currentTarget.videoWidth, event.currentTarget.videoHeight)
+            }}
             onError={() => setVideoFailed(true)}
           />
         ) : (

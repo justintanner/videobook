@@ -5,6 +5,7 @@ import { CLEANUP_HANDLES, cleanupHandlePoint } from '@/videobook/cleanup-region-
 import { useCleanupRegionDrag, type CleanupRegionDragHandlers } from '@/videobook/useCleanupRegionDrag'
 import type { VideoCleanupEditor } from '@/videobook/useVideoCleanup'
 import { ConfirmSheet } from './confirm/ConfirmSheet'
+import { EditorWorkspaceSkeleton } from './LoadingSkeleton'
 import './VideoCleanupSheet.css'
 
 type CleanupSource = { width: number; height: number; fps: number; duration_seconds: number }
@@ -290,6 +291,7 @@ function CleanupControls({ editor }: { editor: VideoCleanupEditor }) {
 
 function CleanupBody({ editor }: { editor: VideoCleanupEditor }) {
   const { read, target, regions, busy } = editor.state
+  if (!read && busy) return <EditorWorkspaceSkeleton label={busy} timeline />
   return <CleanupRegionEditor source={read?.source ?? null} mediaUrl={target?.mediaUrl ?? null} regions={regions} disabled={Boolean(busy)} onChange={editor.setRegions} controls={<CleanupControls editor={editor} />} />
 }
 

@@ -2,6 +2,7 @@ import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 
 import { AudioWaveform, CircleAlert, Image, Library, Play, Search, Tags, TriangleAlert, Upload, X } from 'lucide-react'
 import { AssetTagSummary } from '@/components/videobook/AssetTagSummary'
 import { BusyIndicator } from '@/components/videobook/BusyIndicator'
+import { LoadingScanBar, MediaLibrarySkeleton } from '@/components/videobook/LoadingSkeleton'
 import { MediaLibraryAssetPreview } from '@/components/videobook/MediaLibraryAssetPreview'
 import { ReverseSearchReference } from '@/components/videobook/ReverseSearchReference'
 import { useConfirmSheetCompact } from '@/components/videobook/confirm/useConfirmSheetChrome'
@@ -517,26 +518,31 @@ function MediaLibraryResults(props: MediaLibraryPanelProps & { busy: boolean; no
   if (state.loading && state.assets.length === 0) {
     return (
       <div className="media-library-loading">
-        <BusyIndicator size={22} />{state.preparingIndex ? 'Preparing search…' : 'Loading recent media…'}
+        <MediaLibrarySkeleton
+          label={state.preparingIndex ? 'Preparing search…' : 'Loading recent media…'}
+        />
       </div>
     )
   }
   if (state.assets.length === 0) return <MediaLibraryEmpty state={state} kind={kind} />
   return (
-    <div className="media-library-grid">
-      {state.assets.map((asset) => (
-        <MediaLibraryCard
-          key={`${asset.owningBookId}:${asset.artifactId}`}
-          asset={asset}
-          state={state}
-          targetBookId={props.targetBookId}
-          busy={busy}
-          now={now}
-          onAttach={props.onAttach}
-          onSimilar={props.onSimilar}
-          onToggleTagFilter={props.onToggleTagFilter}
-        />
-      ))}
+    <div className="vb-media-library-refreshing" data-loading={state.loading ? 'true' : undefined}>
+      {state.loading && <LoadingScanBar label="Updating media results…" />}
+      <div className="media-library-grid">
+        {state.assets.map((asset) => (
+          <MediaLibraryCard
+            key={`${asset.owningBookId}:${asset.artifactId}`}
+            asset={asset}
+            state={state}
+            targetBookId={props.targetBookId}
+            busy={busy}
+            now={now}
+            onAttach={props.onAttach}
+            onSimilar={props.onSimilar}
+            onToggleTagFilter={props.onToggleTagFilter}
+          />
+        ))}
+      </div>
     </div>
   )
 }

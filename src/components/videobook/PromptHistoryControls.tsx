@@ -8,6 +8,7 @@ import {
   type PromptHistoryEntry,
 } from '@/videobook/generation-prompt-history'
 import type { PromptHistoryControl } from '@/videobook/use-prompt-history'
+import { LoadingScanBar, SkeletonRows } from './LoadingSkeleton'
 import './PromptHistoryControls.css'
 
 type PromptHistoryControlsProps = {
@@ -156,6 +157,9 @@ function HistoryPopover({ history }: { history: PromptHistoryControl }) {
         </div>
       </div>
       <ul className="prompt-history-list" aria-busy={history.loading}>
+        {history.loading && visible.length > 0 && (
+          <li aria-hidden="true"><LoadingScanBar label="Loading prompts…" /></li>
+        )}
         {visible.map((entry, index) => (
           <HistoryRow
             key={`${entry.book}:${entry.id}`}
@@ -172,7 +176,7 @@ function HistoryPopover({ history }: { history: PromptHistoryControl }) {
           <li className="prompt-history-empty" role={history.error ? 'alert' : 'status'}>
             {history.error
               ?? (history.loading
-                ? 'Loading prompts…'
+                ? <SkeletonRows count={4} label="Loading prompts…" />
                 : history.entries?.length
                   ? 'No prompts match. Clear the search.'
                   : 'No prompts yet. Widen the scope or generate something.')}

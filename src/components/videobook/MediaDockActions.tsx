@@ -1,6 +1,7 @@
 import { Captions, ClipboardCopy, Download, Layers, Maximize2 } from 'lucide-react'
 import type { MediaDockKind } from '@/videobook/media-dock'
 import { useMediaFileActions, type MediaFileToolCall } from '@/videobook/use-media-file-actions'
+import { BusyIndicator } from './BusyIndicator'
 import { DubVideoAction } from './DubVideoAction'
 
 type MediaDockFullscreenAction = {
@@ -48,7 +49,7 @@ function TranscribeAction({ label, running, disabled, onRun }: MediaDockTranscri
       disabled={disabled}
       onClick={onRun}
     >
-      <Captions size={15} aria-hidden="true" />
+      {running ? <BusyIndicator size={15} /> : <Captions size={15} aria-hidden="true" />}
       <span>{running ? 'Transcribing…' : label}</span>
     </button>
   )
@@ -102,7 +103,9 @@ export function MediaDockActions({
           title="Copy the original media file to the clipboard"
           onClick={() => void run('copy')}
         >
-          <ClipboardCopy size={15} aria-hidden="true" />
+          {running && state.action === 'copy'
+            ? <BusyIndicator size={15} />
+            : <ClipboardCopy size={15} aria-hidden="true" />}
           <span>{running && state.action === 'copy' ? 'Copying…' : 'Copy file'}</span>
         </button>
         <button
@@ -114,7 +117,9 @@ export function MediaDockActions({
           title="Save the original media file to Downloads"
           onClick={() => void run('download')}
         >
-          <Download size={15} aria-hidden="true" />
+          {running && state.action === 'download'
+            ? <BusyIndicator size={15} />
+            : <Download size={15} aria-hidden="true" />}
           <span>{running && state.action === 'download' ? 'Downloading…' : 'Download'}</span>
         </button>
         {transcribe && <TranscribeAction {...transcribe} />}

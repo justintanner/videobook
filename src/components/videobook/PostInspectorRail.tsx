@@ -4,6 +4,7 @@ import type { PostMetricSnapshot, PostMetrics, PostView } from '../../../server/
 import type { PostDownload } from '../../../server/src/posts/post-folder'
 import { icloudPhoneReceipt } from '@/videobook/post-delivery-review'
 import type { DeliveryDestination } from '@/videobook/post-delivery-review'
+import { BusyIndicator } from './BusyIndicator'
 import { DeliveryIcon } from './PostInspectorParts'
 import { PostLinkField } from './PostLinkField'
 import type { PostLinkArgs } from './PostLinkField'
@@ -102,7 +103,10 @@ function PostObservationForm({ busy, onRun }: { busy: boolean; onRun: PostRun })
       <div className="post-metric-inputs">
         {POST_METRIC_NAMES.map(name => <label key={name} className="post-field"><span className="post-label">{name}</span><input type="number" min="0" step="1" placeholder="Unknown" value={metrics[name] ?? ''} onChange={event => setMetrics({ ...metrics, [name]: event.target.value })} /></label>)}
       </div>
-      <button className="dock-button" disabled={busy || !Object.values(metrics).some(Boolean)}>Save observation</button>
+      <button className="dock-button" aria-busy={busy || undefined} disabled={busy || !Object.values(metrics).some(Boolean)}>
+        {busy && <BusyIndicator size={13} />}
+        {busy ? 'Saving…' : 'Save observation'}
+      </button>
     </form>
   </details>
 }
@@ -126,7 +130,10 @@ function PostResults({ post, busy, onRun }: { post: PostView; busy: boolean; onR
     <h3 id={headingId} className="post-label">Results</h3>
     {latest ? <PostLatestMetrics latest={latest} /> : <p className="dock-help">No observations yet. Unknown metrics appear as —.</p>}
     {post.definition.platform === 'x' && <div className="post-metric-refresh">
-      <button type="button" className="dock-button" disabled={busy} onClick={() => void onRun('record_post_metrics')}>Refresh now</button>
+      <button type="button" className="dock-button" aria-busy={busy || undefined} disabled={busy} onClick={() => void onRun('record_post_metrics')}>
+        {busy && <BusyIndicator size={13} />}
+        {busy ? 'Refreshing…' : 'Refresh now'}
+      </button>
       <small className="post-meta">{postMetricSchedule(post)}</small>
       {post.runtime.metricsError && <p className="dock-field-error post-error">{post.runtime.metricsError}</p>}
     </div>}

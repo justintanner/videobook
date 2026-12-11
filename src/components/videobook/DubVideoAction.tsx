@@ -4,6 +4,8 @@ import { Languages, X } from 'lucide-react'
 import { DUB_VIDEO_MAX_LANGUAGES, DUB_VIDEO_RATES_USD_PER_SECOND } from '../../../server/src/dub-video-contract'
 import { useDubVideo } from '@/videobook/useDubVideo'
 import type { MediaFileToolCall } from '@/videobook/use-media-file-actions'
+import { BusyIndicator } from './BusyIndicator'
+import { SkeletonRows } from './LoadingSkeleton'
 import './DubVideoAction.css'
 
 type DubEditor = ReturnType<typeof useDubVideo>
@@ -33,8 +35,8 @@ function DubVideoPicker({ editor, busy }: { editor: DubEditor; busy: boolean }) 
       <fieldset disabled={locked || queued || !languages.length}>
         <legend>Target languages ({draft.language.length}/{DUB_VIDEO_MAX_LANGUAGES})</legend>
         <input ref={searchField} type="search" aria-label="Search languages" placeholder="Search languages" value={search} onChange={event => setSearch(event.target.value)} />
-        <div className="dub-language-list">
-          {phase.step === 'loading' && <span role="status">Loading languages…</span>}
+        <div className="dub-language-list" aria-busy={phase.step === 'loading' || undefined}>
+          {phase.step === 'loading' && <SkeletonRows count={4} label="Loading languages…" />}
           {languages.length > 0 && !matches.length && <span>No matching languages</span>}
           {matches.map(lang => <label key={lang}><input type="checkbox" checked={draft.language.includes(lang)}
             disabled={!draft.language.includes(lang) && draft.language.length >= DUB_VIDEO_MAX_LANGUAGES} onChange={() => toggle(lang)} />{lang}</label>)}
@@ -58,9 +60,10 @@ function DubVideoPicker({ editor, busy }: { editor: DubEditor; busy: boolean }) 
       <footer>
         <div role="status">
           {phase.step === 'quoted' && <><strong>Estimated total ${phase.usd.toFixed(2)}</strong><small>HeyGen bills by output length. The final price can vary.</small></>}
-          {phase.step === 'estimating' && 'Estimating total…'}
+          {phase.step === 'estimating' && <span className="vb-inline-status"><BusyIndicator size={13} />Estimating total…</span>}
         </div>
-        <button type="button" className="dub-confirm" disabled={locked || phase.step !== 'quoted'} onClick={() => void editor.confirm()}>
+        <button type="button" className="dub-confirm" aria-busy={editor.running || undefined} disabled={locked || phase.step !== 'quoted'} onClick={() => void editor.confirm()}>
+          {editor.running && <BusyIndicator size={13} />}
           {editor.running ? 'Queuing…' : 'Confirm dub'}
         </button>
       </footer>
@@ -79,7 +82,7 @@ export function DubVideoAction({ call, bookId, notebookId, cellId, busy, onRefre
   return <>
     <button type="button" className="dock-button inspector-media-file-action" disabled={busy || !editor.available || editor.running}
       aria-haspopup="dialog" aria-busy={editor.running} onClick={() => void editor.open()}>
-      <Languages size={15} aria-hidden="true" />{editor.running ? 'Dubbing…' : 'Dub'}
+      {editor.running ? <BusyIndicator size={15} /> : <Languages size={15} aria-hidden="true" />}{editor.running ? 'Dubbing…' : 'Dub'}
     </button>
     {editor.phase.step !== 'closed' && <DubVideoPicker editor={editor} busy={busy} />}
     {editor.notice && <span className="dub-notice" role="status">{editor.notice}</span>}

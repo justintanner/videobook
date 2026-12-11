@@ -1,5 +1,6 @@
 import { ArrowRight, AudioWaveform, Film, Image as ImageIcon } from 'lucide-react'
 import { Suspense, use, useDeferredValue, type ReactNode } from 'react'
+import { SkeletonCodeLines } from './LoadingSkeleton'
 import type { NotebookCell, NotebookEdge } from 'videobook-engine'
 import { notebookGridTag } from 'videobook-engine/notebook-grid'
 import { CellUsageCost } from './CellUsageCost'
@@ -154,7 +155,11 @@ function MadeWithNote({ state, producer, generation }: {
   generation: OutputGeneration | null
 }) {
   if (state === 'loading') {
-    return <p className="inspector-made-with-note" role="status">Reading the run that made this…</p>
+    return (
+      <div className="inspector-made-with-note">
+        <SkeletonCodeLines lines={3} label="Reading the run that made this…" />
+      </div>
+    )
   }
   if (generation) return null
   const reason = state === 'unreadable'

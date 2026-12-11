@@ -3,6 +3,7 @@ import type { UsageEntry } from 'videobook-engine'
 import type { BookUsageSnapshot } from '@/videobook/book-usage'
 import { formatUsageCost, formatUsageTokens, usageActivityLabels, usageCostLabel } from '@/videobook/book-usage'
 import { usageTotalFigures } from '@/videobook/usage-cost'
+import { SkeletonMetricCards } from './LoadingSkeleton'
 import './BookUsageCounter.css'
 
 type Props = {
@@ -58,7 +59,11 @@ export function BookUsageCounter({ bookName, enabled, snapshot, stale, onRetry }
       <div ref={panelRef} id={id} popover="auto" role="dialog" aria-label="Book usage" className="book-usage-popover" onToggle={position}>
         <header><div><h2>Book usage</h2><p>{bookName}</p></div><button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label="Close book usage">×</button></header>
         {stale && <p className="book-usage-notice">Usage may be out of date. <button type="button" onClick={onRetry}>Retry</button></p>}
-        {!snapshot ? <p className="book-usage-empty">{stale ? 'Usage is unavailable.' : 'Loading usage…'}</p> : <>
+        {!snapshot
+          ? stale
+            ? <p className="book-usage-empty">Usage is unavailable.</p>
+            : <SkeletonMetricCards count={2} label="Loading usage…" />
+          : <>
           <div className="book-usage-totals">
             <div><small>Reported tokens</small><strong>{formatUsageTokens(snapshot.totals.inputTokens + snapshot.totals.outputTokens, true)}</strong></div>
             <div><small>Known cost · USD</small><strong>{usageCostLabel(snapshot.totals)}</strong></div>

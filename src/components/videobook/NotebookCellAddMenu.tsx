@@ -12,6 +12,7 @@ import {
   Video,
   type LucideIcon,
 } from 'lucide-react'
+import { BusyIndicator } from '@/components/videobook/BusyIndicator'
 import {
   filterNotebookCellAddItems,
   notebookCellAddGroups,
@@ -37,12 +38,14 @@ const cellPaletteIcons: Record<NotebookCellAddType, LucideIcon> = {
 
 type NotebookCellAddMenuProps = {
   disabled: boolean
+  pending?: boolean
   onAdd: (type: NotebookCellAddType) => void | Promise<void>
   onDragEnd: () => void
 }
 
 export function NotebookCellAddMenu({
   disabled,
+  pending = false,
   onAdd,
   onDragEnd,
 }: NotebookCellAddMenuProps) {
@@ -108,9 +111,14 @@ export function NotebookCellAddMenu({
       onToggle={handleToggle}
       onKeyDown={handleMenuKeyDown}
     >
-      <summary ref={summaryRef} aria-label="Add cell" title="Add cell">
-        <Plus size={15} />
-        <span>Add cell</span>
+      <summary
+        ref={summaryRef}
+        aria-label="Add cell"
+        title="Add cell"
+        aria-busy={pending || undefined}
+      >
+        {pending ? <BusyIndicator size={15} /> : <Plus size={15} />}
+        <span>{pending ? 'Adding…' : 'Add cell'}</span>
         <ChevronDown size={13} />
       </summary>
       <div className="canvas-add-popover">

@@ -2,6 +2,7 @@ import { ListFilter } from 'lucide-react'
 import type { WorkspaceAction } from '../../../server/src/workspace-action-contract'
 import { actionSearchTitle, actionUnavailableReason, type WorkspaceActionContext } from '@/videobook/workspace-actions'
 import { DockClose, DockHeader } from './dock/DockHeader'
+import { LoadingScanBar, SkeletonRows } from './LoadingSkeleton'
 import './ComposerActionsPanel.css'
 
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' })
@@ -40,7 +41,9 @@ export function ComposerActionsPanel({ actions, groups, group, query, context, l
       <span className="sr-only" role="status">{title}</span>
     </div>
     {error && <p className="composer-actions-error" role="alert">{error}</p>}
-    <div id={listId} role="listbox" aria-label="Available actions" className="workspace-actions-list">
+    <div id={listId} role="listbox" aria-label="Available actions" aria-busy={loading || undefined} className="workspace-actions-list">
+      {loading && actions.length > 0 && <LoadingScanBar label="Refreshing actions…" />}
+      {loading && actions.length === 0 && <SkeletonRows count={5} label="Loading actions…" pill />}
       {actions.map((action, index) => <ActionOption key={action.id} action={action} context={context}
         id={`${listId}-option-${index}`} selected={index === selectedIndex} onSelect={onSelect} />)}
       {!loading && !actions.length && <p className="composer-actions-empty">No matching actions. Try an operation, media type or command alias.</p>}

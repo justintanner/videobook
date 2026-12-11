@@ -19,6 +19,8 @@ import {
   SPLICE_PREVIEW_WINDOW_SECONDS,
   type SplicePreviewMatch,
 } from '@/videobook/use-splice-preview'
+import { BusyIndicator } from './BusyIndicator'
+import { LoadingScanBar } from './LoadingSkeleton'
 import './SplicePreview.css'
 
 export type SplicePreviewClip = {
@@ -212,7 +214,14 @@ function SpliceCurve({
     return (
       <>
         <div className="splice-preview-curve splice-preview-curve-message" aria-busy={loading}>
-          <span>{loading ? 'Scoring frames…' : 'Frame scores unavailable'}</span>
+          {loading ? (
+            <div className="vb-code-skeleton" role="status">
+              <span className="vb-inline-status"><BusyIndicator size={13} />Scoring frames…</span>
+              <LoadingScanBar label="Scoring frames…" />
+            </div>
+          ) : (
+            <span>Frame scores unavailable</span>
+          )}
         </div>
         {slider()}
       </>

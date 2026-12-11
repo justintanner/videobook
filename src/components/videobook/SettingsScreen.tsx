@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { BusyIndicator } from './BusyIndicator'
 import { HarCaptureSettings } from './HarCaptureSettings'
+import { LoadingScanBar, SkeletonMetricCards, SkeletonRows } from './LoadingSkeleton'
 import type { PostToolCall } from '@/videobook/use-post-actions'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { SCHEMA_VERSION } from 'videobook-engine/catalog-metadata'
@@ -61,7 +63,8 @@ function KeyEditor({ provider, editor, busy }: { provider: SettingsProvider; edi
       value={editor.draft?.value ?? ''} autoComplete="off" spellCheck={false}
       placeholder={provider.envKey} disabled={busy || editor.saving}
       onChange={event => editor.change(event.target.value)} />
-    <button type="submit" className="settings-primary" disabled={busy || editor.saving || !editor.draft?.value.trim()}>
+    <button type="submit" className="settings-primary" aria-busy={editor.saving || undefined} disabled={busy || editor.saving || !editor.draft?.value.trim()}>
+      {editor.saving && <BusyIndicator size={13} />}
       {editor.saving ? 'Saving…' : 'Save'}
     </button>
     <button type="button" disabled={editor.saving} onClick={editor.close}>Cancel</button>
@@ -140,7 +143,10 @@ function StorageStatus({ storage, bookId, loading }: {
   const current = storage?.bookId === bookId ? storage : null
   if (!bookId) return <p className="settings-note">Select a project to inspect its storage.</p>
   if (current?.status === 'error') return <p role="alert" className="settings-error">{current.error}</p>
-  if (current?.status !== 'ready') return <p className="settings-note" role="status">{loading ? 'Loading storage…' : 'Refresh to inspect storage.'}</p>
+  if (current?.status !== 'ready') {
+    if (loading) return <SkeletonMetricCards count={2} label="Loading storage…" />
+    return <p className="settings-note" role="status">Refresh to inspect storage.</p>
+  }
   const stored = current.value
   return <>
     <dl className="settings-storage-summary settings-list">
@@ -168,11 +174,12 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
         </div>
         <div className="settings-refresh">
           <span role="status">{loading ? 'Refreshing…' : refreshed ? 'Up to date' : ''}</span>
-          <button type="button" disabled={busy || loading} onClick={() => void onRefresh()}>
-            <RefreshCw size={15} aria-hidden="true" /><span className="settings-refresh-label">Refresh</span>
+          <button type="button" aria-busy={loading || undefined} disabled={busy || loading} onClick={() => void onRefresh()}>
+            <RefreshCw size={15} className={loading ? 'vb-spin' : undefined} aria-hidden="true" /><span className="settings-refresh-label">Refresh</span>
           </button>
         </div>
       </header>
+      {loading && aiProviders.length > 0 && <LoadingScanBar label="Refreshing settings…" />}
       {error && <p role="alert" className="settings-error">{error}</p>}
 
       <SectionJump />
@@ -185,7 +192,8 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
               {aiProviders.length > 0 && <span>{configuredCount(aiProviders)}</span>}
             </div>
             {aiProviders.length ? <CredentialRows providers={aiProviders} editor={editor} busy={busy} />
-              : <p className="settings-note">{loading ? 'Loading providers…' : 'Refresh to load provider settings.'}</p>}
+              : loading ? <SkeletonRows count={5} label="Loading providers…" pill />
+              : <p className="settings-note">Refresh to load provider settings.</p>}
           </section>
         </div>
         <div className="settings-column">

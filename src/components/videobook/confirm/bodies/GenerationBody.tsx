@@ -10,7 +10,9 @@ import {
   type GenerationInputMode,
   type NotebookGenerationAction,
 } from '@/videobook/notebook-generation-actions'
+import { BusyIndicator } from '@/components/videobook/BusyIndicator'
 import { GenerationControlField } from '@/components/videobook/GenerationControlField'
+import { SkeletonCodeLines } from '@/components/videobook/LoadingSkeleton'
 import { InsertVideoEditor } from '@/components/videobook/InsertVideoEditor'
 import { isInsertVideoModel } from '../../../../../server/src/media/insert-video-timing'
 import { H3_REFRAME_DESCRIPTION, isH3ReframeModel } from '../../../../../server/src/media/reframe-video'
@@ -318,7 +320,9 @@ function GenerationPayloadSection({
       </div>
       <div id={jsonId} className="generation-review-json" tabIndex={0} aria-label={sourceVisible ? 'MCP payload preview' : 'Generation payload preview'} aria-busy={previewLoading}>
         {previewLoading ? (
-          <span className="generation-review-json-status" role="status">Loading preview…</span>
+          <div className="generation-review-json-status">
+            <SkeletonCodeLines lines={4} label="Loading preview…" />
+          </div>
         ) : previewError ? (
           <span className="generation-review-json-status generation-review-json-error" role="alert">
             {previewError}
@@ -596,7 +600,10 @@ export function GenerationBody({
               </div>
             )}
             {voiceCatalog.loading && voiceOptions.length === 0 && (
-              <small>Loading voices…</small>
+              <small className="vb-inline-status">
+                <BusyIndicator size={12} />
+                Loading voices…
+              </small>
             )}
             {voiceCatalog.error && (
               <small role="alert">{voiceCatalog.error}</small>

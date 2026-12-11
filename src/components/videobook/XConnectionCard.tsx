@@ -1,3 +1,4 @@
+import { BusyIndicator } from './BusyIndicator'
 import {
   xConnectionPresentation,
   type XConnectionState,
@@ -29,7 +30,8 @@ export function XConnectionCard({
           <strong>X</strong>
           <span className="settings-row-detail">{presentation.label} · {presentation.detail}</span>
         </div>
-        <button type="button" disabled={actionDisabled} onClick={onConnect}>
+        <button type="button" aria-busy={connection.connecting || undefined} disabled={actionDisabled} onClick={onConnect}>
+          {connection.connecting && <BusyIndicator size={13} />}
           {connection.connecting ? 'Waiting…' : presentation.actionLabel ?? 'Connect X'}
         </button>
       </div>
