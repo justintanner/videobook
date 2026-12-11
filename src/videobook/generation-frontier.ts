@@ -1,9 +1,9 @@
 import type { ModelFrontierRanking } from '../../server/src/media/frontier'
 import { generationInputTarget } from '../../server/src/generation-input-targets'
 import {
-  actionForFamily,
-  generationFamilyGroups,
-  generationProviderOptions,
+  actionForProvider,
+  generationModelGroupsForProvider,
+  generationProviderFilterOptions,
   type FamilyPickerAction,
 } from './generation-provider-picker'
 import type { ActionChoice } from './workspace-actions'
@@ -133,41 +133,54 @@ export function generationModelsSplit(choices: readonly ActionChoice[]): boolean
   return pickerActions(choices).length > 0
 }
 
+function currentModelId(values: Record<string, unknown>): string {
+  return typeof values.model === 'string' ? values.model : ''
+}
+
 export function generationModelChoices(
   choices: readonly ActionChoice[],
   media: string,
   values: Record<string, unknown>,
+  provider?: string,
 ): ActionChoice[] {
   const type = choiceFrontierType(media, values)
   const actions = pickerActions(choices)
   if (actions.length === 0) return rankedModelChoices(choices, type)
-  return generationFamilyGroups(actions, type).flatMap(group => group.rows.map(row => ({
-    value: row.family.id,
-    label: row.ranking ? `#${row.ranking.rank} · ${row.family.title} · Elo ${row.ranking.elo}` : row.family.title,
+  const currentId = currentModelId(values)
+  const active = provider ?? choices.find(choice => choice.value === currentId)?.provider ?? ''
+  if (!active) return []
+  const currentFits = actions.some(action => action.id === currentId && endpointFits(action, type))
+  return generationModelGroupsForProvider(actions, active, {
+    frontierType: type,
+    compatible: (action) => endpointFits(action, type),
+    ...(currentFits ? { selectedId: currentId } : {}),
+  }).flatMap(group => group.rows.map(row => ({
+    value: row.action.id,
+    label: [
+      row.ranking ? `#${row.ranking.rank}` : '',
+      row.label,
+      row.ranking ? `Elo ${row.ranking.elo}` : '',
+      row.compatible ? '' : 'incompatible',
+    ].filter(Boolean).join(' · '),
     group: group.label,
     available: row.available,
+    provider: row.action.provider,
   })))
 }
 
 export function generationProviderChoices(
   choices: readonly ActionChoice[],
-  familyId: string,
   media: string,
   values: Record<string, unknown>,
 ): ActionChoice[] {
   const type = choiceFrontierType(media, values)
-  const actions = pickerActions(choices)
-  const currentId = typeof values.model === 'string' ? values.model : ''
-  const currentFits = actions.some(action => action.id === currentId && endpointFits(action, type))
-  return generationProviderOptions(actions, familyId, {
-    frontierType: type,
+  return generationProviderFilterOptions(pickerActions(choices), {
     compatible: (action) => endpointFits(action, type),
-    ...(currentFits ? { selectedId: currentId } : {}),
   }).map(option => ({
-    value: option.action.id,
+    value: option.provider,
     label: [option.label, option.available ? '' : 'not configured', option.compatible ? '' : 'incompatible'].filter(Boolean).join(' · '),
     available: option.available,
-    provider: option.action.provider,
+    provider: option.provider,
   }))
 }
 
@@ -175,21 +188,18 @@ export function generationModelIdForChange(
   choices: readonly ActionChoice[],
   media: string,
   values: Record<string, unknown>,
-  change: { familyId?: string; modelId?: string },
-  providerMemory?: Readonly<Record<string, string>>,
+  change: { provider?: string; modelId?: string },
 ): string | undefined {
   if ('modelId' in change) return change.modelId || undefined
-  const familyId = change.familyId ?? ''
-  if (!familyId) return undefined
+  const provider = change.provider ?? ''
+  if (!provider) return undefined
   const type = choiceFrontierType(media, values)
   const actions = pickerActions(choices)
-  const currentId = typeof values.model === 'string' ? values.model : ''
-  const current = actions.find(action => action.id === currentId)
-  const remembered = providerMemory?.[familyId]
-  return actionForFamily(actions, familyId, {
+  const current = actions.find(action => action.id === currentModelId(values))
+  return actionForProvider(actions, provider, {
     frontierType: type,
     compatible: (action) => endpointFits(action, type),
-    ...(current ? { currentProvider: current.provider } : {}),
-    ...(remembered ? { rememberedProvider: remembered } : {}),
+    ...(current ? { currentFamilyId: current.family.id } : {}),
+    ...(current?.variant ? { currentVariant: current.variant } : {}),
   })?.id ?? undefined
 }

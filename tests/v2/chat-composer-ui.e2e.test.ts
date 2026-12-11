@@ -4183,16 +4183,16 @@ describe('chat composer browser flow', () => {
       && call.arguments.cell_id === reviewGenerationCellId)).toBe(true)
 
     const imageModel = editor.getByLabel('Generation model')
-    expect(await imageModel.inputValue()).toBe('image:nano-banana-3')
-    expect(await editor.getByLabel('Generation provider').inputValue()).toBe('generation.google:gemini-nano-banana-3')
+    const imageProvider = editor.getByLabel('Generation provider')
+    expect(await imageModel.inputValue()).toBe('generation.google:gemini-nano-banana-3')
+    expect(await imageProvider.inputValue()).toBe('google')
+    expect(await imageProvider.locator('option').evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)))
+      .toEqual(expect.arrayContaining(['fal', 'google', 'kie', 'wavespeed']))
     expect(await editor.getByLabel('Image size', { exact: true }).inputValue()).toBe('string:8K')
     expect(await source.textContent()).toContain('"imageSize": "8K"')
-    const gptModels = (await imageModel.locator('option').allTextContents())
+    const googleModels = (await imageModel.locator('option').allTextContents())
       .map((label) => label.replace(/^#\d+ · /u, '').replace(/ · Elo .*$/u, ''))
-    expect(gptModels).toEqual(expect.arrayContaining([
-      'GPT Image 2.5 Flare',
-      'GPT Image 2.5 Sunburst',
-    ]))
+    expect(googleModels.sort()).toEqual(['Nano Banana 2.1', 'Nano Banana 3'])
 
     await selectGenerationAction(editor, 'generation.kie:nano-banana-pro')
     await expect.poll(async () => await source.textContent(), {

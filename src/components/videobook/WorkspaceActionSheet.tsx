@@ -125,7 +125,6 @@ type WorkspaceActionSheetProps = {
   busy: boolean
   reviewing?: boolean
   applyFormId: string
-  providerMemory?: Readonly<Record<string, string>>
   onChange: (name: string, value: unknown) => void
   onRememberProvider?: (familyId: string, provider: string) => void
   onPatch: (patch: WorkspaceActionDraft) => void
@@ -192,9 +191,13 @@ function WorkspaceActionResultSection({ action, result, values, onOpenAction }: 
   </section>
 }
 
-function variantForTitle(variants: readonly WorkspaceAction[], action: WorkspaceAction, title: string): WorkspaceAction | undefined {
-  return variants.find((variant) => variant.title === title && variant.generation?.provider === action.generation?.provider)
-    ?? variants.find((variant) => variant.title === title)
+function variantProvider(variant: WorkspaceAction): string {
+  return variant.generation?.provider ?? ''
+}
+
+function variantForProvider(variants: readonly WorkspaceAction[], action: WorkspaceAction, provider: string): WorkspaceAction | undefined {
+  return variants.find((variant) => variantProvider(variant) === provider && variant.title === action.title)
+    ?? variants.find((variant) => variantProvider(variant) === provider)
 }
 
 function WorkspaceActionVariants({ action, variants, values, busy, onOpenAction }: {
@@ -205,21 +208,22 @@ function WorkspaceActionVariants({ action, variants, values, busy, onOpenAction 
   onOpenAction: OpenAction
 }) {
   if (variants.length < 2 || action.inputSchema.properties?.model) return null
-  const modelTitles = [...new Set(variants.map((variant) => variant.title))]
-  const providers = variants.filter((variant) => variant.title === action.title)
-  return <details className="workspace-action-variants"><summary>Model and provider</summary>
+  const provider = variantProvider(action)
+  const providers = [...new Set(variants.map(variantProvider))]
+  const models = variants.filter((variant) => variantProvider(variant) === provider)
+  return <details className="workspace-action-variants"><summary>Provider and model</summary>
     <div className="workspace-generation-models">
-      <label><span>Model</span>
-        <select aria-label="Generation model" value={action.title} disabled={busy || modelTitles.length < 2} onChange={(event) => {
-          const next = variantForTitle(variants, action, event.target.value)
+      <label><span>Provider</span>
+        <select aria-label="Generation provider" value={provider} disabled={busy || providers.length < 2} onChange={(event) => {
+          const next = variantForProvider(variants, action, event.target.value)
           if (next) onOpenAction(next.id, values)
         }}>
-          {modelTitles.map((title) => <option key={title} value={title}>{title}</option>)}
+          {providers.map((name) => <option key={name} value={name}>{name || 'Default'}</option>)}
         </select>
       </label>
-      <label><span>Provider</span>
-        <select aria-label="Generation provider" value={action.id} disabled={busy || providers.length < 2} onChange={(event) => onOpenAction(event.target.value, values)}>
-          {providers.map((variant) => <option key={variant.id} value={variant.id}>{variant.generation?.provider ?? variant.title}</option>)}
+      <label><span>Model</span>
+        <select aria-label="Generation model" value={action.id} disabled={busy || models.length < 2} onChange={(event) => onOpenAction(event.target.value, values)}>
+          {models.map((variant) => <option key={variant.id} value={variant.id}>{variant.title}</option>)}
         </select>
       </label>
     </div>
@@ -274,7 +278,7 @@ function DubVideoActionBody({ action, dub, draft, result, busy, onChange, onBack
   </form>
 }
 
-function WorkspaceActionBody({ action, variants, context, draft, review, result, busy, providerMemory, onChange, onRememberProvider, onPatch, onBack, onOpenAction }: WorkspaceActionBodyProps) {
+function WorkspaceActionBody({ action, variants, context, draft, review, result, busy, onChange, onRememberProvider, onPatch, onBack, onOpenAction }: WorkspaceActionBodyProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const values = effectiveWorkspaceActionValues(action, draft)
   const frameAspectRatio = workspaceActionFrameAspectRatio(action, draft)
@@ -311,7 +315,7 @@ function WorkspaceActionBody({ action, variants, context, draft, review, result,
           if (name === 'model' && action.generation && generationModelsSplit(context.choices.model ?? [])) {
             return <WorkspaceGenerationModelField key={name} media={action.generation.mediaType} values={values}
               value={typeof values.model === 'string' ? values.model : ''} choices={context.choices.model ?? []}
-              providerMemory={providerMemory} required={required.has(name)} disabled={busy} hint={schema.description}
+              required={required.has(name)} disabled={busy} hint={schema.description}
               onChange={(value) => onChange(name, value)} onRememberProvider={onRememberProvider} />
           }
           const entityField = entityEditor && name === 'entity'

@@ -28,7 +28,11 @@ import {
   type ImageReplacementTarget,
 } from '@/videobook/image-edit-regions'
 import { imageEditInstructionPlaceholder, imageEditTargetSummary } from '@/videobook/image-editor-copy'
-import { actionForFamily, generationFamilyGroups, generationProviderOptions } from '@/videobook/generation-provider-picker'
+import {
+  actionForProvider,
+  generationModelGroupsForProvider,
+  generationProviderFilterOptions,
+} from '@/videobook/generation-provider-picker'
 import { notebookReferences } from '@/videobook/notebook-addressing'
 import type { ImageEditModelOption } from '@/videobook/use-image-edit-models'
 
@@ -70,7 +74,6 @@ export type ImageEditorWorkspaceProps = {
   imageEditModels?: readonly ImageEditModelOption[]
   imageEditModelsLoading?: boolean
   defaultImageEditModelId?: string | null
-  providerMemory?: Readonly<Record<string, string>>
   onRememberProvider?: (familyId: string, provider: string) => void
   onEstimateImageEditCost?: (
     modelId: string,
@@ -585,7 +588,6 @@ export function ImageEditorWorkspace({
   imageEditModels,
   imageEditModelsLoading,
   defaultImageEditModelId,
-  providerMemory,
   onRememberProvider,
   onEstimateImageEditCost,
   onAnalyzeSubjects,
@@ -645,9 +647,9 @@ export function ImageEditorWorkspace({
     model.capabilities[replacing ? 'regionReplace' : 'semantic']
   const models = imageEditModels ?? []
   const currentModel = models.find((model) => model.id === effectiveModelId) ?? null
-  const familyGroups = generationFamilyGroups(models, editFrontierType)
-  const providerOptions = currentModel
-    ? generationProviderOptions(models, currentModel.family.id, {
+  const providerOptions = generationProviderFilterOptions(models, { compatible: modelSupportsTarget })
+  const modelGroups = currentModel
+    ? generationModelGroupsForProvider(models, currentModel.provider, {
       frontierType: editFrontierType,
       compatible: modelSupportsTarget,
       selectedId: currentModel.id,
@@ -668,20 +670,16 @@ export function ImageEditorWorkspace({
     setCostEstimate(null)
     refreshCostEstimate(modelId)
   }
-  const changeFamily = (familyId: string) => {
-    const remembered = providerMemory?.[familyId]
-    const next = actionForFamily(models, familyId, {
+  const changeProvider = (provider: string) => {
+    const next = actionForProvider(models, provider, {
       frontierType: editFrontierType,
       compatible: modelSupportsTarget,
-      currentProvider: currentModel?.provider,
-      ...(remembered ? { rememberedProvider: remembered } : {}),
+      ...(currentModel ? { currentFamilyId: currentModel.family.id } : {}),
+      ...(currentModel?.variant ? { currentVariant: currentModel.variant } : {}),
     })
-    if (next) selectModel(next.id)
-  }
-  const changeProvider = (modelId: string) => {
-    const provider = providerOptions.find((option) => option.action.id === modelId)?.action.provider
-    selectModel(modelId)
-    if (currentModel && provider) onRememberProvider?.(currentModel.family.id, provider)
+    if (!next) return
+    selectModel(next.id)
+    onRememberProvider?.(next.family.id, next.provider)
   }
   const hoveredRegion = regions.find((region) => region.id === hoveredRegionId) ?? null
   const snapOffer = hoveredRegion ? bestSubjectSnap(hoveredRegion.box, subjects) : null
@@ -991,40 +989,36 @@ export function ImageEditorWorkspace({
                 }
               }}
             >
-              <label htmlFor={modelSelectId}>Model</label>
-              <select
-                id={modelSelectId}
-                aria-label="Generation model"
-                value={currentModel?.family.id ?? ''}
-                disabled={imageEditModelsLoading}
-                onChange={(event) => changeFamily(event.target.value)}
-              >
-                {familyGroups.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.rows.map(({ family, actions, ranking }) => {
-                      const compatible = actions.some(modelSupportsTarget)
-                      return (
-                        <option key={family.id} value={family.id} disabled={!compatible}>
-                          {ranking ? `#${ranking.rank} · ${family.title} · Elo ${ranking.elo}` : family.title}
-                          {compatible ? '' : ' · incompatible'}
-                        </option>
-                      )
-                    })}
-                  </optgroup>
-                ))}
-              </select>
               <label htmlFor={providerSelectId}>Provider</label>
               <select
                 id={providerSelectId}
                 aria-label="Generation provider"
-                value={currentModel?.id ?? ''}
+                value={currentModel?.provider ?? ''}
                 disabled={imageEditModelsLoading || providerOptions.length <= 1}
                 onChange={(event) => changeProvider(event.target.value)}
               >
-                {providerOptions.map(({ action, label, available, compatible }) => (
-                  <option key={action.id} value={action.id} disabled={!compatible}>
+                {providerOptions.map(({ provider, label, available, compatible }) => (
+                  <option key={provider} value={provider} disabled={!compatible && provider !== currentModel?.provider}>
                     {[label, available ? null : 'not configured', compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
                   </option>
+                ))}
+              </select>
+              <label htmlFor={modelSelectId}>Model</label>
+              <select
+                id={modelSelectId}
+                aria-label="Generation model"
+                value={currentModel?.id ?? ''}
+                disabled={imageEditModelsLoading}
+                onChange={(event) => selectModel(event.target.value)}
+              >
+                {modelGroups.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.rows.map(({ key, action, label, ranking, compatible }) => (
+                      <option key={key} value={action.id} disabled={!compatible}>
+                        {[ranking ? `#${ranking.rank}` : null, label, ranking ? `Elo ${ranking.elo}` : null, compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               <p className="image-editor-cost" role="status">

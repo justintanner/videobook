@@ -37,7 +37,7 @@ export function renderCommandReference(
 
   return `# Command Reference
 
-Every current MCP endpoint and discoverable action is listed once. Use the Actions button on any screen, press Ctrl+Shift+K / Cmd+Shift+K, or type a slash in chat to browse the complete catalog. Search includes aliases and descriptions. A command with missing arguments opens its form; media, notebook, entity, track and clip selectors provide targets. Image and video generation choose a model and a provider separately. Shared fields stay in the form, and a cost review appears before generation.
+Every current MCP endpoint and discoverable action is listed once. Use the Actions button on any screen, press Ctrl+Shift+K / Cmd+Shift+K, or type a slash in chat to browse the complete catalog. Search includes aliases and descriptions. A command with missing arguments opens its form; media, notebook, entity, track and clip selectors provide targets. Image and video generation choose a provider first, then one of that provider's models. Shared fields stay in the form, and a cost review appears before generation.
 
 Media commands \`/delete\`, \`/reverse\` and \`/trim\` target media, and media trimming uses seconds. \`/export\` (also \`/export-sequence\`) queues an export of the current sequence; \`/export @sequence-main\` remains accepted. Timeline clips are edited in the timeline editor. Use grid addresses such as \`/crop @a1\` or \`/trim @a1 0 2\`.
 

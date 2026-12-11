@@ -1,5 +1,10 @@
 import { generationFrontierType } from '@/videobook/generation-frontier'
-import { actionForFamily, generationFamilyGroups, generationProviderOptions, generationTypeOptions } from '@/videobook/generation-provider-picker'
+import {
+  actionForProvider,
+  generationModelGroupsForProvider,
+  generationProviderFilterOptions,
+  generationTypeOptions,
+} from '@/videobook/generation-provider-picker'
 import { isSeedanceEdit, SEEDANCE_EDIT_DESCRIPTION } from '../../../../../server/src/media/seedance-edit'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { frameAspectRatio as modelFrameAspectRatio, FRAME_ASPECT_DESCRIPTION } from '../../../../../server/src/media/frame-options'
@@ -81,7 +86,6 @@ type GenerationBodyProps = {
   notebookId?: string
   doltArtifactAssets?: DoltArtifactAssets
   slotEditor?: GenerationSlotEditor
-  providerMemory?: Readonly<Record<string, string>>
   estimateInPayload?: boolean
   onActionChange: (actionId: string, modeId?: string) => void
   onRememberProvider?: (familyId: string, provider: string) => void
@@ -362,7 +366,6 @@ export function GenerationBody({
   notebookId = '',
   doltArtifactAssets,
   slotEditor,
-  providerMemory,
   estimateInPayload = true,
   onActionChange,
   onRememberProvider,
@@ -378,8 +381,8 @@ export function GenerationBody({
   const tokenSources = promptTokenSources(slotEditor)
   const frontierType = generationFrontierType(draft.cell.type, generationMode(draft), draft.action.operation, sources)
   const pickerActions = actions.some((action) => action.id === draft.action.id) ? actions : [draft.action, ...actions]
-  const familyGroups = generationFamilyGroups(pickerActions, frontierType)
-  const providerOptions = generationProviderOptions(pickerActions, draft.action.family.id, {
+  const providerOptions = generationProviderFilterOptions(pickerActions, { compatible: isActionCompatible })
+  const modelGroups = generationModelGroupsForProvider(pickerActions, draft.action.provider, {
     frontierType,
     compatible: isActionCompatible,
     selectedId: draft.action.id,
@@ -388,20 +391,16 @@ export function GenerationBody({
     action.id === draft.action.id ? modes : siblingModes(action))
   const currentType = typeOptions.find((option) => option.action.id === draft.action.id && option.modeId === generationMode(draft))
     ?? typeOptions.find((option) => option.action.id === draft.action.id)
-  const changeFamily = (familyId: string) => {
-    const remembered = providerMemory?.[familyId]
-    const next = actionForFamily(pickerActions, familyId, {
+  const changeProvider = (provider: string) => {
+    const next = actionForProvider(pickerActions, provider, {
       frontierType,
       compatible: isActionCompatible,
-      currentProvider: draft.action.provider,
-      ...(remembered ? { rememberedProvider: remembered } : {}),
+      currentFamilyId: draft.action.family.id,
+      ...(draft.action.variant ? { currentVariant: draft.action.variant } : {}),
     })
-    if (next) onActionChange(next.id)
-  }
-  const changeProvider = (actionId: string) => {
-    const provider = providerOptions.find((option) => option.action.id === actionId)?.action.provider
-    onActionChange(actionId)
-    if (provider) onRememberProvider?.(draft.action.family.id, provider)
+    if (!next) return
+    onActionChange(next.id)
+    onRememberProvider?.(next.family.id, next.provider)
   }
   const changeType = (value: string) => {
     const option = typeOptions.find((candidate) => candidate.value === value)
@@ -481,37 +480,37 @@ export function GenerationBody({
 
       <div className="dock-section generation-review-editor" hidden={sourceVisible === true}>
         <section className="generation-review-model-section" aria-label="Model">
-          <label className="generation-review-model-field">
-            <span className="dock-section-label">Model</span>
-            <select
-              aria-label="Generation model"
-              value={draft.action.family.id}
-              disabled={busy || pickerActions.length === 0}
-              onChange={(event) => changeFamily(event.target.value)}
-            >
-              {familyGroups.map(group => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.rows.map(({ family, ranking, available }) => (
-                    <option key={family.id} value={family.id} disabled={!available}>
-                      {ranking ? `#${ranking.rank} · ${family.title} · Elo ${ranking.elo}` : family.title}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
           <label>
             <span className="dock-section-label">Provider</span>
             <select
               aria-label="Generation provider"
-              value={draft.action.id}
+              value={draft.action.provider}
               disabled={busy || providerOptions.length <= 1}
               onChange={(event) => changeProvider(event.target.value)}
             >
-              {providerOptions.map(({ action, label, available, compatible }) => (
-                <option key={action.id} value={action.id} disabled={!available}>
+              {providerOptions.map(({ provider, label, available, compatible }) => (
+                <option key={provider} value={provider} disabled={!available && provider !== draft.action.provider}>
                   {[label, available ? null : 'not configured', compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
                 </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="dock-section-label">Model</span>
+            <select
+              aria-label="Generation model"
+              value={draft.action.id}
+              disabled={busy || pickerActions.length === 0}
+              onChange={(event) => onActionChange(event.target.value)}
+            >
+              {modelGroups.map(group => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.rows.map(({ key, action, label, ranking, available, compatible }) => (
+                    <option key={key} value={action.id} disabled={!available}>
+                      {[ranking ? `#${ranking.rank}` : null, label, ranking ? `Elo ${ranking.elo}` : null, compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>

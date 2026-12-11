@@ -478,8 +478,9 @@ describe('NotebookCellInspector', () => {
       '<option value="generation.generate_kie_nano_banana_pro_text_to_image" selected="">Nano Banana Pro</option>',
     )
     expect(html).toContain(
-      '<select aria-label="Generation provider" disabled=""><option value="generation.generate_kie_nano_banana_pro_text_to_image" selected="">Kie</option></select>',
+      '<select aria-label="Generation provider" disabled=""><option value="kie" selected="">Kie</option></select>',
     )
+    expect(html.indexOf('aria-label="Generation provider"')).toBeLessThan(html.indexOf('aria-label="Generation model"'))
     expect(html).not.toContain('<select aria-label="Provider">')
     expect(html).not.toContain('<select aria-label="Operation">')
     expect(html).not.toContain('<select aria-label="Tool">')
@@ -1051,11 +1052,9 @@ describe('NotebookCellInspector', () => {
     }))
 
     expect(html).toContain(
-      '<option value="generation.generate_kie_gpt_image_2_text_to_image" selected="">GPT Image 2</option>',
+      '<option value="generation.generate_kie_gpt_image_2_text_to_image" selected="">GPT Image 2 · incompatible</option>',
     )
-    expect(html).toContain(
-      '<option value="generation.generate_kie_gpt_image_2_text_to_image" selected="">Kie · incompatible</option>',
-    )
+    expect(html).toContain('<option value="kie" selected="">Kie</option>')
     expect(html).toContain('This model does not accept image reference inputs.')
     expect(html).toMatch(/class="inspector-run-action"[^>]*disabled=""/)
     expect(html).toContain('aria-label="Generation payload JSON"')

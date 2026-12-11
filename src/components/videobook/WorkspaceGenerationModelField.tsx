@@ -11,7 +11,6 @@ type WorkspaceGenerationModelFieldProps = {
   values: Record<string, unknown>
   value: string
   choices: readonly ActionChoice[]
-  providerMemory?: Readonly<Record<string, string>>
   required?: boolean
   disabled?: boolean
   hint?: string
@@ -34,12 +33,16 @@ function ChoiceOptions({ options }: { options: readonly ActionChoice[] }) {
   })
 }
 
+function emptyModelLabel(provider: string, models: readonly ActionChoice[], required: boolean): string {
+  if (provider) return models.length ? 'Choose model' : 'No model available'
+  return required ? 'Choose provider first' : 'Use default'
+}
+
 export function WorkspaceGenerationModelField({
   media,
   values,
   value,
   choices,
-  providerMemory,
   required = false,
   disabled = false,
   hint,
@@ -47,45 +50,46 @@ export function WorkspaceGenerationModelField({
   onRememberProvider,
 }: WorkspaceGenerationModelFieldProps) {
   const draft = value ? { ...values, model: value } : values
-  const models = generationModelChoices(choices, media, draft)
-  const familyId = choices.find(choice => choice.value === value)?.family?.id ?? ''
-  const providers = familyId ? generationProviderChoices(choices, familyId, media, draft) : []
-  const listed = providers.some(option => option.value === value)
-  const emptyModel = required ? 'Choose model' : 'Use default'
-  const emptyProvider = listed ? '' : familyId || required ? 'Choose provider' : 'Use default'
+  const provider = choices.find(choice => choice.value === value)?.provider ?? ''
+  const providers = generationProviderChoices(choices, media, draft)
+  const models = generationModelChoices(choices, media, draft, provider)
+  const listed = models.some(option => option.value === value)
+  const changeProvider = (next: string) => {
+    const modelId = generationModelIdForChange(choices, media, draft, { provider: next })
+    const familyId = choices.find(choice => choice.value === modelId)?.family?.id
+    if (familyId) onRememberProvider?.(familyId, next)
+    onChange(modelId)
+  }
 
   return (
     <div className="workspace-action-field workspace-action-wide workspace-generation-models">
       {hint && <p className="workspace-action-hint">{hint}</p>}
       <label>
+        <span>Provider{required && <span aria-hidden="true"> *</span>}</span>
+        <select
+          aria-label="Generation provider"
+          required={required}
+          disabled={disabled || providers.length === 0}
+          value={provider}
+          onChange={(event) => changeProvider(event.target.value)}
+        >
+          {(!provider || !required) && <option value="">{required ? 'Choose provider' : 'Use default'}</option>}
+          {providers.map(option => (
+            <option key={option.value} value={option.value} disabled={option.available === false && option.value !== provider}>{option.label}</option>
+          ))}
+        </select>
+      </label>
+      <label>
         <span>Model{required && <span aria-hidden="true"> *</span>}</span>
         <select
           aria-label="Generation model"
           required={required}
-          disabled={disabled || models.length === 0}
-          value={familyId}
-          onChange={(event) => onChange(generationModelIdForChange(choices, media, draft, { familyId: event.target.value }, providerMemory))}
-        >
-          <option value="">{models.length ? emptyModel : 'No model available'}</option>
-          <ChoiceOptions options={models} />
-        </select>
-      </label>
-      <label>
-        <span>Provider</span>
-        <select
-          aria-label="Generation provider"
-          disabled={disabled || !familyId || (listed && providers.length < 2)}
+          disabled={disabled || !provider || models.length === 0}
           value={listed ? value : ''}
-          onChange={(event) => {
-            const provider = providers.find(option => option.value === event.target.value)?.provider
-            if (familyId && provider) onRememberProvider?.(familyId, provider)
-            onChange(generationModelIdForChange(choices, media, draft, { modelId: event.target.value }))
-          }}
+          onChange={(event) => onChange(generationModelIdForChange(choices, media, draft, { modelId: event.target.value }))}
         >
-          {emptyProvider && <option value="">{emptyProvider}</option>}
-          {providers.map(option => (
-            <option key={`${option.provider ?? ''}:${option.value}`} value={option.value} disabled={option.available === false}>{option.label}</option>
-          ))}
+          {!listed && <option value="">{emptyModelLabel(provider, models, required)}</option>}
+          <ChoiceOptions options={models} />
         </select>
       </label>
     </div>

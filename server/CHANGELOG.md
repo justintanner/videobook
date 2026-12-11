@@ -14,9 +14,14 @@ and the package uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Nightly research remakes now walk past `topN` and the substitution runners-up through every remaining ranked fit clip from the night's cut (stored in a separate per-date pool on the control book so day books, substitution, and `op=status` stay unchanged) until a clip passes or the existing 12-paid-check limit is reached.
-- The default image model is now Nano Banana 3 on Kie instead of Nano Banana 2.1, for new image cells, Lightning scenes, chat image generation and the image editor. A default image still costs $0.03 (9:16 at 2K). Cells, books and edits that already name Nano Banana 2.1 keep it, and Nano Banana 2.1 stays in the pickers. Nano Banana 3 has no output format setting, so a default edit in the image editor comes back as a JPEG and is stored as a PNG, where Nano Banana 2.1 was asked for a PNG.
+- New image cells, Lightning scenes, chat image generation and the image editor now default to Nano Banana 3 on Google (Vertex) at its highest settings (9:16, 8K, PNG, high thinking), and new video cells, Lightning videos and chat video generation to Gemini Omni 1.2 Flash on Google (Vertex) at 9:16, 4K and 15 s, instead of Nano Banana 2.1 and Seedance 2.5 on Kie. Google bills Nano Banana 3 by tokens, so a default image is priced after the call instead of quoted before it. Scene animation between a first and a last frame stays on Seedance 2.5 (Kie), because Gemini Omni 1.2 Flash takes no frames. Cells, books and edits that already name a model keep it, and every other model stays in the pickers.
+- The generation pickers in the cell editor, the chat generation review, the Actions sheet and the fullscreen image editor now ask for the provider first and list only that provider's models, so with the new defaults they open on Google and its models. Each variant, such as Seedance 2.5 · US, is its own model row, and the Type select still switches between a model's endpoints. Switching provider keeps the current model when the new provider serves it, else picks that provider's best ranked model that fits the inputs.
 - Updated `@apicity/*` dependencies to `^0.32.5`: new rates for fal HeyGen Video 1 (a 12 s 1080p video now quotes $0.90 instead of $0.72), WaveSpeed Wan 3.0 Prime ($0.28 a second at 1080p instead of $0.30), fal MiniMax H3 Max insert-video ($0.08 a second at 768p instead of $0.06) and Kie Gemini Omni (per second), and frontier boards refreshed to `2026-12-09`, where Nano Banana 3 ranks fourth for text-to-image and fifth for image editing.
 - A Kie Gemini Omni video edit is quoted, authorized and recorded by the length of its source video, which Kie now bills, instead of the requested duration. Without a known source length the quote shows a warning and no price.
+
+### Fixed
+
+- Nano Banana 3 and Nano Banana 2.1 on Google (Vertex) no longer fail before the call when only `GOOGLE_API_KEY` is set: they were checked against `GOOGLE_SERVICE_ACCOUNT_JSON`, which only the Gemini Omni video models need.
 
 ### Removed
 

@@ -92,11 +92,12 @@ describe('frontier model picker', () => {
     expect(html).toContain(`value="${gptImage2.model}" selected=""`)
   })
 
-  it('renders ranked families, a divider, the provider without a price and disabled unavailable families without switching selection', () => {
+  it('renders the provider\'s ranked models, a divider, no price and disabled unavailable models without switching selection', () => {
     const unavailable = { ...sunburst, available: false }
-    const other = actions.find(action => !action.frontier?.length)!
+    const other = actions.find(action => action.provider === 'kie' && !action.frontier?.length)!
+    const alibaba = actions.find(action => action.provider === 'alibaba')!
     const html = renderToStaticMarkup(createElement(GenerationBody, {
-      actions: [kling, other, unavailable, flare],
+      actions: [kling, other, unavailable, flare, alibaba],
       busy: false,
       draft: {
         action: kling,
@@ -115,9 +116,10 @@ describe('frontier model picker', () => {
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain('Unavailable · provider not configured')
     expect(html).toContain('Elo 1211')
-    expect(html).toContain(`<option value="${kling.family.id}" selected="">#10 · Kling 4.0 Image · Elo 1178</option>`)
-    expect(html).toContain(`<select aria-label="Generation provider" disabled=""><option value="${kling.id}" selected="">Kie</option></select>`)
-    expect(html).toContain(`value="${sunburst.family.id}" disabled=""`)
-    expect(html.indexOf(`value="${flare.family.id}"`)).toBeLessThan(html.indexOf(`value="${kling.family.id}"`))
+    expect(html).toContain(`<option value="${kling.id}" selected="">#10 · Kling 4.0 Image · Elo 1178</option>`)
+    expect(html).toContain('<select aria-label="Generation provider"><option value="alibaba">Alibaba</option><option value="kie" selected="">Kie</option></select>')
+    expect(html).toContain(`value="${sunburst.id}" disabled=""`)
+    expect(html).not.toContain(`value="${alibaba.id}"`)
+    expect(html.indexOf(`value="${flare.id}"`)).toBeLessThan(html.indexOf(`value="${kling.id}"`))
   })
 })

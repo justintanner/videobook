@@ -513,7 +513,6 @@ type NotebookCellInspectorProps = {
   generationsVisible?: boolean
   generationActions?: readonly NotebookGenerationAction[]
   generationSettingsMemory?: StickySettings
-  generationProviderMemory?: Readonly<Record<string, string>>
   onRememberProvider?: (familyId: string, provider: string) => void
   generationModelMemory?: GenerationModelMemory
   mentionAssets?: readonly AssetMentionCandidate[]
@@ -3203,7 +3202,6 @@ function ExecutableCellInspector({
   onSelectSource,
   generationActions = [],
   generationSettingsMemory,
-  generationProviderMemory,
   onRememberProvider,
   generationModelMemory,
   mentionAssets = [],
@@ -3235,7 +3233,6 @@ function ExecutableCellInspector({
   | 'onSelectSource'
   | 'generationActions'
   | 'generationSettingsMemory'
-  | 'generationProviderMemory'
   | 'onRememberProvider'
   | 'generationModelMemory'
   | 'mentionAssets'
@@ -4095,7 +4092,6 @@ function ExecutableCellInspector({
                 />
               </div>
             ) : undefined}
-            providerMemory={generationProviderMemory}
             onActionChange={updateGenerationAction}
             onRememberProvider={onRememberProvider}
             onAddSource={(sourceCellId, targetInput) => {
@@ -4755,7 +4751,6 @@ export function NotebookCellInspector({
   generationsVisible = false,
   generationActions,
   generationSettingsMemory,
-  generationProviderMemory,
   onRememberProvider,
   generationModelMemory,
   mediaInsightWork,
@@ -4946,7 +4941,6 @@ export function NotebookCellInspector({
       onSelectSource={onSelectSource}
       generationActions={generationActions}
       generationSettingsMemory={generationSettingsMemory}
-      generationProviderMemory={generationProviderMemory}
       onRememberProvider={onRememberProvider}
       generationModelMemory={generationModelMemory}
       mentionAssets={mentionAssets}

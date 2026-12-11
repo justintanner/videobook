@@ -9882,7 +9882,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             slotEditor={pendingGenerationSlotEditor}
             voiceCatalog={elevenLabsVoices}
             promptHistory={pendingGenerationPromptHistory}
-            providerMemory={(notebook as NotebookSnapshot | null)?.generationProviderMemory}
             estimateInPayload={false}
             onActionChange={updatePendingGenerationAction}
             onRememberProvider={rememberGenerationProvider}
@@ -10281,7 +10280,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       busy={Boolean(currentActionSheet.running)}
       reviewing={Boolean(currentActionSheet.reviewing)}
       applyFormId={COMMAND_COMPOSER_FORM_ID}
-      providerMemory={(notebook as NotebookSnapshot | null)?.generationProviderMemory}
       onChange={(name, value) => updateActionSheetDraft((draft, action, context) => patchWorkspaceActionDraft(action, context, draft, name, value))}
       onRememberProvider={rememberGenerationProvider}
       onPatch={(patch) => updateActionSheetDraft((draft) => ({ ...draft, ...patch }))}
@@ -10519,7 +10517,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           onUseSavedVideo={file => void restoreDownloadFromFile(selectedNotebookCell, file)}
           generationActions={generationActions}
           generationSettingsMemory={(notebook as NotebookSnapshot | null)?.generationSettingsMemory}
-          generationProviderMemory={(notebook as NotebookSnapshot | null)?.generationProviderMemory}
           onRememberProvider={rememberGenerationProvider}
           generationModelMemory={(notebook as NotebookSnapshot | null)?.generationModelMemory}
           mentionAssets={commandMentionAssets}
@@ -11059,7 +11056,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           imageEditModels={imageEditModels.models}
           imageEditModelsLoading={imageEditModels.loading}
           defaultImageEditModelId={imageEditModels.defaultModelId}
-          providerMemory={notebook?.generationProviderMemory}
           onRememberProvider={rememberGenerationProvider}
           onEstimateImageEditCost={estimateImageEditCost}
           onEditSubjects={(input) =>

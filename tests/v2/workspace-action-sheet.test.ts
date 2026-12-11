@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { scopedEngine } from '../../server/src/engine.js'
 import { listModels, modelListing } from '../../server/src/media/listing.js'
 import {
+  generationModelChoices,
   generationModelIdForChange,
   generationProviderChoices,
 } from '../../src/videobook/generation-frontier'
@@ -351,101 +352,113 @@ describe('workspace action sheet', () => {
       .toEqual({ blocking: null, notice: null })
   })
 
-  it('splits image and video generation into model and provider selects', async () => {
+  it('puts the Provider select first and lists only that provider\'s models in the Model select', async () => {
     const image = catalogAction('tool.generate_image')
     const loaded = await loadWorkspaceActionResources(image, {}, async (name, args) => {
       if (name !== 'list_generation_models') return {}
       return { models: listModels({ media: args.media === 'video' ? 'video' : 'image' }).map(modelListing) }
     })
     const choices = (loaded.choices.model ?? []).map(choice => ({ ...choice, available: true }))
-    const sunburst = 'image:gpt-image-2-6-sunburst'
+    const providerOf = (value: string) => choices.find(choice => choice.value === value)?.provider
     const wavespeedText = 'wavespeed:openai/gpt-image-2.6-sunburst/text-to-image'
     const wavespeedEdit = 'wavespeed:openai/gpt-image-2.6-sunburst/edit'
-    const nano = 'image:nano-banana-2-1'
+    const withRefs = { refs: { image: ['image-1'] } }
     const withModels = { ...context, choices: { ...context.choices, model: choices } }
     const selectMarkup = (html: string, label: string) => {
       const start = html.indexOf(`aria-label="${label}"`)
       return html.slice(start, html.indexOf('</select>', start))
     }
-    expect(generationProviderChoices(choices, sunburst, 'image', {}).find(choice => choice.provider === 'wavespeed')?.value).toBe(wavespeedText)
-    expect(generationProviderChoices(choices, sunburst, 'image', { refs: { image: ['image-1'] } }).find(choice => choice.provider === 'wavespeed')?.value).toBe(wavespeedEdit)
-    expect(generationModelIdForChange(choices, 'image', { model: wavespeedText }, { familyId: nano }))
-      .toBe(generationProviderChoices(choices, nano, 'image', {}).find(choice => choice.provider === 'wavespeed')?.value)
-    expect(generationModelIdForChange(choices, 'image', { model: wavespeedEdit, refs: { image: ['image-1'] } }, { familyId: nano }))
-      .toBe(generationProviderChoices(choices, nano, 'image', { refs: { image: ['image-1'] } }).find(choice => choice.provider === 'wavespeed')?.value)
-    expect(generationModelIdForChange(choices, 'image', { model: 'kie:nano-banana-2-1' }, { familyId: sunburst }, { [sunburst]: 'wavespeed' }))
-      .toBe(wavespeedText)
+    const optionValues = (select: string) => [...select.matchAll(/<option value="([^"]*)"/gu)].map(match => match[1]!)
+
+    const providers = generationProviderChoices(choices, 'image', {})
+    expect(providers.map(choice => choice.value)).toEqual(['alibaba', 'fal', 'google', 'kie', 'machgen', 'nunchux', 'openai', 'wavespeed', 'xai'])
+    expect(providers.find(choice => choice.value === 'google')).toMatchObject({ label: 'Google', provider: 'google', available: true })
+    expect(generationModelChoices(choices, 'image', {})).toEqual([])
+    const google = generationModelChoices(choices, 'image', {}, 'google')
+    expect(google.map(choice => choice.value)).toEqual(['google:gemini-nano-banana-3', 'google:gemini-nano-banana-2.1'])
+    expect(google[0]).toMatchObject({ group: 'Frontier models', provider: 'google', label: expect.stringMatching(/^#\d+ · Nano Banana 3 · Elo \d+$/u) })
+    const wavespeed = generationModelChoices(choices, 'image', { model: wavespeedText })
+    expect(wavespeed.every(choice => providerOf(choice.value) === 'wavespeed')).toBe(true)
+    expect(wavespeed.map(choice => choice.value)).toContain(wavespeedText)
+    const wavespeedEdits = generationModelChoices(choices, 'image', withRefs, 'wavespeed').map(choice => choice.value)
+    expect(wavespeedEdits).toContain(wavespeedEdit)
+    expect(wavespeedEdits).not.toContain(wavespeedText)
+
+    expect(generationModelIdForChange(choices, 'image', { model: wavespeedText }, { provider: 'kie' })).toBe('kie:gpt-image-2-6/sunburst-text-to-image')
+    expect(generationModelIdForChange(choices, 'image', { model: wavespeedEdit, ...withRefs }, { provider: 'kie' })).toBe('kie:gpt-image-2-6/sunburst-image-to-image')
+    expect(generationModelIdForChange(choices, 'image', { model: wavespeedText }, { provider: 'google' })).toBe('google:gemini-nano-banana-3')
+    expect(generationModelIdForChange(choices, 'image', {}, { provider: 'google' })).toBe('google:gemini-nano-banana-3')
+    expect(generationModelIdForChange(choices, 'image', { model: wavespeedText }, { provider: '' })).toBeUndefined()
+    expect(generationModelIdForChange(choices, 'image', {}, { modelId: wavespeedEdit })).toBe(wavespeedEdit)
+    expect(generationModelIdForChange(choices, 'image', { model: wavespeedText }, { modelId: '' })).toBeUndefined()
 
     const draft = { ...seedWorkspaceActionDraft(image, withModels), model: wavespeedText }
     const html = renderActionSheet(image, { draft, context: withModels })
-    const model = selectMarkup(html, 'Generation model')
+    expect(html.indexOf('aria-label="Generation provider"')).toBeLessThan(html.indexOf('aria-label="Generation model"'))
     const provider = selectMarkup(html, 'Generation provider')
-    expect(model).toMatch(/value="image:gpt-image-2-6-sunburst"[^>]*>#\d+ · GPT Image 2.6 Sunburst · Elo \d+/)
-    expect(model).not.toMatch(/WaveSpeed|MachGen|Nunchux|>Fal</)
-    expect(provider).toContain(`value="${wavespeedText}"`)
-    expect(provider).toContain('>WaveSpeed')
-    expect(provider).not.toContain('GPT Image 2.6 Sunburst')
-    expect(html).toContain('>Choose model</option>')
-    expect(html).not.toContain('Provider and model')
-    expect(html).not.toContain('Advanced provider and model')
+    const model = selectMarkup(html, 'Generation model')
+    expect(provider).toContain('<option value="wavespeed" selected="">WaveSpeed</option>')
+    expect(provider).toContain('<option value="google">Google</option>')
+    expect(provider).not.toContain('value=""')
+    expect(provider).not.toContain('GPT Image')
+    expect(model).toMatch(/value="wavespeed:openai\/gpt-image-2\.6-sunburst\/text-to-image" selected="">#\d+ · GPT Image 2\.6 Sunburst · Elo \d+</u)
+    expect(optionValues(model).every(value => providerOf(value) === 'wavespeed')).toBe(true)
+    expect(model).not.toMatch(/>(?:Fal|Kie|WaveSpeed)</u)
+    expect(html).not.toContain('Model and provider')
+    expect(html).not.toContain('aria-label="Provider and model"')
+
     const empty = renderActionSheet(image, { draft: seedWorkspaceActionDraft(image, withModels), context: withModels })
-    expect(empty).toContain('>Choose model</option>')
-    expect(empty).toContain('>Choose provider</option>')
+    expect(selectMarkup(empty, 'Generation provider')).toContain('<option value="" selected="">Choose provider</option>')
+    expect(selectMarkup(empty, 'Generation model')).toMatch(/^aria-label="Generation model" required="" disabled=""><option value="" selected="">Choose provider first<\/option>$/u)
 
-    const edit = renderActionSheet(image, { draft: { ...draft, refs: { image: ['image-1'] } }, context: withModels })
-    const editProvider = selectMarkup(edit, 'Generation provider')
-    expect(editProvider).not.toContain(`value="${wavespeedText}"`)
-    expect(editProvider).toContain(`<option value="${wavespeedEdit}">WaveSpeed</option>`)
-    expect(editProvider.match(/>WaveSpeed</g)).toHaveLength(1)
-    expect(editProvider).toContain('<option value="" selected="">Choose provider</option>')
-    expect(editProvider).not.toMatch(/<select[^>]*disabled/)
+    const edit = renderActionSheet(image, { draft: { ...draft, ...withRefs }, context: withModels })
+    const editModel = selectMarkup(edit, 'Generation model')
+    expect(selectMarkup(edit, 'Generation provider')).toContain('<option value="wavespeed" selected="">WaveSpeed</option>')
+    expect(editModel).toContain('<option value="" selected="">Choose model</option>')
+    expect(editModel).toContain(`<option value="${wavespeedEdit}">`)
+    expect(editModel).not.toContain(`value="${wavespeedText}"`)
+    expect(editModel).not.toMatch(/<select[^>]*disabled/)
 
-    const unavailable = choices.map(choice => choice.value === wavespeedText ? { ...choice, available: false } : choice)
+    const unavailable = choices.map(choice => choice.provider === 'wavespeed' || choice.provider === 'xai' ? { ...choice, available: false } : choice)
     const unavailableHtml = renderActionSheet(image, {
       draft,
       context: { ...context, choices: { ...context.choices, model: unavailable } },
     })
-    expect(selectMarkup(unavailableHtml, 'Generation provider')).toContain(`value="${wavespeedText}" disabled="" selected="">WaveSpeed · not configured<`)
-
-    const single = choices.map(choice => choice.family?.id).find((familyId, _index, familyIds) => {
-      if (!familyId || familyIds.indexOf(familyId) !== _index) return false
-      return generationProviderChoices(choices, familyId, 'image', {}).length === 1
-    })
-    expect(single).toBeTruthy()
-    const only = generationProviderChoices(choices, single!, 'image', {})[0]!
-    const singleHtml = renderActionSheet(image, {
-      draft: { ...draft, model: only.value },
-      context: withModels,
-    })
-    const singleProvider = selectMarkup(singleHtml, 'Generation provider')
-    expect(singleProvider.startsWith('aria-label="Generation provider" disabled=""')).toBe(true)
-    expect(singleProvider).toContain(`value="${only.value}" selected=""`)
-    expect(singleProvider).not.toContain(choices.find(choice => choice.value === only.value)?.family?.title ?? 'missing-family')
+    const unavailableProvider = selectMarkup(unavailableHtml, 'Generation provider')
+    expect(unavailableProvider).toContain('<option value="wavespeed" selected="">WaveSpeed · not configured</option>')
+    expect(unavailableProvider).toContain('<option value="xai" disabled="">xAI · not configured</option>')
+    expect(selectMarkup(unavailableHtml, 'Generation model')).toContain(`value="${wavespeedText}" disabled="" selected="">`)
 
     const optional = renderToStaticMarkup(createElement(WorkspaceGenerationModelField, {
       media: 'image', values: {}, value: '', choices, required: false, onChange: () => undefined,
     }))
-    expect(optional).toContain('>Use default</option>')
-    expect(optional).not.toContain('>Choose model</option>')
+    expect(selectMarkup(optional, 'Generation provider')).toContain('<option value="" selected="">Use default</option>')
+    expect(selectMarkup(optional, 'Generation model')).toContain('disabled=""><option value="" selected="">Use default</option>')
+    const optionalChosen = renderToStaticMarkup(createElement(WorkspaceGenerationModelField, {
+      media: 'image', values: {}, value: 'google:gemini-nano-banana-3', choices, required: false, onChange: () => undefined,
+    }))
+    expect(selectMarkup(optionalChosen, 'Generation provider')).toContain('<option value="">Use default</option>')
+    expect(selectMarkup(optionalChosen, 'Generation provider')).toContain('<option value="google" selected="">Google</option>')
 
     const video = catalogAction('tool.generate_video')
     const videoLoaded = await loadWorkspaceActionResources(video, {}, async (name) => (
       name === 'list_generation_models' ? { models: listModels({ media: 'video' }).map(modelListing) } : {}
     ))
     const videoChoices = (videoLoaded.choices.model ?? []).map(choice => ({ ...choice, available: true }))
-    const videoModel = videoChoices.find(choice => choice.family && choice.providerLabel)
-    expect(videoModel?.family?.id.startsWith('video:')).toBe(true)
+    const omni = videoChoices.find(choice => choice.value === 'google:gemini-omni-1.2-flash')
+    expect(omni).toMatchObject({ provider: 'google', family: { id: expect.stringMatching(/^video:/u) } })
     const videoHtml = renderActionSheet(video, {
-      draft: { ...seedWorkspaceActionDraft(video, context), model: videoModel!.value },
+      draft: { ...seedWorkspaceActionDraft(video, context), model: omni!.value },
       context: { ...context, choices: { ...context.choices, model: videoChoices } },
     })
-    expect(selectMarkup(videoHtml, 'Generation model')).toContain(`value="${videoModel!.family!.id}"`)
-    expect(selectMarkup(videoHtml, 'Generation provider')).toContain(videoModel!.providerLabel!)
-    expect(selectMarkup(videoHtml, 'Generation provider')).not.toContain(videoModel!.family!.title)
-    expect(videoHtml).not.toContain('Provider and model')
+    expect(selectMarkup(videoHtml, 'Generation provider')).toContain('<option value="google" selected="">Google</option>')
+    const videoModel = selectMarkup(videoHtml, 'Generation model')
+    expect(videoModel).toContain(`value="${omni!.value}" selected=""`)
+    expect(optionValues(videoModel)).toEqual(['google:gemini-omni-1.2-flash', 'google:gemini-omni-1.1-flash-preview'])
+    expect(videoHtml).not.toContain('Model and provider')
   })
 
-  it('keeps a generation variant switch on separate model and provider selects', () => {
+  it('keeps a generation variant switch on a Provider select and a Model select filtered to it', () => {
     const base = catalogAction('tool.generate_image')
     const properties = { ...base.inputSchema.properties }
     delete properties.model
@@ -457,18 +470,22 @@ describe('workspace action sheet', () => {
       generation: { provider, operation: 'generate_image', mediaType: 'image' },
     })
     const fal = variant('gen.fal', 'GPT Image 2.6 Sunburst', 'fal')
+    const falNano = variant('gen.fal.nano', 'Nano Banana 2.1', 'fal')
     const wavespeed = variant('gen.wavespeed', 'GPT Image 2.6 Sunburst', 'wavespeed')
     const kie = variant('gen.kie', 'Nano Banana 2.1', 'kie')
-    const html = renderActionSheet(fal, { variants: [fal, wavespeed, kie] })
+    const html = renderActionSheet(fal, { variants: [fal, falNano, wavespeed, kie] })
     const model = html.slice(html.indexOf('aria-label="Generation model"'), html.indexOf('</select>', html.indexOf('aria-label="Generation model"')))
     const provider = html.slice(html.indexOf('aria-label="Generation provider"'), html.indexOf('</select>', html.indexOf('aria-label="Generation provider"')))
-    expect(model).toContain('>GPT Image 2.6 Sunburst</option>')
-    expect(model).toContain('>Nano Banana 2.1</option>')
-    expect(model).not.toContain('fal ·')
-    expect(provider).toContain('>fal</option>')
-    expect(provider).toContain('>wavespeed</option>')
-    expect(provider).not.toContain('Nano Banana')
-    expect(html).not.toContain('Provider and model')
+    expect(html).toContain('<summary>Provider and model</summary>')
+    expect(html.indexOf('aria-label="Generation provider"')).toBeLessThan(html.indexOf('aria-label="Generation model"'))
+    expect(provider).toContain('<option value="fal" selected="">fal</option>')
+    expect(provider).toContain('<option value="wavespeed">wavespeed</option>')
+    expect(provider).toContain('<option value="kie">kie</option>')
+    expect(model).toContain('<option value="gen.fal" selected="">GPT Image 2.6 Sunburst</option>')
+    expect(model).toContain('<option value="gen.fal.nano">Nano Banana 2.1</option>')
+    expect(model).not.toContain('gen.wavespeed')
+    expect(model).not.toContain('gen.kie')
+    expect(html).not.toContain('aria-label="Provider and model"')
   })
 })
 

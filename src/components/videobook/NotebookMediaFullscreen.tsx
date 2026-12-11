@@ -43,7 +43,6 @@ type NotebookMediaFullscreenProps = {
   imageEditModels?: readonly ImageEditModelOption[]
   imageEditModelsLoading?: boolean
   defaultImageEditModelId?: string | null
-  providerMemory?: Readonly<Record<string, string>>
   onRememberProvider?: (familyId: string, provider: string) => void
   onEstimateImageEditCost?: (
     modelId: string,
@@ -140,7 +139,6 @@ export function NotebookMediaFullscreen({
   imageEditModels,
   imageEditModelsLoading,
   defaultImageEditModelId,
-  providerMemory,
   onRememberProvider,
   onEstimateImageEditCost,
   onAnalyzeSubjects,
@@ -479,7 +477,6 @@ export function NotebookMediaFullscreen({
           imageEditModels={imageEditModels}
           imageEditModelsLoading={imageEditModelsLoading}
           defaultImageEditModelId={defaultImageEditModelId}
-          providerMemory={providerMemory}
           onRememberProvider={onRememberProvider}
           onEstimateImageEditCost={onEstimateImageEditCost}
           closeRef={closeRef}
