@@ -48,16 +48,38 @@ function videoAnalysisSummaryFrom(raw: unknown): VideoAnalysisSummary | null {
   };
 }
 
-/** Vision analysis projection for an artifact, or null when it has not been analyzed. */
+const ANALYSIS_SUMMARY_CACHE_LIMIT = 512;
+const analysisSummaryByHash = new Map<string, VideoAnalysisSummary | null>();
+
+function rememberAnalysisSummary(
+  objectHash: string,
+  summary: VideoAnalysisSummary | null,
+): void {
+  analysisSummaryByHash.delete(objectHash);
+  analysisSummaryByHash.set(objectHash, summary);
+  while (analysisSummaryByHash.size > ANALYSIS_SUMMARY_CACHE_LIMIT) {
+    const oldest = analysisSummaryByHash.keys().next().value;
+    if (typeof oldest !== "string") return;
+    analysisSummaryByHash.delete(oldest);
+  }
+}
+
 export async function readVideoAnalysisSummary(
   engine: Engine,
   assetId: string,
+  objectHash?: string | null,
 ): Promise<VideoAnalysisSummary | null> {
+  if (objectHash && analysisSummaryByHash.has(objectHash)) {
+    return analysisSummaryByHash.get(objectHash) ?? null;
+  }
   const read = await engine.files.read(assetId, VIDEO_ANALYSIS_FILE);
   if (!read.ok) return null;
+  let summary: VideoAnalysisSummary | null;
   try {
-    return videoAnalysisSummaryFrom(JSON.parse(read.value.toString()) as unknown);
+    summary = videoAnalysisSummaryFrom(JSON.parse(read.value.toString()) as unknown);
   } catch {
-    return null;
+    summary = null;
   }
+  if (objectHash) rememberAnalysisSummary(objectHash, summary);
+  return summary;
 }

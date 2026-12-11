@@ -36,7 +36,7 @@ function TakeRow({ take, noun, onSelectCell }: {
       }}
     >
       {take.thumbnailUrl
-        ? <img className="inspector-take-thumb" src={take.thumbnailUrl} alt="" loading="lazy" />
+        ? <img className="inspector-take-thumb" src={take.thumbnailUrl} alt="" loading="lazy" decoding="async" />
         : <span className="inspector-take-thumb inspector-take-thumb-empty" aria-hidden="true" />}
       <span className="inspector-take-address">{take.address ?? 'Removed'}</span>
       <span className="inspector-take-body">

@@ -49,7 +49,7 @@ function ClipTile({ asset, pressed, busy, onSelect }: {
 }) {
   return <button type="button" aria-pressed={pressed} disabled={busy} onClick={() => onSelect(asset.artifactId)}>
     {asset.thumbnailUrl
-      ? <img src={asset.thumbnailUrl} alt="" loading="lazy" />
+      ? <img src={asset.thumbnailUrl} alt="" loading="lazy" decoding="async" />
       : <span className="timeline-source-thumb" aria-hidden="true"><Film /></span>}
     <span className="timeline-source-text">
       <span className="timeline-source-label">{asset.label}</span>

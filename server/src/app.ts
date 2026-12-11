@@ -1,6 +1,5 @@
 import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
-import { createHash } from "node:crypto";
 import { createWriteStream, existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -15,9 +14,9 @@ import { SCHEMA_VERSION } from "videobook-engine";
 import { v7 as uuidv7 } from "uuid";
 import { localArchiveDir } from "./archive-store.js";
 import { bookManager, scopedEngine } from "./engine.js";
-import { parseHttpByteRange } from "./http-byte-range.js";
 import { restrictHttpAccess, restrictMediaContent } from "./http-access.js";
 import { uploadLocalStream } from "./local-upload.js";
+import { MediaFileServer } from "./media-file-server.js";
 import { queue } from "./queue.js";
 import { searchReferenceStore } from "./search-reference-store.js";
 import { SERVER_VERSION, createHttpHandler } from "./server.js";
@@ -29,6 +28,7 @@ export type UiStatus = "served" | "missing" | "disabled";
 export interface AppOptions {
   ui: boolean;
   uiDir?: string;
+  thumbCacheDir?: string;
 }
 
 export interface VideobookApp {
@@ -96,48 +96,30 @@ function attachmentName(value: unknown): string | null {
   return name;
 }
 
-async function sendArtifactFile(req: Request, res: Response): Promise<void> {
-  const bookId = String(req.params[0]);
-  const artifactId = String(req.params[1]);
-  const filename = String(req.params[2]);
-  const book = await engineForBook(bookId);
-  if (!book.ok) {
-    res.status(404).json({ error: book.error.message });
-    return;
-  }
-  const result = await book.value.engine.files.read(artifactId, filename);
-  if (!result.ok) {
-    res.status(result.error.code === "NOT_FOUND" ? 404 : 400).json({ error: result.error.message });
-    return;
-  }
-  res.type(filename);
-  const saveAs = attachmentName(req.query.download);
-  if (saveAs) res.attachment(saveAs);
-  res.setHeader("Accept-Ranges", "bytes");
-  const etag = `"${createHash("sha256").update(result.value).digest("hex")}"`;
-  res.setHeader("ETag", etag);
-  if (req.fresh) {
-    res.status(304).end();
-    return;
-  }
-  const rangeHeader = req.headers.range;
-  const ifRange = req.get("If-Range");
-  if (req.method === "HEAD" || !rangeHeader || (ifRange !== undefined && ifRange !== etag)) {
-    res.send(result.value);
-    return;
-  }
-  const range = parseHttpByteRange(rangeHeader, result.value.byteLength);
-  if (!range.ok) {
-    res.setHeader("Content-Range", `bytes */${result.value.byteLength}`);
-    res.sendStatus(416);
-    return;
-  }
-  res.status(206);
-  res.setHeader(
-    "Content-Range",
-    `bytes ${range.start}-${range.end}/${result.value.byteLength}`,
-  );
-  res.send(result.value.subarray(range.start, range.end + 1));
+function archiveCacheControl(filePath: string): string {
+  return /\/clips\/[a-f0-9]{64}\//iu.test(filePath.replaceAll("\\", "/"))
+    ? "private, max-age=31536000, immutable"
+    : "private, no-cache";
+}
+
+function artifactFileHandler(mediaFiles: MediaFileServer) {
+  return async (req: Request, res: Response): Promise<void> => {
+    const bookId = String(req.params[0]);
+    const artifactId = String(req.params[1]);
+    const filename = String(req.params[2]);
+    const book = await engineForBook(bookId);
+    if (!book.ok) {
+      res.status(404).json({ error: book.error.message });
+      return;
+    }
+    await mediaFiles.sendArtifactFile(req, res, {
+      bookId: book.value.bookId,
+      artifactId,
+      filename,
+      engine: book.value.engine,
+      downloadName: attachmentName(req.query.download),
+    });
+  };
 }
 
 async function receiveUpload(req: Request, res: Response): Promise<void> {
@@ -263,10 +245,15 @@ function registerAccessPolicy(app: Express): void {
   app.use(["/files", "/archive-files"], restrictMediaContent);
 }
 
-function registerMediaRoutes(app: Express): void {
-  app.use("/archive-files", express.static(localArchiveDir(), { dotfiles: "allow" }));
+function registerMediaRoutes(app: Express, mediaFiles: MediaFileServer): void {
+  app.use("/archive-files", express.static(localArchiveDir(), {
+    dotfiles: "allow",
+    setHeaders(res, filePath) {
+      res.setHeader("Cache-Control", archiveCacheControl(filePath));
+    },
+  }));
   app.get("/healthz", sendHealth);
-  app.get(/^\/files\/([^/]+)\/([^/]+)\/(.+)$/, sendArtifactFile);
+  app.get(/^\/files\/([^/]+)\/([^/]+)\/(.+)$/, artifactFileHandler(mediaFiles));
 }
 
 function registerApiRoutes(app: Express, voiceSessions: VoiceSessions): void {
@@ -318,8 +305,11 @@ export function createApp(options: AppOptions): VideobookApp {
   const app = express();
   const voiceSessions = new VoiceSessions(bookManager);
   const mcpHandler = createHttpHandler(scopedEngine, bookManager);
+  const mediaFiles = new MediaFileServer({
+    ...(options.thumbCacheDir ? { thumbCacheDir: options.thumbCacheDir } : {}),
+  });
   registerAccessPolicy(app);
-  registerMediaRoutes(app);
+  registerMediaRoutes(app, mediaFiles);
   registerApiRoutes(app, voiceSessions);
   registerMcpRoute(app, mcpHandler);
   const uiDir = options.uiDir ?? defaultUiDir();

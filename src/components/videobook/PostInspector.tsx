@@ -73,7 +73,7 @@ function PostSourceBox({ post, source, asset, onSelectCell }: { post: PostView; 
   return <div className="post-field post-source">
     <span className="post-label">Source clip</span>
     <div className="post-source-box" title={sourceDetails(post, asset)}>
-      {asset?.thumbnailUrl && <img className="post-source-thumb" src={asset.thumbnailUrl} alt="" />}
+      {asset?.thumbnailUrl && <img className="post-source-thumb" src={asset.thumbnailUrl} alt="" loading="lazy" decoding="async" />}
       {tag && <span className="post-source-address">{tag}</span>}
       <span className="post-source-name" title={name}>{name}</span>
       {duration && <span className="post-source-duration">{duration}</span>}

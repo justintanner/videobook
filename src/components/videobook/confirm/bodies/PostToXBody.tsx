@@ -481,7 +481,7 @@ function ThreadStep({
           <div>
             {step.images.map((image) => (
               <figure key={image.assetId}>
-                <img src={image.thumbnailUrl ?? image.mediaUrl ?? undefined} alt={image.label} />
+                <img src={image.thumbnailUrl ?? image.mediaUrl ?? undefined} alt={image.label} loading="lazy" decoding="async" />
                 <figcaption>{image.label}</figcaption>
               </figure>
             ))}

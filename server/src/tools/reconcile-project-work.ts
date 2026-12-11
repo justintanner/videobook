@@ -223,13 +223,49 @@ function analysisInfoFromMetadata(
   };
 }
 
+const SIDECAR_PROJECTION_CACHE_LIMIT = 512;
+const analysisOutputByHash = new Map<string, {
+  outputJson: unknown;
+  llmExchanges: ProjectAssetAnalysis["llm_exchanges"];
+} | null>();
+const scriptPromptByHash = new Map<string, string>();
+
+function rememberSidecarValue<V>(map: Map<string, V>, hash: string, value: V): void {
+  map.delete(hash);
+  map.set(hash, value);
+  while (map.size > SIDECAR_PROJECTION_CACHE_LIMIT) {
+    const oldest = map.keys().next().value;
+    if (typeof oldest !== "string") return;
+    map.delete(oldest);
+  }
+}
+
+async function readScriptPrompt(
+  engine: Engine,
+  artifactId: string,
+  objectHash: string | null,
+): Promise<string | null> {
+  if (objectHash && scriptPromptByHash.has(objectHash)) {
+    return scriptPromptByHash.get(objectHash) ?? null;
+  }
+  const md = await engine.files.read(artifactId, "original.md");
+  if (!md.ok) return null;
+  const text = md.value.toString();
+  if (objectHash) rememberSidecarValue(scriptPromptByHash, objectHash, text);
+  return text;
+}
+
 async function analysisOutputProjection(
   engine: Engine,
   artifactId: string,
+  objectHash?: string | null,
 ): Promise<{
   outputJson: unknown;
   llmExchanges: ProjectAssetAnalysis["llm_exchanges"];
 } | null> {
+  if (objectHash && analysisOutputByHash.has(objectHash)) {
+    return analysisOutputByHash.get(objectHash) ?? null;
+  }
   const read = await engine.files.read(artifactId, "analysis.json");
   if (!read.ok) return null;
   try {
@@ -239,7 +275,9 @@ async function analysisOutputProjection(
       || outputJson === null
       || Array.isArray(outputJson)
     ) {
-      return { outputJson, llmExchanges: [] };
+      const result = { outputJson, llmExchanges: [] };
+      if (objectHash) rememberSidecarValue(analysisOutputByHash, objectHash, result);
+      return result;
     }
     const output = outputJson as Record<string, unknown>;
     const exchanges = Array.isArray(output.llmExchanges)
@@ -302,11 +340,14 @@ async function analysisOutputProjection(
       : [];
     const compactOutput = { ...output };
     delete compactOutput.llmExchanges;
-    return {
+    const result = {
       outputJson: compactOutput,
       llmExchanges: exchanges,
     };
+    if (objectHash) rememberSidecarValue(analysisOutputByHash, objectHash, result);
+    return result;
   } catch {
+    if (objectHash) rememberSidecarValue(analysisOutputByHash, objectHash, null);
     return null;
   }
 }
@@ -590,12 +631,13 @@ export async function buildAssetList(engine: Engine, book_id: string, sort?: "ne
       // transcripts resolve from the object-hash memo on repeat listings.
       const hasTranscriptSidecar = files.some((file) =>
         file.name === TIMED_TRANSCRIPT_FILE || file.name === PLAIN_TRANSCRIPT_FILE);
+      const videoAnalysisFile = files.find((file) => file.name === VIDEO_ANALYSIS_FILE);
       const [transcript, vision_analysis] = await Promise.all([
         hasSpokenAudio(a.kind) && hasTranscriptSidecar
           ? readAssetTranscriptSources(engine, a.artifactId, files)
           : Promise.resolve(null),
-        isAnalyzableVideo(a.kind) && fileNames.has(VIDEO_ANALYSIS_FILE)
-          ? readVideoAnalysisSummary(engine, a.artifactId)
+        isAnalyzableVideo(a.kind) && videoAnalysisFile
+          ? readVideoAnalysisSummary(engine, a.artifactId, videoAnalysisFile.objectHash)
           : Promise.resolve(null),
       ]);
       const waveform = await readWaveformOrSchedule(
@@ -658,8 +700,9 @@ export async function buildAssetList(engine: Engine, book_id: string, sort?: "ne
 
       const archiveMeta = archiveMetadata.ok ? archiveMetadata.value : null;
       const analysisInfo = analysisInfoFromMetadata(meta);
-      if (analysisInfo && fileNames.has("analysis.json")) {
-        const output = await analysisOutputProjection(engine, a.artifactId);
+      const analysisFile = analysisInfo ? files.find((file) => file.name === "analysis.json") : undefined;
+      if (analysisInfo && analysisFile) {
+        const output = await analysisOutputProjection(engine, a.artifactId, analysisFile.objectHash);
         if (output) {
           analysisInfo.output_json = output.outputJson;
           analysisInfo.output_url =
@@ -692,11 +735,12 @@ export async function buildAssetList(engine: Engine, book_id: string, sort?: "ne
       // client can flag voiceless hosts before a Clip Show plan is attempted.
       const has_voice: boolean | null = null;
 
-      // Read script content from its canonical artifact file.
-      let prompt = (meta?.prompt as string) ?? null;
-      if (!prompt && a.kind === "script" && fileNames.has("original.md")) {
-        const md = await engine.files.read(a.artifactId, "original.md");
-        if (md.ok) prompt = md.value.toString();
+      let prompt: string | null = typeof meta?.prompt === "string" ? meta.prompt : null;
+      const scriptFile = !prompt && a.kind === "script"
+        ? files.find((file) => file.name === "original.md")
+        : undefined;
+      if (scriptFile) {
+        prompt = await readScriptPrompt(engine, a.artifactId, scriptFile.objectHash);
       }
 
       const assetWork: AssetWorkProjection | null =

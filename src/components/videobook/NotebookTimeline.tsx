@@ -168,7 +168,7 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
                 onClick={(event) => { event.stopPropagation(); if (dragged.current) { dragged.current = false; return } assembly.selectClip(clip.clipId); onSelectClip?.(clip); onSeek(clip.timelineStartFrame) }}
               >
                 {waveform && <svg className="timeline-waveform" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={waveform} /></svg>}
-                {asset?.thumbnailUrl && track.kind === 'video' && clipWidth > 55 && <img src={asset.thumbnailUrl} alt="" loading="lazy" />}
+                {asset?.thumbnailUrl && track.kind === 'video' && clipWidth > 55 && <img src={asset.thumbnailUrl} alt="" loading="lazy" decoding="async" />}
                 <span>{asset?.label ?? 'Clip'}</span>
                 {trimmable && (['start', 'end'] as const).map((edge) => (
                   <i

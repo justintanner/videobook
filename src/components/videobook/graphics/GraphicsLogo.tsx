@@ -94,7 +94,7 @@ function LogoPicker({ choices, current, disabled, onPick, onCancel }: {
     <div className="graphics-logo-picker" role="group" aria-label="Choose the logo image">
       {choices.map((choice) => (
         <button key={choice.artifactId} type="button" aria-pressed={choice.artifactId === current} disabled={disabled} onClick={() => onPick(choice.artifactId)}>
-          {choice.url ? <img src={choice.url} alt="" draggable={false} /> : <ImageIcon size={14} aria-hidden="true" />}
+          {choice.url ? <img src={choice.url} alt="" loading="lazy" decoding="async" draggable={false} /> : <ImageIcon size={14} aria-hidden="true" />}
           <span><code>@{choice.address}</code> {choice.label}</span>
         </button>
       ))}
@@ -192,7 +192,7 @@ export function GraphicsLogo({ document, read, imageChoices, bookName, disabled,
               title={choice.isDefault ? `${choice.label}, the book’s logo` : `Use ${choice.label} as the logo`}
               onClick={() => pick(choice.artifactId)}
             >
-              {choice.url ? <img src={choice.url} alt="" draggable={false} /> : <ImageIcon size={18} />}
+              {choice.url ? <img src={choice.url} alt="" loading="lazy" decoding="async" draggable={false} /> : <ImageIcon size={18} />}
               {choice.isDefault && <Star size={12} className="graphics-logo-tile-star" />}
             </LogoTile>
           ))}

@@ -499,7 +499,7 @@ describe('the post tile', () => {
     expect(header).toContain('<span class="cell-node-role-label">Post · X</span>')
     expect(header).not.toContain('cell-state-flag')
     expect(html).toContain('<div class="post-tile"><div class="post-tile-media">')
-    expect(html).toContain('<img src="/media/d3.jpg" alt="" draggable="false"/>')
+    expect(html).toContain('<img src="/media/d3.jpg" alt="" loading="lazy" decoding="async" draggable="false"/>')
     expect(html).toContain('Sunday at the pool, one take. Which frame wins?')
   })
 

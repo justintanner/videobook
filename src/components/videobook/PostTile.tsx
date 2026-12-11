@@ -58,7 +58,7 @@ function PostTileClip({ source }: { source: PostSourcePreview | undefined }) {
           style={{ backgroundImage: `url(${JSON.stringify(posterUrl)})` }}
         />
       )}
-      {posterUrl && <img src={posterUrl} alt="" draggable={false} />}
+      {posterUrl && <img src={posterUrl} alt="" loading="lazy" decoding="async" draggable={false} />}
       {videoUrl && <video src={`${videoUrl}#t=0.1`} muted playsInline preload="metadata" aria-hidden="true" />}
       {duration != null && duration > 0 && <span className="post-tile-overlay post-tile-overlay-end">{formatMediaTime(duration)}</span>}
     </div>

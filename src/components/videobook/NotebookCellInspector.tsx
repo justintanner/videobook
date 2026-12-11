@@ -1470,7 +1470,7 @@ function MediaVersionThumb({
 }) {
   const thumbUrl = asset?.thumbnailUrl ?? asset?.mediaUrl ?? null
   if (asset?.type !== 'audio' && thumbUrl) {
-    return <img src={thumbUrl} alt="" />
+    return <img src={thumbUrl} alt="" loading="lazy" decoding="async" />
   }
   return (
     <span className="inspector-media-version-blank">

@@ -181,7 +181,7 @@ function SplitFramePreview({
   return (
     <figure title={artifactId ?? label}>
       {previewUrl
-        ? <img src={previewUrl} alt={`${label} frame`} />
+        ? <img src={previewUrl} alt={`${label} frame`} loading="lazy" decoding="async" />
         : <Film size={24} aria-hidden />}
       <figcaption>
         <strong>{label}</strong>

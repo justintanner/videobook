@@ -186,7 +186,7 @@ function isImageMediaUrl(url: string): boolean {
 function SourceThumb({ asset }: { asset: TimelineAsset }) {
   const imageUrl = asset.thumbnailUrl
     ?? (asset.mediaUrl && isImageMediaUrl(asset.mediaUrl) ? asset.mediaUrl : null)
-  if (imageUrl) return <img src={imageUrl} alt="" />
+  if (imageUrl) return <img src={imageUrl} alt="" loading="lazy" decoding="async" />
   if (asset.mediaUrl) {
     return (
       <video

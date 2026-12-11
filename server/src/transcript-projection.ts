@@ -241,21 +241,17 @@ function transcriptSourceSummary(
   };
 }
 
-/** Word-timed transcripts are large; asset listings re-read them constantly.
- *  Their content-addressed hash makes an in-process memo safe and exact. */
 const SUMMARY_CACHE_LIMIT = 512;
 const summaryByObjectHash = new Map<string, AssetTranscriptSourceSummary>();
+const plainSummaryByObjectHash = new Map<string, AssetTranscriptSourceSummary | null>();
 
-function rememberSummary(
-  objectHash: string,
-  summary: AssetTranscriptSourceSummary,
-): void {
-  summaryByObjectHash.delete(objectHash);
-  summaryByObjectHash.set(objectHash, summary);
-  while (summaryByObjectHash.size > SUMMARY_CACHE_LIMIT) {
-    const oldest = summaryByObjectHash.keys().next().value;
+function rememberCached<V>(map: Map<string, V>, objectHash: string, value: V): void {
+  map.delete(objectHash);
+  map.set(objectHash, value);
+  while (map.size > SUMMARY_CACHE_LIMIT) {
+    const oldest = map.keys().next().value;
     if (typeof oldest !== "string") return;
-    summaryByObjectHash.delete(oldest);
+    map.delete(oldest);
   }
 }
 
@@ -271,13 +267,25 @@ async function readTimedSource(
   const timed = await readTimedTranscript(engine, assetId);
   if (!timed) return null;
   const summary = transcriptSourceSummary(timed);
-  if (timedHash && summary) rememberSummary(timedHash, summary);
+  if (timedHash && summary) rememberCached(summaryByObjectHash, timedHash, summary);
   return summary;
 }
 
-/** Both transcript sidecars, independently, or null when neither exists.
- *  Pass the artifact's manifest files to skip missing sidecars and reuse the
- *  cached projection of an unchanged word-timed transcript. */
+async function readPlainSource(
+  engine: Engine,
+  assetId: string,
+  plainHash: string | null,
+): Promise<AssetTranscriptSourceSummary | null> {
+  if (plainHash && plainSummaryByObjectHash.has(plainHash)) {
+    return plainSummaryByObjectHash.get(plainHash) ?? null;
+  }
+  const summary = transcriptSourceSummary(
+    await readPlainTranscript(engine, assetId) ?? { kind: "missing" },
+  );
+  if (plainHash) rememberCached(plainSummaryByObjectHash, plainHash, summary);
+  return summary;
+}
+
 export async function readAssetTranscriptSources(
   engine: Engine,
   assetId: string,
@@ -290,9 +298,7 @@ export async function readAssetTranscriptSources(
     ? await readTimedSource(engine, assetId, timedFile?.objectHash ?? null)
     : null;
   const plain = !files || plainFile
-    ? transcriptSourceSummary(
-      await readPlainTranscript(engine, assetId) ?? { kind: "missing" },
-    )
+    ? await readPlainSource(engine, assetId, plainFile?.objectHash ?? null)
     : null;
   if (!elevenlabs && !plain) return null;
   return { elevenlabs, plain };

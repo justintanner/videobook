@@ -25,6 +25,8 @@ import { attachVoiceAudio } from "./voice-audio.js";
 const LOOPBACK_HOST = "127.0.0.1";
 const SHUTDOWN_WATCHDOG_MS = 20_000;
 const HTTP_CLOSE_GRACE_MS = 2_000;
+const HTTP_KEEP_ALIVE_TIMEOUT_MS = 65_000;
+const HTTP_HEADERS_TIMEOUT_MS = 66_000;
 
 export interface ServeOptions {
   port: number;
@@ -123,6 +125,8 @@ export async function startServer(options: ServeOptions): Promise<RunningServer>
   registerAllJobHandlers(scopedEngine);
   const services = createApp({ ui: options.ui, uiDir: options.uiDir });
   const server = services.app.listen(options.port, LOOPBACK_HOST);
+  server.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
+  server.headersTimeout = HTTP_HEADERS_TIMEOUT_MS;
   await once(server, "listening");
   const port = boundPort(server, options.port);
   const url = `http://${LOOPBACK_HOST}:${port}`;

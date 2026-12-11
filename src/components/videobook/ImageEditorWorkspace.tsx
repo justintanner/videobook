@@ -553,7 +553,7 @@ function ReplacementPicker({
                     className={`notebook-replacement-option${selected ? ' selected' : ''}`}
                     onClick={() => onPick(target.key, candidate.artifactId)}
                   >
-                    {candidate.thumbnailUrl ? <img src={candidate.thumbnailUrl} alt="" /> : null}
+                    {candidate.thumbnailUrl ? <img src={candidate.thumbnailUrl} alt="" loading="lazy" decoding="async" /> : null}
                     @{candidate.address}
                   </button>
                 )

@@ -72,7 +72,7 @@ describe("missing video poster recovery", () => {
     const after = (await buildAssetList(engine, bookId)).find((asset) => asset.id === artifact.artifactId)!;
     expect(after.status).toBe("ready");
     expect(after.thumbnail_url).toContain(`/${artifact.artifactId}/original.jpg?v=`);
-    expect(after.media_url).not.toBe(before.media_url);
+    expect(after.media_url).toBe(before.media_url);
     const manifest = valueOf(await engine.files.manifest(artifact.artifactId));
     expect(manifest.files.find((file) => file.name === "original.mp4")?.objectHash).toBe(source.objectHash);
     expect(engine.jobs.queue.list({ type: "extract_video_poster" })
