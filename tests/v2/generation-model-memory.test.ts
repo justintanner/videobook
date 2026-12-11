@@ -103,7 +103,7 @@ describe("generation model memory", () => {
   it("starts new cells in every notebook on the last image and video model a user ran", async () => {
     const first = engine.notebooks.list()[0]!.id;
     const untouched = await newCell(first, "generate_image", 0);
-    expect(untouched).toMatchObject({ provider: "kie", model: LIGHTNING_SCENE_MODEL });
+    expect(untouched).toMatchObject({ provider: "google", model: LIGHTNING_SCENE_MODEL });
 
     const image = await newCell(first, "generate_image", 1, IMAGE_MODEL);
     const video = await newCell(first, "generate_video", 2, VIDEO_MODEL);
@@ -151,11 +151,11 @@ describe("generation model memory", () => {
     expect(await newCell(notebookId, "generate_video", 3)).toMatchObject({ provider: "fal", model: VIDEO_MODEL });
 
     delete process.env.FAL_API_KEY;
-    expect(await newCell(notebookId, "generate_video", 4)).toMatchObject({ provider: "kie", model: LIGHTNING_VIDEO_MODEL });
+    expect(await newCell(notebookId, "generate_video", 4)).toMatchObject({ provider: "google", model: LIGHTNING_VIDEO_MODEL });
 
     const retired = engine.settings.set("generation-model-memory", { image: "kie:retired-image-model" });
     expect(retired.ok).toBe(true);
-    expect(await newCell(notebookId, "generate_image", 5)).toMatchObject({ provider: "kie", model: LIGHTNING_SCENE_MODEL });
+    expect(await newCell(notebookId, "generate_image", 5)).toMatchObject({ provider: "google", model: LIGHTNING_SCENE_MODEL });
   });
 
   it("does not remember follow-ups, image edits or cells that were only created", async () => {

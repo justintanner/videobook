@@ -28,7 +28,7 @@ const NANO_BANANA_3: Readonly<Record<string, { schema: ZodType; wire: "request" 
   "wavespeed:google/nano-banana-3/text-to-image": { schema: WaveSpeedGoogleNanoBanana3TextToImageRequestSchema, wire: "request", size: ["resolution", "2k"], usd: 0.07 },
   "wavespeed:google/nano-banana-3/edit": { schema: WaveSpeedGoogleNanoBanana3EditRequestSchema, wire: "request", size: ["resolution", "2k"], usd: 0.075 },
   "nunchux:gemini-nano-banana-3": { schema: NunchuxGoogleV2InteractionsRequestSchema, wire: "request", size: ["response_format.image_size", "2K"], usd: 0.0504 },
-  "google:gemini-nano-banana-3": { schema: GoogleGenerateContentRequestSchema, wire: "request", size: ["generationConfig.imageConfig.imageSize", "2K"], usd: null },
+  "google:gemini-nano-banana-3": { schema: GoogleGenerateContentRequestSchema, wire: "request", size: ["generationConfig.imageConfig.imageSize", "8K"], usd: null },
 };
 
 function at(value: unknown, path: string): unknown {
@@ -114,11 +114,11 @@ describe("apicity 0.32.5", () => {
 
   it("adds Nano Banana 3 to the image editor on all five providers", () => {
     expect(IMAGE_EDIT_MODELS.filter((model) => model.label === "Nano Banana 3 Edit").map((model) => model.catalogModel)).toEqual([
+      "google:gemini-nano-banana-3",
       "kie:nano-banana-3",
       "fal:google/nano-banana-3/edit",
       "wavespeed:google/nano-banana-3/edit",
       "nunchux:gemini-nano-banana-3",
-      "google:gemini-nano-banana-3",
     ]);
     expect(IMAGE_EDIT_MODELS.find((model) => model.catalogModel === "kie:nano-banana-3")).toMatchObject({ id: "nano-banana-3", maxInputImages: 14 });
   });

@@ -328,7 +328,7 @@ const LOCAL_ACTIONS: NotebookAction[] = [
   },
 ];
 
-const DEFAULT_ANIMATION_MODEL = LIGHTNING_VIDEO_MODEL;
+const DEFAULT_ANIMATION_MODEL = "kie:bytedance/seedance-2-5";
 const DEFAULT_VIDEO_MODEL = LIGHTNING_VIDEO_MODEL;
 const DEFAULT_IMAGE_MODEL = LIGHTNING_SCENE_MODEL;
 const DEFAULT_AUDIO_MODEL = "elevenlabs:text-to-speech";
@@ -563,7 +563,10 @@ function defaultActionForCell(
       : normalizedCell.type === "generate_audio"
         ? DEFAULT_AUDIO_MODEL
         : null;
-  return actions.find((candidate) => candidate.model === defaultModel) ?? null;
+  return actions.find((candidate) => candidate.model === defaultModel)
+    ?? (normalizedCell.type === "generate_video"
+      ? actions.find((candidate) => candidate.model === DEFAULT_ANIMATION_MODEL) ?? null
+      : null);
 }
 
 export function validateCellConfiguration(

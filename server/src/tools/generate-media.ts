@@ -9,7 +9,7 @@ import { resolveModel, UnknownModelError } from "../media/descriptor.js";
 import { buildWireRequest } from "../media/request.js";
 import { checkFieldRefs, checkSeedanceEditSource, checkInsertVideoTiming, checkReframeVideoGeometry, checkRefDurations, checkRefs, normalizeFieldRefs, normalizeRefParams, normalizeRefs } from "../media/refs.js";
 import { resolveGenerationSource } from "../media/generation-source.js";
-import { PROVIDER_ENV_KEYS } from "../media/adapters/index.js";
+import { providerEnvKey } from "../media/adapters/index.js";
 import { listModels, modelListing } from "../media/listing.js";
 import { OPERATIONS_BY_MEDIA, REF_ROLES, type FieldRefs, type Media, type MediaRefs, type Operation, type ResolvedModel } from "../media/types.js";
 import type { GenerateMediaJob } from "../jobs/generate-media.js";
@@ -115,7 +115,7 @@ export type EnqueueMediaResult =
 
 export async function validateMediaGeneration(engine: Engine, model: ResolvedModel, args: Record<string, unknown>, refs: MediaRefs): Promise<string | null> {
   if (model.retired) return model.retired;
-  const envKey = PROVIDER_ENV_KEYS[model.provider];
+  const envKey = providerEnvKey(model);
   if (!process.env[envKey]) return `${envKey} environment variable is not set`;
   const operationError = checkOperation(model, args.operation);
   if (operationError) return operationError;

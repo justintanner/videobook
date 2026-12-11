@@ -8,6 +8,12 @@ import {
   GoogleThinkingLevelSchema,
 } from "@apicity/google/zod";
 import { z, type ZodObject, type ZodRawShape, type ZodType } from "zod";
+import {
+  LIGHTNING_SCENE_OPTIONS,
+  LIGHTNING_SCENE_RESOLUTION,
+  LIGHTNING_SCENE_THINKING_LEVEL,
+  LIGHTNING_VIDEO_OPTIONS,
+} from "../lightning-defaults.js";
 import type { ModeSpec, ModelEntry, WireSpec } from "./types.js";
 
 type AnyObject = ZodObject<ZodRawShape>;
@@ -27,19 +33,25 @@ function list(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.length > 0) : [];
 }
 
-function nanoBananaInput(imageSize: ZodType): AnyObject {
+function nanoBananaInput(imageSize: ZodType, thinkingLevel: ZodType): AnyObject {
   return z.object({
     prompt: PROMPT,
     images: z.array(z.string().min(1)).max(14).optional().describe("Reference or edit images, up to 14"),
     aspect_ratio: GoogleImageAspectRatioSchema.default("9:16").describe("Output aspect ratio"),
     image_size: imageSize,
     output_format: z.enum(["png", "jpeg"]).default("png").describe("Output image format"),
-    thinking_level: GoogleThinkingLevelSchema.optional().describe("Model thinking effort"),
+    thinking_level: thinkingLevel,
   }) as unknown as AnyObject;
 }
 
-const NANO_BANANA_21_INPUT = nanoBananaInput(GoogleImageSizeSchema.exclude(["8K"]).default("2K").describe("Output image size"));
-const NANO_BANANA_3_INPUT = nanoBananaInput(GoogleImageSizeSchema.default("2K").describe("Output image size; 8K is Nano Banana 3 only"));
+const NANO_BANANA_21_INPUT = nanoBananaInput(
+  GoogleImageSizeSchema.exclude(["8K"]).default("2K").describe("Output image size"),
+  GoogleThinkingLevelSchema.optional().describe("Model thinking effort"),
+);
+const NANO_BANANA_3_INPUT = nanoBananaInput(
+  GoogleImageSizeSchema.default(LIGHTNING_SCENE_RESOLUTION).describe("Output image size; 8K is Nano Banana 3 only"),
+  GoogleThinkingLevelSchema.default(LIGHTNING_SCENE_THINKING_LEVEL).describe("Model thinking effort"),
+);
 
 function nanoBananaRequest(value: Value): Value {
   const parts: Array<Record<string, unknown>> = [
@@ -117,6 +129,8 @@ const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
       family: "Nano Banana 3",
       guide: "nano_banana",
       dialect: "natural",
+      defaults: { ...LIGHTNING_SCENE_OPTIONS },
+      pinnedDefaults: ["aspect_ratio", "image_size", "output_format", "thinking_level"],
     },
     input: NANO_BANANA_3_INPUT,
     wrap: nanoBananaRequest,
@@ -145,8 +159,8 @@ const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
       family: "Gemini Omni 1.2 Flash",
       dialect: "natural",
       modes: OMNI_MODES,
-      defaults: { aspect_ratio: "9:16", resolution: "720p", duration: 8 },
-      pinnedDefaults: ["resolution", "duration"],
+      defaults: { ...LIGHTNING_VIDEO_OPTIONS },
+      pinnedDefaults: ["aspect_ratio", "resolution", "duration"],
     },
     input: omniInput(15),
     wrap: (value) => omniRequest("gemini-omni-1.2-flash", value),

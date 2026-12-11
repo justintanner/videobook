@@ -1,5 +1,4 @@
 import { BUILTIN_SOUND_IDS } from "./sound-effects/catalog.js";
-import { LIGHTNING_VIDEO_MODEL } from "./lightning-defaults.js";
 import type { ToolDef } from "./tools/tool-def.js";
 import { CHAIN_TOOL_CATALOG, planStackedChainFromQuery } from "./chain-plan.js";
 import { CHAT_VIEW_ACTIONS } from "./chat-view-actions.js";
@@ -177,6 +176,7 @@ function buildRoutableTools(definitions: ToolDef[]): RoutableToolInfo[] {
 }
 
 const SEEDREAM_IMAGE_EDIT_MODEL = "kie:seedream/5-lite-image-to-image";
+const SEEDANCE_VIDEO_MODEL = "kie:bytedance/seedance-2-5";
 const SEEDANCE_SUBSTITUTION_NOTE =
   "Using Seedream for this image edit (Seedance is video).";
 
@@ -370,7 +370,7 @@ function applyBytedanceNamedModelRoute(input: BytedanceRouteInput): BytedanceRou
       tool: "generate_video",
       params: {
         ...videoParams,
-        model: LIGHTNING_VIDEO_MODEL,
+        model: SEEDANCE_VIDEO_MODEL,
         prompt,
         refs: {
           ...(videoRefs.length > 0 ? { video: videoRefs } : {}),

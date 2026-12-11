@@ -276,6 +276,7 @@ describe('chat composer browser flow', () => {
         ...Object.fromEntries(MANAGED_ENV_KEYS.map((key) => [key, ''])),
         KIE_API_KEY: 'test-chat-ui-e2e',
         FAL_API_KEY: 'test-chat-ui-e2e',
+        GOOGLE_API_KEY: 'test-chat-ui-e2e',
         PORT: String(mcpPort),
         VIDEOBOOK_ENV_PATH: envPath,
         VIDEOBOOK_APP_STATE_PATH: join(rootDir, 'runtime', 'app-state.json'),
@@ -4183,9 +4184,9 @@ describe('chat composer browser flow', () => {
 
     const imageModel = editor.getByLabel('Generation model')
     expect(await imageModel.inputValue()).toBe('image:nano-banana-3')
-    expect(await editor.getByLabel('Generation provider').inputValue()).toBe('generation.kie:nano-banana-3')
-    expect(await editor.getByLabel('Resolution', { exact: true }).inputValue()).toBe('string:2K')
-    expect(await source.textContent()).toContain('"resolution": "2K"')
+    expect(await editor.getByLabel('Generation provider').inputValue()).toBe('generation.google:gemini-nano-banana-3')
+    expect(await editor.getByLabel('Image size', { exact: true }).inputValue()).toBe('string:8K')
+    expect(await source.textContent()).toContain('"imageSize": "8K"')
     const gptModels = (await imageModel.locator('option').allTextContents())
       .map((label) => label.replace(/^#\d+ · /u, '').replace(/ · Elo .*$/u, ''))
     expect(gptModels).toEqual(expect.arrayContaining([

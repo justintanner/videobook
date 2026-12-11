@@ -55,6 +55,7 @@ describe('drawn region image editor through real MCP', () => {
       PORT: String(mcpPort),
       KIE_API_KEY: '',
       FAL_API_KEY: '',
+      GOOGLE_API_KEY: '',
       VIDEOBOOK_LIBRARY_DIR: join(rootDir, 'books'),
       VIDEOBOOK_APP_STATE_PATH: join(rootDir, 'runtime/app-state.json'),
     }
@@ -459,7 +460,7 @@ describe('drawn region image editor through real MCP', () => {
     await page.getByRole('button', { name: 'Edit @a1 image', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Fullscreen preview for @a1' })
     const instruction = dialog.getByLabel('What should change?')
-    await expect.poll(() => dialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('nano-banana-3')
+    await expect.poll(() => dialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('google:gemini-nano-banana-3')
     expect(await dialog.getByLabel('Generation model', { exact: true }).inputValue()).toBe('image:nano-banana-3')
     const draw = dialog.getByRole('button', { name: 'Draw region', exact: true })
     const drawRegion = async (left: number, top: number, width: number, height: number) => {
@@ -472,9 +473,9 @@ describe('drawn region image editor through real MCP', () => {
       await page.mouse.up()
       await draw.click()
     }
-    const rejectedByProviderConfig = async () => {
+    const rejectedByProviderConfig = async (envKey = 'GOOGLE_API_KEY') => {
       await expect.poll(() => dialog.locator('.image-editor-status.error').textContent())
-        .toContain('KIE_API_KEY environment variable is not set')
+        .toContain(`${envKey} environment variable is not set`)
     }
     await drawRegion(0.1, 0.1, 0.3, 0.4)
     expect(await dialog.getByRole('checkbox', { name: 'Select region 1', exact: true }).isChecked()).toBe(true)
@@ -493,10 +494,10 @@ describe('drawn region image editor through real MCP', () => {
     await rejectedByProviderConfig()
     expect(observed[1]?.arguments).toMatchObject({
       operation: 'remove', edit_regions: observed[0]!.arguments.edit_regions,
-      model: 'nano-banana-3',
+      model: 'google:gemini-nano-banana-3',
     })
     expect(await dialog.getByLabel('Generation provider', { exact: true }).locator('option').allTextContents())
-      .toEqual(['Kie', 'Fal', 'WaveSpeed', 'Nunchux', 'Google']
+      .toEqual(['Google', 'Kie', 'Fal', 'WaveSpeed', 'Nunchux']
         .map((provider) => expect.stringMatching(new RegExp(`^${provider} · `))))
     await selectGenerationAction(dialog, 'seedream/5-pro-image-to-image')
     expect(await dialog.getByLabel('Generation provider', { exact: true }).isDisabled()).toBe(true)
@@ -504,7 +505,7 @@ describe('drawn region image editor through real MCP', () => {
     await dialog.getByRole('listbox', { name: 'Replacement for Region 1' })
       .getByRole('option', { name: '@a2', exact: true }).click()
     await dialog.getByRole('button', { name: /Replace with image/ }).click()
-    await rejectedByProviderConfig()
+    await rejectedByProviderConfig('KIE_API_KEY')
     expect(observed[2]?.arguments).toMatchObject({
       operation: 'replace', regions: [{ box: (observed[0]!.arguments.edit_regions as unknown[])[0], replacement_artifact_id: expect.any(String) }],
       model: 'seedream/5-pro-image-to-image',
@@ -518,7 +519,7 @@ describe('drawn region image editor through real MCP', () => {
     expect(await dialog.locator('.image-editor-target strong').textContent()).toBe('Region 2')
     await instruction.fill('Make this area blue')
     await instruction.press('Control+Enter')
-    await rejectedByProviderConfig()
+    await rejectedByProviderConfig('KIE_API_KEY')
     expect(observed[3]?.arguments).toMatchObject({
       operation: 'edit',
       edit_regions: [{ x: expect.closeTo(0.6, 2), y: expect.closeTo(0.5, 2), width: expect.closeTo(0.2, 2), height: expect.closeTo(0.3, 2) }],
@@ -595,7 +596,7 @@ describe('drawn region image editor through real MCP', () => {
         edit_regions: [{ x: expect.closeTo(0.1, 2), y: expect.closeTo(0.1, 2), width: expect.closeTo(0.5, 2), height: expect.closeTo(0.6, 2) }],
       })
       await expect.poll(() => dialog.locator('.image-editor-status.error').textContent())
-        .toContain('KIE_API_KEY environment variable is not set')
+        .toContain('GOOGLE_API_KEY environment variable is not set')
       await touch.detach()
     } finally {
       await phone.close()
@@ -628,7 +629,7 @@ describe('drawn region image editor through real MCP', () => {
     await page.locator(`.react-flow__node[data-id="${sourceCellId}"] .cell-node`).click()
     await page.getByRole('button', { name: 'Edit @m1 image', exact: true }).click()
     const movedDialog = page.getByRole('dialog', { name: 'Fullscreen preview for @m1' })
-    await expect.poll(() => movedDialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('nano-banana-3')
+    await expect.poll(() => movedDialog.getByLabel('Generation provider', { exact: true }).inputValue()).toBe('google:gemini-nano-banana-3')
     expect(await movedDialog.getByLabel('Generation model', { exact: true }).inputValue()).toBe('image:nano-banana-3')
     expect(await movedDialog.getByLabel('What should change?').inputValue()).toBe(prompt)
     await movedDialog.getByRole('button', { name: 'Draw region', exact: true }).click()
@@ -641,8 +642,8 @@ describe('drawn region image editor through real MCP', () => {
     await movedDialog.getByRole('listbox', { name: 'Replacement for Region 1' })
       .getByRole('option', { name: '@a2', exact: true }).click()
     await page.locator('.notebook-horizontal-scroll').evaluate((node) => { node.scrollTop = 0 })
-    const originalKey = process.env.KIE_API_KEY
-    process.env.KIE_API_KEY = 'test-key'
+    const originalKey = process.env.GOOGLE_API_KEY
+    process.env.GOOGLE_API_KEY = 'test-key'
     try {
       await movedDialog.getByRole('button', { name: /Replace with image/ }).click()
       await movedDialog.waitFor({ state: 'hidden', timeout: 15_000 })
@@ -675,8 +676,8 @@ describe('drawn region image editor through real MCP', () => {
       await page.getByRole('button', { name: 'Edit @m1 image', exact: true }).click()
       expect(await movedDialog.getByLabel('What should change?').inputValue()).toBe('')
     } finally {
-      if (originalKey === undefined) delete process.env.KIE_API_KEY
-      else process.env.KIE_API_KEY = originalKey
+      if (originalKey === undefined) delete process.env.GOOGLE_API_KEY
+      else process.env.GOOGLE_API_KEY = originalKey
       await abortActiveBookJobsForTests()
     }
   }, testBudget(60_000))
@@ -817,8 +818,8 @@ describe('drawn region image editor through real MCP', () => {
     const input = page.getByLabel('Videobook command input')
     expect(await composer.getAttribute('data-dock-open')).toBe('true')
     await input.fill('Keep my next prompt')
-    const originalKey = process.env.KIE_API_KEY
-    process.env.KIE_API_KEY = 'test-key'
+    const originalKey = process.env.GOOGLE_API_KEY
+    process.env.GOOGLE_API_KEY = 'test-key'
     try {
       const generate = page.getByLabel('Primary cell action').getByRole('button', { name: 'Generate', exact: true })
       await expect.poll(() => generate.isEnabled(), { timeout: 15_000 }).toBe(true)
@@ -837,8 +838,8 @@ describe('drawn region image editor through real MCP', () => {
       expect(await composer.getAttribute('data-dock-open')).toBe('true')
       expect(await input.textContent()).toBe('Keep my next prompt')
     } finally {
-      if (originalKey === undefined) delete process.env.KIE_API_KEY
-      else process.env.KIE_API_KEY = originalKey
+      if (originalKey === undefined) delete process.env.GOOGLE_API_KEY
+      else process.env.GOOGLE_API_KEY = originalKey
       await abortActiveBookJobsForTests()
     }
   }, 60_000)

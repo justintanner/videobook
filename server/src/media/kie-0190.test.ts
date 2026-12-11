@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { GrokVideo15PreviewRequestSchema, Seedance25RequestSchema } from "@apicity/kie/zod";
-import { LIGHTNING_VIDEO_GENERATE_AUDIO } from "../lightning-defaults.js";
 import { resolveModel } from "./descriptor.js";
 import { buildWireRequest, type WireRequestInput } from "./request.js";
 import { estimateGeneration } from "./cost.js";
@@ -17,7 +16,6 @@ function option(model: string, name: string) {
 describe("kie 0.19.0 schema defaults", () => {
   it("keeps Seedance 2.5 audio on when a request omits generate_audio, although apicity now defaults it off", () => {
     expect(Seedance25RequestSchema.parse({ model: "bytedance/seedance-2-5", input: { prompt: "x" } }).input.generate_audio).toBe(false);
-    expect(LIGHTNING_VIDEO_GENERATE_AUDIO).toBe(true);
     expect(option("kie:bytedance/seedance-2-5", "generate_audio")).toMatchObject({ valueType: "boolean", defaultValue: true });
     const model = resolveModel("kie:bytedance/seedance-2-5");
     for (const call of [

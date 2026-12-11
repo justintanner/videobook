@@ -194,21 +194,53 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     })).toBe("Background: a transparent background needs png or webp output");
   });
 
-  it("catalogs Google Vertex Nano Banana 2.1 and Gemini Omni 1.2/1.1 with per-model credentials and schemas", () => {
+  it("catalogs Google Vertex Nano Banana 3/2.1 and Gemini Omni 1.2/1.1 with per-model credentials and schemas", () => {
+    const nb3 = build("google:gemini-nano-banana-3", { prompt: "a blue ceramic vase" });
+    expect(GoogleGenerateContentRequestSchema.safeParse(nb3).success).toBe(true);
+    expect(nb3).toMatchObject({
+      generationConfig: {
+        imageConfig: { aspectRatio: "9:16", imageSize: "8K", imageOutputOptions: { mimeType: "image/png" } },
+        thinkingConfig: { thinkingLevel: "HIGH" },
+      },
+    });
+
     const nb = build("google:gemini-nano-banana-2.1", { prompt: "a blue ceramic vase" });
     expect(GoogleGenerateContentRequestSchema.safeParse(nb).success).toBe(true);
+    expect(nb).toMatchObject({
+      generationConfig: {
+        imageConfig: { aspectRatio: "9:16", imageSize: "2K", imageOutputOptions: { mimeType: "image/png" } },
+      },
+    });
+    expect(nb.generationConfig).not.toHaveProperty("thinkingConfig");
     expect(boards("google:gemini-nano-banana-2.1")).toEqual([]);
+
+    const omni12Default = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps" });
+    expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Default).success).toBe(true);
+    expect(omni12Default).toMatchObject({
+      model: "gemini-omni-1.2-flash",
+      store: false,
+      response_format: [{ aspect_ratio: "9:16", duration: "15s", resolution: "4k" }],
+    });
 
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
-    expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "720p" }] });
+    expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "4k" }] });
     expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 8], ["v2v", 2], ["r2v", 6]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);
     expect((omni12Edit.response_format as Array<Record<string, unknown>>)[0]).not.toHaveProperty("duration");
-    expect(omni12Edit).toMatchObject({ generation_config: { video_config: { task: "edit" } } });
+    expect((omni12Edit.response_format as Array<Record<string, unknown>>)[0]).not.toHaveProperty("aspect_ratio");
+    expect(omni12Edit).toMatchObject({
+      response_format: [{ resolution: "4k" }],
+      generation_config: { video_config: { task: "edit" } },
+    });
 
+    const omni11Default = build("google:gemini-omni-1.1-flash-preview", { prompt: "a fox leaps" });
+    expect(omni11Default).toMatchObject({
+      model: "gemini-omni-1.1-flash-preview",
+      response_format: [{ aspect_ratio: "9:16", duration: "8s", resolution: "720p" }],
+    });
     expect(boards("google:gemini-omni-1.1-flash-preview")).toEqual([["v2v", 5]]);
 
     const savedApi = process.env.GOOGLE_API_KEY;
@@ -216,10 +248,12 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     try {
       process.env.GOOGLE_API_KEY = "test-api-key";
       delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+      expect(modelListing(resolveModel("google:gemini-nano-banana-3")).available).toBe(true);
       expect(modelListing(resolveModel("google:gemini-nano-banana-2.1")).available).toBe(true);
       expect(modelListing(resolveModel("google:gemini-omni-1.2-flash")).available).toBe(false);
       delete process.env.GOOGLE_API_KEY;
       process.env.GOOGLE_SERVICE_ACCOUNT_JSON = "{\"client_email\":\"a@b\"}";
+      expect(modelListing(resolveModel("google:gemini-nano-banana-3")).available).toBe(false);
       expect(modelListing(resolveModel("google:gemini-nano-banana-2.1")).available).toBe(false);
       expect(modelListing(resolveModel("google:gemini-omni-1.2-flash")).available).toBe(true);
     } finally {
@@ -499,5 +533,43 @@ describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google
     expect(recorded.some((req) => req.method === "POST" && req.path === "/oauth/token")).toBe(true);
     const intReq = recorded.find((req) => req.path === "/v1/projects/stub-project/locations/global/interactions");
     expect(intReq?.authorization).toBe("Bearer ya29.stub-vertex-token");
+  });
+
+  it("validates google:gemini-nano-banana-3 with only GOOGLE_API_KEY + GOOGLE_CLOUD_PROJECT while Omni 1.2 Flash requires GOOGLE_SERVICE_ACCOUNT_JSON", async () => {
+    delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+
+    const nb3 = parseTool(await client.callTool({
+      name: "generate_image",
+      arguments: { book_id: bookId, model: "google:gemini-nano-banana-3", prompt: "a misty harbor" },
+    }));
+    await waitForJob(String(nb3.job_id), testBudget(30_000));
+    expect((await engine.files.read(String(nb3.asset_id), "original.png")).ok).toBe(true);
+    const nb3Req = recorded.find((req) => req.path.includes("gemini-nano-banana-3:generateContent"));
+    expect(nb3Req).toBeDefined();
+    expect(JSON.parse(nb3Req!.body.toString("utf8"))).toMatchObject({
+      generationConfig: {
+        imageConfig: { aspectRatio: "9:16", imageSize: "8K", imageOutputOptions: { mimeType: "image/png" } },
+        thinkingConfig: { thinkingLevel: "HIGH" },
+      },
+    });
+
+    const omniMissingSa = await client.callTool({
+      name: "generate_video",
+      arguments: { book_id: bookId, model: "google:gemini-omni-1.2-flash", prompt: "the fox runs" },
+    });
+    expect(omniMissingSa.isError).toBe(true);
+    expect((omniMissingSa.content as Array<{ text: string }>)[0]?.text).toBe(
+      "GOOGLE_SERVICE_ACCOUNT_JSON environment variable is not set",
+    );
+
+    delete process.env.GOOGLE_API_KEY;
+    const nb3MissingKey = await client.callTool({
+      name: "generate_image",
+      arguments: { book_id: bookId, model: "google:gemini-nano-banana-3", prompt: "a misty harbor" },
+    });
+    expect(nb3MissingKey.isError).toBe(true);
+    expect((nb3MissingKey.content as Array<{ text: string }>)[0]?.text).toBe(
+      "GOOGLE_API_KEY environment variable is not set",
+    );
   });
 });

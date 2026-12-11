@@ -20,8 +20,14 @@ describe("lightning defaults", () => {
     return Object.fromEntries(resolveModel(model).options.map((option) => [option.name, option.defaultValue]));
   }
 
-  it("defaults the Seedance 2.5 catalog model to the lightning video profile", () => {
+  it("defaults the Gemini Omni 1.2 Flash catalog model to the lightning video profile and keeps Kie Seedance 2.5 defaults", () => {
+    expect(LIGHTNING_VIDEO_MODEL).toBe("google:gemini-omni-1.2-flash");
     expect(defaults(LIGHTNING_VIDEO_MODEL)).toMatchObject({
+      aspect_ratio: "9:16",
+      resolution: "4k",
+      duration: 15,
+    });
+    expect(defaults("kie:bytedance/seedance-2-5")).toMatchObject({
       resolution: "1080p",
       aspect_ratio: "9:16",
       duration: 12,
@@ -30,9 +36,21 @@ describe("lightning defaults", () => {
     });
   });
 
-  it("defaults the Nano Banana 3 catalog model to the lightning scene profile", () => {
-    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
+  it("defaults the Google Nano Banana 3 catalog model to the lightning scene profile and keeps Kie and 2.1 defaults", () => {
+    expect(LIGHTNING_SCENE_MODEL).toBe("google:gemini-nano-banana-3");
     expect(defaults(LIGHTNING_SCENE_MODEL)).toEqual({
+      aspect_ratio: "9:16",
+      image_size: "8K",
+      output_format: "png",
+      thinking_level: "HIGH",
+    });
+    expect(defaults("google:gemini-nano-banana-2.1")).toEqual({
+      aspect_ratio: "9:16",
+      image_size: "2K",
+      output_format: "png",
+      thinking_level: undefined,
+    });
+    expect(defaults("kie:nano-banana-3")).toEqual({
       aspect_ratio: "9:16",
       resolution: "2K",
       background: "auto",

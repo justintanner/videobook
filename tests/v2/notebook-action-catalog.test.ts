@@ -57,6 +57,7 @@ describe("notebook action catalog", () => {
           reasoning: { effort: "medium" },
         },
       });
+    expect(DEFAULT_ANIMATION_MODEL).toBe("kie:bytedance/seedance-2-5");
     expect(actions.some((action) => action.model === DEFAULT_ANIMATION_MODEL)).toBe(true);
     expect(actions.find((action) =>
       action.kind === "generation"
@@ -365,13 +366,20 @@ describe("notebook action catalog", () => {
       control.name === "duration")).toMatchObject({
       options: ["4", "6", "8", "10"],
     });
+    const omni12Action = generationCatalog.actions.find((action) =>
+      action.model === "google:gemini-omni-1.2-flash");
+    expect(omni12Action).toMatchObject({
+      tool: "generate_video",
+      title: "Gemini Omni 1.2 Flash (Google)",
+      providerLabel: "Google",
+      defaultPriority: 0,
+    });
     const seedance25Action = generationCatalog.actions.find((action) =>
       action.model === "kie:bytedance/seedance-2-5");
     expect(seedance25Action).toMatchObject({
       tool: "generate_video",
       title: "Seedance 2.5",
       providerLabel: "Kie",
-      defaultPriority: 0,
     });
     expect(seedance25Action?.inputContract?.modes.map((mode) => mode.id))
       .toEqual(["t2v", "i2v", "r2v", "v2v"]);
@@ -552,7 +560,7 @@ describe("notebook action catalog", () => {
     };
     expect(generation.tool).toBe("generate_image");
     expect(generation.model).toBe(DEFAULT_IMAGE_MODEL);
-    expect(DEFAULT_IMAGE_MODEL).toBe("kie:nano-banana-3");
+    expect(DEFAULT_IMAGE_MODEL).toBe("google:gemini-nano-banana-3");
     expect(resultJson(await invoke("preview_notebook_generation", {
       notebook_id: notebookId,
       cell_id: generation.id,
@@ -560,12 +568,15 @@ describe("notebook action catalog", () => {
       tool: "generate_image",
       model: DEFAULT_IMAGE_MODEL,
       payload: {
-        model: "nano-banana-3",
-        input: {
-          prompt: "persisted prompt",
-          resolution: "2K",
-          aspect_ratio: "9:16",
-          background: "auto",
+        contents: [{ role: "user", parts: [{ text: "persisted prompt" }] }],
+        generationConfig: {
+          responseModalities: ["IMAGE"],
+          imageConfig: {
+            aspectRatio: "9:16",
+            imageSize: "8K",
+            imageOutputOptions: { mimeType: "image/png" },
+          },
+          thinkingConfig: { thinkingLevel: "HIGH" },
         },
       },
     });
@@ -651,7 +662,7 @@ describe("notebook action catalog", () => {
       cell_id: videoGeneration.id,
       draft: {
         prompt: "A moonlit garden in motion",
-        provider: "kie",
+        provider: "google",
         model: DEFAULT_VIDEO_MODEL,
         operation: "text_to_video",
         tool: "generate_video",
@@ -667,23 +678,25 @@ describe("notebook action catalog", () => {
       tool: string;
       provider_path: string;
       payload: {
-        input: { prompt: string; duration: string; aspect_ratio: string };
+        model: string;
+        response_format: Array<{ duration: string; aspect_ratio: string; resolution: string }>;
       };
     };
     expect(videoPreview).toMatchObject({
       tool: "generate_video",
       model: DEFAULT_VIDEO_MODEL,
-      provider_path: "kie.post.api.v1.jobs.createTask(request, { otp })",
+      provider_path: "google.v1.projects.locations.global.interactions(request)",
       payload: {
-        model: "bytedance/seedance-2-5",
-        input: {
-          prompt: "A moonlit garden in motion",
-          duration: 6,
+        model: "gemini-omni-1.2-flash",
+        store: false,
+        input: [{ type: "user_input", content: [{ type: "text", text: "A moonlit garden in motion" }] }],
+        response_format: [{
+          type: "video",
+          delivery: "inline",
+          duration: "6s",
           aspect_ratio: "9:16",
-          resolution: "1080p",
-          generate_audio: true,
-          output_format: "mp4",
-        },
+          resolution: "4k",
+        }],
       },
     });
     const incompatibleModePreview = await invoke("preview_notebook_generation", {
@@ -691,7 +704,7 @@ describe("notebook action catalog", () => {
       cell_id: videoGeneration.id,
       draft: {
         prompt: "A moonlit garden in motion",
-        provider: "kie",
+        provider: "google",
         model: DEFAULT_VIDEO_MODEL,
         operation: "text_to_video",
         tool: "generate_video",

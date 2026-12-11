@@ -270,7 +270,7 @@ describe('notebook initial generation prompts', () => {
       model?: string
     }
     expect(target.tool).toBe('generate_video')
-    expect(target.model).toBe('kie:bytedance/seedance-2-5')
+    expect(target.model).toBe('google:gemini-omni-1.2-flash')
     expect(target.inputs?.generationMode).toBeUndefined()
 
     resultJson(await invoke('connect_notebook_cells', {
@@ -294,7 +294,7 @@ describe('notebook initial generation prompts', () => {
       created.bookId,
     )
     expect(prepared.tool).toBe('generate_video')
-    expect(prepared.model).toBe('kie:bytedance/seedance-2-5')
+    expect(prepared.model).toBe('google:gemini-omni-1.2-flash')
     expect(prepared.input.mode).toBe('r2v')
     expect(prepared.input.refs).toEqual({
       image: [artifact.value.artifactId],
@@ -303,7 +303,12 @@ describe('notebook initial generation prompts', () => {
     expect(preview.ok).toBe(true)
     if (!preview.ok) return
     expect(preview.preview.payload).toMatchObject({
-      input: { duration: 12 },
+      model: 'gemini-omni-1.2-flash',
+      response_format: [{
+        aspect_ratio: '9:16',
+        resolution: '4k',
+        duration: '15s',
+      }],
     })
   })
 })

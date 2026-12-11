@@ -1,5 +1,4 @@
 import { MiniMaxH3ReferenceClipDurationMs } from "@apicity/kie/zod";
-import { LIGHTNING_SCENE_OPTIONS, LIGHTNING_VIDEO_OPTIONS } from "../lightning-defaults.js";
 import { ALIBABA_VIDEO_MODEL_ENTRIES } from "./alibaba.js";
 import { GOOGLE_MODEL_ENTRIES } from "./google.js";
 import { MACHGEN_GEMINI_UPSCALE, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
@@ -256,7 +255,7 @@ function h3MaxStyle(style: string): ModelEntry {
 }
 
 export const MODEL_ENTRIES: readonly ModelEntry[] = [
-  { id: "kie:nano-banana-3", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural_numbered", defaults: { ...LIGHTNING_SCENE_OPTIONS }, pinnedDefaults: ["aspect_ratio", "resolution"] },
+  { id: "kie:nano-banana-3", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural_numbered", defaults: { aspect_ratio: "9:16", resolution: "2K" }, pinnedDefaults: ["aspect_ratio", "resolution"] },
   { id: "kie:nano-banana-2-1", media: "image", operations: ["text_to_image", "edit_image"], dialect: "natural_numbered", defaults: { aspect_ratio: "9:16", resolution: "2K", output_format: "jpg" } },
   { id: "kie:flux-3/klein-text-to-image", media: "image", operations: ["text_to_image"], dialect: "natural", defaults: { resolution: "1K" } },
   { id: "kie:flux-3/klein-edit-image", media: "image", operations: ["edit_image"], dialect: "natural", defaults: { resolution: "1K" } },
@@ -370,7 +369,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     guide: "seedance25",
     dialect: "seedance",
     modes: [...SEEDANCE_MODES, { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"] }],
-    defaults: { ...LIGHTNING_VIDEO_OPTIONS },
+    defaults: { resolution: "1080p", aspect_ratio: "9:16", duration: 12, output_format: "mp4", generate_audio: true },
     pinnedDefaults: ["resolution"],
     frameOptions: { aspect_ratio: "adaptive" },
     inputLimits: [{ kind: "requires", role: "last_frame", requires: "first_frame", message: "A last frame needs a first frame" }],

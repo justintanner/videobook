@@ -133,7 +133,7 @@ describe("voice chat action policy", () => {
     });
     expect(chatActionPlanSchema.parse(value(result))).toMatchObject({
       tool: "generate_video", effect: "generation",
-      params: { model: "kie:bytedance/seedance-2-5", options: { duration: 5, aspect_ratio: "16:9", resolution: "720p" } },
+      params: { model: "google:gemini-omni-1.2-flash", options: { duration: 5, aspect_ratio: "16:9", resolution: "720p" } },
       confirmation: { required: true },
     });
   });

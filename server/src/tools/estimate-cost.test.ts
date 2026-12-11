@@ -189,20 +189,18 @@ describe("estimate_cost tool", () => {
     expect(payload.estimate.usd).toBeCloseTo(payload.per_call[0]!.estimate.usd + payload.per_call[1]!.estimate.usd, 6);
   });
 
-  it("quotes the default image and image edit at the price Nano Banana 2.1 had", async () => {
-    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
+  it("quotes Kie Nano Banana 2.1 at $0.03 and returns a token-billing warning for Google Vertex Nano Banana 3 defaults", async () => {
+    expect(LIGHTNING_SCENE_MODEL).toBe("google:gemini-nano-banana-3");
     const payload = await estimate([
       { tool_name: "generate_image", input: { model: "kie:nano-banana-2-1", prompt: "a cat" } },
       { tool_name: "generate_image", input: { model: LIGHTNING_SCENE_MODEL, prompt: "a cat" } },
       { tool_name: "edit_image_subjects", input: { model: "nano-banana-2-1", prompt: "a cat" } },
       { tool_name: "edit_image_subjects", input: { prompt: "a cat" } },
     ]);
-    expect(payload.per_call.map((call) => [call.estimate.usd, call.estimate.warnings])).toEqual([
-      [0.03, []],
-      [0.03, []],
-      [0.03, []],
-      [0.03, []],
-    ]);
+    expect(payload.per_call[0]!.estimate).toMatchObject({ usd: 0.03, warnings: [] });
+    expect(payload.per_call[1]!.estimate).toMatchObject({ usd: 0, warnings: [expect.stringContaining("gemini-nano-banana-3")] });
+    expect(payload.per_call[2]!.estimate).toMatchObject({ usd: 0.03, warnings: [] });
+    expect(payload.per_call[3]!.estimate).toMatchObject({ usd: 0, warnings: [expect.stringContaining("gemini-nano-banana-3")] });
   });
 
   it("prices speech by character count", async () => {

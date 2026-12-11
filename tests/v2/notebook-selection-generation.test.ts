@@ -152,9 +152,9 @@ describe('selection generation planning', () => {
     try {
       const actions = await notebookActions('generate_video')
       expect(initialGenerationSelection({ type: 'generate_video' }, actions, [], 'fal:minimax/h3/text-to-video'))
-        .toMatchObject({ model: 'kie:bytedance/seedance-2-5' })
+        .toMatchObject({ model: 'google:gemini-omni-1.2-flash' })
       expect(initialGenerationSelection({ type: 'generate_video' }, actions, [], 'kie:retired-video-model'))
-        .toMatchObject({ model: 'kie:bytedance/seedance-2-5' })
+        .toMatchObject({ model: 'google:gemini-omni-1.2-flash' })
     } finally {
       if (savedKey !== undefined) process.env.FAL_API_KEY = savedKey
     }

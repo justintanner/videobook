@@ -15,6 +15,7 @@ import {
   type ImageSubjectMapRecordV1,
 } from "../image-subject-map.js";
 import {
+  imageSubjectEditRoute,
   seedreamProImageUrlCapacityError,
   type ImageSubjectReplacementRegion,
 } from "../jobs/image-subjects.js";
@@ -524,9 +525,6 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           return failure("Model selection applies only to edit and replace operations");
         }
         const editModel = findImageEditModel(model ?? DEFAULT_IMAGE_EDIT_MODEL_ID)!;
-        if (!localRemoval && !process.env[editModel.envKey]) {
-          return failure(`${editModel.envKey} environment variable is not set`);
-        }
         if (!localRemoval && !editModel.capabilities[editCapability(operation)]) {
           return failure(`${editModel.label} cannot perform ${editOperationLabel(operation)}`);
         }
@@ -573,6 +571,14 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           const unknown = selectedIds.filter((id) => !subjects.has(id));
           if (unknown.length > 0) {
             return failure(`Unknown subject ids: ${unknown.join(", ")}`);
+          }
+          const exactEdit = !regional
+            && operation === "edit"
+            && readyMap !== null
+            && imageSubjectEditRoute(readyMap, selectedIds) === "exact";
+          const requiredEnvKey = exactEdit ? "KIE_API_KEY" : editModel.envKey;
+          if (!localRemoval && !process.env[requiredEnvKey]) {
+            return failure(`${requiredEnvKey} environment variable is not set`);
           }
           const editRegions = regional
             ? [...edit_regions!, ...selectedIds.map((id) => subjects.get(id)!.normalizedBox)]
