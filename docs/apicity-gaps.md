@@ -2145,3 +2145,26 @@ route end to end), `server/src/media/catalog-contract.test.ts`,
 `server/src/media/frontier.test.ts`, the updated 0.29–0.32.4 media suites, and
 the regenerated generation-input goldens and command docs. No provider was
 called.
+
+## 68. Google Flow removed (2026-12-11)
+
+Videobook no longer offers Google Flow (`googleflow`, the useapi.net wrapper at
+`api.useapi.net/v1/google-flow`). `@apicity/googleflow` and
+`GOOGLE_FLOW_API_KEY` are gone, with the catalog entries
+(`googleflow:nano-banana-2`, `googleflow:omni-flash-1.2`,
+`googleflow:omni-flash`), the image editor row, the `googleflow_media` task
+polling, usage capture and the status labels. The Flow notes in §59 and §67
+describe the code as it was then. Nano Banana 2.1 and Gemini Omni 1.2 Flash
+stay available from Google (Vertex) and the other providers.
+
+The frontier `googleflow:omni-flash-1.2` row is recorded in
+`FRONTIER_CATALOG_GAPS`: Google Flow is not a catalog provider.
+
+A stored `googleflow:*` cell still opens, and a new generation with one is
+refused as an unknown model. A stored `googleflow_media` task is never polled
+or linked as Kie, and an image whose stored payload names a `googleflow:*`
+model gets no Kie status page. Offline checks:
+`tests/v2/retired-generation-models.test.ts`,
+`server/src/media/generate-media.test.ts`,
+`server/src/tools/poll-pending-provider-tasks.test.ts` and
+`server/src/tools/provider-task-status.test.ts`.

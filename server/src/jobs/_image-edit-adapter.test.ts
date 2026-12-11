@@ -76,7 +76,7 @@ function imageUrlsOf(request: ImageEditProviderRequest): unknown {
 
 describe("image edit adapters", () => {
   it("exposes one adapter per catalog model with matching ids", () => {
-    expect(IMAGE_EDIT_ADAPTERS.length).toBe(49);
+    expect(IMAGE_EDIT_ADAPTERS.length).toBe(48);
     for (const adapter of IMAGE_EDIT_ADAPTERS) {
       expect(findImageEditModel(adapter.id)?.envKey, adapter.id).toBe(adapter.envKey);
     }

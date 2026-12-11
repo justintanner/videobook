@@ -219,6 +219,8 @@ describe("pollPendingProviderTasks", () => {
   it.each([
     { taskType: "media_removed", meta: {} },
     { taskType: "seedance2_video", meta: { model: "retired:video-model" } },
+    { taskType: "googleflow_media", meta: { model: "googleflow:omni-flash-1.2", apiModel: "omni-flash-1.2" } },
+    { taskType: "googleflow_media", meta: {} },
   ])("does not poll unsupported $taskType records through Kie", async ({ taskType, meta }) => {
     const { assetSlug } = await seedPendingTask(fs, taskType, "unsupported-task", meta);
     let requests = 0;

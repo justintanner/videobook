@@ -43,7 +43,6 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     "wavespeed:google/nano-banana-2.1/edit",
     "nunchux:gemini-nano-banana-2.1",
     "google:gemini-nano-banana-2.1",
-    "googleflow:nano-banana-2",
   ],
   "image:grok-imagine-image-2-0": ["xai:grok-imagine-image-2.0", "wavespeed:x-ai/grok-imagine-image-v2.0/text-to-image"],
   "image:seedream-5-5": ["kie:seedream/5-5-image-to-image", "fal:bytedance/seedream/v5.5/edit", "wavespeed:bytedance/seedream-v5.5/edit"],
@@ -82,13 +81,11 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
     "fal:google/gemini-omni-flash/v1.2/edit",
     "wavespeed:google/gemini-omni-1.2-flash/reference-to-video",
     "google:gemini-omni-1.2-flash",
-    "googleflow:omni-flash-1.2",
   ],
   "video:gemini-omni-1-1-flash": [
     "fal:google/gemini-omni-flash/v1.1/edit",
     "wavespeed:google/gemini-omni-1.1-flash/video-edit",
     "google:gemini-omni-1.1-flash-preview",
-    "googleflow:omni-flash",
   ],
   "video:happyhorse-1-0": [
     "fal:alibaba/happy-horse/video-edit",

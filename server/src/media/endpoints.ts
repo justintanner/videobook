@@ -12,7 +12,6 @@ export interface ProviderEndpoints {
   alibabaBaseURL?: string;
   googleBaseURL?: string;
   googleTokenURL?: string;
-  googleFlowBaseURL?: string;
   pollIntervalMs?: number;
   timeoutMs?: number;
 }

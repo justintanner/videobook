@@ -1,5 +1,5 @@
 export interface ProviderTaskStatus {
-  provider: "kie" | "fal" | "alibaba" | "machgen" | "wavespeed" | "nunchux" | "googleflow";
+  provider: "kie" | "fal" | "alibaba" | "machgen" | "wavespeed" | "nunchux";
   model: string | null;
   taskId: string | null;
 }
@@ -21,7 +21,6 @@ export function parseProviderTaskStatus(value: unknown): ProviderTaskStatus | nu
     && record.provider !== "machgen"
     && record.provider !== "wavespeed"
     && record.provider !== "nunchux"
-    && record.provider !== "googleflow"
   ) return null;
   return {
     provider: record.provider,

@@ -7,7 +7,7 @@ import { scopedBookEngine, withBookContext } from "../../server/src/book-context
 import { BookManager } from "../../server/src/book-manager.js";
 import { MODEL_ENTRIES } from "../../server/src/media/catalog.js";
 import { estimateGeneration } from "../../server/src/media/cost.js";
-import { resolveModel } from "../../server/src/media/descriptor.js";
+import { resolveModel, UnknownModelError } from "../../server/src/media/descriptor.js";
 import { listModels, modelListing } from "../../server/src/media/listing.js";
 import { buildWireRequest } from "../../server/src/media/request.js";
 import { listNotebookActions } from "../../server/src/notebook-action-catalog.js";
@@ -28,13 +28,9 @@ const RETIRED: ReadonlyArray<{ id: string; title: string; replacement: string; m
     replacement: "kie:veo3_lite",
     message: "Kie retired Veo 3 Fast (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite.",
   },
-  {
-    id: "googleflow:omni-flash",
-    title: "Gemini Omni 1.1 Flash (Google Flow)",
-    replacement: "googleflow:omni-flash-1.2",
-    message: "Google retired Gemini Omni 1.1 Flash (Google Flow) on 2026-12-05; Gemini Omni 1.2 Flash (Google Flow) replaces it: use googleflow:omni-flash-1.2.",
-  },
 ];
+
+const REMOVED_GOOGLE_FLOW = ["googleflow:omni-flash-1.2", "googleflow:omni-flash", "googleflow:nano-banana-2"] as const;
 
 type Invoke = (name: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -56,7 +52,7 @@ function videoCell(column: number, model: string): Record<string, unknown> {
 }
 
 describe("retired generation models", () => {
-  it("keeps the three retired ids in the catalog but out of every offer, and offers each replacement", () => {
+  it("keeps the two retired ids in the catalog but out of every offer, and offers each replacement", () => {
     const offered = new Set(listModels().map((model) => model.id));
     const actions = new Set(listNotebookActions().map((action) => action.model));
     expect(MODEL_ENTRIES.filter((entry) => entry.retired).map((entry) => entry.id).sort()).toEqual(RETIRED.map(({ id }) => id).sort());
@@ -78,6 +74,12 @@ describe("retired generation models", () => {
       expect(buildWireRequest(model, call), mode.id).toEqual({ ok: false, error: message });
       expect(await estimateGeneration(model, call), mode.id).toEqual({ ok: false, error: message });
     }
+  });
+
+  it("drops every Google Flow model from the catalog and refuses one as an unknown model", () => {
+    expect(MODEL_ENTRIES.filter((entry) => entry.id.startsWith("googleflow:"))).toEqual([]);
+    expect(listModels({ includeHidden: true }).filter((model) => model.id.startsWith("googleflow:"))).toEqual([]);
+    for (const id of REMOVED_GOOGLE_FLOW) expect(() => resolveModel(id), id).toThrow(UnknownModelError);
   });
 
   describe("a stored book", () => {
@@ -125,6 +127,27 @@ describe("retired generation models", () => {
       const notebook = asNotebook(document);
       expect(notebook).not.toBeNull();
       for (const [index, { id }] of RETIRED.entries()) {
+        const cell = document.cells.find((candidate) => candidate.id === created[index]!.id);
+        expect(cell, id).toMatchObject({ model: id, prompt: "a lighthouse at dusk" });
+      }
+    });
+
+    it("that names a removed Google Flow model still loads after a restart and shows each cell with its model", async () => {
+      const before = await open();
+      const notebooks = await before("list_notebooks", {}) as Array<{ id: string }>;
+      const notebookId = notebooks[0]!.id;
+      const created: Array<{ id: string }> = [];
+      for (const [column, id] of REMOVED_GOOGLE_FLOW.entries()) {
+        created.push(await before("create_notebook_cell", { notebook_id: notebookId, cell: videoCell(column, id) }) as { id: string });
+      }
+      await books.close();
+
+      books = new BookManager({ libraryDir: join(rootDir, "books"), objectPrefix: "test-objects" });
+      await books.ready();
+      const after = await open();
+      const document = await after("get_notebook", { notebook_id: notebookId }) as NotebookDocument;
+      expect(asNotebook(document)).not.toBeNull();
+      for (const [index, id] of REMOVED_GOOGLE_FLOW.entries()) {
         const cell = document.cells.find((candidate) => candidate.id === created[index]!.id);
         expect(cell, id).toMatchObject({ model: id, prompt: "a lighthouse at dusk" });
       }

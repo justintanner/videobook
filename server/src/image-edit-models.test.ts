@@ -38,7 +38,6 @@ import {
   WaveSpeedOpenaiGptImage2p6FlareEditRequestSchema,
   WaveSpeedOpenaiGptImage2p6SunburstEditRequestSchema,
 } from "@apicity/wavespeed/zod";
-import { GoogleFlowImagesRequestSchema } from "@apicity/googleflow/zod";
 import { resolveModel } from "./media/descriptor.js";
 import { listModels } from "./media/listing.js";
 import { buildWireRequest } from "./media/request.js";
@@ -81,9 +80,6 @@ const nunchuxGptImageField: ImageField = {
     .safeParse((urls as string[]).map((url) => ({ image_url: url }))),
 };
 
-const googleFlowReferenceSlotCount = Object.keys(GoogleFlowImagesRequestSchema.shape)
-  .filter((key) => /^reference_\d+$/u.test(key)).length;
-
 function boundedImageField(catalogModel: string): ImageField {
   const model = resolveModel(catalogModel);
   const slot = model.slots.find((candidate) => candidate.role === "image")!;
@@ -94,10 +90,6 @@ function boundedImageField(catalogModel: string): ImageField {
     }),
   };
 }
-
-const googleFlowNanoBananaField: ImageField = {
-  safeParse: (urls) => ({ success: Array.isArray(urls) && urls.length <= googleFlowReferenceSlotCount }),
-};
 
 function imageFieldFor(entryId: string): ImageField | null {
   if (entryId.startsWith("machgen:")) return machgenImageField(entryId);
@@ -174,8 +166,6 @@ function imageFieldFor(entryId: string): ImageField | null {
     case "openai:gpt-image-2.5-sunburst":
     case "openai:gpt-image-2":
       return boundedImageField(entryId);
-    case "googleflow:nano-banana-2":
-      return googleFlowNanoBananaField;
     default:
       return null;
   }
@@ -253,7 +243,7 @@ describe("image edit model catalog", () => {
     for (const [family, list] of providers) expect(new Set(list).size, family).toBe(list.length);
     expect(Object.fromEntries([...providers].filter(([, list]) => list.length > 1))).toEqual({
       "image:nano-banana-3": ["kie", "fal", "wavespeed", "nunchux", "google"],
-      "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google", "googleflow"],
+      "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google"],
       "image:gpt-image-2-6-sunburst": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-6-flare": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-5-flare": ["kie", "wavespeed", "machgen", "nunchux", "openai"],
@@ -285,7 +275,6 @@ describe("image edit model catalog", () => {
       nunchux: "NUNCHUX_API_KEY",
       openai: "OPENAI_API_KEY",
       google: "GOOGLE_API_KEY",
-      googleflow: "GOOGLE_FLOW_API_KEY",
     };
     for (const entry of IMAGE_EDIT_MODELS) {
       expect(entry.envKey).toBe(envKeys[entry.provider]);

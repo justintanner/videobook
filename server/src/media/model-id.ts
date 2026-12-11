@@ -1,6 +1,6 @@
 import type { ParsedModelId, ProviderId } from "./types.js";
 
-const PROVIDERS: readonly ProviderId[] = ["kie", "fal", "xai", "alibaba", "elevenlabs", "machgen", "wavespeed", "nunchux", "openai", "google", "googleflow"];
+const PROVIDERS: readonly ProviderId[] = ["kie", "fal", "xai", "alibaba", "elevenlabs", "machgen", "wavespeed", "nunchux", "openai", "google"];
 
 function isProvider(value: string): value is ProviderId {
   return (PROVIDERS as readonly string[]).includes(value);

@@ -14,7 +14,6 @@ import { IMAGE_EDIT_MODELS, type ImageEditModelInfo } from "../image-edit-models
 import { adapterFor } from "../media/adapters/index.js";
 import { downloadMachGenOutput, machgenProvider } from "../media/adapters/machgen.js";
 import { runGoogleImage } from "../media/adapters/google.js";
-import { runGoogleFlowImage } from "../media/adapters/googleflow.js";
 import { runNunchuxImage } from "../media/adapters/nunchux.js";
 import { runOpenAiImage } from "../media/adapters/openai.js";
 import { WAVESPEED_FAILED_STATUSES, wavespeedProvider } from "../media/adapters/wavespeed.js";
@@ -448,18 +447,6 @@ function googleRunner(model: ResolvedModel): CatalogEditRunner {
   };
 }
 
-function googleFlowRunner(model: ResolvedModel): CatalogEditRunner {
-  return {
-    submit: async (_engine, request, signal) => {
-      const result = await runGoogleFlowImage(model.apiId, request, signal);
-      return { kind: "done", taskId: result.taskId, images: await downloadResultImages(result.urls, signal, `${model.id} edit`) };
-    },
-    awaitResult: async (taskId) => {
-      throw new Error(`Google Flow edit ${taskId} has no task to resume; run the edit again`);
-    },
-  };
-}
-
 function catalogImageEditAdapter(
   model: ResolvedModel,
   info: ImageEditModelInfo,
@@ -528,8 +515,6 @@ function adapterForEditModel(info: ImageEditModelInfo): ImageEditAdapter {
       return catalogImageEditAdapter(model, info, openAiRunner(model));
     case "google":
       return catalogImageEditAdapter(model, info, googleRunner(model));
-    case "googleflow":
-      return catalogImageEditAdapter(model, info, googleFlowRunner(model));
   }
 }
 

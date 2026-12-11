@@ -1,6 +1,6 @@
 import type { ZodObject, ZodRawShape, ZodType } from "zod";
 
-export type ProviderId = "kie" | "fal" | "xai" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "openai" | "google" | "googleflow";
+export type ProviderId = "kie" | "fal" | "xai" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "openai" | "google";
 
 export type Media = "image" | "video" | "audio";
 

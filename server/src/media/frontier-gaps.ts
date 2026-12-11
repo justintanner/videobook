@@ -14,4 +14,5 @@ export const FRONTIER_CATALOG_GAPS: Readonly<Record<string, string>> = {
   "wavespeed:api.v3.blackForestLabs.flux3p1Image.textToImage": "Not adopted in Api City 0.32.4 (queued for the next adoption; FLUX 3.1 Image is catalogued on fal).",
   "wavespeed:api.v3.blackForestLabs.flux3p1Image.edit": "Not adopted in Api City 0.32.4 (queued for the next adoption; FLUX 3.1 Image Edit is catalogued on fal).",
   "fal:sandAi.magi2.imageToVideo": "Not adopted in Api City 0.32.5 (MAGI-2 image-to-video is catalogued on WaveSpeed).",
+  "googleflow:omni-flash-1.2": "Google Flow (useapi.net) is not a catalog provider.",
 };

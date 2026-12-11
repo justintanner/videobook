@@ -11,7 +11,6 @@ import type { CostHints } from "@apicity/cost";
 import { AlibabaVideoSynthesisRequestSchema } from "@apicity/alibaba/zod";
 import { FAL_ENDPOINT_REQUEST_SCHEMAS } from "@apicity/fal/zod";
 import { GoogleGenerateContentRequestSchema, GoogleInteractionCreateRequestSchema } from "@apicity/google/zod";
-import { GoogleFlowImagesRequestSchema, GoogleFlowVideosRequestSchema } from "@apicity/googleflow/zod";
 import { MediaGenerationRequestSchema } from "@apicity/kie/zod";
 import {
   WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema,
@@ -41,7 +40,6 @@ import { buildWireRequest, type WireRequestInput } from "./request.js";
 const IMAGE = "https://example.com/image.png";
 const IMAGE_2 = "https://example.com/image2.png";
 const VIDEO = "https://example.com/video.mp4";
-const AUDIO = "https://example.com/audio.mp3";
 const IMAGE_ID = "01890f1c-0000-7000-8000-0000000000aa";
 const IMAGE_ID_2 = "01890f1c-0000-7000-8000-0000000000bb";
 
@@ -229,43 +227,6 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       if (savedSa === undefined) delete process.env.GOOGLE_SERVICE_ACCOUNT_JSON; else process.env.GOOGLE_SERVICE_ACCOUNT_JSON = savedSa;
     }
   });
-
-  it("catalogs Google Flow Omni Flash 1.2 and Nano Banana 2 with guards, boards and pricing, and refuses the retired Omni Flash 1.1", async () => {
-    const nb = build("googleflow:nano-banana-2", { prompt: "a blue vase", refUrls: { image: [IMAGE, IMAGE_2] }, options: { aspectRatio: "auto" } });
-    expect(GoogleFlowImagesRequestSchema.safeParse(nb).success).toBe(true);
-    expect(nb).toMatchObject({ model: "nano-banana-2", reference_1: IMAGE, reference_2: IMAGE_2, aspectRatio: "auto" });
-    expect(boards("googleflow:nano-banana-2")).toEqual([]);
-    expect(refusal("googleflow:nano-banana-2", { prompt: "a vase", options: { aspectRatio: "auto" } }))
-      .toMatch(/requires at least one reference image/u);
-
-    const v12 = build("googleflow:omni-flash-1.2", {
-      prompt: "waves crash",
-      refUrls: { image: [IMAGE], audio: [AUDIO] },
-      options: { duration: 12, resolution: "720p" },
-      mode: "r2v",
-    });
-    expect(GoogleFlowVideosRequestSchema.safeParse(v12).success).toBe(true);
-    expect(v12).toMatchObject({ model: "omni-flash-1.2", async: true, duration: 12, referenceImage_1: IMAGE, referenceAudio_1: AUDIO });
-    expect(boards("googleflow:omni-flash-1.2")).toEqual([["t2v", 8], ["v2v", 2], ["r2v", 6]]);
-    expect(refusal("googleflow:omni-flash-1.2", {
-      prompt: "x",
-      refUrls: { first_frame: [IMAGE], last_frame: [IMAGE_2] },
-      options: { duration: 12 },
-      mode: "i2v",
-    })).toMatch(/at most 10 seconds/u);
-    expect(refusal("googleflow:omni-flash-1.2", { prompt: "x", refUrls: { last_frame: [IMAGE_2] } }))
-      .toMatch(/endImage requires startImage/u);
-    const v12Edit = build("googleflow:omni-flash-1.2", { prompt: "make it night", refUrls: { video: [VIDEO] }, mode: "v2v" });
-    expect(GoogleFlowVideosRequestSchema.safeParse(v12Edit).success).toBe(true);
-    expect(v12Edit).not.toHaveProperty("duration");
-    const v12Price = await estimate("googleflow:omni-flash-1.2", { prompt: "waves", options: { duration: 8, resolution: "720p" } });
-    expect(v12Price.warnings).toEqual([]);
-    expect(v12Price.usd).toBeGreaterThan(0);
-
-    expect(refusal("googleflow:omni-flash", { prompt: "waves", options: { duration: 8 } }))
-      .toBe("Google retired Gemini Omni 1.1 Flash (Google Flow) on 2026-12-05; Gemini Omni 1.2 Flash (Google Flow) replaces it: use googleflow:omni-flash-1.2.");
-    expect(boards("googleflow:omni-flash")).toEqual([]);
-  });
 });
 
 interface RecordedRequest {
@@ -290,14 +251,13 @@ function sendJson(response: ServerResponse, status: number, value: unknown): voi
   response.end(JSON.stringify(value));
 }
 
-describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google Vertex, Google Flow)", () => {
+describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google Vertex)", () => {
   const ENV_KEYS = [
     "DASHSCOPE_API_KEY",
     "OPENAI_API_KEY",
     "GOOGLE_API_KEY",
     "GOOGLE_SERVICE_ACCOUNT_JSON",
     "GOOGLE_CLOUD_PROJECT",
-    "GOOGLE_FLOW_API_KEY",
   ] as const;
 
   let fixturesDir: string;
@@ -394,31 +354,6 @@ describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google
         });
         return;
       }
-      if (url.pathname === "/v1/google-flow/assets" && incoming.method === "POST") {
-        sendJson(response, 200, { mediaGenerationId: "gf-media-1" });
-        return;
-      }
-      if (url.pathname === "/v1/google-flow/images" && incoming.method === "POST") {
-        sendJson(response, 200, {
-          jobId: "gf-img-job-1",
-          media: [{ image: { generatedImage: { fifeUrl: `${baseURL}/media/output.png` } } }],
-        });
-        return;
-      }
-      if (url.pathname === "/v1/google-flow/videos" && incoming.method === "POST") {
-        sendJson(response, 201, { jobid: "gf-vid-job-1", type: "video", status: "created", created: new Date().toISOString() });
-        return;
-      }
-      if (url.pathname === "/v1/google-flow/jobs/gf-vid-job-1" && incoming.method === "GET") {
-        sendJson(response, 200, {
-          jobid: "gf-vid-job-1",
-          type: "video",
-          status: "completed",
-          created: new Date().toISOString(),
-          response: { jobId: "gf-vid-job-1", media: [{ mediaGenerationId: "gf-out-1", videoUrl: `${baseURL}/media/output.mp4` }] },
-        });
-        return;
-      }
       sendJson(response, 404, { error: `unexpected ${incoming.method} ${url.pathname}` });
     });
 
@@ -449,14 +384,12 @@ describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google
       token_uri: `${baseURL}/oauth/token`,
       project_id: "stub-project",
     });
-    process.env.GOOGLE_FLOW_API_KEY = "stub-googleflow";
 
     restoreEndpoints = configureProviderEndpoints({
       alibabaBaseURL: `${baseURL}/compatible-mode/v1`,
       openaiBaseURL: `${baseURL}/v1`,
       googleBaseURL: `${baseURL}/v1`,
       googleTokenURL: `${baseURL}/oauth/token`,
-      googleFlowBaseURL: `${baseURL}/v1/google-flow`,
       pollIntervalMs: 1,
     });
 
@@ -492,8 +425,8 @@ describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google
     return JSON.parse(text) as Record<string, unknown>;
   }
 
-  it("refuses external URLs for OpenAI, Google Vertex and Google Flow before any network call", async () => {
-    for (const id of ["openai:gpt-image-2.6-sunburst", "google:gemini-nano-banana-2.1", "googleflow:nano-banana-2"]) {
+  it("refuses external URLs for OpenAI and Google Vertex before any network call", async () => {
+    for (const id of ["openai:gpt-image-2.6-sunburst", "google:gemini-nano-banana-2.1"]) {
       const resolved = await resolveGenerationSource(engine, resolveModel(id), { image: [IMAGE] });
       expect(resolved.ok).toBe(false);
       if (!resolved.ok) expect(resolved.error).toContain("takes media from this book, not a URL");
@@ -566,36 +499,5 @@ describe("0.30.0 provider end-to-end stubs (Alibaba video, OpenAI images, Google
     expect(recorded.some((req) => req.method === "POST" && req.path === "/oauth/token")).toBe(true);
     const intReq = recorded.find((req) => req.path === "/v1/projects/stub-project/locations/global/interactions");
     expect(intReq?.authorization).toBe("Bearer ya29.stub-vertex-token");
-  });
-
-  it("runs Google Flow Nano Banana 2 image edits and async Omni Flash 1.2 video jobs through polling", async () => {
-    const seedId = await seedBookImage();
-    const img = parseTool(await client.callTool({
-      name: "generate_image",
-      arguments: { book_id: bookId, model: "googleflow:nano-banana-2", prompt: "add snow", refs: { image: [seedId] } },
-    }));
-    await waitForJob(String(img.job_id), testBudget(30_000));
-    expect((await engine.files.read(String(img.asset_id), "original.png")).ok).toBe(true);
-    expect(recorded.some((req) => req.method === "POST" && req.path === "/v1/google-flow/assets")).toBe(true);
-    const imgReq = recorded.find((req) => req.method === "POST" && req.path === "/v1/google-flow/images");
-    expect(JSON.parse(imgReq!.body.toString("utf8"))).toMatchObject({ model: "nano-banana-2", reference_1: "gf-media-1" });
-
-    const vid = parseTool(await client.callTool({
-      name: "generate_video",
-      arguments: { book_id: bookId, model: "googleflow:omni-flash-1.2", prompt: "waves crash on rocks" },
-    }));
-    await waitForJob(String(vid.job_id), testBudget(30_000));
-    const vidAssetId = String(vid.asset_id);
-    expect(await readProviderTaskStatus(engine, vidAssetId)).toEqual({
-      provider: "googleflow",
-      model: "omni-flash-1.2",
-      taskId: "gf-vid-job-1",
-    });
-
-    const polled = await pollPendingProviderTasks(engine, bookId);
-    expect(polled.completed).toHaveLength(1);
-    await waitForJob(polled.completed[0]!.jobId, testBudget(30_000));
-    expect((await engine.files.read(vidAssetId, "original.mp4")).ok).toBe(true);
-    expect(recorded.some((req) => req.method === "GET" && req.path === "/v1/google-flow/jobs/gf-vid-job-1")).toBe(true);
   });
 });

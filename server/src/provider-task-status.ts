@@ -26,7 +26,9 @@ export async function readProviderTaskStatus(
   const payload = payloadResult?.ok ? record(payloadResult.value) : {};
   const storedId = idResult?.ok ? record(idResult.value) : {};
   const endpoint = firstString(payload.endpoint_id, saved?.meta.falEndpointId, saved?.meta.endpointId, saved?.meta.endpoint_id);
-  const payloadModel = parseModelId(firstString(payload.model) ?? "");
+  const payloadModelId = firstString(payload.model) ?? "";
+  const payloadModel = parseModelId(payloadModelId);
+  if (payloadModelId.includes(":") && !payloadModel) return null;
   const catalogModelId = firstString(saved?.meta.model, hints.model) ?? "";
   const hintedModel = parseModelId(catalogModelId);
   if (catalogModelId.includes(":") && !hintedModel) return null;
@@ -37,9 +39,8 @@ export async function readProviderTaskStatus(
   const machgenTask = saved?.taskType === MEDIA_TASK_TYPES.machgen;
   const wavespeedTask = saved?.taskType === MEDIA_TASK_TYPES.wavespeed;
   const nunchuxTask = saved?.taskType === MEDIA_TASK_TYPES.nunchux;
-  const googleFlowTask = saved?.taskType === MEDIA_TASK_TYPES.googleflow;
   if (saved && !alibabaTask && /^(?:xai|alibaba)_/u.test(saved.taskType)) return null;
-  if (saved && !alibabaTask && !machgenTask && !wavespeedTask && !nunchuxTask && !googleFlowTask
+  if (saved && !alibabaTask && !machgenTask && !wavespeedTask && !nunchuxTask
     && saved.taskType !== "media_kie" && saved.taskType !== "isolate_vocals"
     && !saved.taskType.startsWith("fal_") && legacyMediaForTaskType(saved.taskType) === null) return null;
   const provider = endpoint || saved?.taskType.startsWith("fal_") ? "fal"
@@ -47,8 +48,7 @@ export async function readProviderTaskStatus(
       : machgenTask ? "machgen"
         : wavespeedTask ? "wavespeed"
           : nunchuxTask ? "nunchux"
-            : googleFlowTask ? "googleflow"
-              : catalogModel?.provider ?? hints.provider ?? (storedId.taskId || saved ? "kie" : null);
+            : catalogModel?.provider ?? hints.provider ?? (storedId.taskId || saved ? "kie" : null);
   if (
     provider !== "kie"
     && provider !== "fal"
@@ -56,7 +56,6 @@ export async function readProviderTaskStatus(
     && provider !== "machgen"
     && provider !== "wavespeed"
     && provider !== "nunchux"
-    && provider !== "googleflow"
   ) return null;
   return { provider, model, taskId: taskId === "queued" ? null : taskId };
 }

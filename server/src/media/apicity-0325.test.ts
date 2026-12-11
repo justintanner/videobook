@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FRONTIER, computeEstimate, type CostHints } from "@apicity/cost";
+import { FRONTIER, type CostHints } from "@apicity/cost";
 import { FAL_ENDPOINT_REQUEST_SCHEMAS } from "@apicity/fal/zod";
 import { GoogleGenerateContentRequestSchema } from "@apicity/google/zod";
 import { NanoBanana3RequestSchema, VeoGenerateRequestSchema } from "@apicity/kie/zod";
@@ -136,29 +136,6 @@ describe("apicity 0.32.5", () => {
       expect(estimate.warnings, resolution).toEqual([]);
     }
     expect(wire(id, { refUrls: { image: [image] } }).request).toMatchObject({ model: "veo3_lite", imageUrls: [image] });
-  });
-
-  it("prices the retired Google Flow Omni Flash payload at its new rates, as stored books still carry it", () => {
-    const wrap = resolveModel("googleflow:omni-flash").wire.wrap;
-    const generation = wrap({ prompt, aspectRatio: "portrait", resolution: "720p", duration: 8 });
-    const quote = (payload: Record<string, unknown>, costHints: CostHints = {}) => {
-      const estimate = computeEstimate({ provider: "googleflow", endpoint: "omni-flash", payload, costHints });
-      return { usd: estimate.usd, warnings: estimate.warnings.length };
-    };
-    expect(quote(generation)).toEqual({ usd: expect.closeTo(0.48, 9), warnings: 0 });
-    const edit = wrap({ prompt, aspectRatio: "portrait", resolution: "720p", referenceVideo_1: video });
-    expect(quote(edit)).toEqual({ usd: expect.closeTo(1.2, 9), warnings: 1 });
-    expect(quote(edit, { durationSeconds: 8 })).toEqual({ usd: expect.closeTo(0.48, 9), warnings: 0 });
-    expect(quote({ ...edit, endFrameIndex_1: 192 })).toEqual({ usd: expect.closeTo(0.48, 9), warnings: 0 });
-  });
-
-  it("quotes a Google Flow Omni 1.2 edit by the source length it is given and the 15 s bound without one", async () => {
-    const id = "googleflow:omni-flash-1.2";
-    const edit = { refUrls: { video: [video] }, mode: "v2v" };
-    expect(await priced(id, edit, { inputDurationSeconds: 8 })).toMatchObject({ usd: expect.closeTo(0.48, 9), warnings: [] });
-    const bound = await priced(id, edit);
-    expect(bound.usd).toBeCloseTo(1.2, 9);
-    expect(bound.warnings).toEqual([expect.stringContaining("an upper bound")]);
   });
 
   it("bills a Kie Gemini Omni edit by its source video's length and fails closed without it", async () => {

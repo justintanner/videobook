@@ -8,7 +8,6 @@ const TASK_ONLY_LABELS: Partial<Record<ProviderTaskStatus['provider'], string>> 
   machgen: 'MachGen task',
   wavespeed: 'WaveSpeed prediction',
   nunchux: 'Nunchux task',
-  googleflow: 'Google Flow job',
 }
 
 export function ProviderTaskLink({ task }: { task: ProviderTaskStatus }) {

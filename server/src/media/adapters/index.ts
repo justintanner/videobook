@@ -3,7 +3,6 @@ import { alibabaAdapterFor } from "./alibaba.js";
 import { elevenLabsAdapter } from "./elevenlabs.js";
 import { falAdapter } from "./fal.js";
 import { googleAdapterFor } from "./google.js";
-import { googleFlowAdapterFor } from "./googleflow.js";
 import { kieAdapter } from "./kie.js";
 import { machgenAdapterFor } from "./machgen.js";
 import { nunchuxAdapterFor } from "./nunchux.js";
@@ -34,8 +33,6 @@ export function adapterFor(model: ResolvedModel): ProviderAdapter {
       return openAiAdapter;
     case "google":
       return googleAdapterFor(model.apiId);
-    case "googleflow":
-      return googleFlowAdapterFor(model.apiId);
   }
 }
 
@@ -50,7 +47,6 @@ export const PROVIDER_ENV_KEYS: Readonly<Record<ResolvedModel["provider"], strin
   nunchux: "NUNCHUX_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_SERVICE_ACCOUNT_JSON",
-  googleflow: "GOOGLE_FLOW_API_KEY",
 };
 
 export function providerEnvKey(model: ResolvedModel): string {

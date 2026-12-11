@@ -1,6 +1,5 @@
 import { isAlibabaVideoModel } from "./alibaba.js";
 import { googleDotPath } from "./google.js";
-import { googleFlowDotPath } from "./googleflow.js";
 import { openaiImageDotPath } from "./openai.js";
 import { wavespeedDotPath } from "./wavespeed.js";
 import { nunchuxDotPath } from "./nunchux.js";
@@ -27,7 +26,6 @@ export function generationHarEndpoint(model: ParsedModelId, refs: MediaRefs): st
     case "nunchux": return nunchuxDotPath(model.apiId, (refs.image?.length ?? 0) > 0);
     case "openai": return openaiImageDotPath((refs.image?.length ?? 0) > 0);
     case "google": return googleDotPath(model.apiId);
-    case "googleflow": return googleFlowDotPath(model.apiId);
     case "elevenlabs":
       switch (model.apiId) {
         case "sound-generation": return "v1.soundGeneration";

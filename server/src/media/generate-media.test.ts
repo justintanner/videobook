@@ -624,7 +624,6 @@ describe("generic media generation", () => {
   it.each([
     ["kie:veo3", "Kie retired Veo 3 (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite."],
     ["kie:veo3_fast", "Kie retired Veo 3 Fast (Kie) on 2026-12-09; Veo 3.1 Lite (Kie) replaces it: use kie:veo3_lite."],
-    ["googleflow:omni-flash", "Google retired Gemini Omni 1.1 Flash (Google Flow) on 2026-12-05; Gemini Omni 1.2 Flash (Google Flow) replaces it: use googleflow:omni-flash-1.2."],
   ] as const)("refuses a new %s generation with its retirement message before creating work or calling the provider", async (model, message) => {
     const book_id = engine.book.get().bookId;
     const before = engine.artifacts.list().length;
@@ -632,6 +631,20 @@ describe("generic media generation", () => {
     expect(toolError(await client.callTool({ name: "generate_video", arguments: { book_id, model, prompt: "a lighthouse at dusk" } }))).toContain(message);
     const estimated = toolJson(await client.callTool({ name: "estimate_cost", arguments: { calls: [{ tool_name: "generate_video", input: { book_id, model, prompt: "a lighthouse at dusk" } }] } }));
     expect((estimated as { estimate: { usd: number; warnings: string[] } }).estimate).toMatchObject({ usd: 0, warnings: [message] });
+    expect(engine.artifacts.list()).toHaveLength(before);
+    expect(requests).toHaveLength(calls);
+  });
+
+  it.each([
+    ["generate_image", "googleflow:nano-banana-2"],
+    ["generate_video", "googleflow:omni-flash-1.2"],
+    ["generate_video", "googleflow:omni-flash"],
+  ] as const)("refuses %s with the removed Google Flow model %s as unknown before creating work or calling the provider", async (tool, model) => {
+    const book_id = engine.book.get().bookId;
+    const before = engine.artifacts.list().length;
+    const calls = requests.length;
+    expect(toolError(await client.callTool({ name: tool, arguments: { book_id, model, prompt: "a lighthouse at dusk" } })))
+      .toContain(`Unknown model ${model}`);
     expect(engine.artifacts.list()).toHaveLength(before);
     expect(requests).toHaveLength(calls);
   });

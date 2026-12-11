@@ -5,7 +5,6 @@ import { buildWireRequest } from "./request.js";
 import { normalizeFieldRefs, normalizeRefParams, normalizeRefs } from "./refs.js";
 import { isAlibabaVideoModel } from "./alibaba.js";
 import { googleDotPath } from "./google.js";
-import { googleFlowDotPath } from "./googleflow.js";
 import { hasOpenAiImageSources, openaiImageDotPath } from "./openai.js";
 import { wavespeedDotPath } from "./wavespeed.js";
 import { nunchuxDotPath } from "./nunchux.js";
@@ -60,8 +59,6 @@ function providerPath(model: ResolvedModel, request: Record<string, unknown>): s
       return `openai.${openaiImageDotPath(hasOpenAiImageSources(request))}(request)`;
     case "google":
       return `google.${googleDotPath(model.apiId)}(request)`;
-    case "googleflow":
-      return `googleflow.post.${googleFlowDotPath(model.apiId)}(request)`;
   }
 }
 

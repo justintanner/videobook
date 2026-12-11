@@ -14,7 +14,6 @@ const IMAGE_EDIT_ENV_KEYS = {
   nunchux: "NUNCHUX_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_API_KEY",
-  googleflow: "GOOGLE_FLOW_API_KEY",
 } as const;
 
 export type ImageEditProvider = keyof typeof IMAGE_EDIT_ENV_KEYS;
@@ -55,7 +54,6 @@ const EDIT_MODELS: ReadonlyArray<{ catalogModel: string; label: string }> = [
   { catalogModel: "machgen:Nano-Banana-2.1", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "nunchux:gemini-nano-banana-2.1", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "google:gemini-nano-banana-2.1", label: "Nano Banana 2.1 Edit" },
-  { catalogModel: "googleflow:nano-banana-2", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "kie:flux-3/klein-edit-image", label: "FLUX 3 Klein Edit" },
   { catalogModel: "kie:seedream/5-pro-image-to-image", label: "Seedream 5 Pro" },
   { catalogModel: "kie:gpt-image-2-6/sunburst-image-to-image", label: "GPT Image 2.6 Sunburst" },

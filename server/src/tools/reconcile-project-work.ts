@@ -20,7 +20,6 @@ import type { MachGenTaskStatusResponse } from "@apicity/machgen";
 import { WaveSpeedError } from "@apicity/wavespeed";
 import type { WaveSpeedPrediction } from "@apicity/wavespeed";
 import { NunchuxError, type NunchuxKlingImageTasksResponse, type NunchuxKlingTasksResponse } from "@apicity/nunchux";
-import { GoogleFlowError } from "@apicity/googleflow";
 import {
   EMPTY_TAG_SUMMARY,
   readAssetTagSummaries,
@@ -56,7 +55,6 @@ import { findUnprocessedUploads, processExternalUpload } from "../jobs/process-u
 import { planVideoTranscriptJobs } from "../jobs/process-video.js";
 import { providerEndpoints } from "../media/endpoints.js";
 import { ALIBABA_INTERNATIONAL_BASE_URL, alibabaProvider } from "../media/adapters/alibaba.js";
-import { extractGoogleFlowVideoUrls, googleFlowProvider } from "../media/adapters/googleflow.js";
 import { machgenProvider } from "../media/adapters/machgen.js";
 import { WAVESPEED_FAILED_STATUSES, wavespeedProvider } from "../media/adapters/wavespeed.js";
 import { nunchuxProvider } from "../media/adapters/nunchux.js";
@@ -860,7 +858,6 @@ type PollPendingProviderTasksOptions = {
   wavespeedBaseURL?: string;
   nunchuxBaseURL?: string;
   alibabaBaseURL?: string;
-  googleFlowBaseURL?: string;
 };
 
 const MACHGEN_RETRYABLE_STATUSES = new Set([408, 429, 499]);
@@ -1118,67 +1115,6 @@ async function pollNunchuxTasks(
       const failMsg = error instanceof Error ? error.message : "Poll failed";
       result.failed.push({ assetId: task.artifactId, taskType: task.taskType, failMsg, failedAt: new Date().toISOString(), prompt });
       if (nunchuxPollFailureIsFinal(error)) await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: failMsg, prompt });
-    }
-  })));
-}
-
-const GOOGLEFLOW_RETRYABLE_STATUSES = new Set([408, 429, 499]);
-
-function googleFlowPollFailureIsFinal(error: unknown): boolean {
-  if (!(error instanceof GoogleFlowError)) return false;
-  const status = (error as GoogleFlowError).status;
-  return status >= 400 && status < 500 && !GOOGLEFLOW_RETRYABLE_STATUSES.has(status);
-}
-
-function googleFlowErrorText(job: Record<string, unknown>): string {
-  if (typeof job.error === "string" && job.error) return job.error;
-  if (job.error && typeof job.error === "object" && !Array.isArray(job.error)) {
-    const message = (job.error as Record<string, unknown>).message;
-    if (typeof message === "string" && message) return message;
-  }
-  return "Google Flow task failed";
-}
-
-async function pollGoogleFlowTasks(
-  engine: Engine,
-  tasks: readonly PendingTask[],
-  result: ProviderPollResult,
-  bookId: string,
-  baseURL: string | undefined,
-): Promise<void> {
-  const googleFlowTasks = tasks.filter((task) => task.taskType === MEDIA_TASK_TYPES.googleflow);
-  if (!getApiKey("GOOGLE_FLOW_API_KEY") || googleFlowTasks.length === 0) return;
-  const provider = googleFlowProvider(30_000, baseURL);
-  await Promise.all(googleFlowTasks.map(async (task) => withProviderTaskContext(engine, bookId, task, async () => {
-    const prompt = metaPrompt(task.meta);
-    try {
-      const job = await provider.get.v1.jobs.retrieve({ jobId: task.taskId });
-      const status = typeof job.status === "string" ? job.status.toLowerCase() : "";
-      if (status === "failed") {
-        const failMsg = googleFlowErrorText(job);
-        result.failed.push({ assetId: task.artifactId, taskType: task.taskType, failMsg, failedAt: new Date().toISOString(), prompt });
-        await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: failMsg, prompt });
-        return;
-      }
-      if (status !== "completed") {
-        result.pending.push({ assetId: task.artifactId, taskType: task.taskType, progress: 0, state: status || "started", prompt, startedAt: task.createdAt });
-        return;
-      }
-      const response = job.response && typeof job.response === "object" && !Array.isArray(job.response)
-        ? job.response as Record<string, unknown>
-        : job;
-      const urls = extractGoogleFlowVideoUrls(response);
-      if (urls.length === 0) {
-        const failMsg = "Google Flow job completed without a video URL";
-        result.failed.push({ assetId: task.artifactId, taskType: task.taskType, failMsg, failedAt: new Date().toISOString(), prompt });
-        await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: failMsg, prompt });
-        return;
-      }
-      await enqueueTaskCompletion(engine, task, result, bookId, "googleflow", urls);
-    } catch (error) {
-      const failMsg = error instanceof Error ? error.message : "Poll failed";
-      result.failed.push({ assetId: task.artifactId, taskType: task.taskType, failMsg, failedAt: new Date().toISOString(), prompt });
-      if (googleFlowPollFailureIsFinal(error)) await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: failMsg, prompt });
     }
   })));
 }
@@ -1616,7 +1552,6 @@ export async function pollPendingProviderTasks(
   await pollMachGenTasks(engine, pollableTasks, result, book_id, options.machgenBaseURL ?? providerEndpoints().machgenBaseURL);
   await pollWaveSpeedTasks(engine, pollableTasks, result, book_id, options.wavespeedBaseURL ?? providerEndpoints().wavespeedBaseURL);
   await pollNunchuxTasks(engine, pollableTasks, result, book_id, options.nunchuxBaseURL ?? providerEndpoints().nunchuxBaseURL);
-  await pollGoogleFlowTasks(engine, pollableTasks, result, book_id, options.googleFlowBaseURL ?? providerEndpoints().googleFlowBaseURL);
 
   for (const task of expiredTasks) {
     if (options.signal?.aborted) break;

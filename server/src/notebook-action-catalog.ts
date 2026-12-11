@@ -345,7 +345,6 @@ const providerLabels: Record<ResolvedModel["provider"], string> = {
   nunchux: "Nunchux",
   openai: "OpenAI",
   google: "Google",
-  googleflow: "Google Flow",
 };
 
 function hasDualFrame(model: ResolvedModel): boolean {

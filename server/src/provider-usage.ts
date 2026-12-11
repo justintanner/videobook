@@ -20,7 +20,7 @@ import type { UsageQuote } from "./usage-quote.js";
 
 const COST_PACKAGE_VERSION = installedPackageVersion("@apicity/cost");
 
-type Provider = "openai" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google" | "googleflow";
+type Provider = "openai" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google";
 type RecordValue = Record<string, unknown>;
 type Price = Pick<UsageEntry, "costUsd" | "basis" | "rateSource" | "pricingVersion" | "warnings" | "units" | "unit">;
 const incomplete = new WeakSet<Engine>();
@@ -265,7 +265,6 @@ function isBillable(provider: Provider, path: string, method: string): boolean {
   if (provider === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");
   if (provider === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path) || nunchuxKlingEndpoint(provider, path) !== undefined;
   if (provider === "google") return /(?::generateContent|\/interactions)$/u.test(path);
-  if (provider === "googleflow") return /\/(videos|images)$/u.test(path);
   return /\/(videos|images)(\/|$)/u.test(path);
 }
 
@@ -621,7 +620,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
         responseHeaders: Object.fromEntries(response.headers.entries()),
       };
       if (entry) {
-        const accepted = !!externalId && !(provider === "googleflow" && Array.isArray(body.media))
+        const accepted = !!externalId
           && (provider === "kie" || provider === "fal" || provider === "machgen" || provider === "wavespeed" || provider === "nunchux" || /videos|tasks/u.test(url.pathname) || !!object(body.output).task_id);
         const status = response.ok ? responseStatus(body, accepted) : "failed";
         safeRecord(engine, { ...entry, ...(externalId ? { externalId } : {}), ...await observedPatch(engine, entry, exchange, status) });

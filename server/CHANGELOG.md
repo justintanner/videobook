@@ -17,11 +17,11 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - The default image model is now Nano Banana 3 on Kie instead of Nano Banana 2.1, for new image cells, Lightning scenes, chat image generation and the image editor. A default image still costs $0.03 (9:16 at 2K). Cells, books and edits that already name Nano Banana 2.1 keep it, and Nano Banana 2.1 stays in the pickers. Nano Banana 3 has no output format setting, so a default edit in the image editor comes back as a JPEG and is stored as a PNG, where Nano Banana 2.1 was asked for a PNG.
 - Updated `@apicity/*` dependencies to `^0.32.5`: new rates for fal HeyGen Video 1 (a 12 s 1080p video now quotes $0.90 instead of $0.72), WaveSpeed Wan 3.0 Prime ($0.28 a second at 1080p instead of $0.30), fal MiniMax H3 Max insert-video ($0.08 a second at 768p instead of $0.06) and Kie Gemini Omni (per second), and frontier boards refreshed to `2026-12-09`, where Nano Banana 3 ranks fourth for text-to-image and fifth for image editing.
 - A Kie Gemini Omni video edit is quoted, authorized and recorded by the length of its source video, which Kie now bills, instead of the requested duration. Without a known source length the quote shows a warning and no price.
-- A Google Flow Omni 1.2 Flash video edit with no known source length now quotes the 15-second upper bound ($1.20 at 720p) with a warning instead of no price.
 
 ### Removed
 
-- Veo 3 and Veo 3 Fast on Kie (`kie:veo3`, `kie:veo3_fast`), which Kie retired on 2026-12-09, and Gemini Omni 1.1 Flash on Google Flow (`googleflow:omni-flash`), which Google retired on 2026-12-05, leave the model pickers. Books and cells that name them still open, and a new generation or estimate with one is refused with a message that names its replacement: Veo 3.1 Lite (Kie) or Gemini Omni 1.2 Flash (Google Flow).
+- Veo 3 and Veo 3 Fast on Kie (`kie:veo3`, `kie:veo3_fast`), which Kie retired on 2026-12-09, leave the model pickers. Books and cells that name them still open, and a new generation or estimate with one is refused with a message that names their replacement, Veo 3.1 Lite (Kie).
+- Google Flow (`googleflow`, served through useapi.net) is no longer a provider. Its Nano Banana 2.1, Gemini Omni 1.2 Flash and Gemini Omni 1.1 Flash models, the image editor's Google Flow Nano Banana 2.1 Edit and the `GOOGLE_FLOW_API_KEY` setting are gone; Nano Banana 2.1 and Gemini Omni 1.2 Flash stay available from Google (Vertex) and other providers. Books and cells that name a Google Flow model still open, a new generation with one is refused as an unknown model, and a Google Flow video job that was still running is no longer polled and fails after the usual 30-minute timeout.
 
 ## [0.11.1] - 2026-12-09
 

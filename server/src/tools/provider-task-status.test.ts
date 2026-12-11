@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEngine, type Engine } from "videobook-engine";
 import { getAllToolDefs } from "./index.js";
-import { providerStatusUrl } from "../provider-status-link.js";
+import { parseProviderTaskStatus, providerStatusUrl } from "../provider-status-link.js";
 import { readProviderTaskStatus } from "../provider-task-status.js";
 import { preserveProviderTask } from "../provider-task-record.js";
 
@@ -116,9 +116,25 @@ describe("provider status details", () => {
     expect(providerStatusUrl("fal", "fal-ai/model?key=secret")).toBeNull();
   });
 
+  it("does not assign a Kie status page to a legacy Google Flow generation or edit", async () => {
+    const asset = await engine.artifacts.create("image", "legacy Google Flow edit");
+    if (!asset.ok) throw new Error(asset.error.message);
+    const artifactId = asset.value.artifactId;
+    await engine.metadata.artifacts.write(artifactId, "generation-payload", { model: "googleflow:nano-banana-2", input: { prompt: "edit" } });
+    expect(await readProviderTaskStatus(engine, artifactId)).toBeNull();
+    await engine.metadata.artifacts.write(artifactId, "kie-task-id", { taskId: "gf-edit-task" });
+    expect(await readProviderTaskStatus(engine, artifactId)).toBeNull();
+    expect(await readProviderTaskStatus(engine, null, { model: "googleflow:omni-flash-1.2", taskId: "gf-video-job" })).toBeNull();
+    expect(await readProviderTaskStatus(engine, null, { provider: "googleflow", model: "omni-flash-1.2", taskId: "gf-video-job" })).toBeNull();
+    expect(parseProviderTaskStatus({ provider: "googleflow", model: "omni-flash-1.2", taskId: "gf-video-job" })).toBeNull();
+    expect(providerStatusUrl("googleflow", "omni-flash-1.2")).toBeNull();
+  });
+
   it.each([
     { taskType: "media_removed", meta: {} },
     { taskType: "seedance2_video", meta: { model: "retired:video-model" } },
+    { taskType: "googleflow_media", meta: { model: "googleflow:omni-flash-1.2", apiModel: "omni-flash-1.2" } },
+    { taskType: "googleflow_media", meta: {} },
   ])("does not assign a Kie status page to unsupported $taskType records", async ({ taskType, meta }) => {
     const asset = await engine.artifacts.create("video", "unsupported output");
     if (!asset.ok) throw new Error(asset.error.message);

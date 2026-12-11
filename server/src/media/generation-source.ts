@@ -175,7 +175,7 @@ export async function resolveGenerationSource(engine: Engine, model: ResolvedMod
   const upscale = model.provider === "machgen" ? machgenUpscale(model.apiId) : null;
   if (upscale) return resolveMachGenUpscale(engine, model, upscale, refs);
   if (model.provider === "nunchux") return resolveNunchuxSource(engine, model, refs);
-  if (model.provider === "openai" || model.provider === "google" || model.provider === "googleflow") {
+  if (model.provider === "openai" || model.provider === "google") {
     const url = externalRefUrl(refs);
     if (url) return refused(`${model.title} takes media from this book, not a URL (${url})`);
   }

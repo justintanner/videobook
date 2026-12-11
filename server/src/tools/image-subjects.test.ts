@@ -188,7 +188,6 @@ const CATALOG_EDIT_KEYS = [
   "OPENAI_API_KEY",
   "GOOGLE_API_KEY",
   "GOOGLE_CLOUD_PROJECT",
-  "GOOGLE_FLOW_API_KEY",
 ] as const;
 
 function setProviderKeys(keys: readonly string[], value: string): () => void {
@@ -218,10 +217,6 @@ function stubCatalogEditProviders(edited: Buffer) {
       if (url.hostname === "litterbox.catbox.moe") return new Response(uploaded);
       return Response.json(url.hostname === "uguu.se" ? { success: true, files: [{ url: uploaded }] } : { downloadLink: uploaded });
     }
-    if (url.hostname === "api.useapi.net" && method === "POST" && url.pathname === "/v1/google-flow/assets") {
-      uploads += 1;
-      return Response.json({ mediaGenerationId: `gf-asset-${uploads}` });
-    }
     if (url.href === "https://api.openai.com/v1/images/edits" && method === "POST" && init?.body instanceof FormData) {
       const form = init.body;
       const images = [...form.getAll("image[]"), ...form.getAll("image")];
@@ -247,12 +242,6 @@ function stubCatalogEditProviders(edited: Buffer) {
         return Response.json({
           responseId: id,
           candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: edited.toString("base64") } }] } }],
-        });
-      }
-      if (url.href === "https://api.useapi.net/v1/google-flow/images") {
-        return Response.json({
-          jobId: id,
-          media: [{ image: { generatedImage: { fifeUrl: `https://cdn.edit.test/${id}.png` } } }],
         });
       }
     }
@@ -1771,7 +1760,6 @@ describe("image subject tools", () => {
     "nunchux:gpt-image-2.6-sunburst",
     "nunchux:gemini-nano-banana-3",
     "google:gemini-nano-banana-3",
-    "googleflow:nano-banana-2",
     "openai:gpt-image-2.6-sunburst",
   ]);
 
@@ -2001,7 +1989,6 @@ describe("image subject tools", () => {
     "nunchux:gemini-nano-banana-3",
     "nunchux:gemini-nano-banana-2.1",
     "google:gemini-nano-banana-3",
-    "googleflow:nano-banana-2",
     "openai:gpt-image-2.6-sunburst",
     "wavespeed:openai/gpt-image-2.6-sunburst/edit",
   ]);
@@ -2049,10 +2036,9 @@ describe("image subject tools", () => {
           const googleParts = Array.isArray(submitted.contents)
             ? ((submitted.contents as Array<{ parts?: Array<{ inlineData?: unknown }> }>)[0]?.parts ?? []).filter((part) => part.inlineData)
             : undefined;
-          const googleFlowRefs = Object.keys(submitted).filter((key) => /^reference_\d+$/u.test(key));
           const sent = submitted.images ?? submitted.src_image_urls ?? (Array.isArray(submitted.input)
             ? submitted.input.filter((part: { type: string }) => part.type === "image")
-            : googleParts ?? (googleFlowRefs.length > 0 ? googleFlowRefs : undefined));
+            : googleParts);
           expect(sent, `${entry.id} ${origin}`).toHaveLength(images);
           const original = await engine.metadata.artifacts.read<Record<string, unknown>>(run.output_artifact_id, "original");
           const expectedTaskId = entry.provider === "openai"
@@ -2294,7 +2280,7 @@ describe("image subject tools", () => {
         default_model: string;
         last_used_model: string | null;
       };
-      expect(catalog.models).toHaveLength(49);
+      expect(catalog.models).toHaveLength(48);
       expect(catalog.models.find((model) => model.id === "flux-3/klein-edit-image")).toMatchObject({
         label: "FLUX 3 Klein Edit", provider: "kie", available: true, max_input_images: 10,
       });
@@ -2316,7 +2302,6 @@ describe("image subject tools", () => {
         expect.objectContaining({ id: "machgen:Nano-Banana-2.1", provider: "machgen", available: false, max_input_images: 14 }),
         expect.objectContaining({ id: "nunchux:gemini-nano-banana-2.1", provider: "nunchux", available: true, max_input_images: 14 }),
         expect.objectContaining({ id: "google:gemini-nano-banana-2.1", provider: "google", available: true, max_input_images: 14 }),
-        expect.objectContaining({ id: "googleflow:nano-banana-2", provider: "googleflow", available: true, max_input_images: 10 }),
       ]);
       expect(catalog.models[0]).toMatchObject({
         family: { id: "image:nano-banana-3", title: "Nano Banana 3" },

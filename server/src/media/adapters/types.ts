@@ -38,5 +38,4 @@ export const MEDIA_TASK_TYPES = {
   machgen: "machgen_media",
   wavespeed: "wavespeed_media",
   nunchux: "nunchux_media",
-  googleflow: "googleflow_media",
 } as const;
