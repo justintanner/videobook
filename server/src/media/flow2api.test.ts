@@ -63,7 +63,6 @@ describe("Flow2API catalog and wire contracts", () => {
       generationConfig: {
         responseModalities: ["IMAGE"],
         imageConfig: { aspectRatio: "9:16", imageSize: "2K" },
-        thinkingConfig: { thinkingLevel: "HIGH" },
       },
     });
     const nb3Estimate = await estimateGeneration(resolveModel("flow2api:nano-banana-3"), { prompt: "a red fox" });

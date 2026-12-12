@@ -76,7 +76,7 @@ function addIssue(ctx: RefinementCtx, path: string, message: string): void {
   ctx.addIssue({ code: "custom", message, path: path ? [path] : [] });
 }
 
-function imageInput(options: { thinkingDefault?: "HIGH" | "MEDIUM" | "LOW"; allowThinking?: boolean } = {}): AnyObject {
+function imageInput(options: { allowThinking?: boolean } = {}): AnyObject {
   const shape: Record<string, ZodType> = {
     prompt: PROMPT,
     images: z.array(z.string().min(1)).max(14).optional().describe("Reference or edit images, up to 14"),
@@ -84,9 +84,7 @@ function imageInput(options: { thinkingDefault?: "HIGH" | "MEDIUM" | "LOW"; allo
     image_size: z.enum(IMAGE_SIZES).default("2K").describe("Output image size (1K/2K: Free+; 4K: Plus+; 8K: Ultra)"),
   };
   if (options.allowThinking) {
-    shape.thinking_level = options.thinkingDefault
-      ? z.enum(THINKING_LEVELS).default(options.thinkingDefault).describe("Model thinking effort")
-      : z.enum(THINKING_LEVELS).optional().describe("Model thinking effort");
+    shape.thinking_level = z.enum(THINKING_LEVELS).optional().describe("Model thinking effort");
   }
   return z.object(shape) as unknown as AnyObject;
 }
@@ -205,10 +203,10 @@ const FLOW2API_MODELS: Readonly<Record<string, Flow2ApiModel>> = {
       family: "Nano Banana 3",
       guide: "nano_banana",
       dialect: "natural",
-      defaults: { aspect_ratio: "9:16", image_size: "2K", thinking_level: "HIGH" },
-      pinnedDefaults: ["aspect_ratio", "image_size", "thinking_level"],
+      defaults: { aspect_ratio: "9:16", image_size: "2K" },
+      pinnedDefaults: ["aspect_ratio", "image_size"],
     },
-    input: imageInput({ allowThinking: true, thinkingDefault: "HIGH" }),
+    input: imageInput(),
     wrap: imageRequest,
     request: FLOW2API_REQUEST_SCHEMA,
   },
