@@ -12,9 +12,7 @@ import {
 import {
   LIGHTNING_SCENE_ASPECT_RATIO,
   LIGHTNING_SCENE_MODEL,
-  LIGHTNING_SCENE_OUTPUT_FORMAT,
   LIGHTNING_SCENE_RESOLUTION,
-  LIGHTNING_SCENE_THINKING_LEVEL,
   LIGHTNING_VIDEO_ASPECT_RATIO,
   LIGHTNING_VIDEO_DURATION_SECONDS,
   LIGHTNING_VIDEO_MODEL,
@@ -121,7 +119,7 @@ describe("lightning generation defaults and submitted prompts", () => {
       label: "Lightning video",
       slot: { row: 0, column: 0 },
       prompt,
-      provider: "google",
+      provider: "kie",
       model: LIGHTNING_VIDEO_MODEL,
       operation: "text_to_video",
       tool: "generate_video",
@@ -162,20 +160,17 @@ describe("lightning generation defaults and submitted prompts", () => {
     const prepared = await prepareNotebookGeneration(engine, document, cell, bookId);
     expect(prepared.input.prompt).toBe(SHORT);
     expect(prepared.input.prompt).not.toBe(STALE);
-    expect(prepared).toMatchObject({ tool: "generate_video", provider: "google", model: LIGHTNING_VIDEO_MODEL });
+    expect(prepared).toMatchObject({ tool: "generate_video", provider: "kie", model: LIGHTNING_VIDEO_MODEL });
     const preview = previewGeneration(prepared.input);
     if (!preview.ok) throw new Error(preview.error);
     expect(preview.preview.payload).toMatchObject({
-      model: "gemini-omni-1.2-flash",
-      store: false,
-      input: [{ type: "user_input", content: [{ type: "text", text: SHORT }] }],
-      response_format: [{
-        type: "video",
-        delivery: "inline",
+      model: "google/gemini-omni-flash-1-2",
+      input: {
+        prompt: SHORT,
         aspect_ratio: "9:16",
-        resolution: "4k",
-        duration: "15s",
-      }],
+        resolution: "1080p",
+        duration: 12,
+      },
     });
 
     const runId = uuidv7();
@@ -186,16 +181,13 @@ describe("lightning generation defaults and submitted prompts", () => {
     await waitForJobs(1);
     expect(seen[0]).toMatchObject({ model: LIGHTNING_VIDEO_MODEL, prompt: SHORT, mode: "t2v" });
     expect(requests[0]).toMatchObject({
-      model: "gemini-omni-1.2-flash",
-      store: false,
-      input: [{ type: "user_input", content: [{ type: "text", text: SHORT }] }],
-      response_format: [{
-        type: "video",
-        delivery: "inline",
+      model: "google/gemini-omni-flash-1-2",
+      input: {
+        prompt: SHORT,
         aspect_ratio: LIGHTNING_VIDEO_ASPECT_RATIO,
         resolution: LIGHTNING_VIDEO_RESOLUTION,
-        duration: `${LIGHTNING_VIDEO_DURATION_SECONDS}s`,
-      }],
+        duration: LIGHTNING_VIDEO_DURATION_SECONDS,
+      },
     });
     expect(JSON.stringify(seen[0])).not.toContain(STALE);
 
@@ -219,14 +211,12 @@ describe("lightning generation defaults and submitted prompts", () => {
     expect(output?.prompt).toBe(SHORT);
     expect(output?.inputs?.resolvedPrompt).toBe(SHORT);
     expect(output?.inputs?.dispatchedPayload).toMatchObject({
-      model: "gemini-omni-1.2-flash",
-      response_format: [{
-        type: "video",
-        delivery: "inline",
+      model: "google/gemini-omni-flash-1-2",
+      input: {
         aspect_ratio: "9:16",
-        resolution: "4k",
-        duration: "15s",
-      }],
+        resolution: "1080p",
+        duration: 12,
+      },
     });
     const firstOutputId = output?.id;
     const firstArtifactId = output?.outputArtifactId;
@@ -296,25 +286,23 @@ describe("lightning generation defaults and submitted prompts", () => {
     await waitForJobs(1);
     expect(seen[0]).toMatchObject({ prompt: "Keep my settings", options: { duration: 5 } });
     expect(requests[0]).toMatchObject({
-      model: "gemini-omni-1.2-flash",
-      input: [{ type: "user_input", content: [{ type: "text", text: "Keep my settings" }] }],
-      response_format: [{
-        type: "video",
-        delivery: "inline",
-        duration: "5s",
+      model: "google/gemini-omni-flash-1-2",
+      input: {
+        prompt: "Keep my settings",
+        duration: 5,
         resolution: "720p",
         aspect_ratio: "16:9",
-      }],
+      },
     });
   });
 
-  it("previews a fresh Nano Banana 3 scene at 9:16 8K PNG HIGH thinking", async () => {
+  it("previews a fresh Nano Banana 3 scene at 9:16 2K on Kie", async () => {
     const cell = engine.notebooks.createCell({
       type: "generate_image",
       label: "Lightning scene",
       slot: { row: 0, column: 0 },
       prompt: SHORT,
-      provider: "google",
+      provider: "kie",
       model: LIGHTNING_SCENE_MODEL,
       operation: "text_to_image",
       tool: "generate_image",
@@ -323,20 +311,17 @@ describe("lightning generation defaults and submitted prompts", () => {
     const { document } = await writeCell(cell);
     const prepared = await prepareNotebookGeneration(engine, document, cell, bookId);
     expect(prepared.input.prompt).toBe(SHORT);
-    expect(prepared).toMatchObject({ tool: "generate_image", provider: "google", model: LIGHTNING_SCENE_MODEL });
+    expect(prepared).toMatchObject({ tool: "generate_image", provider: "kie", model: LIGHTNING_SCENE_MODEL });
     const preview = previewGeneration(prepared.input);
     if (!preview.ok) throw new Error(preview.error);
-    expect(LIGHTNING_SCENE_MODEL).toBe("google:gemini-nano-banana-3");
+    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
     expect(preview.preview.payload).toEqual({
-      contents: [{ role: "user", parts: [{ text: SHORT }] }],
-      generationConfig: {
-        responseModalities: ["IMAGE"],
-        imageConfig: {
-          aspectRatio: LIGHTNING_SCENE_ASPECT_RATIO,
-          imageSize: LIGHTNING_SCENE_RESOLUTION,
-          imageOutputOptions: { mimeType: `image/${LIGHTNING_SCENE_OUTPUT_FORMAT}` },
-        },
-        thinkingConfig: { thinkingLevel: LIGHTNING_SCENE_THINKING_LEVEL },
+      model: "nano-banana-3",
+      input: {
+        prompt: SHORT,
+        aspect_ratio: LIGHTNING_SCENE_ASPECT_RATIO,
+        resolution: LIGHTNING_SCENE_RESOLUTION,
+        background: "auto",
       },
     });
     expect(JSON.stringify(preview.preview.payload)).not.toContain(STALE);

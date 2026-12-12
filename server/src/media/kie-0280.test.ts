@@ -236,19 +236,20 @@ describe("kie 0.28.0 catalog", () => {
   it("serves Gemini Omni 1.2 text, frames, reference images and edits from one Kie model", async () => {
     const model = resolveModel(GEMINI);
     expect(model.modes.map((mode) => mode.id)).toEqual(["t2v", "i2v", "r2v", "v2v"]);
-    expect(optionsOf(GEMINI)).toMatchObject({ duration: { defaultValue: 12 }, resolution: { defaultValue: "4k" }, aspect_ratio: { defaultValue: "9:16" } });
-    expect(build(GEMINI, { prompt: "a fox" }).input).toEqual({ prompt: "a fox", duration: 12, aspect_ratio: "9:16", resolution: "4k" });
+    expect(optionsOf(GEMINI)).toMatchObject({ duration: { defaultValue: 12 }, resolution: { defaultValue: "1080p" }, aspect_ratio: { defaultValue: "9:16" } });
+    expect(build(GEMINI, { prompt: "a fox" }).input).toEqual({ prompt: "a fox", duration: 12, aspect_ratio: "9:16", resolution: "1080p" });
     expect(build(GEMINI, { prompt: "a fox", refUrls: { image: [IMAGE, IMAGE_2] } }).input)
-      .toEqual({ prompt: "a fox", duration: 12, aspect_ratio: "9:16", resolution: "4k", image_urls: [IMAGE, IMAGE_2] });
+      .toEqual({ prompt: "a fox", duration: 12, aspect_ratio: "9:16", resolution: "1080p", image_urls: [IMAGE, IMAGE_2] });
     expect(refusal(GEMINI, { prompt: "x", refUrls: { image: Array.from({ length: 7 }, () => IMAGE) } })).toMatch(/at most 6 image refs/u);
-    expect(await estimate(GEMINI, { prompt: "a fox" })).toEqual({ usd: expect.closeTo(12 * 0.11, 9), warnings: [] });
+    expect(await estimate(GEMINI, { prompt: "a fox" })).toEqual({ usd: expect.closeTo(12 * 0.05, 9), warnings: [] });
+    expect(await estimate(GEMINI, { prompt: "a fox", options: { resolution: "4k" } })).toEqual({ usd: expect.closeTo(12 * 0.11, 9), warnings: [] });
     expect(await estimate(GEMINI, { prompt: "a fox", options: { resolution: "720p", duration: 5 } })).toEqual({ usd: expect.closeTo(5 * 0.045, 9), warnings: [] });
   });
 
   it("keeps Gemini Omni 1.2 frames within Kie's 10 s cap when a last frame is set", () => {
     const frames = { first_frame: [IMAGE], last_frame: [LAST] };
     expect(build(GEMINI, { prompt: "the cat turns", refUrls: frames }).input)
-      .toEqual({ prompt: "the cat turns", duration: 10, aspect_ratio: "9:16", resolution: "4k", first_frame_url: IMAGE, last_frame_url: LAST });
+      .toEqual({ prompt: "the cat turns", duration: 10, aspect_ratio: "9:16", resolution: "1080p", first_frame_url: IMAGE, last_frame_url: LAST });
     expect(build(GEMINI, { prompt: "the cat turns", refUrls: { first_frame: [IMAGE] }, options: { duration: 15 } }).input).toMatchObject({ duration: 15 });
     expect(refusal(GEMINI, { prompt: "x", refUrls: frames, options: { duration: 11 } })).toBe("Duration: duration must be 3-10 with first_frame_url and last_frame_url");
     expect(refusal(GEMINI, { prompt: "x", refUrls: { last_frame: [LAST] }, mode: "i2v" })).toMatch(/mode i2v needs one of: first_frame/u);

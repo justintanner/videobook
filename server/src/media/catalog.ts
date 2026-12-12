@@ -410,7 +410,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:kling-4.0/flash-reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "kling4", rules: KLING_40_FLASH_REFERENCE_CLIPS },
   { id: "kie:kling-4.0/flash-keyframe-to-video", media: "video", operations: ["image_to_video"], dialect: "kling4_keyframes" },
   { id: "kie:gemini-omni-video", media: "video", operations: ["image_to_video", "edit_video"], dialect: "natural_source_video", defaults: { duration: "8" }, modes: [{ id: "i2v", label: "Image to video", roles: ["image"] }, { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"] }], refItem: { video: { start: 0, ends: 8 } }, inputLimits: [GEMINI_OMNI_QUOTA], aliases: { clip_start: "video_list.0.start", clip_end: "video_list.0.ends" } },
-  { id: "kie:google/gemini-omni-flash-1-2", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video"], dialect: "gemini_omni", modes: GEMINI_OMNI_12_MODES, inputLimits: [GEMINI_OMNI_QUOTA] },
+  { id: "kie:google/gemini-omni-flash-1-2", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video"], dialect: "gemini_omni", modes: GEMINI_OMNI_12_MODES, ...KEEP_1080P_DEFAULT, inputLimits: [GEMINI_OMNI_QUOTA] },
   {
     id: "kie:google/gemini-omni-flash-1-2-extend",
     media: "video",

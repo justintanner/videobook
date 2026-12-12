@@ -112,7 +112,7 @@ describe('notebook chat generation', () => {
       routedParams: params,
     })
     expect(draft.cell.tool).toBe('generate_video')
-    expect(draft.cell.model).toBe('google:gemini-omni-1.2-flash')
+    expect(draft.cell.model).toBe('kie:google/gemini-omni-flash-1-2')
     expect(notebookChatGenerationSettings(draft)).toMatchObject({
       duration: 5,
       aspect_ratio: '16:9',
@@ -126,15 +126,13 @@ describe('notebook chat generation', () => {
     })
     expect(preview).toMatchObject({
       payload: {
-        model: 'gemini-omni-1.2-flash',
-        input: [{ type: 'user_input', content: [{ type: 'text', text: prompt }] }],
-        response_format: [{
-          type: 'video',
-          delivery: 'inline',
-          duration: '5s',
+        model: 'google/gemini-omni-flash-1-2',
+        input: {
+          prompt,
+          duration: 5,
           aspect_ratio: '16:9',
           resolution: '720p',
-        }],
+        },
       },
     })
     expect(engine.notebooks.read(notebookId)).toMatchObject({
@@ -281,8 +279,8 @@ describe('notebook chat generation', () => {
         type: 'generate_image',
         slot: { row: 1, column: 2 },
         prompt: 'neon rain',
-        provider: 'google',
-        model: 'google:gemini-nano-banana-3',
+        provider: 'kie',
+        model: 'kie:nano-banana-3',
         operation: 'text_to_image',
         tool: 'generate_image',
       })
@@ -295,7 +293,7 @@ describe('notebook chat generation', () => {
     const existingCell = connected.value.cells.find((cell) => cell.id === materialized.cellId)!
     const existing = existingNotebookCellGenerationDraft({ actions, cell: existingCell, document: connected.value })
     expect(existing).toMatchObject({
-      action: { model: 'google:gemini-nano-banana-3', tool: 'generate_image' },
+      action: { model: 'kie:nano-banana-3', tool: 'generate_image' },
       cell: { id: materialized.cellId, prompt: 'neon rain' },
       connections: [{ sourceCellId: source.id, targetInput: 'image' }],
       sourceCellIds: [source.id],
@@ -323,7 +321,7 @@ describe('notebook chat generation', () => {
       input: {
         cell_id: materialized.cellId,
         generation_input: {
-          model: 'google:gemini-nano-banana-3',
+          model: 'kie:nano-banana-3',
           prompt: 'neon rain',
           refs: { image: [artifact.value.artifactId] },
         },

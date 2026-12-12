@@ -1,13 +1,11 @@
-export const LIGHTNING_SCENE_MODEL = "google:gemini-nano-banana-3";
+export const LIGHTNING_SCENE_MODEL = "kie:nano-banana-3";
 export const LIGHTNING_SCENE_ASPECT_RATIO = "9:16";
-export const LIGHTNING_SCENE_RESOLUTION = "8K";
-export const LIGHTNING_SCENE_OUTPUT_FORMAT = "png";
-export const LIGHTNING_SCENE_THINKING_LEVEL = "HIGH";
+export const LIGHTNING_SCENE_RESOLUTION = "2K";
 
-export const LIGHTNING_VIDEO_MODEL = "google:gemini-omni-1.2-flash";
+export const LIGHTNING_VIDEO_MODEL = "kie:google/gemini-omni-flash-1-2";
 export const LIGHTNING_VIDEO_ASPECT_RATIO = "9:16";
-export const LIGHTNING_VIDEO_RESOLUTION = "4k";
-export const LIGHTNING_VIDEO_DURATION_SECONDS = 15;
+export const LIGHTNING_VIDEO_RESOLUTION = "1080p";
+export const LIGHTNING_VIDEO_DURATION_SECONDS = 12;
 
 export const LIGHTNING_VIDEO_OPTIONS = {
   aspect_ratio: LIGHTNING_VIDEO_ASPECT_RATIO,
@@ -17,9 +15,7 @@ export const LIGHTNING_VIDEO_OPTIONS = {
 
 export const LIGHTNING_SCENE_OPTIONS = {
   aspect_ratio: LIGHTNING_SCENE_ASPECT_RATIO,
-  image_size: LIGHTNING_SCENE_RESOLUTION,
-  output_format: LIGHTNING_SCENE_OUTPUT_FORMAT,
-  thinking_level: LIGHTNING_SCENE_THINKING_LEVEL,
+  resolution: LIGHTNING_SCENE_RESOLUTION,
 } as const;
 
 const LIGHTNING_COLD_OPEN_SECONDS = 2.3;

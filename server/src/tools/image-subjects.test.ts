@@ -1656,9 +1656,9 @@ describe("image subject tools", () => {
   });
 
   it("fails edit jobs on a placeholder or missing provider key before uploading the source", async () => {
-    const originalGoogleKey = process.env.GOOGLE_API_KEY;
+    const originalKieKey = process.env.KIE_API_KEY;
     const originalFalKey = process.env.FAL_API_KEY;
-    process.env.GOOGLE_API_KEY = "test-key";
+    process.env.KIE_API_KEY = "test-key";
     process.env.FAL_API_KEY = "test-key";
     const guardedFetch = globalThis.fetch;
     const requestedUrls: string[] = [];
@@ -1686,9 +1686,9 @@ describe("image subject tools", () => {
         expect(result.isError).not.toBe(true);
         return resultJson(result) as { job_id: string; producer_cell_id: string };
       };
-      const google = await edit();
-      await expect(waitForJob(google.job_id, testBudget(30_000)))
-        .rejects.toThrow('GOOGLE_API_KEY is a placeholder ("test-key")');
+      const kie = await edit();
+      await expect(waitForJob(kie.job_id, testBudget(30_000)))
+        .rejects.toThrow('KIE_API_KEY is a placeholder ("test-key")');
       const fal = await edit("fal-ai/nano-banana-2/edit");
       await expect(waitForJob(fal.job_id, testBudget(30_000)))
         .rejects.toThrow('FAL_API_KEY is a placeholder ("test-key")');
@@ -1696,20 +1696,20 @@ describe("image subject tools", () => {
       const rerun = async () => {
         const notebook = engine.notebooks.read(source.notebookId);
         if (!notebook.ok) throw new Error(notebook.error.message);
-        const producer = notebook.value.cells.find((cell) => cell.id === google.producer_cell_id)!;
+        const producer = notebook.value.cells.find((cell) => cell.id === kie.producer_cell_id)!;
         const run = await runNotebookCell(engine, bookId, source.notebookId, notebook.value, producer,
           { confirmPaid: true, runId: uuidv7() });
         return waitForJob(`notebook-image-edit-${run.outputArtifactId}`, testBudget(30_000));
       };
-      await expect(rerun()).rejects.toThrow('GOOGLE_API_KEY is a placeholder ("test-key")');
-      delete process.env.GOOGLE_API_KEY;
-      await expect(rerun()).rejects.toThrow("GOOGLE_API_KEY environment variable is not set");
+      await expect(rerun()).rejects.toThrow('KIE_API_KEY is a placeholder ("test-key")');
+      delete process.env.KIE_API_KEY;
+      await expect(rerun()).rejects.toThrow("KIE_API_KEY environment variable is not set");
 
       expect(requestedUrls).toEqual([]);
     } finally {
       globalThis.fetch = guardedFetch;
-      if (originalGoogleKey) process.env.GOOGLE_API_KEY = originalGoogleKey;
-      else delete process.env.GOOGLE_API_KEY;
+      if (originalKieKey) process.env.KIE_API_KEY = originalKieKey;
+      else delete process.env.KIE_API_KEY;
       if (originalFalKey) process.env.FAL_API_KEY = originalFalKey;
       else delete process.env.FAL_API_KEY;
     }
@@ -2066,8 +2066,8 @@ describe("image subject tools", () => {
 
   it.each(["edit", "remove"] as const)("enqueues a drawn-region %s without analysis or a replacement image", async (operation) => {
     await pauseBookQueueForTests(bookId);
-    const originalKey = process.env.GOOGLE_API_KEY;
-    process.env.GOOGLE_API_KEY = "test-key";
+    const originalKey = process.env.KIE_API_KEY;
+    process.env.KIE_API_KEY = "test-key";
     try {
       const source = copySource();
       await writeImageSubjectMapRecord(engine, {
@@ -2111,7 +2111,7 @@ describe("image subject tools", () => {
       if (!notebook.ok) throw new Error(notebook.error.message);
       const producer = notebook.value.cells.find((cell) => cell.id === parsed.producer_cell_id);
       expect(producer).toMatchObject({
-        provider: "google",
+        provider: "kie",
         model: DEFAULT_IMAGE_EDIT_MODEL_ID,
         inputs: { editRegions: regions, generationMode: `region-${operation}` },
       });
@@ -2127,8 +2127,8 @@ describe("image subject tools", () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(engine.jobs.queue.get(job!.id)?.state).toBe("queued");
     } finally {
-      if (originalKey) process.env.GOOGLE_API_KEY = originalKey;
-      else delete process.env.GOOGLE_API_KEY;
+      if (originalKey) process.env.KIE_API_KEY = originalKey;
+      else delete process.env.KIE_API_KEY;
     }
   });
 
@@ -2155,8 +2155,8 @@ describe("image subject tools", () => {
 
   it("enqueues a whole-image edit without a subject map", async () => {
     await pauseBookQueueForTests(bookId);
-    const originalKey = process.env.GOOGLE_API_KEY;
-    process.env.GOOGLE_API_KEY = "test-key";
+    const originalKey = process.env.KIE_API_KEY;
+    process.env.KIE_API_KEY = "test-key";
     try {
       const source = copySource();
       await writeImageSubjectMapRecord(engine, {
@@ -2223,8 +2223,8 @@ describe("image subject tools", () => {
       expect(stale.isError).toBe(true);
       expect((stale.content as TextContent)[0]!.text).toContain("stale");
     } finally {
-      if (originalKey) process.env.GOOGLE_API_KEY = originalKey;
-      else delete process.env.GOOGLE_API_KEY;
+      if (originalKey) process.env.KIE_API_KEY = originalKey;
+      else delete process.env.KIE_API_KEY;
     }
   });
 
@@ -2289,12 +2289,12 @@ describe("image subject tools", () => {
         label: "Fibo 2 Edit", provider: "fal", available: false, max_input_images: 4,
       });
       expect(catalog.models[0]).toMatchObject({
-        id: "google:gemini-nano-banana-3",
+        id: "nano-banana-3",
         label: "Nano Banana 3 Edit",
-        provider: "google",
+        provider: "kie",
         available: true,
       });
-      expect(catalog.default_model).toBe("google:gemini-nano-banana-3");
+      expect(catalog.default_model).toBe("nano-banana-3");
       expect(catalog.last_used_model).toBeNull();
       expect(catalog.models.filter((model) => model.family.id === "image:nano-banana-2-1")).toEqual([
         expect.objectContaining({ id: "nano-banana-2-1", provider: "kie", available: true }),
@@ -2313,11 +2313,11 @@ describe("image subject tools", () => {
         frontier: [],
       });
       expect(catalog.models.filter((model) => model.family.id === "image:nano-banana-3").map((model) => [model.id, model.provider, model.frontier])).toEqual([
-        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["nano-banana-3", "kie", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["google/nano-banana-3/edit", "fal", [expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["wavespeed:google/nano-banana-3/edit", "wavespeed", [expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
       ]);
       expect(catalog.models.find((model) => model.id === "gpt-image-2-6/sunburst-image-to-image")).toMatchObject({
         family: { id: "image:gpt-image-2-6-sunburst" },

@@ -215,7 +215,7 @@ describe('field slots in notebooks', () => {
     const mask = await media('image', 1)
     const voice = await media('audio', 2)
     const edit = await json<NotebookCell>('create_notebook_cell', {
-      cell: { type: 'generate_image', slot: { row: 1, column: 0 }, provider: 'google', model: LIGHTNING_SCENE_MODEL, operation: 'text_to_image', tool: 'generate_image', prompt: 'Swap the sky' },
+      cell: { type: 'generate_image', slot: { row: 1, column: 0 }, provider: 'kie', model: LIGHTNING_SCENE_MODEL, operation: 'text_to_image', tool: 'generate_image', prompt: 'Swap the sky' },
     })
     const maskInput = { source_cell_id: mask, target_input: 'slot:mask_url' }
     const savedModel = await call('set_notebook_cell_inputs', { cell_id: edit.id, inputs: [maskInput] })
@@ -241,7 +241,7 @@ describe('field slots in notebooks', () => {
     const document = engine.notebooks.read(notebookId)
     if (!document.ok) throw new Error(document.error.message)
     const cell = document.value.cells.find((candidate) => candidate.id === edit.id)!
-    expect(cell).toMatchObject({ provider: 'google', model: LIGHTNING_SCENE_MODEL, operation: 'text_to_image', tool: 'generate_image' })
+    expect(cell).toMatchObject({ provider: 'kie', model: LIGHTNING_SCENE_MODEL, operation: 'text_to_image', tool: 'generate_image' })
     expect(document.value.edges.filter((edge) => edge.target === edit.id).map((edge) => `${edge.source}:${edge.targetInput}`).sort()).toEqual([
       `${mask}:slot:mask_url`,
       `${photo}:image`,

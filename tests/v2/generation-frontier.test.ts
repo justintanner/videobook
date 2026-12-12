@@ -10,7 +10,7 @@ import { GenerationBody } from '../../src/components/videobook/confirm/bodies/Ge
 const actions = asNotebookGenerationActions({ actions: listNotebookActions() })
   .filter(action => action.cellTypes.includes('generate_image'))
   .map(action => ({ ...action, available: true }))
-const nano = actions.find(action => action.model === 'google:gemini-nano-banana-3')!
+const nano = actions.find(action => action.model === 'kie:nano-banana-3')!
 const sunburst = actions.find(action => action.model === 'kie:gpt-image-2-5-sunburst-text-to-image')!
 const flare = actions.find(action => action.model === 'kie:gpt-image-2-5-flare-text-to-image')!
 const sunburst26 = actions.find(action => action.model === 'fal:openai/gpt-image-2.6/sunburst/text-to-image')!

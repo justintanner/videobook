@@ -8,13 +8,21 @@ import {
   GoogleThinkingLevelSchema,
 } from "@apicity/google/zod";
 import { z, type ZodObject, type ZodRawShape, type ZodType } from "zod";
-import {
-  LIGHTNING_SCENE_OPTIONS,
-  LIGHTNING_SCENE_RESOLUTION,
-  LIGHTNING_SCENE_THINKING_LEVEL,
-  LIGHTNING_VIDEO_OPTIONS,
-} from "../lightning-defaults.js";
 import type { ModeSpec, ModelEntry, WireSpec } from "./types.js";
+
+const GOOGLE_NANO_BANANA_3_RESOLUTION = "8K";
+const GOOGLE_NANO_BANANA_3_THINKING_LEVEL = "HIGH";
+const GOOGLE_NANO_BANANA_3_DEFAULTS = {
+  aspect_ratio: "9:16",
+  image_size: GOOGLE_NANO_BANANA_3_RESOLUTION,
+  output_format: "png",
+  thinking_level: GOOGLE_NANO_BANANA_3_THINKING_LEVEL,
+} as const;
+const GOOGLE_OMNI_12_DEFAULTS = {
+  aspect_ratio: "9:16",
+  resolution: "4k",
+  duration: 15,
+} as const;
 
 type AnyObject = ZodObject<ZodRawShape>;
 type Value = Record<string, unknown>;
@@ -49,8 +57,8 @@ const NANO_BANANA_21_INPUT = nanoBananaInput(
   GoogleThinkingLevelSchema.optional().describe("Model thinking effort"),
 );
 const NANO_BANANA_3_INPUT = nanoBananaInput(
-  GoogleImageSizeSchema.default(LIGHTNING_SCENE_RESOLUTION).describe("Output image size; 8K is Nano Banana 3 only"),
-  GoogleThinkingLevelSchema.default(LIGHTNING_SCENE_THINKING_LEVEL).describe("Model thinking effort"),
+  GoogleImageSizeSchema.default(GOOGLE_NANO_BANANA_3_RESOLUTION).describe("Output image size; 8K is Nano Banana 3 only"),
+  GoogleThinkingLevelSchema.default(GOOGLE_NANO_BANANA_3_THINKING_LEVEL).describe("Model thinking effort"),
 );
 
 function nanoBananaRequest(value: Value): Value {
@@ -129,7 +137,7 @@ const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
       family: "Nano Banana 3",
       guide: "nano_banana",
       dialect: "natural",
-      defaults: { ...LIGHTNING_SCENE_OPTIONS },
+      defaults: { ...GOOGLE_NANO_BANANA_3_DEFAULTS },
       pinnedDefaults: ["aspect_ratio", "image_size", "output_format", "thinking_level"],
     },
     input: NANO_BANANA_3_INPUT,
@@ -159,7 +167,7 @@ const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
       family: "Gemini Omni 1.2 Flash",
       dialect: "natural",
       modes: OMNI_MODES,
-      defaults: { ...LIGHTNING_VIDEO_OPTIONS },
+      defaults: { ...GOOGLE_OMNI_12_DEFAULTS },
       pinnedDefaults: ["aspect_ratio", "resolution", "duration"],
     },
     input: omniInput(15),

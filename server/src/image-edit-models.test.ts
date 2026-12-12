@@ -200,15 +200,19 @@ describe("image edit model catalog", () => {
     }
   });
 
-  it("uses Nano Banana 3 on Google Vertex as the default, keeps Kie Nano Banana 3 and 2.1, and keeps ids unique", () => {
-    expect(DEFAULT_IMAGE_EDIT_MODEL_ID).toBe("google:gemini-nano-banana-3");
+  it("uses Nano Banana 3 on Kie as the default, keeps Google Vertex Nano Banana 3 and 2.1, and keeps ids unique", () => {
+    expect(DEFAULT_IMAGE_EDIT_MODEL_ID).toBe("nano-banana-3");
     expect(findImageEditModel(DEFAULT_IMAGE_EDIT_MODEL_ID)).toMatchObject({
+      catalogModel: "kie:nano-banana-3",
+      label: "Nano Banana 3 Edit",
+      provider: "kie",
+    });
+    expect(IMAGE_EDIT_MODELS[0]?.id).toBe(DEFAULT_IMAGE_EDIT_MODEL_ID);
+    expect(findImageEditModel("google:gemini-nano-banana-3")).toMatchObject({
       catalogModel: "google:gemini-nano-banana-3",
       label: "Nano Banana 3 Edit",
       provider: "google",
     });
-    expect(IMAGE_EDIT_MODELS[0]?.id).toBe(DEFAULT_IMAGE_EDIT_MODEL_ID);
-    expect(IMAGE_EDIT_MODELS[1]?.catalogModel).toBe("kie:nano-banana-3");
     expect(findImageEditModel("nano-banana-2-1")).toMatchObject({
       catalogModel: "kie:nano-banana-2-1",
       label: "Nano Banana 2.1 Edit",
@@ -243,7 +247,7 @@ describe("image edit model catalog", () => {
     }
     for (const [family, list] of providers) expect(new Set(list).size, family).toBe(list.length);
     expect(Object.fromEntries([...providers].filter(([, list]) => list.length > 1))).toEqual({
-      "image:nano-banana-3": ["google", "kie", "fal", "wavespeed", "nunchux"],
+      "image:nano-banana-3": ["kie", "fal", "wavespeed", "nunchux", "google"],
       "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google"],
       "image:gpt-image-2-6-sunburst": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-6-flare": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],

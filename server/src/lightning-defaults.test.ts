@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { resolveModel } from "./media/descriptor.js";
+import { buildWireRequest } from "./media/request.js";
 import {
   finishingIdentityKey,
   freshPostLanguage,
   freshPostTags,
   LIGHTNING_SCENE_MODEL,
+  LIGHTNING_SCENE_OPTIONS,
   LIGHTNING_VIDEO_MODEL,
+  LIGHTNING_VIDEO_OPTIONS,
   LIGHTNING_WATERMARK_PROFILE,
   preservedPrompt,
   submittedGenerationPrompt,
@@ -20,9 +23,15 @@ describe("lightning defaults", () => {
     return Object.fromEntries(resolveModel(model).options.map((option) => [option.name, option.defaultValue]));
   }
 
-  it("defaults the Gemini Omni 1.2 Flash catalog model to the lightning video profile and keeps Kie Seedance 2.5 defaults", () => {
-    expect(LIGHTNING_VIDEO_MODEL).toBe("google:gemini-omni-1.2-flash");
+  it("defaults the Kie Gemini Omni 1.2 Flash catalog model to the lightning video profile and keeps Google Vertex and Seedance defaults", () => {
+    expect(LIGHTNING_VIDEO_MODEL).toBe("kie:google/gemini-omni-flash-1-2");
+    expect(defaults(LIGHTNING_VIDEO_MODEL)).toMatchObject(LIGHTNING_VIDEO_OPTIONS);
     expect(defaults(LIGHTNING_VIDEO_MODEL)).toMatchObject({
+      aspect_ratio: "9:16",
+      resolution: "1080p",
+      duration: 12,
+    });
+    expect(defaults("google:gemini-omni-1.2-flash")).toMatchObject({
       aspect_ratio: "9:16",
       resolution: "4k",
       duration: 15,
@@ -36,9 +45,53 @@ describe("lightning defaults", () => {
     });
   });
 
-  it("defaults the Google Nano Banana 3 catalog model to the lightning scene profile and keeps Kie and 2.1 defaults", () => {
-    expect(LIGHTNING_SCENE_MODEL).toBe("google:gemini-nano-banana-3");
+  it("pins Kie Gemini Omni 1.2 Flash resolution to 1080p across t2v, i2v, r2v, and v2v modes", () => {
+    const model = resolveModel(LIGHTNING_VIDEO_MODEL);
+    expect(model.entry.pinnedDefaults).toEqual(["resolution"]);
+    const t2v = buildWireRequest(model, { prompt: "a fox runs", mode: "t2v" });
+    const i2v = buildWireRequest(model, {
+      prompt: "animate the frame",
+      mode: "i2v",
+      refUrls: { first_frame: ["https://example.test/start.png"] },
+    });
+    const r2v = buildWireRequest(model, {
+      prompt: "keep the subject",
+      mode: "r2v",
+      refUrls: { image: ["https://example.test/ref.png"] },
+    });
+    const v2v = buildWireRequest(model, {
+      prompt: "make it snow",
+      mode: "v2v",
+      refUrls: { video: ["https://example.test/source.mp4"] },
+    });
+    expect(t2v.ok && t2v.request).toMatchObject({
+      model: "google/gemini-omni-flash-1-2",
+      input: { aspect_ratio: "9:16", duration: 12, resolution: "1080p" },
+    });
+    expect(i2v.ok && i2v.request).toMatchObject({
+      model: "google/gemini-omni-flash-1-2",
+      input: { aspect_ratio: "9:16", duration: 10, resolution: "1080p" },
+    });
+    expect(r2v.ok && r2v.request).toMatchObject({
+      model: "google/gemini-omni-flash-1-2",
+      input: { aspect_ratio: "9:16", duration: 12, resolution: "1080p" },
+    });
+    expect(v2v.ok && v2v.request).toMatchObject({
+      model: "google/gemini-omni-flash-1-2",
+      input: { aspect_ratio: "auto", resolution: "1080p" },
+    });
+    expect(v2v.ok ? (v2v.request.input as Record<string, unknown>) : {}).not.toHaveProperty("duration");
+  });
+
+  it("defaults the Kie Nano Banana 3 catalog model to the lightning scene profile and keeps Google Vertex and 2.1 defaults", () => {
+    expect(LIGHTNING_SCENE_MODEL).toBe("kie:nano-banana-3");
+    expect(defaults(LIGHTNING_SCENE_MODEL)).toMatchObject(LIGHTNING_SCENE_OPTIONS);
     expect(defaults(LIGHTNING_SCENE_MODEL)).toEqual({
+      aspect_ratio: "9:16",
+      resolution: "2K",
+      background: "auto",
+    });
+    expect(defaults("google:gemini-nano-banana-3")).toEqual({
       aspect_ratio: "9:16",
       image_size: "8K",
       output_format: "png",
@@ -49,11 +102,6 @@ describe("lightning defaults", () => {
       image_size: "2K",
       output_format: "png",
       thinking_level: undefined,
-    });
-    expect(defaults("kie:nano-banana-3")).toEqual({
-      aspect_ratio: "9:16",
-      resolution: "2K",
-      background: "auto",
     });
     expect(defaults("kie:nano-banana-2-1")).toEqual({
       aspect_ratio: "9:16",

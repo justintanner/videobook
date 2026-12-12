@@ -43,11 +43,11 @@ const STANDARD_IMAGE_EDIT_CAPABILITIES = {
 } as const;
 
 const EDIT_MODELS: ReadonlyArray<{ catalogModel: string; label: string }> = [
-  { catalogModel: DEFAULT_IMAGE_EDIT_MODEL_ID, label: "Nano Banana 3 Edit" },
-  { catalogModel: "kie:nano-banana-3", label: "Nano Banana 3 Edit" },
+  { catalogModel: `kie:${DEFAULT_IMAGE_EDIT_MODEL_ID}`, label: "Nano Banana 3 Edit" },
   { catalogModel: "fal:google/nano-banana-3/edit", label: "Nano Banana 3 Edit" },
   { catalogModel: "wavespeed:google/nano-banana-3/edit", label: "Nano Banana 3 Edit" },
   { catalogModel: "nunchux:gemini-nano-banana-3", label: "Nano Banana 3 Edit" },
+  { catalogModel: "google:gemini-nano-banana-3", label: "Nano Banana 3 Edit" },
   { catalogModel: "kie:nano-banana-2-1", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "fal:google/nano-banana-2.1/edit", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "wavespeed:google/nano-banana-2.1/edit", label: "Nano Banana 2.1 Edit" },

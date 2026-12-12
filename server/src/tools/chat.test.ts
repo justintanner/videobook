@@ -475,8 +475,8 @@ describe("applyGenerationRoutingDefaults", () => {
       expect(result).toEqual({ prompt: "a red fox", model: CHAT_DEFAULT_MODELS[tool] });
     }
     expect(CHAT_DEFAULT_MODELS).toEqual({
-      generate_image: "google:gemini-nano-banana-3",
-      generate_video: "google:gemini-omni-1.2-flash",
+      generate_image: "kie:nano-banana-3",
+      generate_video: "kie:google/gemini-omni-flash-1-2",
       generate_audio: "elevenlabs:text-to-speech",
     });
   });

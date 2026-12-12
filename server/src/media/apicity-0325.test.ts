@@ -114,11 +114,11 @@ describe("apicity 0.32.5", () => {
 
   it("adds Nano Banana 3 to the image editor on all five providers", () => {
     expect(IMAGE_EDIT_MODELS.filter((model) => model.label === "Nano Banana 3 Edit").map((model) => model.catalogModel)).toEqual([
-      "google:gemini-nano-banana-3",
       "kie:nano-banana-3",
       "fal:google/nano-banana-3/edit",
       "wavespeed:google/nano-banana-3/edit",
       "nunchux:gemini-nano-banana-3",
+      "google:gemini-nano-banana-3",
     ]);
     expect(IMAGE_EDIT_MODELS.find((model) => model.catalogModel === "kie:nano-banana-3")).toMatchObject({ id: "nano-banana-3", maxInputImages: 14 });
   });

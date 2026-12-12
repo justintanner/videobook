@@ -192,8 +192,8 @@ describe('v2 notebook domain tools', () => {
       output_cell?: { id: string }
     }
     expect(image).toMatchObject({
-      provider: 'google',
-      model: 'google:gemini-nano-banana-3',
+      provider: 'kie',
+      model: 'kie:nano-banana-3',
       operation: 'text_to_image',
       tool: 'generate_image',
     })

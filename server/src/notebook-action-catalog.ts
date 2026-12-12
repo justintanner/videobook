@@ -479,7 +479,10 @@ function actionsForCell(
   return all.filter((action) => {
     if (action.kind !== "generation") return true;
     if (!action.capabilities.dualFrame) return !hasFrames || action.model === cell.model;
-    return hasFrames || action.model === DEFAULT_ANIMATION_MODEL || action.model === cell.model;
+    return hasFrames
+      || action.model === DEFAULT_VIDEO_MODEL
+      || action.model === DEFAULT_ANIMATION_MODEL
+      || action.model === cell.model;
   });
 }
 
