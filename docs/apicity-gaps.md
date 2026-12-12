@@ -2168,3 +2168,134 @@ model gets no Kie status page. Offline checks:
 `server/src/media/generate-media.test.ts`,
 `server/src/tools/poll-pending-provider-tasks.test.ts` and
 `server/src/tools/provider-task-status.test.ts`.
+
+## 69. Api City 0.33.0: 13 frontier types, Kie Nano Banana 3 inputs (2026-12-12)
+
+Every `@apicity/*` floor is raised to `^0.33.0` in `package.json` and
+`server/package.json` (`vb-h3j89`); only the `@apicity/*` packages move in
+`package-lock.json`. `@apicity/alibaba` and `@apicity/google` now depend on
+`ws`, which the lock already held at 8.23.1 for `@apicity/openai` and
+`@apicity/xai`.
+
+### Frontier types and scores
+
+`@apicity/cost` widens `FrontierType` to 13 boards and makes
+`FrontierEntry.elo` and `FrontierRow.elo` optional: only Elo boards set them,
+and every row carries `score` with its board's `metric`. Videobook ranks
+models on the six image and video boards only. `IMAGE_VIDEO_FRONTIER_TYPES` in
+`server/src/media/frontier.ts` names them, and the ranking table, the
+`ModelFrontierRanking.type` union, the coverage check in `frontier.test.ts`,
+the family check in `model-family.test.ts` and the boards section of
+`docs/generation-models.md` (`renderGenerationModels` in
+`server/src/command-reference.ts`) read only those. All six score by Elo, so
+`ModelFrontierRanking.elo` stays a number and the pickers keep printing
+`Elo N`; a row without `elo` is skipped. The seven new boards (`stt`,
+`stt-streaming`, `tts`, `tts-clone`, `s2s`, `music-vocal`,
+`music-instrumental`) are skipped on purpose: four catalog audio models hold a
+`tts` row and fal Eleven Music v2.5 a `music-vocal` row, and none of them gets
+a ranking. The client's own list (`frontierTypes` in
+`src/videobook/generation-frontier.ts`) already held the same six.
+
+On the skipped `tts` board, Gemini 3.8 Flash TTS on fal
+(`audio:google-gemini-3-8-flash-tts`) and on Kie (`audio:gemini-3-8-flash-tts`)
+fall into two model families. Image and video board entries keep one family
+per leaderboard row; audio families were not checked against a board before.
+
+### Kie Nano Banana 3
+
+`kie:nano-banana-3` gains three request fields from the Kie schema
+(`NanoBanana3RequestSchema`):
+
+| Field | Videobook input | Rule |
+| --- | --- | --- |
+| `video_url` | a video slot, 0-1 (`@video1`) | public YouTube link or MP4/MOV/WebM up to 100 MB / 10 min; combines with images |
+| `mask_url` | a Mask field slot, 0-1 | needs 1-13 images, `aspect_ratio: "auto"` and `background: "auto"`, and no video |
+| `output_format` | Output format setting | `auto` (default), `png`, `jpeg`, `jpg`, `webp` |
+
+A default request now carries `output_format: "auto"` next to `9:16`, `2K` and
+`background: "auto"`; with a video it adds `video_url`. A mask with the pinned
+`9:16` default is refused before any call with Api City's message
+`Aspect ratio: aspect_ratio must be auto when mask_url is set`; choosing
+aspect ratio `auto` makes it valid. The per-image estimate does not move:
+$0.02 / $0.03 / $0.045 / $0.09 at `1K` / `2K` / `4K` / `8K`, with no surcharge
+for a video, a mask or an output format. The nightly remake keyframe
+(`server/src/trending/remake.ts`, two images, `9:16`, `2K`) sends the same
+request plus `output_format: "auto"` and still quotes $0.03. The image editor
+asks every edit model that offers `png` for PNG (`optionsFor` in
+`server/src/jobs/_image-edit-adapter.ts`), so Kie Nano Banana 3 edits now send
+`output_format: "png"`.
+
+### WaveSpeed Nano Banana 3 Edit mask: not adopted
+
+The WaveSpeed Nano Banana 3 Edit schema gains `mask_image`, which forbids
+`aspect_ratio` in the same request. Videobook always sends an aspect ratio
+there (the preferred `9:16`; "Use default" falls back to it), so a mask could
+never be sent. `wavespeed:google/nano-banana-3/edit` keeps its 0.32.5 input
+(`withoutMaskImage` in `server/src/media/wavespeed.ts`); the request is still
+checked against the full WaveSpeed schema.
+
+### Moved estimates
+
+| Model | Request | Old | New |
+| --- | --- | --- | --- |
+| `fal:minimax/h3-max-turbo/reference-to-video` | 12 s at `1080P` (default) | $1.92 | $0.96 |
+| `fal:minimax/h3-max-turbo/reference-to-video` | per second at `480P` / `768P` | $0.05 / $0.08 | $0.025 / $0.04 |
+| ElevenLabs `scribe_v2` (every transcription, the remake preflight pass) | one hour | $0.22 | $0.20 |
+
+No other catalog default quote moved (every entry and mode compared with the
+0.32.5 `@apicity/cost`). ElevenLabs `scribe_v2_realtime` and forced alignment
+also moved; Videobook calls neither.
+
+### Request defaults on fal audio models
+
+fal ElevenLabs Music v2.5, Eleven v4, Eleven v4 Turbo, Gemini 3.8 Flash TTS and
+Gemini 3.8 Flash Lite TTS gain `enable_safety_checker` (default `true`), so
+their requests now send it.
+
+### Frontier boards
+
+All six boards are captured 2026-12-11. On `t2i`, GPT Image 2.5 Flare rises to
+#4 and Nano Banana 3 drops to #5. MAGI-2 (WaveSpeed) takes `i2v` #1, `r2v` #3
+and `t2v` #7; Seedance 2.5 drops to `i2v` #2 and `r2v` #5; Gemini Omni 1.2
+Flash drops to `t2v` #9 and FLUX 3 Max text-to-video to `t2v` #8; MachGen
+Hyperflow H3 rises to `r2v` #4; HeyGen Video 1 rises to `i2v` #9 and returns
+at `t2v` #10 and `r2v` #7; MiniMax H3 Max and H3 Max Turbo on fal leave `t2v`
+and `r2v`. The other rows keep their rank and move by a few Elo. No hidden flag
+changes.
+Agnes Video 3.0 Preview now has an endpoint, so it leaves the list of models
+with no provider endpoint.
+
+New uncatalogued board rows, recorded in `FRONTIER_CATALOG_GAPS`:
+`agnes:agnes-video-3.0-preview`, `fal:sandAi.magi2.textToVideo`,
+`fal:sandAi.magi2.referenceToVideo` and `googleflow:nano-banana-3`.
+
+### Not adopted
+
+- The Agnes provider (`@apicity/agnes`, Agnes Video 3.0 Preview text-to-video
+  and its free task query).
+- fal MAGI-2 text-to-video and reference-to-video (MAGI-2 is catalogued on
+  WaveSpeed).
+- Kie Nano Banana 3 layer decomposition's new `aspect_ratio`, `num_layers` and
+  `layer_prompts` inputs and its estimate (the endpoint is still not in the
+  catalog, §67).
+- WaveSpeed Nano Banana 3 layer decomposition, text-to-vector and upscale.
+- Every new audio endpoint: Kie Suno V6 music and ElevenLabs Eleven v4 /
+  v4 Turbo; WaveSpeed Eleven v4 / v4 Turbo, Scribe v3, HeyGen Voice and Mureka
+  V9.5 background music; fal Qwen-Audio-3.1-TTS Plus; Alibaba
+  `qwen-audio-3.1-tts-plus`, voice enrollment and `fun-asr-realtime`; Google
+  `gemini-transcribe-live-1`; xAI `grok-voice-3.0` sessions and the wider STT
+  schema; ElevenLabs `scribe_v3` and `eleven_v4_turbo` mapping; fal Mureka and
+  audio schema widenings beyond the safety checker above.
+- The seven audio and music frontier boards.
+
+Offline checks: `server/src/media/apicity-0330.test.ts` (the six Elo boards and
+the skipped audio boards, the rank moves, the new gaps and the unwired
+additions, the Kie Nano Banana 3 request shapes, refusals and prices, the
+remake keyframe, the WaveSpeed mask left out, the H3 Max Turbo card, the Scribe
+rate and the fal safety checker default), the updated 0.18.1-0.32.5 media
+suites, `server/src/tools/image-subjects.test.ts` (the PNG edit request and the
+edit catalog ranks), `server/src/tools/book-usage.test.ts`,
+`server/src/tools/transcribe.test.ts` and `tests/v2/trending-retention.test.ts`
+(Scribe at $0.20 an hour), `tests/v2/generation-frontier.test.ts`,
+`tests/v2/generation-field-slots.test.ts`, and the regenerated
+generation-input goldens and command docs. No provider was called.

@@ -301,7 +301,7 @@ describe("Nunchux catalog", () => {
 
   it("ranks each Nunchux model on the boards it holds and previews its method", () => {
     const boards = (apiId: string) => modelFrontierRankings(`nunchux:${apiId}`).map((ranking) => [ranking.type, ranking.rank]);
-    expect(boards("gemini-nano-banana-3")).toEqual([["t2i", 4], ["i2i", 5]]);
+    expect(boards("gemini-nano-banana-3")).toEqual([["t2i", 5], ["i2i", 5]]);
     expect(boards("gemini-nano-banana-2.1")).toEqual([]);
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 2], ["i2i", 3]]);

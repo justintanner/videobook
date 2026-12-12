@@ -274,7 +274,7 @@ describe("transcribe tool", () => {
         provider: "elevenlabs", basis: "estimated", unit: "seconds", status: "completed", operation: "transcribe", warnings: [],
       });
       expect(usage?.units).toBeCloseTo(seconds, 3);
-      expect(usage?.costUsd).toBeCloseTo(seconds * 0.22 / 3600, 6);
+      expect(usage?.costUsd).toBeCloseTo(seconds * 0.20 / 3600, 6);
 
       const again = await client.callTool({ name: "transcribe", arguments: settings });
       expect(JSON.parse((again.content as TextContent)[0].text)).toMatchObject({ status: "cached", job_id: null });

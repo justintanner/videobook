@@ -90,6 +90,7 @@ describe("lightning defaults", () => {
       aspect_ratio: "9:16",
       resolution: "2K",
       background: "auto",
+      output_format: "auto",
     });
     expect(defaults("google:gemini-nano-banana-3")).toEqual({
       aspect_ratio: "9:16",

@@ -88,6 +88,14 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.blackForestLabs.flux3p1Image.textToImage": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
   "api.v3.blackForestLabs.flux3p1Image.edit": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
   "api.v3.bytedance.seedreamV5p5.layerDecomposition": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
+  "api.v3.google.nanoBanana3.layerDecomposition": "Not adopted in Api City 0.33.0: returns a layer set (docs/apicity-gaps.md section 69)",
+  "api.v3.google.nanoBanana3.textToVector": "Not adopted in Api City 0.33.0: returns vector output (docs/apicity-gaps.md section 69)",
+  "api.v3.google.nanoBanana3.upscale": "Not adopted in Api City 0.33.0: a new upscale model (docs/apicity-gaps.md section 69)",
+  "api.v3.elevenlabs.elevenV4": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
+  "api.v3.elevenlabs.elevenV4Turbo": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
+  "api.v3.elevenlabs.scribeV3": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
+  "api.v3.heygen.voice": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
+  "api.v3.murekaAi.murekaV9p5.generateBgm": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
 };
 
 describe("WaveSpeed catalog", () => {

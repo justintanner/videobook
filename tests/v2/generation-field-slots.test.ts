@@ -8,7 +8,7 @@ import { scopedBookEngine, withBookContext } from '../../server/src/book-context
 import { MODEL_ENTRIES } from '../../server/src/media/catalog.js'
 import { resolveEntry, resolveModel } from '../../server/src/media/descriptor.js'
 import { previewGeneration } from '../../server/src/media/preview.js'
-import { LIGHTNING_SCENE_MODEL, LIGHTNING_VIDEO_MODEL } from '../../server/src/lightning-defaults.js'
+import { LIGHTNING_VIDEO_MODEL } from '../../server/src/lightning-defaults.js'
 import { controlsForModel } from '../../server/src/notebook-generation-controls.js'
 import { notebookGenerationInputContract } from '../../server/src/notebook-generation-contract.js'
 import { mediaGenerationArgs } from '../../server/src/jobs/run-notebook.js'
@@ -39,6 +39,7 @@ const INVENTORY = [
   'kie:gpt-image-2-6/flare-image-to-image slot:mask_url image 1',
   'kie:gpt-image-2-6/sunburst-image-to-image slot:markup image 1',
   'kie:gpt-image-2-6/sunburst-image-to-image slot:mask_url image 1',
+  'kie:nano-banana-3 slot:mask_url image 1',
   'kie:omnihuman-1-5 slot:mask_url image 5',
   'kie:qwen2-1/image-to-image slot:mask_url image 1',
   'nunchux:gpt-image-2 slot:mask_url image 1',
@@ -214,13 +215,14 @@ describe('field slots in notebooks', () => {
     const photo = await media('image', 0)
     const mask = await media('image', 1)
     const voice = await media('audio', 2)
+    const maskless = 'kie:nano-banana-2-1'
     const edit = await json<NotebookCell>('create_notebook_cell', {
-      cell: { type: 'generate_image', slot: { row: 1, column: 0 }, provider: 'kie', model: LIGHTNING_SCENE_MODEL, operation: 'text_to_image', tool: 'generate_image', prompt: 'Swap the sky' },
+      cell: { type: 'generate_image', slot: { row: 1, column: 0 }, provider: 'kie', model: maskless, operation: 'text_to_image', tool: 'generate_image', prompt: 'Swap the sky' },
     })
     const maskInput = { source_cell_id: mask, target_input: 'slot:mask_url' }
     const savedModel = await call('set_notebook_cell_inputs', { cell_id: edit.id, inputs: [maskInput] })
     expect(savedModel.content[0]!.text).toContain('has no mask_url input')
-    const sameModel = await call('set_notebook_cell_inputs', { cell_id: edit.id, model: LIGHTNING_SCENE_MODEL, inputs: [maskInput] })
+    const sameModel = await call('set_notebook_cell_inputs', { cell_id: edit.id, model: maskless, inputs: [maskInput] })
     expect(sameModel.content[0]!.text).toContain('has no mask_url input')
     const unknown = await call('set_notebook_cell_inputs', { cell_id: edit.id, model: 'not-a-real-model', inputs: [maskInput] })
     expect(unknown.content[0]!.text).toBe('Model not-a-real-model is not available for generate_image cells; pick a model from list_generation_models')
@@ -241,7 +243,7 @@ describe('field slots in notebooks', () => {
     const document = engine.notebooks.read(notebookId)
     if (!document.ok) throw new Error(document.error.message)
     const cell = document.value.cells.find((candidate) => candidate.id === edit.id)!
-    expect(cell).toMatchObject({ provider: 'kie', model: LIGHTNING_SCENE_MODEL, operation: 'text_to_image', tool: 'generate_image' })
+    expect(cell).toMatchObject({ provider: 'kie', model: maskless, operation: 'text_to_image', tool: 'generate_image' })
     expect(document.value.edges.filter((edge) => edge.target === edit.id).map((edge) => `${edge.source}:${edge.targetInput}`).sort()).toEqual([
       `${mask}:slot:mask_url`,
       `${photo}:image`,

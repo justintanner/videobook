@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FRONTIER_TYPES, frontier, formatFrontierPrice } from "@apicity/cost";
+import { frontier, formatFrontierPrice } from "@apicity/cost";
 import { MODEL_ENTRIES } from "./catalog.js";
-import { frontierCatalogId, modelFrontierRankings } from "./frontier.js";
+import { IMAGE_VIDEO_FRONTIER_TYPES, frontierCatalogId, modelFrontierRankings } from "./frontier.js";
 import { FRONTIER_CATALOG_GAPS } from "./frontier-gaps.js";
 import { listModels, modelListing } from "./listing.js";
 import { providerEnvKey } from "./adapters/index.js";
 
-const rows = FRONTIER_TYPES.flatMap(({ type }) => frontier(type));
+const rows = IMAGE_VIDEO_FRONTIER_TYPES.flatMap((type) => frontier(type));
 
 describe("frontier catalog coverage", () => {
   it("maps every endpoint exactly or records an explicit gap", () => {
@@ -33,7 +33,7 @@ describe("frontier catalog coverage", () => {
       expect.objectContaining({ type: "i2i", rank: 4 }),
     ]);
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
-    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 5], ["v2v", 4], ["r2v", 5]]);
+    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 5], ["v2v", 4], ["r2v", 4]]);
     expect(boards("machgen:MiniMax-H3-Turbo/pika_h3_flex")).toEqual([["v2v", 9]]);
     expect(boards("machgen:MiniMax-H3-Turbo")).toEqual([]);
     expect(modelFrontierRankings("machgen:GPT-Image-2")).toEqual([expect.objectContaining({ type: "t2i", rank: 7 })]);

@@ -43,7 +43,7 @@ describe("Nano Banana 3 as the default image model", () => {
       expect(kie3).toEqual({
         usd: 0.03,
         warnings: [],
-        request: { model: "nano-banana-3", input: { prompt, ...inputs, aspect_ratio: "9:16", resolution: "2K", background: "auto" } },
+        request: { model: "nano-banana-3", input: { prompt, ...inputs, aspect_ratio: "9:16", resolution: "2K", background: "auto", output_format: "auto" } },
       });
       expect(vertex3).toMatchObject({
         usd: 0,
@@ -77,7 +77,7 @@ describe("Nano Banana 3 as the default image model", () => {
     expect(picked.request).toMatchObject({ input: { resolution: "8K", aspect_ratio: "16:9" } });
   });
 
-  it("sends the image editor's default edit to Kie Nano Banana 3 and keeps a stored Nano Banana 2.1 edit asking for PNG", () => {
+  it("sends the image editor's default edit to Kie Nano Banana 3 and a stored Nano Banana 2.1 edit, both asking for PNG", () => {
     const input = { prompt, imageUrls: [image], width: 1080, height: 1920 };
     const stored = imageEditAdapter("nano-banana-2-1");
     const fresh = imageEditAdapter(DEFAULT_IMAGE_EDIT_MODEL_ID);
@@ -88,7 +88,7 @@ describe("Nano Banana 3 as the default image model", () => {
     });
     expect(fresh.buildRegionRequest(input)).toEqual({
       model: "nano-banana-3",
-      input: { prompt, image_input: [image], aspect_ratio: "9:16", resolution: "2K", background: "auto" },
+      input: { prompt, image_input: [image], aspect_ratio: "9:16", resolution: "2K", background: "auto", output_format: "png" },
     });
   });
 });

@@ -670,13 +670,13 @@ describe("provider usage through real HTTP and engine storage", () => {
       () => provider.v1.speechToText(request),
     );
     expect(engine.usage.recent(1)[0]).toMatchObject({ basis: "estimated", units: 4, unit: "seconds" });
-    expect(engine.usage.recent(1)[0]?.costUsd).toBeCloseTo(4 * 0.22 / 3600, 8);
+    expect(engine.usage.recent(1)[0]?.costUsd).toBeCloseTo(4 * 0.20 / 3600, 8);
     await withBookContext(
       { bookId: engine.book.get().bookId, engine, operation: "transcribe", artifactId: created.value.artifactId },
       () => withUsageCostHints({ durationSeconds: 10 }, () => provider.v1.speechToText(request)),
     );
     expect(engine.usage.recent(1)[0]).toMatchObject({ basis: "estimated", units: 10, unit: "seconds", warnings: [] });
-    expect(engine.usage.recent(1)[0]?.costUsd).toBeCloseTo(10 * 0.22 / 3600, 8);
+    expect(engine.usage.recent(1)[0]?.costUsd).toBeCloseTo(10 * 0.20 / 3600, 8);
   });
 
   it("prices binary speech by characters and excludes calls without a book", async () => {

@@ -342,8 +342,8 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
     for (const id of ["fal:heygen/heygen-video/image-to-video", "wavespeed:heygen/video-1.0/image-to-video"]) {
       expect(modelFrontierRankings(id), id).toContainEqual(expect.objectContaining({
         type: "i2v",
-        rank: 10,
-        capturedOn: "2026-12-09",
+        rank: 9,
+        capturedOn: "2026-12-11",
       }));
     }
 

@@ -322,6 +322,7 @@ describe("lightning generation defaults and submitted prompts", () => {
         aspect_ratio: LIGHTNING_SCENE_ASPECT_RATIO,
         resolution: LIGHTNING_SCENE_RESOLUTION,
         background: "auto",
+        output_format: "auto",
       },
     });
     expect(JSON.stringify(preview.preview.payload)).not.toContain(STALE);

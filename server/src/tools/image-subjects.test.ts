@@ -1961,9 +1961,9 @@ describe("image subject tools", () => {
           aspect_ratio: "1:1",
           resolution: "2K",
           background: "auto",
+          output_format: "png",
         },
       });
-      expect(submitted[0]?.input).not.toHaveProperty("output_format");
       const output = await engine.files.read(parsed.output_artifact_id, "original.png");
       if (!output.ok) throw new Error(output.error.message);
       expect(await sharp(Buffer.from(output.value)).metadata()).toMatchObject({ format: "png", width: 100, height: 100 });
@@ -2313,11 +2313,11 @@ describe("image subject tools", () => {
         frontier: [],
       });
       expect(catalog.models.filter((model) => model.family.id === "image:nano-banana-3").map((model) => [model.id, model.provider, model.frontier])).toEqual([
-        ["nano-banana-3", "kie", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["nano-banana-3", "kie", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["google/nano-banana-3/edit", "fal", [expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["wavespeed:google/nano-banana-3/edit", "wavespeed", [expect.objectContaining({ type: "i2i", rank: 5 })]],
-        ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
-        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
       ]);
       expect(catalog.models.find((model) => model.id === "gpt-image-2-6/sunburst-image-to-image")).toMatchObject({
         family: { id: "image:gpt-image-2-6-sunburst" },

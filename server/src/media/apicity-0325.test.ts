@@ -93,9 +93,9 @@ describe("apicity 0.32.5", () => {
     const options = Object.fromEntries(resolveModel(id).options.map((option) => [option.name, option]));
     expect(options.resolution).toMatchObject({ defaultValue: "2K", enumValues: ["1K", "2K", "4K", "8K"] });
     expect(options.background).toMatchObject({ defaultValue: "auto", enumValues: ["auto", "transparent", "opaque"] });
-    expect(wire(id).request).toEqual({ model: "nano-banana-3", input: { prompt, aspect_ratio: "9:16", resolution: "2K", background: "auto" } });
+    expect(wire(id).request).toEqual({ model: "nano-banana-3", input: { prompt, aspect_ratio: "9:16", resolution: "2K", background: "auto", output_format: "auto" } });
     const edit = wire(id, { refUrls: { image: [image, image] }, options: { background: "transparent", resolution: "8K" } }).request;
-    expect(edit).toEqual({ model: "nano-banana-3", input: { prompt, image_input: [image, image], aspect_ratio: "9:16", resolution: "8K", background: "transparent" } });
+    expect(edit).toEqual({ model: "nano-banana-3", input: { prompt, image_input: [image, image], aspect_ratio: "9:16", resolution: "8K", background: "transparent", output_format: "auto" } });
     expect(NanoBanana3RequestSchema.safeParse(edit).success).toBe(true);
     expect(buildWireRequest(resolveModel(id), call(id, { refUrls: { image: Array.from({ length: 15 }, () => image) } })).ok).toBe(false);
     for (const [resolution, usd] of [["1K", 0.02], ["2K", 0.03], ["4K", 0.045], ["8K", 0.09]] as const) {
@@ -164,10 +164,10 @@ describe("apicity 0.32.5", () => {
     }
   });
 
-  it("reads the 2026-12-09 boards, ranks Nano Banana 3 on every provider and records the fal MAGI-2 gap", () => {
-    for (const type of ["t2i", "i2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-09");
-    for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 4], ["i2i", 5]]);
-    for (const id of ["fal:google/nano-banana-3", "wavespeed:google/nano-banana-3/text-to-image"]) expect(boards(id), id).toEqual([["t2i", 4]]);
+  it("reads the 2026-12-11 boards, ranks Nano Banana 3 on every provider and records the fal MAGI-2 gap", () => {
+    for (const type of ["t2i", "i2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-11");
+    for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 5], ["i2i", 5]]);
+    for (const id of ["fal:google/nano-banana-3", "wavespeed:google/nano-banana-3/text-to-image"]) expect(boards(id), id).toEqual([["t2i", 5]]);
     for (const id of ["fal:google/nano-banana-3/edit", "wavespeed:google/nano-banana-3/edit"]) expect(boards(id), id).toEqual([["i2i", 5]]);
     for (const id of ["kie:nano-banana-2-1", "fal:google/nano-banana-2.1", "google:gemini-nano-banana-2.1", "nunchux:gemini-nano-banana-2.1"]) expect(boards(id), id).toEqual([]);
     expect(listModels().some((model) => model.id === "fal:google/nano-banana-2.1")).toBe(false);

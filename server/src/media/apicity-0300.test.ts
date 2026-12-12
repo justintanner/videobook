@@ -173,7 +173,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
       ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
       ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
-      ["openai:gpt-image-2.5-flare", [["t2i", 5], ["i2i", 6]]],
+      ["openai:gpt-image-2.5-flare", [["t2i", 4], ["i2i", 6]]],
       ["openai:gpt-image-2", [["t2i", 7]]],
     ] as const) {
       const model = resolveModel(id);
@@ -225,7 +225,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
     expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "4k" }] });
-    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 8], ["v2v", 2], ["r2v", 6]]);
+    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 9], ["v2v", 2], ["r2v", 6]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);

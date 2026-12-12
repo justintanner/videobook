@@ -185,6 +185,10 @@ const GPT_IMAGE_26_FLARE: EndpointExtras = { input: gptImage26Input(WaveSpeedOpe
 const GPT_IMAGE_26_EDIT: EndpointExtras = { input: markupWithoutMask(gptImage26Input(WaveSpeedOpenaiGptImage2p6SunburstEditRequestSchema)) };
 const GPT_IMAGE_26_FLARE_EDIT: EndpointExtras = { input: markupWithoutMask(gptImage26Input(WaveSpeedOpenaiGptImage2p6FlareEditRequestSchema)) };
 
+function withoutMaskImage(schema: unknown): AnyObject {
+  return z.object(Object.fromEntries(Object.entries((schema as AnyObject).shape).filter(([name]) => name !== "mask_image")));
+}
+
 function fastWithoutSound(schema: AnyObject): AnyObject {
   return schema.superRefine((value, ctx) => {
     const record = value as Record<string, unknown>;
@@ -277,7 +281,7 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "kwaivgi/kling-image-v4.0/edit": endpoint("Kling 4.0 Image", "kwaivgi.klingImageV4p0.edit", WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema),
   "kwaivgi/kling-image-v4.0/long-image": endpoint("Kling 4.0 Long Image", "kwaivgi.klingImageV4p0.longImage", WaveSpeedKwaivgiKlingImageV4p0LongImageRequestSchema, KLING_IMAGE_LONG),
   "google/nano-banana-3/text-to-image": endpoint("Nano Banana 3", "google.nanoBanana3.textToImage", WaveSpeedGoogleNanoBanana3TextToImageRequestSchema),
-  "google/nano-banana-3/edit": endpoint("Nano Banana 3", "google.nanoBanana3.edit", WaveSpeedGoogleNanoBanana3EditRequestSchema),
+  "google/nano-banana-3/edit": endpoint("Nano Banana 3", "google.nanoBanana3.edit", WaveSpeedGoogleNanoBanana3EditRequestSchema, { input: withoutMaskImage(WaveSpeedGoogleNanoBanana3EditRequestSchema) }),
   "google/nano-banana-2.1/text-to-image": endpoint("Nano Banana 2.1", "google.nanoBanana2p1.textToImage", WaveSpeedGoogleNanoBanana2p1TextToImageRequestSchema),
   "google/nano-banana-2.1/edit": endpoint("Nano Banana 2.1", "google.nanoBanana2p1.edit", WaveSpeedGoogleNanoBanana2p1EditRequestSchema),
   "x-ai/grok-imagine-image-v2.0/text-to-image": endpoint("Grok Imagine Image 2.0", "xAi.grokImagineImageV2p0.textToImage", WaveSpeedXAiGrokImagineImageV2p0TextToImageRequestSchema),

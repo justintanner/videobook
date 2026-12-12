@@ -1,8 +1,8 @@
-import { FRONTIER_TYPES, frontier } from "@apicity/cost";
+import { frontier } from "@apicity/cost";
 import { describe, expect, it } from "vitest";
 import { listNotebookActions } from "../notebook-action-catalog.js";
 import { resolveModel } from "./descriptor.js";
-import { frontierCatalogId } from "./frontier.js";
+import { IMAGE_VIDEO_FRONTIER_TYPES, frontierCatalogId } from "./frontier.js";
 import { listModels, modelListing } from "./listing.js";
 import { modelFamily, type ModelFamilyFields } from "./model-family.js";
 import type { Media } from "./types.js";
@@ -202,7 +202,7 @@ describe("model family", () => {
   it("keeps every endpoint of one frontier leaderboard entry in one family apart from the tiers it ranks with the model", () => {
     const models = new Map(listModels({ includeHidden: true }).map((model) => [model.id, model]));
     const split: string[] = [];
-    for (const { type } of FRONTIER_TYPES) {
+    for (const type of IMAGE_VIDEO_FRONTIER_TYPES) {
       const families = new Map<string, Set<string>>();
       for (const row of frontier(type)) {
         const id = frontierCatalogId(row);

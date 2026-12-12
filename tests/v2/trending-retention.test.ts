@@ -461,7 +461,7 @@ describe("trending day-book retention", () => {
         basis: "estimated", unit: "seconds", warnings: [],
       })]);
       expect(usage.recent[0].units).toBeCloseTo(duration, 5);
-      expect(usage.recent[0].costUsd).toBeCloseTo(duration * 0.22 / 3600, 6);
+      expect(usage.recent[0].costUsd).toBeCloseTo(duration * 0.20 / 3600, 6);
       expect(usage.totals.unpriced).toBe(0);
       expect(usage.groups).toEqual([expect.objectContaining({ activity: "analysis", provider: "elevenlabs", model: "scribe_v2", count: 1 })]);
       expect(readHistory(control.engine)[0].spend).toBe(usage.totals.estimatedUsd + usage.totals.reportedUsd);

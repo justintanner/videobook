@@ -29,13 +29,13 @@ describe('frontier model picker', () => {
     expect(initialGenerationSelection({ type: 'generate_image', model: flare.model }, actions)?.model).toBe(flare.model)
   })
 
-  it('ranks HeyGen video only on the 2026-12-09 image-to-video board and Kling 4 only on the reference board it holds', () => {
+  it('ranks HeyGen video on the 2026-12-11 text, image and reference boards and Kling 4 only on the reference board it holds', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
-    for (const [type, suffix, ranked] of [['t2v', 'text-to-video', false], ['i2v', 'image-to-video', true], ['r2v', 'reference-to-video', false]] as const) {
+    for (const [type, suffix, rank] of [['t2v', 'text-to-video', 10], ['i2v', 'image-to-video', 9], ['r2v', 'reference-to-video', 7]] as const) {
       const groups = frontierPickerGroups(videoActions, type)
-      expect(groups[0]!.rows.some(row => row.action.model === `fal:heygen/heygen-video/${suffix}` && row.ranking?.type === type), type).toBe(ranked)
+      expect(groups[0]!.rows.find(row => row.action.model === `fal:heygen/heygen-video/${suffix}`)?.ranking, type).toMatchObject({ type, rank })
     }
     expect(frontierPickerGroups(videoActions, 't2v')[1]!.rows.some(row => row.action.model === 'fal:kling/v4/text-to-video')).toBe(true)
     expect(frontierPickerGroups(videoActions, 'r2v')[0]!.rows.find(row => row.action.model === 'fal:kling/v4/reference-to-video')?.ranking)
@@ -115,8 +115,8 @@ describe('frontier model picker', () => {
     expect(html).toContain('optgroup label="Frontier models"')
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain('Unavailable · provider not configured')
-    expect(html).toContain('Elo 1211')
-    expect(html).toContain(`<option value="${kling.id}" selected="">#10 · Kling 4.0 Image · Elo 1178</option>`)
+    expect(html).toContain('Elo 1213')
+    expect(html).toContain(`<option value="${kling.id}" selected="">#10 · Kling 4.0 Image · Elo 1177</option>`)
     expect(html).toContain('<select aria-label="Generation provider"><option value="alibaba">Alibaba</option><option value="kie" selected="">Kie</option></select>')
     expect(html).toContain(`value="${sunburst.id}" disabled=""`)
     expect(html).not.toContain(`value="${alibaba.id}"`)
