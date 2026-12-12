@@ -289,9 +289,7 @@ describe("trending_research", () => {
     expect(row.eventContext?.manualFocus).toBe("Songkran Bangkok water fights");
     expect(row.eventContext?.calendarEvents.some((event) => event.id === "songkran" && event.status === "approaching")).toBe(true);
     expect(row.remake.models).toEqual([
-      "kie:minimax-h3/reference-to-video",
-      "kie:wan/3-0-video",
-      "fal:heygen/heygen-video/reference-to-video",
+      "kie:google/gemini-omni-flash-1-2",
     ]);
   });
 });

@@ -3,7 +3,7 @@ import { logger } from "../logger.js";
 import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
 import { initializeRemakeEnabledAt, localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
-import { hasGenerationReceipt } from "./remake-spend.js";
+import { hasPaidRemakeWorkReceipt } from "./remake-spend.js";
 import { isPaidAutomaticCut, isRemakeResumable, isRemakeTakeCollected } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
@@ -97,7 +97,7 @@ export function createTrendingScheduler(options: {
         const paidDates = new Set<string>();
         for (const run of readRuns(engine)) {
           const remake = run.remake;
-          if (!remake || !isRemakeResumable(remake) || !(remake.generationAttempted || hasGenerationReceipt(engine, schedule.scheduleId, run.date))) continue;
+          if (!remake || !isRemakeResumable(remake) || !(remake.generationAttempted || remake.keyframe?.attempted || hasPaidRemakeWorkReceipt(engine, schedule.scheduleId, run.date))) continue;
           paidDates.add(run.date);
           if (remake.nextPollAt && Date.parse(remake.nextPollAt) > now.getTime()) continue;
           if (isRemakeTakeCollected(remake) && (paused || !schedule.enabled || !schedule.remake?.enabled)) continue;

@@ -15,11 +15,13 @@ type ProcessImagePayload = {
   provenance: Record<string, unknown>;
 };
 
-type ProcessImageInput = Omit<ProcessImagePayload, "type">;
+type ProcessImageInput = Omit<ProcessImagePayload, "type"> & {
+  skipDownstreamJobs?: boolean;
+};
 
 export async function deriveImageVariants(
   engine: Engine,
-  { assetId, bookId, extension, provenance }: ProcessImageInput,
+  { assetId, bookId, extension, provenance, skipDownstreamJobs }: ProcessImageInput,
 ): Promise<{ width: number; height: number }> {
   const readResult = await engine.files.read(assetId, `original${extension}`);
   if (!readResult.ok) throw new Error(`Failed to read original: ${readResult.error.message}`);
@@ -66,7 +68,7 @@ export async function deriveImageVariants(
     if (!squareWrite.ok) throw new Error(squareWrite.error.message);
   }
 
-  if (process.env.NODE_ENV !== "test") {
+  if (process.env.NODE_ENV !== "test" && !skipDownstreamJobs) {
     await queue.enqueue(`semantic-index-${assetId}-${Date.now()}`, {
       type: "semantic_index",
       assetId,
@@ -77,7 +79,7 @@ export async function deriveImageVariants(
   // Tagging is not gated on timeline placement: an image that never
   // reaches a timeline still has to be findable in the Library, and the
   // tag job asks for the analysis it needs once per content hash.
-  if (process.env.NODE_ENV !== "test") {
+  if (process.env.NODE_ENV !== "test" && !skipDownstreamJobs) {
     await enqueueAssetTagging(engine, assetId);
   }
   return { width, height };

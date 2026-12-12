@@ -12,6 +12,13 @@ import type {
   TrendingSchedule,
 } from "./types.js";
 
+export const NANO_BANANA_3_MODEL = "kie:nano-banana-3" as const;
+export const NANO_BANANA_3_API_ID = "nano-banana-3";
+export const NANO_BANANA_3_OPTIONS = {
+  aspect_ratio: "9:16",
+  resolution: "2K",
+} as const;
+export const GEMINI_OMNI_12_MODEL: TrendingRemakeModelId = "kie:google/gemini-omni-flash-1-2";
 export const H3_R2V_MODEL: TrendingRemakeModelId = "kie:minimax-h3/reference-to-video";
 export const WAN_R2V_MODEL: TrendingRemakeModelId = "kie:wan/3-0-video";
 export const HEYGEN_R2V_MODEL: TrendingRemakeModelId = "fal:heygen/heygen-video/reference-to-video";
@@ -28,12 +35,15 @@ export const DEFAULT_REMAKE_CHARACTER_DESCRIPTION = "the man in the green shirt"
 export const MAX_REMAKE_CANDIDATES_CHECKED = 12;
 
 export const REMAKE_MODEL_IDS: readonly TrendingRemakeModelId[] = [
+  GEMINI_OMNI_12_MODEL,
   H3_R2V_MODEL,
   WAN_R2V_MODEL,
   HEYGEN_R2V_MODEL,
 ];
 
-export const DEFAULT_REMAKE_MODELS: readonly TrendingRemakeModelId[] = REMAKE_MODEL_IDS;
+export const DEFAULT_REMAKE_MODELS: readonly TrendingRemakeModelId[] = [
+  GEMINI_OMNI_12_MODEL,
+];
 
 export interface RemakeModelSpec {
   id: TrendingRemakeModelId;
@@ -42,15 +52,33 @@ export interface RemakeModelSpec {
   apiId: string;
   namespace?: string;
   mode?: string;
-  dialect: "natural" | "seedance";
+  dialect: "natural" | "seedance" | "gemini_omni";
   envKey: "KIE_API_KEY" | "FAL_API_KEY";
   supportsHistoryLookup: boolean;
+  requiresKeyframeSwap?: boolean;
   minDurationSeconds: number;
   maxDurationSeconds: number;
   options: (duration: number) => Record<string, unknown>;
 }
 
 const MODEL_SPECS: Record<TrendingRemakeModelId, RemakeModelSpec> = {
+  "kie:google/gemini-omni-flash-1-2": {
+    id: "kie:google/gemini-omni-flash-1-2",
+    label: "Gemini Omni 1.2 Flash",
+    provider: "kie",
+    apiId: "google/gemini-omni-flash-1-2",
+    mode: "v2v",
+    dialect: "gemini_omni",
+    envKey: "KIE_API_KEY",
+    supportsHistoryLookup: false,
+    requiresKeyframeSwap: true,
+    minDurationSeconds: 5,
+    maxDurationSeconds: 15,
+    options: () => ({
+      aspect_ratio: "auto",
+      resolution: "1080p",
+    }),
+  },
   "kie:minimax-h3/reference-to-video": {
     id: "kie:minimax-h3/reference-to-video",
     label: "MiniMax H3",
@@ -170,11 +198,15 @@ export function isRemakeTakeTerminal(stage: TrendingRemakeTakeStage): boolean {
 }
 
 export function isRemakeTakeCollected(record: TrendingRemakeRecord): boolean {
+  if (record.keyframe && !isRemakeTakeTerminal(record.keyframe.stage)) {
+    return false;
+  }
   if (record.takes && record.takes.length > 0) {
     return record.takes.every((take) => isRemakeTakeTerminal(take.stage))
       && (record.stage === "rendering" || record.stage === "drafting" || record.stage === "completed");
   }
-  return record.stage === "rendering" || record.stage === "drafting" || record.stage === "completed";
+  return record.stage === "rendering" || record.stage === "drafting" || record.stage === "completed"
+    || (record.keyframe?.stage === "completed" && record.stage === "pending");
 }
 
 export function isRemakeResumable(remake: TrendingRemakeRecord | undefined): boolean {

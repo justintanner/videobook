@@ -65,7 +65,7 @@ async function sourceAudioSeconds(engine: Engine, assetIds: readonly string[]): 
   return undefined;
 }
 
-export async function generationSourceCostHints(engine: Engine, refs: ResolvedRefs, job: Pick<GenerateMediaJob, "model" | "mode"> & Partial<Pick<GenerateMediaJob, "options">>): Promise<CostHints> {
+export async function generationSourceCostHints(engine: Engine, refs: ResolvedRefs, job: Pick<GenerateMediaJob, "model" | "mode"> & Partial<Pick<GenerateMediaJob, "options" | "trendingRemake">>): Promise<CostHints> {
   const draftHints = await kieTaskSourceCostHints(engine, job.model, job.options ?? {});
   if (Object.keys(draftHints).length > 0) return draftHints;
   const model = resolveModel(job.model);
@@ -73,7 +73,7 @@ export async function generationSourceCostHints(engine: Engine, refs: ResolvedRe
     const seconds = await sourceAudioSeconds(engine, refs.sourceAudioIds);
     return seconds === undefined ? {} : { durationSeconds: seconds };
   }
-  const videoSeconds = await referenceVideoDuration(engine, refs.sourceVideoIds, { probeMissing: isDubVideoModel(model.id) });
+  const videoSeconds = await referenceVideoDuration(engine, refs.sourceVideoIds, { probeMissing: isDubVideoModel(model.id) || job.trendingRemake === true });
   if (videoSeconds !== undefined) {
     const followsVideo = model.entry.outputLength === "video" || isSeedanceEdit(job.model, job.mode) || modeSendsNoDuration(model, refs.urls, job.mode)
       || editBillsInputVideoLength(model);

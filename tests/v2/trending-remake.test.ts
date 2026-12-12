@@ -33,12 +33,15 @@ import { buildDayBook } from "../../server/src/trending/day-book.js";
 import { dayBookSlug, readRemakePool, readRuns, readSchedule, updateLedger, updateRun, writeRemakePool, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
 import {
   DEFAULT_REMAKE_MODELS,
+  GEMINI_OMNI_12_MODEL,
   H3_R2V_MODEL,
   HEYGEN_R2V_MODEL,
+  NANO_BANANA_3_API_ID,
+  NANO_BANANA_3_MODEL,
   WAN_R2V_MODEL,
 } from "../../server/src/trending/remake-config.js";
 import { remakeTrending, type RunnerUpDownloader } from "../../server/src/trending/remake.js";
-import { generationReceipt, generationReceipts, remakeSpend } from "../../server/src/trending/remake-spend.js";
+import { generationReceipt, generationReceipts, keyframeReceipt, remakeSpend } from "../../server/src/trending/remake-spend.js";
 import { estimateUnderstandingPass } from "../../server/src/trending/remake-analysis.js";
 import { lastRemakeHistoryLookup } from "../../server/src/trending/remake-history.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
@@ -83,7 +86,12 @@ interface FakeKieModelBehavior {
   submitStatus?: number;
   submitBody?: unknown;
   loseAcknowledgement?: boolean;
-  pollStates?: Array<{ state: "waiting" | "generating" | "success" | "fail"; failMsg?: string; resultVideoKey?: string | null }>;
+  pollStates?: Array<{
+    state: "waiting" | "generating" | "success" | "fail";
+    failMsg?: string;
+    resultVideoKey?: string | null;
+    resultImageKey?: string | null;
+  }>;
 }
 
 interface ProviderStub {
@@ -151,7 +159,10 @@ function openaiResponseBody(decision: Record<string, unknown>): Record<string, u
   };
 }
 
-async function startProviderStub(videos: Record<string, Buffer>): Promise<ProviderStub> {
+async function startProviderStub(
+  videos: Record<string, Buffer>,
+  images: Record<string, Buffer> = {},
+): Promise<ProviderStub> {
   let requestCounter = 0;
   let kieTaskCounter = 0;
   let kieUploadCounter = 0;
@@ -245,6 +256,17 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
         });
       }
       if (current.state === "success") {
+        if (model === NANO_BANANA_3_API_ID) {
+          const key = current.resultImageKey === undefined ? "keyframe" : current.resultImageKey;
+          const resultJson = key === null
+            ? JSON.stringify({})
+            : JSON.stringify({ resultUrls: [`${stub.baseURL}/files/${key}.png`] });
+          return sendJson(response, {
+            code: 200,
+            msg: "success",
+            data: { taskId, state: "success", resultJson },
+          });
+        }
         const key = current.resultVideoKey === undefined ? "output15" : current.resultVideoKey;
         const resultJson = key === null
           ? JSON.stringify({})
@@ -361,6 +383,12 @@ async function startProviderStub(videos: Record<string, Buffer>): Promise<Provid
       stub.falBehavior.collecting?.();
       response.writeHead(200, { "content-type": "video/mp4" });
       response.end(videos[fileMatch[1]!]);
+      return;
+    }
+    const imageMatch = /^\/files\/([^/.]+)\.png$/u.exec(path);
+    if (method === "GET" && imageMatch && images[imageMatch[1]!]) {
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(images[imageMatch[1]!]);
       return;
     }
     response.writeHead(404).end();
@@ -547,7 +575,10 @@ describe("trending nightly HeyGen remake", () => {
     } finally {
       await template.close();
     }
-    stub = await startProviderStub({ output15, generatedNoisy12, broken: Buffer.from("unplayable output") });
+    stub = await startProviderStub(
+      { output15, generatedNoisy12, broken: Buffer.from("unplayable output") },
+      { keyframe: characterPng, brokenImage: Buffer.from("unreadable image") },
+    );
   }, testBudget(90_000));
 
   afterAll(async () => {
@@ -1861,7 +1892,7 @@ describe("trending nightly HeyGen remake", () => {
     expect(disabledCall.content[0].text).toContain("disabled");
   }, testBudget(90_000));
 
-  it("(10) default 3-model comparison runs MiniMax H3, Wan 3.0, and HeyGen side-by-side and skips graphics/draft until finish_model picks a winner", async () => {
+  it("(10) 3-model comparison runs MiniMax H3, Wan 3.0, and HeyGen side-by-side and skips graphics/draft until finish_model picks a winner", async () => {
     const clip = makeRankedVideo("7712855322238429001", 1, "songkranhero", {
       caption: "สาดน้ำสงกรานต์ #สงกรานต์2569",
       durationSeconds: 21,
@@ -1875,7 +1906,7 @@ describe("trending nightly HeyGen remake", () => {
       delivered: [{ video: clip, bytes: media21 }],
       nightlyBudgetUsd: 10,
       ownHandle: "jtbkk",
-      models: null,
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL, HEYGEN_R2V_MODEL],
     });
     stub.openaiQueue.push({
       decision: usableDecision({
@@ -1968,7 +1999,7 @@ describe("trending nightly HeyGen remake", () => {
     const { control, date } = await seedDayBookRun({
       delivered: [{ video: clip, bytes: media15 }],
       nightlyBudgetUsd: 10,
-      models: null,
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL, HEYGEN_R2V_MODEL],
     });
     delete process.env.KIE_API_KEY;
     const missingKey = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
@@ -1980,7 +2011,7 @@ describe("trending nightly HeyGen remake", () => {
       date: "2026-12-04",
       delivered: [{ video: clip, bytes: media15 }],
       nightlyBudgetUsd: 3.0,
-      models: null,
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL, HEYGEN_R2V_MODEL],
     });
     const tooLow = await remakeTrending(lowBudgetControl.engine, books, lowDate, { pollIntervalMs: 10 });
     expect(tooLow?.stage).toBe("stopped");
@@ -1995,7 +2026,7 @@ describe("trending nightly HeyGen remake", () => {
     const { control, schedule, date } = await seedDayBookRun({
       delivered: [{ video: clip, bytes: media15 }],
       nightlyBudgetUsd: 10,
-      models: null,
+      models: [H3_R2V_MODEL, WAN_R2V_MODEL, HEYGEN_R2V_MODEL],
     });
     stub.openaiQueue.push({ decision: usableDecision() });
     stub.kieBehavior["wan/3-0-video"] = { submitStatus: 422, submitBody: { code: 422, msg: "Unsupported reference" } };
@@ -2742,4 +2773,317 @@ describe("trending nightly HeyGen remake", () => {
     expect(candidates.filter((c) => c.localCheck === true).map((c) => c.rank)).toEqual([6, 8, 10, 12]);
     expect(candidates.filter((c) => !c.localCheck && c.outcome === "rejected")).toHaveLength(12);
   }, testBudget(120_000));
+
+  it("(21) default single-take path runs Nano Banana 3 keyframe swap then Gemini Omni Flash 1.2 video edit and finishes graphics and TikTok draft Post with no comparison", async () => {
+    delete process.env.FAL_API_KEY;
+    const clip = makeRankedVideo("7712855322238429101", 1, "songkranhero", {
+      caption: "สาดน้ำสงกรานต์ #สงกรานต์2569",
+      durationSeconds: 21,
+      authentic: {
+        score: 0.91,
+        organic: 0.72,
+        verdict: { kind: "candid", fit: 9, cover: true, why: "A man splashes water during Songkran in Bangkok." },
+      },
+    });
+    const { control, day, run, schedule, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media21 }],
+      nightlyBudgetUsd: 9,
+      ownHandle: "jtbkk",
+      models: null,
+    });
+    stub.openaiQueue.push({
+      decision: usableDecision({
+        windowStartSeconds: 2,
+        windowEndSeconds: 17,
+        sourceTextPosition: "top",
+        headlineTh: "สงกรานต์เดือดมาก",
+      }),
+    });
+
+    await setEngineRoot(root, day.engine);
+    await pauseBookQueueForTests(day.bookId);
+    const previousNodeEnv = process.env.NODE_ENV;
+    let result: Awaited<ReturnType<typeof remakeTrending>>;
+    try {
+      process.env.NODE_ENV = "production";
+      result = await remakeTrending(control.engine, books, date, {
+        pollIntervalMs: 10,
+        pollTimeoutMs: testBudget(10_000),
+      });
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
+
+    expect(result?.stage).toBe("completed");
+    expect(result?.selectedTakeModel).toBe(GEMINI_OMNI_12_MODEL);
+    expect(result?.takes).toHaveLength(1);
+    expect(result?.takes?.[0]).toMatchObject({
+      model: GEMINI_OMNI_12_MODEL,
+      stage: "completed",
+      attempted: true,
+      audio: {
+        source: "source-window",
+        sourceArtifactId: result!.workingArtifactId,
+        hasAudio: true,
+        fit: "exact",
+      },
+    });
+    expect(result?.sourceFrameArtifactId).toBeTruthy();
+    expect(result?.sourceFrameCellId).toBeTruthy();
+    expect(result?.keyframe).toMatchObject({
+      model: NANO_BANANA_3_MODEL,
+      stage: "completed",
+      attempted: true,
+      sourceFrameArtifactId: result!.sourceFrameArtifactId,
+      sourceFrameCellId: result!.sourceFrameCellId,
+    });
+    expect(result?.keyframe?.artifactId).toBeTruthy();
+    expect(result?.keyframe?.cellId).toBeTruthy();
+    expect(result?.finishedArtifactId).toBeTruthy();
+    expect(result?.postCellId).toBeTruthy();
+
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(stub.falSubmissions).toHaveLength(0);
+    expect(stub.kieSubmissions).toHaveLength(2);
+
+    const keyframeSub = stub.kieSubmissions[0]!;
+    expect(keyframeSub.model).toBe(NANO_BANANA_3_API_ID);
+    expect(keyframeSub.input).toMatchObject({
+      aspect_ratio: "9:16",
+      resolution: "2K",
+    });
+    expect(Array.isArray(keyframeSub.input.image_input)).toBe(true);
+    expect(keyframeSub.input.image_input).toHaveLength(2);
+    expect(String(keyframeSub.input.prompt)).toContain("reference image 1");
+    expect(String(keyframeSub.input.prompt)).toContain("reference image 2");
+    expect(String(keyframeSub.input.prompt)).toContain("the man feeding the kittens");
+    expect(String(keyframeSub.input.prompt)).toContain("the man in the green shirt");
+
+    const videoSub = stub.kieSubmissions[1]!;
+    expect(videoSub.model).toBe("google/gemini-omni-flash-1-2");
+    expect(videoSub.input).toMatchObject({
+      aspect_ratio: "auto",
+      resolution: "1080p",
+    });
+    expect(videoSub.input).not.toHaveProperty("duration");
+    expect(Array.isArray(videoSub.input.video_list)).toBe(true);
+    expect(videoSub.input.video_list).toHaveLength(1);
+    expect(Array.isArray(videoSub.input.image_urls)).toBe(true);
+    expect(videoSub.input.image_urls).toHaveLength(2);
+    expect(String(videoSub.input.prompt)).toContain("<VIDEO_REF_0>");
+    expect(String(videoSub.input.prompt)).toContain("<IMAGE_REF_0>");
+    expect(String(videoSub.input.prompt)).toContain("<IMAGE_REF_1>");
+
+    const savedKeyframeReceipt = keyframeReceipt(control.engine, schedule.scheduleId, date);
+    expect(savedKeyframeReceipt).toMatchObject({
+      kind: "keyframe",
+      artifactId: result!.keyframe!.artifactId,
+      estimateUsd: 0.03,
+    });
+    expect(savedKeyframeReceipt?.requestId).toBeTruthy();
+    expect(generationReceipts(control.engine, schedule.scheduleId, date)).toHaveLength(1);
+    expect(result?.remakeSpendUsd?.keyframe).toBeCloseTo(0.03, 6);
+    expect(result?.remakeSpendUsd?.generation).toBeCloseTo(0.75, 6);
+    expect(result?.remakeSpendUsd?.understanding).toBeGreaterThan(0);
+
+    const credit = await sourceCredit(day.engine, result!.generationArtifactId!);
+    expect(credit).toMatchObject({ platform: "TikTok", handle: "songkranhero" });
+    const draft = readGraphicsDraft(day.engine, result!.generationArtifactId!);
+    expect(draft?.document.layers.some((layer) => layer.kind === "text" && layer.items[0]?.text === "jtbkk + songkranhero")).toBe(true);
+    expect(draft?.document.layers.some((layer) => layer.kind === "text" && layer.items[0]?.text === "สงกรานต์เดือดมาก")).toBe(true);
+    const posts = listPosts(day.engine);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.runtime.status).toBe("draft");
+
+    const queuedJobs = day.engine.jobs.queue.list();
+    const tagJobs = queuedJobs.filter((job) => job.type === "tag_asset");
+    expect(tagJobs.every((job) => job.payload.cacheOnly === true && job.payload.assetId === result!.workingArtifactId)).toBe(true);
+    expect(tagJobs.filter((job) =>
+      job.payload.assetId === result!.sourceFrameArtifactId
+      || job.payload.assetId === result!.keyframe?.artifactId
+      || job.payload.assetId === result!.generationArtifactId
+      || job.payload.assetId === result!.finishedArtifactId)).toHaveLength(0);
+    expect(queuedJobs.filter((job) => job.type === "analyze_video")).toHaveLength(0);
+    expect(queuedJobs.filter((job) => job.type.startsWith("transcribe"))).toHaveLength(0);
+
+    const notebook = day.engine.notebooks.read(run.notebookId!);
+    if (!notebook.ok) throw new Error(notebook.error.message);
+    const summaryCell = notebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary");
+    expect(summaryCell?.prompt).toContain("Remake keyframe: Nano Banana 3 (completed).");
+    expect(summaryCell?.prompt).toContain("Remake takes: Gemini Omni 1.2 Flash (completed).");
+
+    const status = JSON.parse((await makeTool().handler({ op: "status", date })).content[0].text).schedules[0];
+    expect(status.remake.models).toEqual([GEMINI_OMNI_12_MODEL]);
+    expect(status.remake.lastRun.keyframe).toMatchObject({
+      model: NANO_BANANA_3_MODEL,
+      stage: "completed",
+    });
+    expect(status.remake.lastRun.remakeSpendUsd.keyframe).toBeCloseTo(0.03, 6);
+    expect(status.remake.lastRun.remakeSpendUsd.generation).toBeCloseTo(0.75, 6);
+
+    const replayed = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(replayed?.stage).toBe("completed");
+    expect(stub.kieSubmissions).toHaveLength(2);
+    expect(stub.openaiRequests).toHaveLength(1);
+  }, testBudget(90_000));
+
+  it("(22) enforces KIE_API_KEY and combined NB3 + Gemini Omni Flash 1.2 budget headroom before understanding", async () => {
+    delete process.env.FAL_API_KEY;
+    const clip = makeRankedVideo("7712855322238429102", 1, "nb3headroom");
+    const { control, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 9,
+      models: null,
+    });
+    delete process.env.KIE_API_KEY;
+    const missingKey = await remakeTrending(control.engine, books, date, { pollIntervalMs: 10 });
+    expect(missingKey).toMatchObject({ stage: "stopped", reason: "KIE_API_KEY is not set" });
+    expect(stub.openaiRequests).toHaveLength(0);
+    expect(stub.kieSubmissions).toHaveLength(0);
+
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control: lowControl, date: lowDate } = await seedDayBookRun({
+      date: "2026-12-04",
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 0.5,
+      models: null,
+    });
+    const tooLow = await remakeTrending(lowControl.engine, books, lowDate, { pollIntervalMs: 10 });
+    expect(tooLow?.stage).toBe("stopped");
+    expect(tooLow?.reason).toContain("exceeds remaining nightly budget");
+    expect(stub.openaiRequests).toHaveLength(0);
+    expect(stub.kieSubmissions).toHaveLength(0);
+  }, testBudget(60_000));
+
+  it("(23) waits on a slow Nano Banana 3 keyframe, holds retention, collects while paused without submitting video, and resumes into Gemini Omni Flash 1.2 once unpaused", async () => {
+    delete process.env.FAL_API_KEY;
+    const clip = makeRankedVideo("7712855322238429103", 1, "slownb3");
+    const { control, day, date } = await seedDayBookRun({
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 9,
+      ownHandle: "jtbkk",
+      models: null,
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.kieBehavior[NANO_BANANA_3_API_ID] = { pollStates: [{ state: "waiting" }] };
+    const t0 = new Date("2026-12-03T02:00:00.000Z");
+
+    const waiting = await remakeTrending(control.engine, books, date, {
+      now: () => t0,
+      pollIntervalMs: 10,
+      pollTimeoutMs: 5,
+    });
+    expect(waiting?.stage).toBe("waiting");
+    expect(waiting?.keyframe?.stage).toBe("waiting");
+    expect(stub.kieSubmissions).toHaveLength(1);
+    expect(stub.kieSubmissions[0]?.model).toBe(NANO_BANANA_3_API_ID);
+
+    const retained = await retainTrending(control.engine, books, "2027-02-01");
+    expect(retained?.deleted).toEqual([]);
+
+    control.engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, true);
+    stub.kieBehavior[NANO_BANANA_3_API_ID] = { pollStates: [{ state: "success" }] };
+    const t1 = new Date(Date.parse(waiting!.nextPollAt!) + 1_000);
+    const collectedWhilePaused = await remakeTrending(control.engine, books, date, {
+      now: () => t1,
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(collectedWhilePaused?.stage).toBe("pending");
+    expect(collectedWhilePaused?.keyframe?.stage).toBe("completed");
+    expect(collectedWhilePaused?.reason).toContain("Video generation waits until automation is enabled and unpaused");
+    expect(stub.kieSubmissions).toHaveLength(1);
+
+    control.engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, false);
+    const completed = await remakeTrending(control.engine, books, date, {
+      now: () => new Date(t1.getTime() + 5_000),
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+    });
+    expect(completed?.stage).toBe("completed");
+    expect(completed?.keyframe?.stage).toBe("completed");
+    expect(completed?.selectedTakeModel).toBe(GEMINI_OMNI_12_MODEL);
+    expect(completed?.finishedArtifactId).toBeTruthy();
+    expect(completed?.postCellId).toBeTruthy();
+    expect(listPosts(day.engine)).toHaveLength(1);
+    expect(stub.kieSubmissions).toHaveLength(2);
+    expect(stub.kieSubmissions.map((item) => item.model)).toEqual([
+      NANO_BANANA_3_API_ID,
+      "google/gemini-omni-flash-1-2",
+    ]);
+  }, testBudget(90_000));
+
+  it("(24) stops cleanly with zero retries and zero video submit when Nano Banana 3 returns 422, fails during polling, or loses submit acknowledgement", async () => {
+    delete process.env.FAL_API_KEY;
+    const clip = makeRankedVideo("7712855322238429104", 1, "nb3fail");
+
+    const refusedRun = await seedDayBookRun({
+      date: "2026-12-03",
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 9,
+      models: null,
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.kieBehavior[NANO_BANANA_3_API_ID] = { submitStatus: 422, submitBody: { code: 422, msg: "Unsupported image reference" } };
+    const refused = await remakeTrending(refusedRun.control.engine, books, refusedRun.date, {
+      now: () => new Date("2026-12-03T02:00:00.000Z"),
+      pollIntervalMs: 10,
+    });
+    expect(refused?.stage).toBe("stopped");
+    expect(refused?.keyframe).toMatchObject({ stage: "stopped", attempted: true });
+    expect(stub.kieSubmissions).toHaveLength(1);
+    const replayedRefused = await remakeTrending(refusedRun.control.engine, books, refusedRun.date, {
+      now: () => new Date("2026-12-03T02:05:00.000Z"),
+      pollIntervalMs: 10,
+    });
+    expect(replayedRefused?.stage).toBe("stopped");
+    expect(stub.kieSubmissions).toHaveLength(1);
+
+    stub.reset();
+    const pollFailRun = await seedDayBookRun({
+      date: "2026-12-04",
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 9,
+      models: null,
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.kieBehavior[NANO_BANANA_3_API_ID] = { pollStates: [{ state: "fail", failMsg: "Content blocked" }] };
+    const pollFailed = await remakeTrending(pollFailRun.control.engine, books, pollFailRun.date, {
+      now: () => new Date("2026-12-04T02:00:00.000Z"),
+      pollIntervalMs: 10,
+    });
+    expect(pollFailed?.stage).toBe("failed");
+    expect(pollFailed?.keyframe).toMatchObject({ stage: "failed", attempted: true });
+    expect(stub.kieSubmissions).toHaveLength(1);
+    const replayedPollFailed = await remakeTrending(pollFailRun.control.engine, books, pollFailRun.date, {
+      now: () => new Date("2026-12-04T02:05:00.000Z"),
+      pollIntervalMs: 10,
+    });
+    expect(replayedPollFailed?.stage).toBe("failed");
+    expect(stub.kieSubmissions).toHaveLength(1);
+
+    stub.reset();
+    const lostAckRun = await seedDayBookRun({
+      date: "2026-12-05",
+      delivered: [{ video: clip, bytes: media15 }],
+      nightlyBudgetUsd: 9,
+      models: null,
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+    stub.kieBehavior[NANO_BANANA_3_API_ID] = { loseAcknowledgement: true };
+    const lostAck = await remakeTrending(lostAckRun.control.engine, books, lostAckRun.date, {
+      now: () => new Date("2026-12-05T02:00:00.000Z"),
+      pollIntervalMs: 10,
+    });
+    expect(lostAck?.stage).toBe("failed");
+    expect(lostAck?.keyframe).toMatchObject({ stage: "failed", attempted: true });
+    expect(lostAck?.reason).toContain("not retried");
+    expect(stub.kieSubmissions).toHaveLength(1);
+    const replayedLostAck = await remakeTrending(lostAckRun.control.engine, books, lostAckRun.date, {
+      now: () => new Date("2026-12-05T02:05:00.000Z"),
+      pollIntervalMs: 10,
+    });
+    expect(replayedLostAck?.stage).toBe("failed");
+    expect(stub.kieSubmissions).toHaveLength(1);
+  }, testBudget(90_000));
 });

@@ -63,6 +63,7 @@ export interface TrendingFunnel {
 }
 
 export type TrendingRemakeModelId =
+  | "kie:google/gemini-omni-flash-1-2"
   | "kie:minimax-h3/reference-to-video"
   | "kie:wan/3-0-video"
   | "fal:heygen/heygen-video/reference-to-video";
@@ -100,6 +101,25 @@ export interface TrendingRemakeAudioRecord {
   takeDurationSeconds: number;
   sourceAudioDurationSeconds: number | null;
   replacedAt: string;
+}
+
+export interface TrendingRemakeKeyframeRecord {
+  model: "kie:nano-banana-3";
+  provider: "kie";
+  stage: TrendingRemakeTakeStage;
+  sourceFrameArtifactId?: string;
+  sourceFrameCellId?: string;
+  generatorCellId?: string;
+  artifactId?: string;
+  cellId?: string;
+  providerRequestId?: string;
+  providerEndpointId?: string;
+  startedAt?: string;
+  completedAt?: string;
+  pollAttempts?: number;
+  nextPollAt?: string;
+  attempted?: boolean;
+  reason?: string;
 }
 
 export interface TrendingRemakeTakeRecord {
@@ -172,7 +192,7 @@ export interface TrendingRemakeRecord {
   completedAt?: string;
   nightlyBudgetUsd: number;
   spendUsd: number;
-  remakeSpendUsd?: { understanding: number; generation: number };
+  remakeSpendUsd?: { understanding: number; keyframe?: number; generation: number };
   pendingEstimateUsd: number;
   reason?: string;
   candidates: TrendingRemakeCandidateRecord[];
@@ -186,6 +206,9 @@ export interface TrendingRemakeRecord {
   workingCellId?: string;
   characterArtifactId?: string;
   characterCellId?: string;
+  sourceFrameArtifactId?: string;
+  sourceFrameCellId?: string;
+  keyframe?: TrendingRemakeKeyframeRecord;
   plan?: TrendingRemakePlan;
   generatorCellId?: string;
   generationArtifactId?: string;

@@ -126,7 +126,10 @@ function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
   const pending = remake.pendingEstimateUsd > 0 ? ` (+${formatUsd(remake.pendingEstimateUsd)} pending)` : "";
   const headerParts = [`Remake: ${remake.stage}`, `day book spend ${spend}${pending}`];
   if (remake.remakeSpendUsd) {
-    headerParts.push(`remake understanding ${formatUsd(remake.remakeSpendUsd.understanding)}, generation ${formatUsd(remake.remakeSpendUsd.generation)}`);
+    const keyframePart = remake.remakeSpendUsd.keyframe !== undefined
+      ? `, keyframe ${formatUsd(remake.remakeSpendUsd.keyframe)}`
+      : "";
+    headerParts.push(`remake understanding ${formatUsd(remake.remakeSpendUsd.understanding)}${keyframePart}, generation ${formatUsd(remake.remakeSpendUsd.generation)}`);
   }
   if (remake.selectedRank !== undefined && remake.selectedHandle) {
     headerParts.push(`picked #${remake.selectedRank} ${text(remake.selectedHandle)}`);
@@ -144,6 +147,10 @@ function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
     headerParts.push(`reason: ${text(remake.reason)}`);
   }
   const lines = [`${headerParts.join("; ")}.`];
+  if (remake.keyframe) {
+    const detail = remake.keyframe.reason ? `${remake.keyframe.stage}: ${text(remake.keyframe.reason)}` : remake.keyframe.stage;
+    lines.push(`Remake keyframe: Nano Banana 3 (${detail}).`);
+  }
   if (remake.takes && remake.takes.length > 0) {
     const takesLine = remake.takes
       .map((take) => {

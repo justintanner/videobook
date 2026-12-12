@@ -8,6 +8,8 @@ import type { Engine } from "videobook-engine";
 import { getApiKey } from "../api-key.js";
 import { withBookContext } from "../book-context.js";
 import { probeVideo } from "../ffmpeg.js";
+import { probeImage } from "../image.js";
+import { deriveImageVariants } from "../jobs/process-image.js";
 import { processVideoFiles } from "../jobs/process-video.js";
 import { describeFalError, falErrorDetail } from "../jobs/_fal-shared.js";
 import { MEDIA_TASK_TYPES } from "../media/adapters/types.js";
@@ -23,7 +25,7 @@ import {
   primaryVideoFilePath,
   replaceTakeAudioWithSource,
 } from "./remake-audio.js";
-import { HEYGEN_R2V_MODEL, remakeModelSpec, type RemakeModelSpec } from "./remake-config.js";
+import { HEYGEN_R2V_MODEL, NANO_BANANA_3_MODEL, remakeModelSpec, type RemakeModelSpec } from "./remake-config.js";
 import type { TrendingRemakeAudioRecord, TrendingRemakeModelId, TrendingRemakeTakeRecord } from "./types.js";
 
 const LOOKUP_HORIZON_MS = 2 * 3_600_000;
@@ -90,6 +92,33 @@ async function downloadVideoBytes(url: string, label: string, signal: AbortSigna
   return bytes;
 }
 
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
+
+function imageExtensionFor(url: string, contentType: string | null): string {
+  try {
+    const match = /\.([a-z0-9]{2,5})$/iu.exec(new URL(url).pathname);
+    const ext = match?.[1]?.toLowerCase();
+    if (ext && IMAGE_EXTENSIONS.has(ext)) return ext === "jpeg" ? ".jpg" : `.${ext}`;
+  } catch {
+    void 0;
+  }
+  const subtype = contentType?.split(";")[0]?.split("/")[1]?.toLowerCase();
+  if (subtype && IMAGE_EXTENSIONS.has(subtype)) return subtype === "jpeg" ? ".jpg" : `.${subtype}`;
+  return ".png";
+}
+
+async function downloadImageBytes(url: string, label: string, signal: AbortSignal): Promise<{ bytes: Buffer; extension: string }> {
+  const timeout = AbortSignal.timeout(120_000);
+  const response = await fetch(url, { signal: AbortSignal.any([signal, timeout]) });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error(`Failed to download ${label} output: ${response.status} ${response.statusText}`);
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length === 0) throw new Error(`${label} output download was empty`);
+  return { bytes, extension: imageExtensionFor(url, response.headers.get("content-type")) };
+}
+
 interface TakeInput {
   dayEngine: Engine;
   dayBookId: string;
@@ -97,6 +126,19 @@ interface TakeInput {
   artifactId: string;
   taskId: string;
   workingArtifactId: string;
+  characterArtifactId: string;
+  sourceImageIds?: readonly string[];
+  prompt: string;
+  signal: AbortSignal;
+}
+
+interface KeyframeInput {
+  dayEngine: Engine;
+  dayBookId: string;
+  artifactId: string;
+  taskId: string;
+  workingArtifactId: string;
+  sourceFrameArtifactId: string;
   characterArtifactId: string;
   prompt: string;
   signal: AbortSignal;
@@ -113,7 +155,7 @@ async function finishCollectionLease(day: Engine, artifactId: string, taskId: st
 }
 
 async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spec: RemakeModelSpec }): Promise<TrendingRemakeAudioRecord> {
-  const { dayEngine, dayBookId, model, artifactId, taskId, videoUrl, workingArtifactId, characterArtifactId, prompt, signal, spec } = input;
+  const { dayEngine, dayBookId, model, artifactId, taskId, videoUrl, workingArtifactId, characterArtifactId, sourceImageIds, prompt, signal, spec } = input;
   const bytes = await downloadVideoBytes(videoUrl, spec.label, signal);
   signal.throwIfAborted();
   const sourceWindowPath = await primaryVideoFilePath(dayEngine, workingArtifactId);
@@ -165,7 +207,7 @@ async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spe
       model,
       prompt,
       source_videos: [workingArtifactId],
-      source_images: [characterArtifactId],
+      source_images: sourceImageIds ? [...sourceImageIds] : [characterArtifactId],
       ...audioProvenanceFields(audioRecord),
       download_url: videoUrl,
       generated_at: new Date().toISOString(),
@@ -291,6 +333,172 @@ function extractKieVideoUrl(resultJson: string): string | undefined {
     if (valid) return valid;
   }
   return undefined;
+}
+
+function extractKieImageUrl(resultJson: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(resultJson);
+  } catch {
+    return undefined;
+  }
+  const root = asRecord(parsed);
+  if (!root) return undefined;
+  const nested = [root, asRecord(root.resultObject), asRecord(root.result)].filter((entry): entry is Record<string, unknown> => entry !== null);
+  for (const container of nested) {
+    const urls = providerResultUrls([], {
+      image: container.image,
+      images: container.images,
+      image_url: container.image_url,
+      resultUrls: container.resultUrls ?? container.result_urls,
+    });
+    const valid = urls.find((url) => URL.canParse(url) && /^https?:\/\//iu.test(url));
+    if (valid) return valid;
+  }
+  return undefined;
+}
+
+async function ensureKeyframeCollectionLease(
+  day: Engine,
+  artifactId: string,
+  taskId: string,
+): Promise<void> {
+  const work = day.jobs.artifactWork.read(artifactId);
+  if (!work.ok) throw new Error(work.error.message);
+  const pending = day.jobs.pending.read(artifactId);
+  if (!pending.ok) throw new Error(pending.error.message);
+  if (pending.value && pending.value.taskId !== taskId) {
+    throw new Error("Another task owns the Nano Banana 3 keyframe artifact");
+  }
+  if (work.value?.status === "error") {
+    const error = work.value.meta.error;
+    if (error?.code === "LEASE_EXPIRED") {
+      const failure = await day.jobs.failures.write(artifactId, { message: error.message, failCode: error.code });
+      if (!failure.ok) throw new Error(failure.error.message);
+    }
+    const cleared = await day.jobs.failures.clear(artifactId);
+    if (!cleared.ok) throw new Error(cleared.error.message);
+  }
+  const ownerId = work.value?.ownerId ?? day.jobs.artifactWork.begin(artifactId, {
+    kind: "generate",
+    ownerKind: "job",
+    durationMs: COLLECTION_LEASE_MS,
+  })?.ownerId;
+  if (!ownerId || !day.jobs.artifactWork.renew(artifactId, ownerId, COLLECTION_LEASE_MS)) {
+    throw new Error("Cannot recover the keyframe generation lease");
+  }
+  if (pending.value?.ownerId === ownerId) return;
+  if (pending.value) {
+    const removed = await day.jobs.pending.delete(artifactId, taskId);
+    if (!removed.ok) throw new Error(removed.error.message);
+  }
+  const restored = await day.jobs.pending.write({
+    artifactId,
+    taskId,
+    taskType: MEDIA_TASK_TYPES.kie,
+    meta: pending.value?.meta ?? {
+      trendingRemake: true,
+      media: "image",
+      model: NANO_BANANA_3_MODEL,
+    },
+  }, ownerId);
+  if (!restored.ok || !restored.value) throw new Error("Cannot restore the pending Nano Banana 3 keyframe");
+}
+
+async function pollKieKeyframe(
+  input: KeyframeInput & { pollIntervalMs: number; pollTimeoutMs: number },
+): Promise<string> {
+  const { dayEngine, dayBookId, artifactId, taskId, signal } = input;
+  const apiKey = getApiKey("KIE_API_KEY");
+  if (!apiKey) throw new Error("KIE_API_KEY is not set");
+  const baseURL = providerEndpoints().kieBaseURL;
+  const provider = createKie({ apiKey, timeout: 30_000, ...(baseURL ? { baseURL } : {}) });
+  const ctx = { bookId: dayBookId, engine: dayEngine, operation: "generate_media", artifactId, model: NANO_BANANA_3_MODEL };
+  const deadline = Date.now() + input.pollTimeoutMs;
+  let interval = input.pollIntervalMs;
+  while (true) {
+    signal.throwIfAborted();
+    const info = await withBookContext(ctx, () => provider.get.api.v1.jobs.recordInfo(taskId)).catch((error: unknown) => {
+      if (error instanceof KieError && error.status === 422) throw new FinalRemakeResult(error.message);
+      throw error;
+    });
+    const state = info.data?.state?.toLowerCase();
+    if (state === "success") {
+      const imageUrl = info.data?.resultJson ? extractKieImageUrl(info.data.resultJson) : undefined;
+      if (!imageUrl) {
+        throw new FinalRemakeResult("Nano Banana 3 completed without a usable output image URL");
+      }
+      return imageUrl;
+    }
+    if (state === "fail" || state === "failed") {
+      const detail = info.data?.failMsg || info.data?.failCode || "Nano Banana 3 generation failed";
+      throw new FinalRemakeResult(detail);
+    }
+    if (Date.now() + interval >= deadline) throw new Error("Waiting for the submitted Nano Banana 3 generation");
+    await delay(interval, undefined, { signal });
+    interval = Math.min(MAX_POLL_DELAY_MS, interval * 2);
+    await ensureKeyframeCollectionLease(dayEngine, artifactId, taskId);
+  }
+}
+
+async function completeRemakeKeyframeArtifact(input: KeyframeInput & { imageUrl: string }): Promise<void> {
+  const { dayEngine, dayBookId, artifactId, taskId, imageUrl, workingArtifactId, sourceFrameArtifactId, characterArtifactId, prompt, signal } = input;
+  const downloaded = await downloadImageBytes(imageUrl, "Nano Banana 3", signal);
+  signal.throwIfAborted();
+  let dims: { width: number; height: number };
+  try {
+    dims = await probeImage(downloaded.bytes);
+  } catch {
+    throw new Error("Nano Banana 3 output image is unusable");
+  }
+  if (dims.width <= 0 || dims.height <= 0) {
+    throw new Error("Nano Banana 3 output image is unusable");
+  }
+  const written = await dayEngine.files.write(artifactId, `original${downloaded.extension}`, downloaded.bytes);
+  if (!written.ok) throw new Error(written.error.message);
+  await deriveImageVariants(dayEngine, {
+    assetId: artifactId,
+    bookId: dayBookId,
+    extension: downloaded.extension,
+    provenance: {
+      model: NANO_BANANA_3_MODEL,
+      prompt,
+      source_images: [sourceFrameArtifactId, characterArtifactId],
+      source_videos: [workingArtifactId],
+      download_url: imageUrl,
+      generated_at: new Date().toISOString(),
+    },
+    skipDownstreamJobs: true,
+  });
+  const receipt = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", { taskId });
+  if (!receipt.ok) throw new Error(receipt.error.message);
+  await finishCollectionLease(dayEngine, artifactId, taskId, "Nano Banana 3");
+}
+
+export async function pollAndCompleteKeyframe(input: KeyframeInput & {
+  pollIntervalMs: number;
+  pollTimeoutMs: number;
+}): Promise<void> {
+  const { dayEngine, artifactId, taskId } = input;
+  const pending = dayEngine.jobs.pending.read(artifactId);
+  if (!pending.ok) throw new Error(pending.error.message);
+  if (pending.value?.completing && dayEngine.jobs.queue.list({
+    type: "complete_kie_task",
+    states: ["queued", "running", "completing"],
+    artifactId,
+  }).some((job) => job.payload.taskId === taskId)) {
+    throw new Error("Collecting the submitted keyframe");
+  }
+
+  await ensureKeyframeCollectionLease(dayEngine, artifactId, taskId);
+  const recorded = await readCollectionReceipt(dayEngine, artifactId, taskId);
+  if (recorded) {
+    await finishCollectionLease(dayEngine, artifactId, taskId, "Nano Banana 3");
+    return;
+  }
+
+  const imageUrl = await pollKieKeyframe(input);
+  await completeRemakeKeyframeArtifact({ ...input, imageUrl });
 }
 
 async function pollFalTake(
