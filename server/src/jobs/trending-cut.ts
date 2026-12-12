@@ -10,7 +10,7 @@ import { resolveCriteria } from "../trending/authenticity.js";
 import type { CoverFetchPolicy } from "../trending/cover.js";
 import { buildDayBook, syncDayBookDownloads } from "../trending/day-book.js";
 import { judgeCandidates } from "../trending/judge.js";
-import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, writeRemakePool, writeRun } from "../trending/ledger.js";
+import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, remadeVideoIds, writeRemakePool, writeRun } from "../trending/ledger.js";
 import { prepareAuthenticCandidates, rankAuthentic, rankLegacyCut, runnerUpCapacity, validateRanking } from "../trending/ranking.js";
 import { substitutedVideo } from "../trending/substitution.js";
 import { resolveEventContext } from "../trending/thai-events.js";
@@ -107,7 +107,7 @@ export async function enqueueResearchDownload(
 }
 
 function excludedVideoIds(engine: Engine, date: string): Set<string> {
-  const excluded = new Set<string>();
+  const excluded = remadeVideoIds(engine, date);
   for (const entry of [...readRuns(engine), ...readHistory(engine)]) {
     if (entry.date === date) continue;
     for (const video of entry.videos) excluded.add(video.videoId);

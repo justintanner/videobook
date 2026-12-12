@@ -25,7 +25,7 @@ import { withProviderDispatch, withQuotedEstimate } from "../provider-usage.js";
 import { queue, type JobHandlerContext, type LeaseToken } from "../queue.js";
 import { normalizeHandle } from "../watermark-config.js";
 import { syncDayBookDownloads } from "./day-book.js";
-import { readRemakePool, readRuns, readSchedule, updateRun } from "./ledger.js";
+import { readRemakePool, readRuns, readSchedule, remadeVideoIds, updateRun } from "./ledger.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
 import {
   generationReceipts,
@@ -238,12 +238,14 @@ function isAbortError(error: unknown, signal?: AbortSignal): boolean {
 function buildCandidates(
   run: TrendingRunRecord,
   dayEngine: Engine,
-  remakePool: readonly RankedVideo[] = [],
+  remakePool: readonly RankedVideo[],
+  remade: ReadonlySet<string>,
 ): RemakeCandidate[] {
   const candidates: RemakeCandidate[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<string>(remade);
   const delivered = [...run.videos].sort((a, b) => a.rank - b.rank);
   for (const video of delivered) {
+    if (seen.has(video.videoId)) continue;
     seen.add(video.videoId);
     const download = run.downloads.find((entry) => entry.videoId === video.videoId);
     if (download?.status !== "completed" || !download.artifactId) continue;
@@ -1527,7 +1529,7 @@ async function runRemake(
       }
     }
     await persist({ stage: "selecting" });
-    const candidates = buildCandidates(run, dayEngine, remakePool);
+    const candidates = buildCandidates(run, dayEngine, remakePool, remadeVideoIds(control, date));
 
     for (const candidate of candidates) {
       signal.throwIfAborted();

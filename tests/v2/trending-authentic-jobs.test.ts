@@ -11,8 +11,8 @@ import { configureProviderEndpoints } from "../../server/src/media/endpoints.js"
 import { enqueueOptions, queue, setEngineRoot } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
-import { readRuns, updateLedger, writeHistory } from "../../server/src/trending/ledger.js";
-import type { Sighting, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
+import { readRuns, updateLedger, updateRun, writeHistory } from "../../server/src/trending/ledger.js";
+import type { Sighting, TrendingRemakeRecord, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { cutAt, schedule, sighting } from "./trending-fixtures.js";
 import { closeServer, completedResponse, postTextOf, startServer, type CapturedRequest } from "./trending-judge-fixtures.js";
 
@@ -172,6 +172,57 @@ describe("authentic trending research cut jobs", () => {
       checked: 0,
       fit: 0,
     });
+  }, testBudget(60_000));
+
+  it("excludes clips an earlier night's remake selected from runs or history even when they were never delivered", async () => {
+    const control = await setup();
+    const remake = (selectedVideoId: string): TrendingRemakeRecord => ({
+      stage: "completed",
+      startedAt: "2026-10-28T00:40:00.000Z",
+      updatedAt: "2026-10-28T01:00:00.000Z",
+      nightlyBudgetUsd: 5,
+      spendUsd: 0,
+      pendingEstimateUsd: 0,
+      candidates: [],
+      selectedVideoId,
+    });
+    await updateRun(control.engine, "2026-10-28", () => ({
+      date: "2026-10-28",
+      cutAt,
+      ranking: "authentic",
+      dayBookId: "earlier-day-book",
+      videos: [],
+      downloads: [],
+      spend: 0,
+      errors: [],
+      completed: true,
+      remake: remake("remade-runner-up"),
+    }));
+    await writeHistory(control.engine, {
+      date: "2026-10-15",
+      cutAt: "2026-10-15T00:00:00.000Z",
+      ranking: "authentic",
+      dayBookId: "old-day-book",
+      dayBookName: "tiktok-th-2026-10-15",
+      retainedAt: "2026-10-20T00:00:00.000Z",
+      videos: [],
+      downloads: [],
+      spend: 0,
+      errors: [],
+      remake: remake("remade-in-history"),
+    });
+    await updateLedger(control.engine, "2026-10-28", (ledger) => ({
+      ...ledger,
+      sightings: [
+        authenticSighting("remade-runner-up", { observedAt: "2026-10-28T12:00:00.000Z" }),
+        authenticSighting("remade-in-history", { observedAt: "2026-10-28T12:00:00.000Z" }),
+        authenticSighting("brand-new", { observedAt: "2026-10-28T12:00:00.000Z" }),
+      ],
+    }));
+
+    const run = (await cutTrending(control.engine, books, "2026-10-29", "2026-10-29T00:00:00.000Z", enqueue))!;
+    expect(run.videos.map((video) => video.videoId)).toEqual(["brand-new"]);
+    expect(run.funnel).toMatchObject({ seen: 1, candidates: 1 });
   }, testBudget(60_000));
 
   it("completes with a summary-only day book and empty rank list when no clip qualifies", async () => {

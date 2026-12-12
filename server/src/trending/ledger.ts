@@ -176,6 +176,15 @@ export function readHistory(engine: Engine): TrendingHistoryEntry[] {
   return engine.settings.get<TrendingHistoryEntry[]>("trending.history.v1") ?? [];
 }
 
+export function remadeVideoIds(engine: Engine, date: string): Set<string> {
+  const remade = new Set<string>();
+  for (const entry of [...readRuns(engine), ...readHistory(engine)]) {
+    const selected = entry.remake?.selectedVideoId;
+    if (entry.date !== date && selected) remade.add(selected);
+  }
+  return remade;
+}
+
 export function writeHistory(engine: Engine, entry: TrendingHistoryEntry): Promise<void> {
   validateLocalDate(entry.date);
   return serialize(engine, () => write(engine, "trending.history.v1", [

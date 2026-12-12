@@ -30,7 +30,7 @@ import { trendingResearchDef } from "../../server/src/tools/trending-research.js
 import { declinesTranscription } from "../../server/src/transcript-components.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import { buildDayBook } from "../../server/src/trending/day-book.js";
-import { dayBookSlug, readRemakePool, readRuns, readSchedule, updateLedger, updateRun, writeRemakePool, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
+import { dayBookSlug, readRemakePool, readRuns, readSchedule, updateLedger, updateRun, writeHistory, writeRemakePool, writeRun, writeSchedule } from "../../server/src/trending/ledger.js";
 import {
   DEFAULT_REMAKE_MODELS,
   GEMINI_OMNI_12_MODEL,
@@ -45,7 +45,7 @@ import { generationReceipt, generationReceipts, keyframeReceipt, remakeSpend } f
 import { estimateUnderstandingPass } from "../../server/src/trending/remake-analysis.js";
 import { lastRemakeHistoryLookup } from "../../server/src/trending/remake-history.js";
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
-import type { RankedVideo, TrendingRemakeModelId, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
+import type { RankedVideo, TrendingRemakeModelId, TrendingRemakeRecord, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { parseTrendingCommandArgs } from "../../src/lib/command-registry.js";
 import { cutAt, schedule as baseSchedule, sighting } from "./trending-fixtures.js";
 
@@ -1621,6 +1621,72 @@ describe("trending nightly HeyGen remake", () => {
     expect(credit?.handle).toBe("goodrunner");
   }, testBudget(90_000));
 
+  it("skips clips an earlier night's remake selected, without downloading or checking them, and picks the next fresh clip", async () => {
+    const repeat = makeRankedVideo("7689124742393122078", 1, "user4586906149617");
+    const retained = makeRankedVideo("1102", 2, "retainedremake");
+    const fresh = makeRankedVideo("1103", 3, "freshclip");
+    const { control, date } = await seedDayBookRun({
+      delivered: [{ video: repeat, bytes: media15 }],
+      runnersUp: [retained, fresh],
+    });
+    const earlierRemake = (selectedVideoId: string, selectedRank: number): TrendingRemakeRecord => ({
+      stage: "completed",
+      startedAt: "2026-12-01T17:40:00.000Z",
+      updatedAt: "2026-12-01T18:00:00.000Z",
+      completedAt: "2026-12-01T18:00:00.000Z",
+      nightlyBudgetUsd: NIGHTLY_BUDGET_USD,
+      spendUsd: 0,
+      pendingEstimateUsd: 0,
+      candidates: [],
+      selectedVideoId,
+      selectedRank,
+    });
+    await updateRun(control.engine, "2026-12-02", () => ({
+      date: "2026-12-02",
+      cutAt: "2026-12-01T17:30:00.000Z",
+      ranking: "authentic",
+      dayBookId: "earlier-day-book",
+      videos: [],
+      downloads: [],
+      spend: 0,
+      errors: [],
+      completed: true,
+      remake: earlierRemake(repeat.videoId, 15),
+    }));
+    await writeHistory(control.engine, {
+      date: "2026-11-20",
+      cutAt: "2026-11-19T17:30:00.000Z",
+      ranking: "authentic",
+      dayBookId: "retained-day-book",
+      dayBookName: "tiktok-th-2026-11-20",
+      retainedAt: "2026-11-25T00:00:00.000Z",
+      videos: [],
+      downloads: [],
+      spend: 0,
+      errors: [],
+      remake: earlierRemake(retained.videoId, 4),
+    });
+    stub.openaiQueue.push({ decision: usableDecision() });
+
+    const downloadedIds: string[] = [];
+    const downloadRunnerUp: RunnerUpDownloader = async ({ day: dayEngine, video, artifactId }) => {
+      downloadedIds.push(video.videoId);
+      const wrote = await dayEngine.files.write(artifactId, "original.mp4", media15);
+      if (!wrote.ok) throw new Error(wrote.error.message);
+    };
+
+    const result = await remakeTrending(control.engine, books, date, {
+      pollIntervalMs: 10,
+      pollTimeoutMs: testBudget(10_000),
+      downloadRunnerUp,
+    });
+    expect(result?.stage).toBe("completed");
+    expect(result?.selectedVideoId).toBe(fresh.videoId);
+    expect(downloadedIds).toEqual([fresh.videoId]);
+    expect(stub.openaiRequests).toHaveLength(1);
+    expect(result?.candidates.map((c) => [c.videoId, c.outcome])).toEqual([[fresh.videoId, "selected"]]);
+  }, testBudget(90_000));
+
   it("(4) stops after twelve rejected checks among 15 candidates, reports no suitable clip, and makes no take", async () => {
     const videos = Array.from({ length: 15 }, (_, i) => makeRankedVideo(String(2001 + i), i + 1, `u${i + 1}`));
     const first = videos[0]!;
@@ -3016,6 +3082,8 @@ describe("trending nightly HeyGen remake", () => {
   it("(24) stops cleanly with zero retries and zero video submit when Nano Banana 3 returns 422, fails during polling, or loses submit acknowledgement", async () => {
     delete process.env.FAL_API_KEY;
     const clip = makeRankedVideo("7712855322238429104", 1, "nb3fail");
+    const pollFailClip = makeRankedVideo("7712855322238429105", 1, "nb3pollfail");
+    const lostAckClip = makeRankedVideo("7712855322238429106", 1, "nb3lostack");
 
     const refusedRun = await seedDayBookRun({
       date: "2026-12-03",
@@ -3042,7 +3110,7 @@ describe("trending nightly HeyGen remake", () => {
     stub.reset();
     const pollFailRun = await seedDayBookRun({
       date: "2026-12-04",
-      delivered: [{ video: clip, bytes: media15 }],
+      delivered: [{ video: pollFailClip, bytes: media15 }],
       nightlyBudgetUsd: 9,
       models: null,
     });
@@ -3065,7 +3133,7 @@ describe("trending nightly HeyGen remake", () => {
     stub.reset();
     const lostAckRun = await seedDayBookRun({
       date: "2026-12-05",
-      delivered: [{ video: clip, bytes: media15 }],
+      delivered: [{ video: lostAckClip, bytes: media15 }],
       nightlyBudgetUsd: 9,
       models: null,
     });
