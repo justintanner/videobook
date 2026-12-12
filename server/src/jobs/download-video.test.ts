@@ -689,6 +689,77 @@ describe("download_video job failure reasons", () => {
     expect(download?.args.slice(-7)).toEqual(["--progress", "--newline", "--merge-output-format", "mp4", "--no-playlist", "--", OTHER_URL]);
     expect(await fakeCalls(fakeDir, "probe")).toEqual([]);
   });
+
+  it("stages the Open Graph thumbnail for videos and falls back to an image asset when yt-dlp finds no video", async () => {
+    const jpegBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+    let baseUrl = "";
+    const server = createServer((req, res) => {
+      if (req.url === "/thumb.jpg") {
+        res.writeHead(200, { "Content-Type": "image/jpeg" });
+        res.end(jpegBytes);
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><html><head>
+        <meta property="og:title" content="Sunset Walk (@creator) on X">
+        <meta property="og:description" content="Golden hour &amp; waves">
+        <meta property="og:image" content="${baseUrl}/thumb.jpg">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+      </head><body></body></html>`);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    let resolveImagePayload: (payload: Record<string, unknown>) => void = () => undefined;
+    const imagePayloadPromise = new Promise<Record<string, unknown>>((resolve) => {
+      resolveImagePayload = resolve;
+    });
+    registerJobHandler("process_image", async (payload) => {
+      resolveImagePayload(payload as Record<string, unknown>);
+      return { stubbed: true };
+    });
+
+    try {
+      process.env.VIDEOBOOK_YTDLP_PATH = await writeFakeYtdlp(fakeDir);
+      const videoCall = await client.callTool({ name: "download_video", arguments: { url: `${baseUrl}/post/1`, book_id: "download-book" } });
+      const videoParsed = JSON.parse((videoCall.content as Array<{ text: string }>)[0]?.text ?? "{}") as { artifact_id: string; job_id: string };
+      await waitForJob(videoParsed.job_id, testBudget(60_000));
+
+      const ogJson = await engine.files.read(videoParsed.artifact_id, ".opengraph.json");
+      expect(ogJson.ok && JSON.parse(ogJson.value.toString("utf8"))).toMatchObject({
+        ogTitle: "Sunset Walk (@creator) on X",
+        ogDescription: "Golden hour & waves",
+        ogImage: { url: `${baseUrl}/thumb.jpg`, width: "1200", height: "630" },
+      });
+      const promotedThumb = await engine.files.read(videoParsed.artifact_id, "original.jpg");
+      expect(promotedThumb.ok && promotedThumb.value.equals(jpegBytes)).toBe(true);
+
+      process.env.VIDEOBOOK_YTDLP_PATH = await writeFakeYtdlp(fakeDir, { failures: { info: 9 }, error: "[generic] 2: There is no video in this post" });
+      const imageCall = await client.callTool({ name: "download_video", arguments: { url: `${baseUrl}/post/2`, book_id: "download-book" } });
+      const imageParsed = JSON.parse((imageCall.content as Array<{ text: string }>)[0]?.text ?? "{}") as { artifact_id: string; job_id: string };
+      const imagePayload = await imagePayloadPromise;
+      await waitForJob(imageParsed.job_id, testBudget(60_000)).catch(() => undefined);
+
+      const imageAssetId = String(imagePayload.assetId ?? "");
+      expect(imageAssetId).not.toBe("");
+      expect(imageAssetId).not.toBe(imageParsed.artifact_id);
+      expect(engine.artifacts.get(imageParsed.artifact_id).ok).toBe(false);
+      const createdImage = engine.artifacts.get(imageAssetId);
+      expect(createdImage.ok && createdImage.value.kind).toBe("image");
+      expect(createdImage.ok && createdImage.value.label).toBe("0 Sunset Walk");
+      const fallbackImage = await engine.files.read(imageAssetId, "original.jpg");
+      expect(fallbackImage.ok && fallbackImage.value.equals(jpegBytes)).toBe(true);
+      const copiedOg = await engine.files.read(imageAssetId, ".opengraph.json");
+      expect(copiedOg.ok).toBe(true);
+      expect(imagePayload.provenance).toMatchObject({
+        title: "Sunset Walk (@creator) on X",
+        description: "Golden hour & waves",
+      });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }, testBudget(60_000));
 });
 
 describe("research downloads TikTok refuses with status code 10231", () => {

@@ -9,8 +9,8 @@ import type { ResearchProxySetting } from "../ytdlp-binary.js";
 import { checkResearchExit, formatLimit, writeResearchRoute } from "../research-exit.js";
 import type { TrendingDownloadRoute } from "../trending/types.js";
 import { clearDownloadFailure, DOWNLOAD_FAILURE_METADATA_KEY, downloadFailureMessage, isTikTokSignInFailure, isTikTokUrl } from "../download-recovery.js";
-import { extractOpenGraph } from "@devmehq/open-graph-extractor";
-import type { IOGResult } from "@devmehq/open-graph-extractor";
+import { extractOpenGraph } from "../open-graph.js";
+import type { OpenGraphData } from "../open-graph.js";
 import { queue, registerJobHandler } from "../queue.js";
 import { runFfmpeg, probeVideo, H264_MEDIUM, AUDIO_OPTS } from "../ffmpeg.js";
 import { downloadUrlIntoAsset } from "./_download-into-asset.js";
@@ -469,23 +469,23 @@ async function blurFillExport(
   ]);
 }
 
-function extractOgImageUrl(ogImage: IOGResult["ogImage"]): string | null {
+function extractOgImageUrl(ogImage: OpenGraphData["ogImage"]): string | null {
   if (!ogImage) return null;
   if (typeof ogImage === "string") return ogImage;
   if (Array.isArray(ogImage)) {
     const first = ogImage[0];
     if (!first) return null;
     if (typeof first === "string") return first;
-    return typeof first === "object" && "url" in first ? (first.url as string) : null;
+    return typeof first === "object" && "url" in first ? first.url : null;
   }
-  return typeof ogImage === "object" && "url" in ogImage ? (ogImage.url as string) : null;
+  return typeof ogImage === "object" && "url" in ogImage ? ogImage.url : null;
 }
 
-async function readOpenGraphData(engine: Engine, assetId: string): Promise<IOGResult | null> {
+async function readOpenGraphData(engine: Engine, assetId: string): Promise<OpenGraphData | null> {
   const result = await engine.files.read(assetId, ".opengraph.json");
   if (!result.ok) return null;
   try {
-    return JSON.parse(result.value.toString()) as IOGResult;
+    return JSON.parse(result.value.toString()) as OpenGraphData;
   } catch {
     return null;
   }
@@ -495,7 +495,7 @@ async function loadOpenGraphData(
   engine: Engine,
   url: string,
   assetId: string,
-): Promise<IOGResult | null> {
+): Promise<OpenGraphData | null> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; VideobookBot/1.0)" },
@@ -512,7 +512,7 @@ async function loadOpenGraphData(
 
 async function stageOpenGraphImage(
   engine: Engine,
-  ogData: IOGResult,
+  ogData: OpenGraphData,
   assetId: string,
 ): Promise<void> {
   const imageUrl = extractOgImageUrl(ogData.ogImage);
