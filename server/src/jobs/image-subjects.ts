@@ -21,7 +21,7 @@ import {
   type ImageEditProviderRequest,
   type ImageEditSubmission,
 } from "./_image-edit-adapter.js";
-import { DEFAULT_IMAGE_EDIT_MODEL_ID } from "../image-edit-models.js";
+import { defaultImageEditModelId } from "../media/flow2api-config.js";
 import { requireApiKey } from "../api-key.js";
 import { compositeImageRegionEdit, imageRegionEditPrompt } from "../image-region-edit.js";
 import type { Engine, Job } from "videobook-engine";
@@ -689,7 +689,7 @@ type ImageSubjectEditGeneration = {
 };
 
 function imageSubjectEditAdapter(modelId: string | undefined): ImageEditAdapter {
-  const adapter = imageEditAdapter(modelId ?? DEFAULT_IMAGE_EDIT_MODEL_ID);
+  const adapter = imageEditAdapter(modelId ?? defaultImageEditModelId());
   if (!adapter) throw new Error(`Unknown image edit model: ${modelId}`);
   return adapter;
 }

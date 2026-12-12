@@ -27,6 +27,7 @@ import {
 } from "@apicity/elevenlabs/zod";
 import { alibabaVideoWire } from "./alibaba.js";
 import { googleWire } from "./google.js";
+import { flow2apiWire } from "./flow2api.js";
 import { machgenWire } from "./machgen.js";
 import { wavespeedWire } from "./wavespeed.js";
 import { nunchuxWire } from "./nunchux.js";
@@ -432,5 +433,7 @@ export function wireSpec(parsed: ParsedModelId): WireSpec | null {
       return openaiImageWire(parsed.apiId);
     case "google":
       return googleWire(parsed.apiId);
+    case "flow2api":
+      return flow2apiWire(parsed.apiId);
   }
 }

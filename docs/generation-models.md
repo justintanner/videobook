@@ -22,7 +22,7 @@ WaveSpeed serves images as well as video. Its GPT Image 2.6 Sunburst and Flare e
 
 Nunchux (`NUNCHUX_API_KEY`) serves Nano Banana 2.1 text-to-image and edits of up to 14 images, Wan 3.0 text, frames and references, Wan 2.7 and HappyHorse 1.0 video edits, Seedance 2.5 and 2.0 text, frames and references, and MiniMax H3 text, frames and references. A Nano Banana edit sends its images inline, so it takes images from this book and refuses a URL. Frames and reference media never mix in one request. An edit follows its source video's length unless a duration is set, and is priced on that length. MiniMax H3 takes an aspect ratio for text-to-video only; frames and references keep their source shape.
 
-Alibaba (`DASHSCOPE_API_KEY`) serves Wan 3.0, Wan 3.0 Prime and HappyHorse 1.0 Video Edit through DashScope International async video synthesis alongside Qwen Image 2.0 Pro and Qwen Image Edit Plus. OpenAI (`OPENAI_API_KEY`) serves GPT Image 2.6 Sunburst and Flare, GPT Image 2.5 Sunburst and Flare and GPT Image 2 directly for text-to-image and multipart edits of up to 16 book images plus an optional Mask or Markup image. Google (`GOOGLE_API_KEY` for Nano Banana 3 and 2.1; `GOOGLE_SERVICE_ACCOUNT_JSON` for Gemini Omni 1.2 Flash and 1.1 Flash Preview, with `GOOGLE_CLOUD_PROJECT` or the service account's `project_id`) serves synchronous Vertex AI image and video generation with inline book media.
+Alibaba (`DASHSCOPE_API_KEY`) serves Wan 3.0, Wan 3.0 Prime and HappyHorse 1.0 Video Edit through DashScope International async video synthesis alongside Qwen Image 2.0 Pro and Qwen Image Edit Plus. OpenAI (`OPENAI_API_KEY`) serves GPT Image 2.6 Sunburst and Flare, GPT Image 2.5 Sunburst and Flare and GPT Image 2 directly for text-to-image and multipart edits of up to 16 book images plus an optional Mask or Markup image. Google (`GOOGLE_API_KEY` for Nano Banana 3 and 2.1; `GOOGLE_SERVICE_ACCOUNT_JSON` for Gemini Omni 1.2 Flash and 1.1 Flash Preview, with `GOOGLE_CLOUD_PROJECT` or the service account's `project_id`) serves synchronous Vertex AI image and video generation with inline book media. Flow2API (`FLOW2API_API_KEY` and `FLOW2API_BASE_URL`) serves synchronous Google Flow Nano Banana 3, 2.1, 2 Lite, Pro, Gemini Omni 1.2 Flash and Veo 3.1 Fast, Quality and Lite generations with inline book media; when both variables are set, Flow2API becomes the default provider for image, video and image-edit generations.
 
 Top-10 coverage policy: every registry endpoint must map exactly to a catalog entry or appear in the known gaps below. Models with no provider endpoint in the registry: Utopai X, Boreal-H3, HiDream-O1-Video-1.1. Catalog gaps do not imply provider API support is missing; adding those endpoints is separate work.
 
@@ -49,7 +49,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | fal:sandAi.magi2.referenceToVideo | Not adopted in Api City 0.33.0 (MAGI-2 reference-to-video is catalogued on WaveSpeed). |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 504
+- Models: 512
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -534,6 +534,14 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `google:gemini-nano-banana-2.1` | Nano Banana 2.1 (Google) | image | text_to_image, edit_image | image 0-14 |  | visible |
 | `google:gemini-omni-1.2-flash` | Gemini Omni 1.2 Flash (Google) | video | text_to_video, image_to_video, reference_to_video, edit_video | image 0-10, video 0-3 | t2v, r2v, v2v | visible |
 | `google:gemini-omni-1.1-flash-preview` | Gemini Omni 1.1 Flash (Google) | video | text_to_video, image_to_video, reference_to_video, edit_video | image 0-10, video 0-3 | t2v, r2v, v2v | visible |
+| `flow2api:nano-banana-3` | Nano Banana 3 (Flow2API) | image | text_to_image, edit_image | image 0-14 |  | visible |
+| `flow2api:gemini-3.1-flash-image` | Nano Banana 2.1 (Flow2API) | image | text_to_image, edit_image | image 0-14 |  | visible |
+| `flow2api:gemini-3.1-flash-lite-image` | Nano Banana 2 Lite (Flow2API) | image | text_to_image, edit_image | image 0-14 |  | visible |
+| `flow2api:gemini-3.0-pro-image` | Nano Banana Pro (Flow2API) | image | text_to_image, edit_image | image 0-14 |  | visible |
+| `flow2api:omni-1.2-flash` | Gemini Omni 1.2 Flash (Flow2API) | video | text_to_video, image_to_video, reference_to_video | image 0-3 | t2v, r2v | visible |
+| `flow2api:veo-3.1-fast` | Veo 3.1 Fast (Flow2API) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-3 | t2v, i2v, r2v | visible |
+| `flow2api:veo-3.1-quality` | Veo 3.1 Quality (Flow2API) | video | text_to_video, image_to_video | first_frame 0-1, last_frame 0-1 | t2v, i2v | visible |
+| `flow2api:veo-3.1-lite` | Veo 3.1 Lite (Flow2API) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-3 | t2v, i2v, r2v | visible |
 | `elevenlabs:text-to-speech` | ElevenLabs Text to Speech | audio | speech | none |  | visible |
 | `elevenlabs:sound-generation` | ElevenLabs Sound Effects | audio | sfx | none |  | visible |
 | `elevenlabs:music` | ElevenLabs Music | audio | music | none |  | visible |

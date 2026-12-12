@@ -160,6 +160,9 @@ function imageFieldFor(entryId: string): ImageField | null {
       return nunchuxGptImageField;
     case "google:gemini-nano-banana-2.1":
     case "google:gemini-nano-banana-3":
+    case "flow2api:nano-banana-3":
+    case "flow2api:gemini-3.1-flash-image":
+    case "flow2api:gemini-3.0-pro-image":
     case "openai:gpt-image-2.6-sunburst":
     case "openai:gpt-image-2.6-flare":
     case "openai:gpt-image-2.5-flare":
@@ -247,14 +250,14 @@ describe("image edit model catalog", () => {
     }
     for (const [family, list] of providers) expect(new Set(list).size, family).toBe(list.length);
     expect(Object.fromEntries([...providers].filter(([, list]) => list.length > 1))).toEqual({
-      "image:nano-banana-3": ["kie", "fal", "wavespeed", "nunchux", "google"],
-      "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google"],
+      "image:nano-banana-3": ["kie", "fal", "wavespeed", "nunchux", "google", "flow2api"],
+      "image:nano-banana-2-1": ["kie", "fal", "wavespeed", "machgen", "nunchux", "google", "flow2api"],
       "image:gpt-image-2-6-sunburst": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-6-flare": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-5-flare": ["kie", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2-5-sunburst": ["kie", "wavespeed", "machgen", "nunchux", "openai"],
       "image:gpt-image-2": ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"],
-      "image:nano-banana-pro": ["kie", "fal"],
+      "image:nano-banana-pro": ["kie", "fal", "flow2api"],
       "image:nano-banana-2": ["fal", "machgen"],
     });
     expect(findImageEditModel("fal:google/nano-banana-2.1/edit")?.id).toBe("google/nano-banana-2.1/edit");
@@ -280,6 +283,7 @@ describe("image edit model catalog", () => {
       nunchux: "NUNCHUX_API_KEY",
       openai: "OPENAI_API_KEY",
       google: "GOOGLE_API_KEY",
+      flow2api: "FLOW2API_API_KEY",
     };
     for (const entry of IMAGE_EDIT_MODELS) {
       expect(entry.envKey).toBe(envKeys[entry.provider]);

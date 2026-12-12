@@ -1,4 +1,5 @@
 import { LIGHTNING_SCENE_MODEL, LIGHTNING_VIDEO_MODEL } from "./lightning-defaults.js";
+import { defaultImageModelId, defaultVideoModelId } from "./media/flow2api-config.js";
 import { listElevenLabsVoices } from "./tools/list-elevenlabs-voices.js";
 import { isChainRef } from "./chain-plan.js";
 import { generationModeInputError } from "./generation-input-policy.js";
@@ -59,8 +60,14 @@ function refInputs(refs: unknown): Array<{ kind: GenerationInputKind; target: st
   });
 }
 
+function fallbackModelFor(tool: string): string | undefined {
+  if (tool === "generate_image") return defaultImageModelId();
+  if (tool === "generate_video") return defaultVideoModelId();
+  return CHAT_DEFAULT_MODELS[tool];
+}
+
 function defaultModelFor(tool: string, params: Record<string, unknown>, memory: GenerationModelMemory): string | undefined {
-  const fallback = CHAT_DEFAULT_MODELS[tool];
+  const fallback = fallbackModelFor(tool);
   const media = generationModelMedia(tool);
   if (!media || !memory[media]) return fallback;
   const inputs = refInputs(params.refs);

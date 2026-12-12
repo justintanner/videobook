@@ -13,6 +13,7 @@ import { requireApiKey } from "../api-key.js";
 import { IMAGE_EDIT_MODELS, type ImageEditModelInfo } from "../image-edit-models.js";
 import { adapterFor } from "../media/adapters/index.js";
 import { downloadMachGenOutput, machgenProvider } from "../media/adapters/machgen.js";
+import { runFlow2ApiImage } from "../media/adapters/flow2api.js";
 import { runGoogleImage } from "../media/adapters/google.js";
 import { runNunchuxImage } from "../media/adapters/nunchux.js";
 import { runOpenAiImage } from "../media/adapters/openai.js";
@@ -447,6 +448,18 @@ function googleRunner(model: ResolvedModel): CatalogEditRunner {
   };
 }
 
+function flow2apiRunner(model: ResolvedModel): CatalogEditRunner {
+  return {
+    submit: async (engine, request, signal) => {
+      const result = await runFlow2ApiImage(engine, model.apiId, request, signal);
+      return { kind: "done", taskId: result.taskId, images: await pngImages(result.outputs.map((output) => output.bytes)) };
+    },
+    awaitResult: async (taskId) => {
+      throw new Error(`Flow2API edit ${taskId} has no task to resume; run the edit again`);
+    },
+  };
+}
+
 function catalogImageEditAdapter(
   model: ResolvedModel,
   info: ImageEditModelInfo,
@@ -515,6 +528,8 @@ function adapterForEditModel(info: ImageEditModelInfo): ImageEditAdapter {
       return catalogImageEditAdapter(model, info, openAiRunner(model));
     case "google":
       return catalogImageEditAdapter(model, info, googleRunner(model));
+    case "flow2api":
+      return catalogImageEditAdapter(model, info, flow2apiRunner(model));
   }
 }
 

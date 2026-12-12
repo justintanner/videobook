@@ -2281,7 +2281,7 @@ describe("image subject tools", () => {
         default_model: string;
         last_used_model: string | null;
       };
-      expect(catalog.models).toHaveLength(48);
+      expect(catalog.models).toHaveLength(51);
       expect(catalog.models.find((model) => model.id === "flux-3/klein-edit-image")).toMatchObject({
         label: "FLUX 3 Klein Edit", provider: "kie", available: true, max_input_images: 10,
       });
@@ -2303,6 +2303,7 @@ describe("image subject tools", () => {
         expect.objectContaining({ id: "machgen:Nano-Banana-2.1", provider: "machgen", available: false, max_input_images: 14 }),
         expect.objectContaining({ id: "nunchux:gemini-nano-banana-2.1", provider: "nunchux", available: true, max_input_images: 14 }),
         expect.objectContaining({ id: "google:gemini-nano-banana-2.1", provider: "google", available: true, max_input_images: 14 }),
+        expect.objectContaining({ id: "flow2api:gemini-3.1-flash-image", provider: "flow2api", available: false, max_input_images: 14 }),
       ]);
       expect(catalog.models[0]).toMatchObject({
         family: { id: "image:nano-banana-3", title: "Nano Banana 3" },
@@ -2318,6 +2319,7 @@ describe("image subject tools", () => {
         ["wavespeed:google/nano-banana-3/edit", "wavespeed", [expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
         ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["flow2api:nano-banana-3", "flow2api", []],
       ]);
       expect(catalog.models.find((model) => model.id === "gpt-image-2-6/sunburst-image-to-image")).toMatchObject({
         family: { id: "image:gpt-image-2-6-sunburst" },
@@ -2329,7 +2331,7 @@ describe("image subject tools", () => {
         ["image:gpt-image-2-5-flare", ["kie", "wavespeed", "machgen", "nunchux", "openai"]],
         ["image:gpt-image-2-5-sunburst", ["kie", "wavespeed", "machgen", "nunchux", "openai"]],
         ["image:gpt-image-2", ["kie", "fal", "wavespeed", "machgen", "nunchux", "openai"]],
-        ["image:nano-banana-pro", ["kie", "fal"]],
+        ["image:nano-banana-pro", ["kie", "fal", "flow2api"]],
         ["image:nano-banana-2", ["fal", "machgen"]],
       ] as const) {
         expect(catalog.models.filter((model) => model.family.id === family).map((model) => model.provider), family)

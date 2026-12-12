@@ -136,6 +136,7 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
     assetDir: job.assetDir,
     meta,
     costHints,
+    ...(job.mode ? { mode: job.mode } : {}),
     ...(job.noProviderRetry ? { creativeRetries: 0 } : {}),
   });
   const result = job.quotedEstimate

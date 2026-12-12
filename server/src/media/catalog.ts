@@ -1,6 +1,7 @@
 import { MiniMaxH3ReferenceClipDurationMs } from "@apicity/kie/zod";
 import { ALIBABA_VIDEO_MODEL_ENTRIES } from "./alibaba.js";
 import { GOOGLE_MODEL_ENTRIES } from "./google.js";
+import { FLOW2API_MODEL_ENTRIES } from "./flow2api.js";
 import { MACHGEN_GEMINI_UPSCALE, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
 import { OPENAI_IMAGE_MODEL_ENTRIES } from "./openai.js";
 import { WAVESPEED_MODEL_ENTRIES } from "./wavespeed.js";
@@ -699,6 +700,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   ...ALIBABA_VIDEO_MODEL_ENTRIES,
   ...OPENAI_IMAGE_MODEL_ENTRIES,
   ...GOOGLE_MODEL_ENTRIES,
+  ...FLOW2API_MODEL_ENTRIES,
 
   { id: "elevenlabs:text-to-speech", media: "audio", operations: ["speech"], title: "ElevenLabs Text to Speech", defaults: { model_id: "eleven_multilingual_v2" } },
   { id: "elevenlabs:sound-generation", media: "audio", operations: ["sfx"], title: "ElevenLabs Sound Effects" },

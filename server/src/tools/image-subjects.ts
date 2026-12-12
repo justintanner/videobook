@@ -20,7 +20,11 @@ import {
   type ImageSubjectReplacementRegion,
 } from "../jobs/image-subjects.js";
 import {
-  DEFAULT_IMAGE_EDIT_MODEL_ID,
+  defaultImageEditModelId,
+  flow2apiBaseURL,
+  isProviderAvailable,
+} from "../media/flow2api-config.js";
+import {
   findImageEditModel,
   IMAGE_EDIT_MODEL_IDS,
   IMAGE_EDIT_MODELS,
@@ -332,10 +336,10 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           provider: entry.provider,
           capabilities: entry.capabilities,
           max_input_images: entry.maxInputImages,
-          available: Boolean(process.env[entry.envKey]),
+          available: isProviderAvailable(entry.provider, entry.envKey),
           frontier: modelFrontierRankings(entry.catalogModel),
         })),
-        default_model: DEFAULT_IMAGE_EDIT_MODEL_ID,
+        default_model: defaultImageEditModelId(),
         last_used_model: readLastImageEditModel(engine),
       }),
     },
@@ -524,7 +528,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
         if (localRemoval && model !== undefined) {
           return failure("Model selection applies only to edit and replace operations");
         }
-        const editModel = findImageEditModel(model ?? DEFAULT_IMAGE_EDIT_MODEL_ID)!;
+        const editModel = findImageEditModel(model ?? defaultImageEditModelId())!;
         if (!localRemoval && !editModel.capabilities[editCapability(operation)]) {
           return failure(`${editModel.label} cannot perform ${editOperationLabel(operation)}`);
         }
@@ -579,6 +583,9 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           const requiredEnvKey = exactEdit ? "KIE_API_KEY" : editModel.envKey;
           if (!localRemoval && !process.env[requiredEnvKey]) {
             return failure(`${requiredEnvKey} environment variable is not set`);
+          }
+          if (!localRemoval && !exactEdit && editModel.provider === "flow2api" && !flow2apiBaseURL()) {
+            return failure("FLOW2API_BASE_URL environment variable is not set");
           }
           const editRegions = regional
             ? [...edit_regions!, ...selectedIds.map((id) => subjects.get(id)!.normalizedBox)]

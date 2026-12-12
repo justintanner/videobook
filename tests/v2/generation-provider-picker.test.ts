@@ -80,7 +80,7 @@ describe('generation provider picker', () => {
 
   it('lists every provider once, sorted by label, with its configuration and compatibility', () => {
     const all = generationProviderFilterOptions(imageActions, { compatible: compatibleWith([]) })
-    expect(all.map(option => option.label)).toEqual(['Alibaba', 'Fal', 'Google', 'Kie', 'MachGen', 'Nunchux', 'OpenAI', 'WaveSpeed', 'xAI'])
+    expect(all.map(option => option.label)).toEqual(['Alibaba', 'Fal', 'Flow2API', 'Google', 'Kie', 'MachGen', 'Nunchux', 'OpenAI', 'WaveSpeed', 'xAI'])
     expect(all.every(option => option.available && option.compatible)).toBe(true)
     const machgenGone = unavailable(imageActions, action => action.provider === 'machgen')
     const partlyGone = unavailable(imageActions, action => action.model === 'kie:nano-banana-3')
@@ -250,7 +250,7 @@ describe('generation provider picker', () => {
     const provider = selectMarkup(html, 'Generation provider')
     expect(provider).toContain('<option value="google" selected="">Google</option>')
     expect([...provider.matchAll(/<option value="([^"]+)"/gu)].map(match => match[1]))
-      .toEqual(['alibaba', 'fal', 'google', 'kie', 'machgen', 'nunchux', 'openai', 'wavespeed', 'xai'])
+      .toEqual(['alibaba', 'fal', 'flow2api', 'google', 'kie', 'machgen', 'nunchux', 'openai', 'wavespeed', 'xai'])
     expect(provider).not.toContain('disabled')
     const model = selectMarkup(html, 'Generation model')
     expect([...model.matchAll(/<option value="([^"]+)"/gu)].map(match => match[1])).toEqual([

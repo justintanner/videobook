@@ -3,6 +3,7 @@ import type { CostEstimate } from "@apicity/cost";
 import { FAL_HISTORICAL_ESTIMATE_SOURCE, LOWER_BOUND_ESTIMATE_SOURCE } from "../media/cost.js";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
 import {
   LIGHTNING_VIDEO_MODEL,
   payloadPrompt,
@@ -2406,7 +2407,8 @@ async function executeLocalOrGeneration(
     const requiresConfirmation = cell.inputs?.requiresConfirmation === true
       || (cell.tool === "edit_image_subjects" && cell.provider !== "local")
       || (cell.model ?? "").includes("seedance")
-      || cell.model === LIGHTNING_VIDEO_MODEL;
+      || cell.model === LIGHTNING_VIDEO_MODEL
+      || cell.model === FLOW2API_DEFAULT_VIDEO_MODEL;
     if (requiresConfirmation && !options.confirmPaid) {
       throw new Error(
         `Paid generation for ${notebookGridTag(cell.slot)} requires confirmation before starting`,

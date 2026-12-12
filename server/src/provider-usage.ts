@@ -20,7 +20,7 @@ import type { UsageQuote } from "./usage-quote.js";
 
 const COST_PACKAGE_VERSION = installedPackageVersion("@apicity/cost");
 
-type Provider = "openai" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google";
+type Provider = "openai" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google" | "flow2api";
 type RecordValue = Record<string, unknown>;
 type Price = Pick<UsageEntry, "costUsd" | "basis" | "rateSource" | "pricingVersion" | "warnings" | "units" | "unit">;
 const incomplete = new WeakSet<Engine>();
@@ -142,6 +142,7 @@ export async function settleFinishedUsage(engine: Engine): Promise<void> {
 }
 
 function rateFor(provider: Provider, model: string): ModelPricing | undefined {
+  if (provider === "flow2api") return undefined;
   const rates = PRICING[provider] as Record<string, ModelPricing> | undefined;
   return rates?.[model];
 }
@@ -180,6 +181,18 @@ function catalogQuote(estimate: CostEstimate): UsageQuote | null {
 }
 
 async function priceRequest(provider: Provider, model: string, payload: RecordValue, endpoint: string | undefined, hints?: CostHints, baseURL?: string): Promise<PricedRequest> {
+  if (provider === "flow2api") {
+    return {
+      costUsd: 0,
+      basis: "free",
+      rateSource: null,
+      pricingVersion: null,
+      warnings: [],
+      units: null,
+      unit: null,
+      quote: { estimateUsd: 0, estimateSource: "free", estimateRateAsOf: null },
+    };
+  }
   try {
     const request: EstimateRequest = { provider, payload, baseURL, ...(endpoint ? { endpoint } : {}), ...(hints ? { costHints: hints } : {}) };
     let estimate: CostEstimate;
@@ -235,7 +248,7 @@ function catalogMedia(provider: Provider, model: string, path: string): Media | 
 function endpointModel(provider: Provider, endpoint: string): string {
   if (provider === "fal") return endpoint;
   if (provider === "wavespeed") return endpoint.replace(/^api\/v3\//u, "");
-  if (provider === "google") {
+  if (provider === "google" || provider === "flow2api") {
     const match = /\/models\/([^/:]+):generateContent$/u.exec(endpoint);
     if (match?.[1]) return match[1];
   }
@@ -265,6 +278,7 @@ function isBillable(provider: Provider, path: string, method: string): boolean {
   if (provider === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");
   if (provider === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path) || nunchuxKlingEndpoint(provider, path) !== undefined;
   if (provider === "google") return /(?::generateContent|\/interactions)$/u.test(path);
+  if (provider === "flow2api") return /:generateContent$/u.test(path);
   return /\/(videos|images)(\/|$)/u.test(path);
 }
 
@@ -467,6 +481,7 @@ function nunchuxImagePatch(exchange: ProviderExchange, status: UsageEntry["statu
 }
 
 async function observedPatch(engine: Engine, entry: UsageEntry | UsageInput, exchange: ProviderExchange, status: UsageEntry["status"]): Promise<Partial<UsageEntry>> {
+  if (exchange.provider === "flow2api") return { status };
   const nunchuxImage = nunchuxImagePatch(exchange, status);
   if (nunchuxImage) return nunchuxImage;
   const actual = observedActual(engine, entry, exchange);
@@ -567,7 +582,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
       const activity = provider === "machgen" ? machgenActivity(payload) : activityFor(provider, model, url.pathname, context.operation);
       const quoteEndpoint = provider === "fal"
         ? endpoint
-        : provider === "wavespeed" || provider === "google"
+        : provider === "wavespeed" || provider === "google" || provider === "flow2api"
           ? model
           : kieSunoApiId(provider, url.pathname) ?? klingEndpoint;
       const explicitQuote = quotedEstimates.getStore();

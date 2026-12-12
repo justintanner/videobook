@@ -1,3 +1,4 @@
+import { defaultImageModelId, defaultVideoModelId, isProviderAvailable } from "./media/flow2api-config.js";
 import { LIGHTNING_SCENE_MODEL, LIGHTNING_VIDEO_MODEL } from "./lightning-defaults.js";
 import type {
   Generation,
@@ -332,7 +333,10 @@ const DEFAULT_ANIMATION_MODEL = "kie:bytedance/seedance-2-5";
 const DEFAULT_VIDEO_MODEL = LIGHTNING_VIDEO_MODEL;
 const DEFAULT_IMAGE_MODEL = LIGHTNING_SCENE_MODEL;
 const DEFAULT_AUDIO_MODEL = "elevenlabs:text-to-speech";
-const DEFAULT_MODELS = new Set([DEFAULT_VIDEO_MODEL, DEFAULT_IMAGE_MODEL, DEFAULT_AUDIO_MODEL]);
+
+function currentDefaultModels(): Set<string> {
+  return new Set([defaultVideoModelId(), defaultImageModelId(), DEFAULT_AUDIO_MODEL]);
+}
 
 const providerLabels: Record<ResolvedModel["provider"], string> = {
   kie: "Kie",
@@ -345,6 +349,7 @@ const providerLabels: Record<ResolvedModel["provider"], string> = {
   nunchux: "Nunchux",
   openai: "OpenAI",
   google: "Google",
+  flow2api: "Flow2API",
 };
 
 function hasDualFrame(model: ResolvedModel): boolean {
@@ -352,7 +357,7 @@ function hasDualFrame(model: ResolvedModel): boolean {
   return roles.has("first_frame") && roles.has("last_frame");
 }
 
-function generationAction(model: ResolvedModel): NotebookAction {
+function generationAction(model: ResolvedModel, defaultModels: ReadonlySet<string>): NotebookAction {
   const operation = model.entry.operations[0]!;
   const tool = `generate_${model.media}`;
   return {
@@ -377,11 +382,11 @@ function generationAction(model: ResolvedModel): NotebookAction {
     },
     providerLabel: providerLabels[model.provider],
     ...modelFamily(model),
-    ...(DEFAULT_MODELS.has(model.id) ? { defaultPriority: 0, isDefault: true } : {}),
+    ...(defaultModels.has(model.id) ? { defaultPriority: 0, isDefault: true } : {}),
     inputContract: notebookGenerationInputContract(model),
     controls: controlsForModel(model),
     prompt: model.promptField ? { field: model.promptField, required: model.promptRequired } : null,
-    available: Boolean(process.env[providerEnvKey(model)]?.trim()),
+    available: isProviderAvailable(model.provider, providerEnvKey(model)),
     frontier: modelFrontierRankings(model.id),
   };
 }
@@ -393,8 +398,9 @@ function catalogModelFamily(model: { id: string; catalogModel?: string }): Parti
 export function listNotebookActions(options: {
   includeHiddenGeneration?: boolean;
 } = {}): NotebookAction[] {
+  const defaultModels = currentDefaultModels();
   const generation = listModels({ includeHidden: options.includeHiddenGeneration === true })
-    .map(generationAction);
+    .map((model) => generationAction(model, defaultModels));
   const imageEdits: NotebookAction[] = [
     ...IMAGE_EDIT_MODELS,
     { id: "sharp/layer-composite", label: "Remove subjects", provider: "local" as const },
@@ -481,6 +487,7 @@ function actionsForCell(
     if (!action.capabilities.dualFrame) return !hasFrames || action.model === cell.model;
     return hasFrames
       || action.model === DEFAULT_VIDEO_MODEL
+      || action.model === defaultVideoModelId()
       || action.model === DEFAULT_ANIMATION_MODEL
       || action.model === cell.model;
   });
@@ -560,9 +567,9 @@ function defaultActionForCell(
     : null;
   if (remembered) return remembered;
   const defaultModel = normalizedCell.type === "generate_video"
-    ? DEFAULT_VIDEO_MODEL
+    ? defaultVideoModelId()
     : normalizedCell.type === "generate_image"
-      ? DEFAULT_IMAGE_MODEL
+      ? defaultImageModelId()
       : normalizedCell.type === "generate_audio"
         ? DEFAULT_AUDIO_MODEL
         : null;

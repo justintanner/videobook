@@ -39,7 +39,6 @@ import {
   type PostCopyState,
 } from '@/videobook/post-copy-review'
 import type { PostCopyLanguage } from '../server/src/posts/post-copy-format'
-import { DEFAULT_IMAGE_EDIT_MODEL_ID } from '../server/src/image-edit-default'
 import { creditRetryProducer } from '../server/src/notebook-credit-retry'
 import { isGenerationCreditError } from '../server/src/generation-credit-error'
 import { endChatReview, presentChat, reviewChat, type ChatExecution } from '@/videobook/chat-turns'
@@ -3897,11 +3896,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (watchScopeRef.current.notebookId !== session.notebookId) {
       throw new Error('The active notebook changed while the image editor was open')
     }
-    const editModelId = input.model ?? DEFAULT_IMAGE_EDIT_MODEL_ID
-    const editModelProvider = editModelId.startsWith('fal-ai/')
-      || editModelId.startsWith('alibaba/')
-      ? 'fal'
-      : 'kie'
+    const editModelId = input.model ?? imageEditModels.defaultModelId
+    const editModelProvider = editModelId.includes(':')
+      ? editModelId.slice(0, editModelId.indexOf(':'))
+      : editModelId.startsWith('fal-ai/') || editModelId.startsWith('alibaba/')
+        ? 'fal'
+        : 'kie'
     if (
       input.operation !== 'remove' || (input.editRegions?.length ?? 0) > 0
     ) {
@@ -3968,7 +3968,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       })
     }
     return true
-  }, [bookId, call, closeMediaFullscreen, presentCreatedCells, refreshBookData, selectCanvasCell, setNotice])
+  }, [bookId, call, closeMediaFullscreen, imageEditModels.defaultModelId, presentCreatedCells, refreshBookData, selectCanvasCell, setNotice])
 
   const refreshBookList = useCallback(async () => {
     const value = await call('list_books', { sort: 'newest' })

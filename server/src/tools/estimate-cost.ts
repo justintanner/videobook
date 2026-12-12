@@ -11,7 +11,8 @@ import { readImageSubjectMapRecord, resolveImageSubjectSource } from "../image-s
 import { grokSegmentMapRequest, readGrokImagineImage2SourceTaskId, seedreamLayerDecompositionRequest } from "../jobs/image-subjects.js";
 import { imageSubjectAnalysisJobIsActive, reuseImageSubjectAnalysis } from "./image-subjects.js";
 import { previewPlaceholderUrl } from "../preview-payload.js";
-import { DEFAULT_IMAGE_EDIT_MODEL_ID, findImageEditModel } from "../image-edit-models.js";
+import { defaultImageEditModelId } from "../media/flow2api-config.js";
+import { findImageEditModel } from "../image-edit-models.js";
 import { tryResolveModel } from "../media/descriptor.js";
 import { estimateGeneration } from "../media/cost.js";
 import { checkSeedanceEditSource, checkReframeVideoGeometry, normalizeRefParams, normalizeRefs } from "../media/refs.js";
@@ -149,7 +150,7 @@ async function estimateSubjectAnalysis(engine: Engine, input: Record<string, unk
 
 async function estimateImageEdit(input: Record<string, unknown>): Promise<CostEstimate> {
   if (input.model === "sharp/layer-composite" && input.operation === "remove") return { ...FREE_ESTIMATE };
-  const editModel = findImageEditModel(text(input.model) ?? DEFAULT_IMAGE_EDIT_MODEL_ID);
+  const editModel = findImageEditModel(text(input.model) ?? defaultImageEditModelId());
   const model = editModel ? tryResolveModel(editModel.catalogModel) : null;
   if (!model) return unavailable(`unknown image edit model '${String(input.model)}'`);
   const imageCount = Array.isArray(input.image_refs) && input.image_refs.length > 0 ? input.image_refs.length : 1;

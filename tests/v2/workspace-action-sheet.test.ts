@@ -371,7 +371,7 @@ describe('workspace action sheet', () => {
     const optionValues = (select: string) => [...select.matchAll(/<option value="([^"]*)"/gu)].map(match => match[1]!)
 
     const providers = generationProviderChoices(choices, 'image', {})
-    expect(providers.map(choice => choice.value)).toEqual(['alibaba', 'fal', 'google', 'kie', 'machgen', 'nunchux', 'openai', 'wavespeed', 'xai'])
+    expect(providers.map(choice => choice.value)).toEqual(['alibaba', 'fal', 'flow2api', 'google', 'kie', 'machgen', 'nunchux', 'openai', 'wavespeed', 'xai'])
     expect(providers.find(choice => choice.value === 'google')).toMatchObject({ label: 'Google', provider: 'google', available: true })
     expect(generationModelChoices(choices, 'image', {})).toEqual([])
     const google = generationModelChoices(choices, 'image', {}, 'google')

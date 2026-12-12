@@ -1,5 +1,6 @@
 import { modelFrontierRankings, type ModelFrontierRanking } from "./frontier.js";
 import { providerEnvKey } from "./adapters/index.js";
+import { isProviderAvailable } from "./flow2api-config.js";
 import { MODEL_ENTRIES } from "./catalog.js";
 import { resolveEntry } from "./descriptor.js";
 import { modelFamily, type ModelFamily } from "./model-family.js";
@@ -64,7 +65,7 @@ export function modelListing(model: ResolvedModel): ModelListing {
     modes: model.modes,
     options: model.options,
     hidden: modelIsHidden(model.entry),
-    available: Boolean(process.env[providerEnvKey(model)]?.trim()),
+    available: isProviderAvailable(model.provider, providerEnvKey(model)),
     frontier: modelFrontierRankings(model.id),
   };
 }

@@ -10,6 +10,7 @@ import { buildWireRequest } from "../media/request.js";
 import { checkFieldRefs, checkSeedanceEditSource, checkInsertVideoTiming, checkReframeVideoGeometry, checkRefDurations, checkRefs, normalizeFieldRefs, normalizeRefParams, normalizeRefs } from "../media/refs.js";
 import { resolveGenerationSource } from "../media/generation-source.js";
 import { providerEnvKey } from "../media/adapters/index.js";
+import { flow2apiBaseURL } from "../media/flow2api-config.js";
 import { listModels, modelListing } from "../media/listing.js";
 import { OPERATIONS_BY_MEDIA, REF_ROLES, type FieldRefs, type Media, type MediaRefs, type Operation, type ResolvedModel } from "../media/types.js";
 import type { GenerateMediaJob } from "../jobs/generate-media.js";
@@ -117,6 +118,7 @@ export async function validateMediaGeneration(engine: Engine, model: ResolvedMod
   if (model.retired) return model.retired;
   const envKey = providerEnvKey(model);
   if (!process.env[envKey]) return `${envKey} environment variable is not set`;
+  if (model.provider === "flow2api" && !flow2apiBaseURL()) return "FLOW2API_BASE_URL environment variable is not set";
   const operationError = checkOperation(model, args.operation);
   if (operationError) return operationError;
   const source = await resolveGenerationSource(engine, model, refs, optionsOf(args.options));

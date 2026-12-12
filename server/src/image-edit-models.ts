@@ -14,6 +14,7 @@ const IMAGE_EDIT_ENV_KEYS = {
   nunchux: "NUNCHUX_API_KEY",
   openai: "OPENAI_API_KEY",
   google: "GOOGLE_API_KEY",
+  flow2api: "FLOW2API_API_KEY",
 } as const;
 
 export type ImageEditProvider = keyof typeof IMAGE_EDIT_ENV_KEYS;
@@ -48,12 +49,14 @@ const EDIT_MODELS: ReadonlyArray<{ catalogModel: string; label: string }> = [
   { catalogModel: "wavespeed:google/nano-banana-3/edit", label: "Nano Banana 3 Edit" },
   { catalogModel: "nunchux:gemini-nano-banana-3", label: "Nano Banana 3 Edit" },
   { catalogModel: "google:gemini-nano-banana-3", label: "Nano Banana 3 Edit" },
+  { catalogModel: "flow2api:nano-banana-3", label: "Nano Banana 3 Edit" },
   { catalogModel: "kie:nano-banana-2-1", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "fal:google/nano-banana-2.1/edit", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "wavespeed:google/nano-banana-2.1/edit", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "machgen:Nano-Banana-2.1", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "nunchux:gemini-nano-banana-2.1", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "google:gemini-nano-banana-2.1", label: "Nano Banana 2.1 Edit" },
+  { catalogModel: "flow2api:gemini-3.1-flash-image", label: "Nano Banana 2.1 Edit" },
   { catalogModel: "kie:flux-3/klein-edit-image", label: "FLUX 3 Klein Edit" },
   { catalogModel: "kie:seedream/5-pro-image-to-image", label: "Seedream 5 Pro" },
   { catalogModel: "kie:gpt-image-2-6/sunburst-image-to-image", label: "GPT Image 2.6 Sunburst" },
@@ -86,6 +89,7 @@ const EDIT_MODELS: ReadonlyArray<{ catalogModel: string; label: string }> = [
   { catalogModel: "openai:gpt-image-2", label: "GPT Image 2" },
   { catalogModel: "kie:nano-banana-pro", label: "Nano Banana Pro" },
   { catalogModel: "fal:fal-ai/nano-banana-pro/edit", label: "Nano Banana Pro" },
+  { catalogModel: "flow2api:gemini-3.0-pro-image", label: "Nano Banana Pro" },
   { catalogModel: "fal:fal-ai/nano-banana-2/edit", label: "Nano Banana 2" },
   { catalogModel: "machgen:Nano-Banana-2", label: "Nano Banana 2" },
   { catalogModel: "fal:alibaba/qwen-image-3/edit", label: "Qwen 3.0 Edit" },

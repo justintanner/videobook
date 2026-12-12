@@ -119,6 +119,7 @@ describe("apicity 0.32.5", () => {
       "wavespeed:google/nano-banana-3/edit",
       "nunchux:gemini-nano-banana-3",
       "google:gemini-nano-banana-3",
+      "flow2api:nano-banana-3",
     ]);
     expect(IMAGE_EDIT_MODELS.find((model) => model.catalogModel === "kie:nano-banana-3")).toMatchObject({ id: "nano-banana-3", maxInputImages: 14 });
   });

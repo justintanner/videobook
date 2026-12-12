@@ -118,3 +118,66 @@ export function createTiktokCreativeCenter(options: Parameters<typeof tiktokCrea
 export function createOmkar(options: Parameters<typeof omkar>[0] = {}): ReturnType<typeof omkar> {
   return capturedProvider("omkar", (fetch) => omkar({ ...options, fetch }), options.fetch);
 }
+
+export interface Flow2ApiGenerateContentCall {
+  baseURL: string;
+  apiKey: string;
+  model: string;
+  request: Record<string, unknown>;
+  timeoutMs: number;
+  signal?: AbortSignal;
+}
+
+export async function callFlow2ApiGenerateContent(call: Flow2ApiGenerateContentCall): Promise<Record<string, unknown>> {
+  const endpoint = `v1beta.models.${call.model}.generateContent`;
+  const url = `${call.baseURL.replace(/\/+$/u, "")}/v1beta/models/${encodeURIComponent(call.model)}:generateContent`;
+  return withHarCapture(
+    { provider: "flow2api", endpoint, input: call.request },
+    async (transport) => {
+      const controller = new AbortController();
+      const onAbort = () => controller.abort(call.signal?.reason);
+      if (call.signal?.aborted) controller.abort(call.signal.reason);
+      else call.signal?.addEventListener("abort", onAbort, { once: true });
+      const timer = setTimeout(() => controller.abort(new Error(`Flow2API request timed out after ${call.timeoutMs}ms`)), call.timeoutMs);
+      try {
+        const response = await transport(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": call.apiKey,
+          },
+          body: JSON.stringify(call.request),
+          signal: controller.signal,
+        });
+        const text = await response.text();
+        let parsed: Record<string, unknown> = {};
+        if (text.trim()) {
+          try {
+            const decoded = JSON.parse(text);
+            if (decoded && typeof decoded === "object" && !Array.isArray(decoded)) {
+              parsed = decoded as Record<string, unknown>;
+            }
+          } catch {
+            void 0;
+          }
+        }
+        if (!response.ok) {
+          const nestedError = parsed.error && typeof parsed.error === "object" && !Array.isArray(parsed.error)
+            ? (parsed.error as { message?: unknown }).message
+            : undefined;
+          const detail = typeof nestedError === "string" && nestedError.trim()
+            ? nestedError.trim()
+            : typeof parsed.detail === "string" && parsed.detail.trim()
+              ? parsed.detail.trim()
+              : text.trim().slice(0, 400);
+          throw new Error(`Flow2API ${call.model} failed (${response.status})${detail ? `: ${detail}` : ""}`);
+        }
+        return parsed;
+      } finally {
+        clearTimeout(timer);
+        call.signal?.removeEventListener("abort", onAbort);
+      }
+    },
+    providerUsageFetch("flow2api"),
+  );
+}

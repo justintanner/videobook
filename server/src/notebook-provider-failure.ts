@@ -11,6 +11,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   alibaba: "Alibaba",
   elevenlabs: "ElevenLabs",
   fal: "Fal",
+  flow2api: "Flow2API",
   google: "Google",
   kie: "Kie",
   machgen: "MachGen",

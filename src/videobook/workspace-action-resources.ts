@@ -30,6 +30,7 @@ const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   nunchux: 'Nunchux',
   openai: 'OpenAI',
   google: 'Google',
+  flow2api: 'Flow2API',
   local: 'Local',
 }
 

@@ -153,6 +153,7 @@ export async function estimateFalBilledUnits(
 }
 
 function costProvider(model: ResolvedModel): EstimateRequest["provider"] {
+  if (model.provider === "flow2api") throw new Error("Flow2API does not use Apicity per-call pricing");
   return model.provider;
 }
 
@@ -212,6 +213,16 @@ async function estimateWireRequest(
     ? { alibabaDeploymentScope: "International" as const, ...baseHints }
     : baseHints;
   if (model.provider === "fal") return estimateFalRequest(model.apiId, payload, costHints);
+  if (model.provider === "flow2api") {
+    return {
+      usd: 0,
+      currency: "USD",
+      source: "free",
+      breakdown: {},
+      rateAsOf: null,
+      warnings: [],
+    };
+  }
   if (quotableMachGenUpscale(model, payload)) return quoteMachGenUpscale(payload, costHints);
   return computeEstimate({
     provider: costProvider(model),
