@@ -234,6 +234,14 @@ export async function fetchVideoInfo(ytdlp: YtDlp, url: string, session: YtdlpSe
   return JSON.parse(result.output) as InfoResult;
 }
 
+export async function fetchFlatPlaylist(ytdlp: YtDlp, url: string, session: YtdlpSession, playlistEnd: number, stop?: AbortSignal): Promise<unknown> {
+  const result = await session.run(() => untilStopped(stop ?? session.stop, ytdlp
+    .execBuilder(url)
+    .options({ dumpSingleJson: true, flatPlaylist: true })
+    .addArgs("--playlist-end", String(playlistEnd), ...session.args), (builder) => builder.exec()));
+  return JSON.parse(result.output) as unknown;
+}
+
 export async function downloadVideoFile(
   ytdlp: YtDlp,
   url: string,

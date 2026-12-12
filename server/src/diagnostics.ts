@@ -23,7 +23,7 @@ const EVENTS = [
   "tag-asset-failed", "voice-session-closed",
   "caption-preparation-continue-failed", "caption-transcript-publish-failed",
   "model-unresolvable", "trending-sample-failed", "trending-cut-failed",
-  "trending-judge-failed", "trending-retention-failed", "trending-remake-failed", "remake-history-marker-write-failed",
+  "trending-judge-failed", "trending-retention-failed", "trending-post-scan-failed", "trending-remake-failed", "remake-history-marker-write-failed",
 ] as const;
 export type DiagnosticEvent = typeof EVENTS[number];
 const events = new Set<string>(EVENTS);

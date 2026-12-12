@@ -13,6 +13,7 @@ export interface BookActivityFlags {
   hasScheduledPosts: boolean;
   hasPendingScheduledPosts: boolean;
   hasPostMetrics: boolean;
+  hasTikTokPosts: boolean;
   hasTrendingSchedule: boolean;
   automationPaused: boolean;
 }
@@ -47,6 +48,7 @@ interface ProbeRow {
   has_pending_usage: unknown;
   has_analyzing_subjects: unknown;
   has_post_metrics: unknown;
+  has_tiktok_posts: unknown;
   scheduled_posts_json: unknown;
   trending_schedule_json: unknown;
   chains_json: unknown;
@@ -105,6 +107,7 @@ const PROBE_SQL = `SELECT
   EXISTS(SELECT 1 FROM runtime_usage WHERE status = 'pending' AND external_id IS NOT NULL) AS has_pending_usage,
   EXISTS(SELECT 1 FROM artifact_metadata WHERE key = 'image-subject-map.v1' AND value_json LIKE '%"analyzing"%') AS has_analyzing_subjects,
   EXISTS(SELECT 1 FROM runtime_settings WHERE key LIKE 'application.post.v1.%' AND json_extract(value_json, '$.nextMetricAt') IS NOT NULL) AS has_post_metrics,
+  EXISTS(SELECT 1 FROM runtime_settings WHERE key LIKE 'application.post.v1.%' AND json_extract(value_json, '$.publication.platform') = 'tiktok') AS has_tiktok_posts,
   (SELECT value_json FROM runtime_settings WHERE key = 'application.scheduled_posts.v1') AS scheduled_posts_json,
   (SELECT value_json FROM runtime_settings WHERE key = 'trending.schedule.v1') AS trending_schedule_json,
   (SELECT value_json FROM runtime_settings WHERE key = 'application.chain-runs.v1') AS chains_json,
@@ -215,6 +218,7 @@ export async function probeBookRoot(
         hasScheduledPosts: Array.isArray(scheduledPosts) && scheduledPosts.length > 0,
         hasPendingScheduledPosts: hasPendingScheduledPostsValue(scheduledPosts),
         hasPostMetrics: Boolean(row.has_post_metrics),
+        hasTikTokPosts: Boolean(row.has_tiktok_posts),
         hasTrendingSchedule: Boolean(trendingSchedule && typeof trendingSchedule === "object"),
         automationPaused,
       },
@@ -266,17 +270,19 @@ export function inspectOpenEngineActivity(engine: Engine): BookActivityFlags {
   const scheduledPosts = engine.settings.get<unknown>("application.scheduled_posts.v1");
   const postsIndex = engine.settings.get<unknown>("application.posts.index.v1");
   const trendingSchedule = engine.settings.get<unknown>("trending.schedule.v1");
-  const hasPostMetrics = Array.isArray(postsIndex)
-    && postsIndex.some((id) => {
-      if (typeof id !== "string") return false;
-      const runtime = engine.settings.get<{ nextMetricAt?: unknown }>(`application.post.v1.${id}`);
-      return typeof runtime?.nextMetricAt === "string" && runtime.nextMetricAt.length > 0;
-    });
+  const postRuntimes = Array.isArray(postsIndex)
+    ? postsIndex.flatMap((id) => typeof id === "string"
+      ? [engine.settings.get<{ nextMetricAt?: unknown; publication?: { platform?: unknown } }>(`application.post.v1.${id}`)]
+      : [])
+    : [];
+  const hasPostMetrics = postRuntimes.some((runtime) => typeof runtime?.nextMetricAt === "string" && runtime.nextMetricAt.length > 0);
+  const hasTikTokPosts = postRuntimes.some((runtime) => runtime?.publication?.platform === "tiktok");
   return {
     hasPendingWork: engineHasActiveWork(engine) || engineHasPendingNotebookWork(engine),
     hasScheduledPosts: Array.isArray(scheduledPosts) && scheduledPosts.length > 0,
     hasPendingScheduledPosts: hasPendingScheduledPostsValue(scheduledPosts),
     hasPostMetrics,
+    hasTikTokPosts,
     hasTrendingSchedule: Boolean(trendingSchedule && typeof trendingSchedule === "object"),
     automationPaused: engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true,
   };

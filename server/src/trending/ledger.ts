@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import type { Engine } from "videobook-engine";
 import { normalizeBookSlug } from "videobook-engine/book-slug";
 import type {
-  RankedVideo, SourceHealth, TrendingHistoryEntry, TrendingLedger, TrendingRetentionState, TrendingRunRecord,
-  TrendingSchedule, TrendingVerdictStore,
+  RankedVideo, SourceHealth, TrendingHistoryEntry, TrendingLedger, TrendingPostScanState, TrendingRetentionState,
+  TrendingRunRecord, TrendingSchedule, TrendingVerdictStore,
 } from "./types.js";
 
 const chains = new WeakMap<Engine, Promise<unknown>>();
@@ -189,6 +189,14 @@ export function readRetention(engine: Engine): TrendingRetentionState | undefine
 
 export function writeRetention(engine: Engine, state: TrendingRetentionState): Promise<void> {
   return serialize(engine, () => write(engine, "trending.retention.v1", state));
+}
+
+export function readPostScan(engine: Engine): TrendingPostScanState | undefined {
+  return engine.settings.get<TrendingPostScanState>("trending.post-scan.v1") ?? undefined;
+}
+
+export function writePostScan(engine: Engine, state: TrendingPostScanState): Promise<void> {
+  return serialize(engine, () => write(engine, "trending.post-scan.v1", state));
 }
 
 export function readSourceHealth(engine: Engine): Record<string, SourceHealth> {

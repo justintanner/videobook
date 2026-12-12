@@ -2,7 +2,7 @@ import type { Engine } from "videobook-engine";
 import { logger } from "../logger.js";
 import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
-import { initializeRemakeEnabledAt, localDate, readLedger, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
+import { initializeRemakeEnabledAt, localDate, readLedger, readPostScan, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
 import { hasPaidRemakeWorkReceipt } from "./remake-spend.js";
 import { isPaidAutomaticCut, isRemakeResumable, isRemakeTakeCollected } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
@@ -104,7 +104,7 @@ export function createTrendingScheduler(options: {
           await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, { type: "trending_remake", bookId, date: run.date });
         }
         if (paused || !schedule.enabled || (cursor && from > now.getTime())) continue;
-        let retentionDate: string | undefined;
+        let cutDate: string | undefined;
         for (const event of dueEvents(schedule, from, now.getTime())) {
           if (stopped) return;
           if (event.type === "sample" && !readLedger(engine, event.date).completedSlots.includes(event.at)) {
@@ -113,11 +113,15 @@ export function createTrendingScheduler(options: {
           if (event.type === "cut" && !readRuns(engine).some((run) => run.date === event.date && run.completed)) {
             await wait(`trending-cut:${schedule.scheduleId}:${event.date}`, { type: "trending_cut", bookId, date: event.date, cutAt: event.at }, CUT_WAIT_MS);
           }
-          if (event.type === "cut") retentionDate = event.date;
+          if (event.type === "cut") cutDate = event.date;
         }
         const retained = readRetention(engine)?.lastDate;
-        if (retentionDate && (!retained || retained < retentionDate)) {
-          await enqueue(`trending-retention:${schedule.scheduleId}:${retentionDate}`, { type: "trending_retention", bookId, date: retentionDate });
+        if (cutDate && (!retained || retained < cutDate)) {
+          await enqueue(`trending-retention:${schedule.scheduleId}:${cutDate}`, { type: "trending_retention", bookId, date: cutDate });
+        }
+        const scanned = readPostScan(engine)?.lastDate;
+        if (cutDate && (!scanned || scanned < cutDate)) {
+          await enqueue(`trending-post-scan:${schedule.scheduleId}:${cutDate}`, { type: "trending_post_scan", bookId, date: cutDate });
         }
         const saved = engine.settings.set(cursorKey, new Date(Math.floor(now.getTime() / 60_000) * 60_000).toISOString());
         if (!saved.ok) throw new Error(saved.error.message);

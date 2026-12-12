@@ -30,7 +30,7 @@ export interface PostDefinition {
 export interface PostMetricSnapshot {
   id?: string;
   observedAt: string;
-  source: "x" | "manual";
+  source: "x" | "tiktok" | "manual";
   values: PostMetrics;
   mediaViews?: number;
   note?: string;

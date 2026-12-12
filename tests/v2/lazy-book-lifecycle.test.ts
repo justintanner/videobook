@@ -392,6 +392,7 @@ describe('lazy book open and idle runner lifecycle', () => {
     })
     queueMod.registerJobHandler('trending_cut', async () => ({ ok: true }))
     queueMod.registerJobHandler('trending_retention', async () => ({ ok: true }))
+    queueMod.registerJobHandler('trending_post_scan', async () => ({ ok: true }))
 
     await hydrationMod.hydrateLibrary(engineMod.bookManager, {
       devFixtures: false,

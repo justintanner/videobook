@@ -9,8 +9,10 @@ import { resolveCriteria } from "../trending/authenticity.js";
 import { ensureControlBook } from "../trending/control-book.js";
 import { defaultTrendingSources, omkarSourceAvailability } from "../trending/default-sources.js";
 import {
-  controlBookSlug, localDate, readHistory, readLedger, readRetention, readRuns, readSchedule, readSourceHealth, writeSchedule,
+  controlBookSlug, localDate, readHistory, readLedger, readPostScan, readRetention, readRuns, readSchedule, readSourceHealth, writeSchedule,
 } from "../trending/ledger.js";
+import { postScanHandle } from "../jobs/trending-post-scan.js";
+import { TIKTOK_PROFILE_SCAN_LIMIT } from "../posts/tiktok-post-scan.js";
 import {
   checkRemakeCharacter,
   MAX_REMAKE_CANDIDATES_CHECKED,
@@ -28,9 +30,10 @@ import { researchProxySetting } from "../ytdlp-binary.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
 const countries = new Set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" "));
+const POST_SCAN_WAIT_MS = 10 * 60_000;
 const remakeModelEnum = z.enum(REMAKE_MODEL_IDS as [TrendingRemakeModelId, ...TrendingRemakeModelId[]]);
 const schema = {
-  op: z.enum(["schedule", "unschedule", "list", "run", "status", "remake", "remake_history"]).default("run"),
+  op: z.enum(["schedule", "unschedule", "list", "run", "status", "remake", "remake_history", "scan_posts"]).default("run"),
   platform: z.literal("tiktok").optional(),
   country: z.string().refine((value) => countries.has(value.toUpperCase()), "Country must be an ISO alpha-2 code").optional(),
   timezone: z.string().refine((value) => {
@@ -172,6 +175,9 @@ async function status(
       recentDeletions: readHistory(book.engine).filter((entry) => entry.deletedAt).slice(-10)
         .map(({ date, dayBookId, dayBookName, deletedAt, spend }) => ({ date, dayBookId, dayBookName, deletedAt, spend })),
     },
+    postScan: {
+      handle: await postScanHandle(book.engine, schedule), nextRun: nextRuns.cut, lastRun: readPostScan(book.engine) ?? null,
+    },
     recentFailures: {
       sources: Object.entries(sourceHealth).filter(([, health]) => health.lastError).map(([source, health]) => ({ source, error: health.lastError })),
       runs: runs.filter((run) => run.errors.length || run.downloads.some((download) => download.error)).slice(-10),
@@ -197,6 +203,7 @@ function countryFor(op: Args["op"], country: string | undefined, schedules: Arra
 
 export function trendingResearchDef(books: BookManager, options: {
   enqueue?: typeof queue.enqueue;
+  enqueueAndWait?: typeof queue.enqueueAndWait;
   now?: () => Date;
 } = {}): ToolDef {
   return {
@@ -206,7 +213,9 @@ export function trendingResearchDef(books: BookManager, options: {
       + "With substitute_failures=true, the cut keeps up to four runners-up per clip, and a clip whose download fails for good (after three attempts, or at once when the post is removed, unavailable or shown by TikTok only in its home region, and a runner-up is left) is replaced on the cut's local date by the next runner-up from the same cut, never delivering more than top_n clips; authentic cuts substitute only runners-up whose check scored at least 6/10. "
       + "When the server sets VIDEOBOOK_RESEARCH_PROXY (an http:// proxy), a ranked clip's download that TikTok refuses with status code 10231 gets one more try through it: first one request through the proxy to Cloudflare's trace page (10 s limit), and only if it answers with the schedule's country, the same yt-dlp request plus --proxy, at least 5 s after the direct try and stopped after 3 minutes. If that delivers the clip, no runner-up is used; otherwise the refusal and substitution stand as without the setting. No other download uses the proxy. Status shows exit (configured, address, lastCheck) and, per download of a run, via (direct or exit) and the exit check. "
       + `The optional remake setting (default off) runs one nightly person-swap remake on a single selected clip after a day book's downloads settle, guarded by nightlyBudgetUsd, a validated image character reference ({ bookId, artifactId, description }), optional ownHandle, and optional models (defaults to a single-take path using kie:google/gemini-omni-flash-1-2 in video-edit mode after a Nano Banana 3 2K first-frame character swap on Kie, with no comparison; legacy models kie:minimax-h3/reference-to-video, kie:wan/3-0-video, and fal:heygen/heygen-video/reference-to-video remain supported when configured). It walks the night's ranked candidate pool in rank order — delivered clips first, then substitution runners-up, then every remaining ranked fit clip from the cut (all clips scoring at least 6/10 for fit on authentic cuts, or up to 63 ranked clips when ranking without verdicts) — and runs at most ${MAX_REMAKE_CANDIDATES_CHECKED} paid checks: free local checks reject non-9:16 sources and clips or windows with scene cuts, then each remaining candidate with audio is transcribed with ElevenLabs scribe_v2 and passed with frames into the vision check, which rejects clips where the swapped person speaks on screen, the joke depends on words/lyrics or a costume/prop/identity, the subject is an animal or child, there is a face close-up or impact punchline, or there is water/vehicle physics (preferring a fixed camera with the whole body in frame). When no candidate passes, the run reports no suitable clip and makes no take. For a selected clip it trims over 15 s, extracts the source window's first frame and runs one Nano Banana 3 (2K) character swap when a configured model uses keyframe swap, submits at most one request per configured model with no paid retries (calling Wan 3.0 with audio off when configured), and replaces every completed take's soundtrack locally via FFmpeg with the trimmed source window's audio (cut or silence-padded without stretching, or silent when the source has no audio track). In single-model mode the take finishes automatically (burning graphics with inherited creator credit and staging a TikTok draft Post for iCloud hand-off); in multi-model comparison mode all takes are placed side-by-side on the notebook and graphics/draft Post creation is skipped until you pick a winner with op=remake finish_model=<model>. Use op=remake with an existing cut date (or omit date for the latest cut) to run, resume, or finish a remake under the same guards. Generation submits count against the local date in the schedule timezone at dispatch. The answer includes spendNight (projected until submission). Use op=remake_history with a run date for a free check of a saved fal HeyGen request against provider history. `
-      + "The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule disables future automatic runs and preserves research history. After each cutoff, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book; archive_top_clips archives their completed clips first, and the archiving's provider usage is copied into the control book too. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, Endless and TikTok Creative Center, and transcription off. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: daily-life, society, comedy, animals). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, and status use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.",
+      + "The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule disables future automatic runs and preserves research history. After each cutoff, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book; archive_top_clips archives their completed clips first, and the archiving's provider usage is copied into the control book too. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. "
+      + `After each cutoff a post scan also reads the latest ${TIKTOK_PROFILE_SCAN_LIMIT} videos of the account's public TikTok profile (remake.ownHandle, else the research book's saved TikTok watermark handle) with yt-dlp, at no provider cost. It links each delivered but unlinked TikTok Post in books with automation on to the video whose caption text before the first hashtag matches and that was published after the Post was made (the closest to its delivery when several match), using the video's URL and publication time, and records one observation a night (views, likes, replies as comments, shares, bookmarks as saves; source tiktok) for each linked TikTok Post published in the last 28 days that the listing still shows. Posts whose account names another handle are skipped. op=scan_posts runs the scan now and returns its result; status shows postScan (handle, nextRun, lastRun with listed, linked, measured and errors). `
+      + "Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, Endless and TikTok Creative Center, and transcription off. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: daily-life, society, comedy, animals). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, and status use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.",
     scope: "global",
     schema,
     handler: async (input) => {
@@ -239,6 +248,11 @@ export function trendingResearchDef(books: BookManager, options: {
           return json(await queue.enqueueAndWait(`trending-remake-history:${uuidv7()}`, {
             type: "trending_remake_history", bookId: selected.value.bookId, date: args.date,
           }));
+        }
+        if (args.op === "scan_posts") {
+          return json(await (options.enqueueAndWait ?? queue.enqueueAndWait)(`trending-post-scan:${previous.scheduleId}:manual:${uuidv7()}`, {
+            type: "trending_post_scan", bookId: selected.value.bookId,
+          }, POST_SCAN_WAIT_MS));
         }
         if (args.op === "unschedule") {
           const schedule = { ...previous, enabled: false };

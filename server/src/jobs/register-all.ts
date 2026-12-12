@@ -2,6 +2,7 @@ import { registerTrendingSampleJob } from "./trending-sample.js";
 import { registerTrendingCutJob } from "./trending-cut.js";
 import { registerTrendingRetryJob } from "./trending-retry.js";
 import { registerTrendingRetentionJob } from "./trending-retention.js";
+import { registerTrendingPostScanJob } from "./trending-post-scan.js";
 import { registerTrendingRemakeJob } from "./trending-remake.js";
 import { registerPostRecordJobs } from "./post-record.js";
 import type { Engine } from "videobook-engine";
@@ -96,6 +97,7 @@ export function registerAllJobHandlers(
   registerTrendingCutJob(books);
   registerTrendingRetryJob(books);
   registerTrendingRetentionJob(books);
+  registerTrendingPostScanJob(books);
   registerTrendingRemakeJob(books);
   registerTranscribeJob(engine);
   registerTranslateTranscriptJob(engine);

@@ -1,3 +1,5 @@
+import type { TikTokPostScan } from "../posts/tiktok-post-scan.js";
+
 export type TrendingVerdictKind =
   | "candid"
   | "staged"
@@ -371,4 +373,10 @@ export interface TrendingRetentionState {
   deleted: { date: string; bookId: string; name: string }[];
   prunedLedgers: string[];
   errors: string[];
+}
+
+export interface TrendingPostScanState extends Omit<TikTokPostScan, "handle"> {
+  lastDate: string | null;
+  lastRunAt: string;
+  handle: string | null;
 }
