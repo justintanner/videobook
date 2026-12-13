@@ -12,7 +12,11 @@ import { probeImage } from "../image.js";
 import { deriveImageVariants } from "../jobs/process-image.js";
 import { processVideoFiles } from "../jobs/process-video.js";
 import { describeFalError, falErrorDetail } from "../jobs/_fal-shared.js";
-import { MEDIA_TASK_TYPES } from "../media/adapters/types.js";
+import { withLocalLease } from "../jobs/_lease.js";
+import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.js";
+import type { JobHandlerContext } from "../queue.js";
+import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
+import { MEDIA_TASK_TYPES, type ProviderOutput } from "../media/adapters/types.js";
 import { providerResultUrls } from "../media/complete.js";
 import { providerEndpoints } from "../media/endpoints.js";
 import { settleFinishedUsage } from "../provider-usage.js";
@@ -154,9 +158,9 @@ async function finishCollectionLease(day: Engine, artifactId: string, taskId: st
   await settleFinishedUsage(day);
 }
 
-async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spec: RemakeModelSpec }): Promise<TrendingRemakeAudioRecord> {
-  const { dayEngine, dayBookId, model, artifactId, taskId, videoUrl, workingArtifactId, characterArtifactId, sourceImageIds, prompt, signal, spec } = input;
-  const bytes = await downloadVideoBytes(videoUrl, spec.label, signal);
+async function completeRemakeArtifact(input: TakeInput & { output: ProviderOutput; spec: RemakeModelSpec }): Promise<TrendingRemakeAudioRecord> {
+  const { dayEngine, dayBookId, model, artifactId, taskId, output, workingArtifactId, characterArtifactId, sourceImageIds, prompt, signal, spec } = input;
+  const bytes = "bytes" in output ? output.bytes : await downloadVideoBytes(output.url, spec.label, signal);
   signal.throwIfAborted();
   const sourceWindowPath = await primaryVideoFilePath(dayEngine, workingArtifactId);
   if (!sourceWindowPath) {
@@ -209,7 +213,7 @@ async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spe
       source_videos: [workingArtifactId],
       source_images: sourceImageIds ? [...sourceImageIds] : [characterArtifactId],
       ...audioProvenanceFields(audioRecord),
-      download_url: videoUrl,
+      ...(output.url ? { download_url: output.url } : {}),
       generated_at: new Date().toISOString(),
       transcribe: false,
     },
@@ -221,7 +225,6 @@ async function completeRemakeArtifact(input: TakeInput & { videoUrl: string; spe
     audio: audioRecord,
   });
   if (!receipt.ok) throw new Error(receipt.error.message);
-  await finishCollectionLease(dayEngine, artifactId, taskId, spec.label);
   return audioRecord;
 }
 
@@ -441,9 +444,14 @@ async function pollKieKeyframe(
   }
 }
 
-async function completeRemakeKeyframeArtifact(input: KeyframeInput & { imageUrl: string }): Promise<void> {
-  const { dayEngine, dayBookId, artifactId, taskId, imageUrl, workingArtifactId, sourceFrameArtifactId, characterArtifactId, prompt, signal } = input;
-  const downloaded = await downloadImageBytes(imageUrl, "Nano Banana 3", signal);
+async function completeRemakeKeyframeArtifact(input: KeyframeInput & {
+  output: ProviderOutput;
+  model: typeof NANO_BANANA_3_MODEL | typeof FLOW2API_DEFAULT_IMAGE_MODEL;
+}): Promise<void> {
+  const { dayEngine, dayBookId, artifactId, taskId, output, workingArtifactId, sourceFrameArtifactId, characterArtifactId, prompt, signal } = input;
+  const downloaded = "bytes" in output
+    ? { bytes: output.bytes, extension: imageExtensionFor("", `image/${output.extension}`) }
+    : await downloadImageBytes(output.url, "Nano Banana 3", signal);
   signal.throwIfAborted();
   let dims: { width: number; height: number };
   try {
@@ -461,18 +469,17 @@ async function completeRemakeKeyframeArtifact(input: KeyframeInput & { imageUrl:
     bookId: dayBookId,
     extension: downloaded.extension,
     provenance: {
-      model: NANO_BANANA_3_MODEL,
+      model: input.model,
       prompt,
       source_images: [sourceFrameArtifactId, characterArtifactId],
       source_videos: [workingArtifactId],
-      download_url: imageUrl,
+      ...(output.url ? { download_url: output.url } : {}),
       generated_at: new Date().toISOString(),
     },
     skipDownstreamJobs: true,
   });
   const receipt = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", { taskId });
   if (!receipt.ok) throw new Error(receipt.error.message);
-  await finishCollectionLease(dayEngine, artifactId, taskId, "Nano Banana 3");
 }
 
 export async function pollAndCompleteKeyframe(input: KeyframeInput & {
@@ -498,7 +505,8 @@ export async function pollAndCompleteKeyframe(input: KeyframeInput & {
   }
 
   const imageUrl = await pollKieKeyframe(input);
-  await completeRemakeKeyframeArtifact({ ...input, imageUrl });
+  await completeRemakeKeyframeArtifact({ ...input, output: { url: imageUrl }, model: NANO_BANANA_3_MODEL });
+  await finishCollectionLease(dayEngine, artifactId, taskId, "Nano Banana 3");
 }
 
 async function pollFalTake(
@@ -593,6 +601,11 @@ export async function pollAndCompleteTake(input: TakeInput & {
     throw new Error("Collecting the submitted take");
   }
 
+  if (spec.provider === "flow2api") {
+    const receipt = await readCollectionReceipt(dayEngine, artifactId, taskId);
+    if (!receipt?.audio) throw new FinalRemakeResult("Flow2API did not finish saving this take. The attempt will not be repeated.");
+    return receipt.audio;
+  }
   await ensureCollectionLease(dayEngine, artifactId, taskId, spec);
   const recorded = await readCollectionReceipt(dayEngine, artifactId, taskId);
   if (recorded) {
@@ -615,5 +628,32 @@ export async function pollAndCompleteTake(input: TakeInput & {
   const videoUrl = spec.provider === "kie"
     ? await pollKieTake({ ...input, spec })
     : await pollFalTake({ ...input, spec });
-  return completeRemakeArtifact({ ...input, spec, videoUrl });
+  const audio = await completeRemakeArtifact({ ...input, spec, output: { url: videoUrl } });
+  await finishCollectionLease(dayEngine, artifactId, taskId, spec.label);
+  return audio;
+}
+
+export async function generateFlowRemake(
+  dayEngine: Engine,
+  job: GenerateMediaJob,
+  ctx: JobHandlerContext,
+  workingArtifactId: string,
+  prompt: string,
+  accepted: (taskId: string) => void,
+): Promise<Record<string, unknown>> {
+  const { model, bookId: dayBookId, assetId: artifactId } = job;
+  const [reference, characterArtifactId] = job.refs.image ?? [];
+  if (!reference || !characterArtifactId || (model !== FLOW2API_DEFAULT_IMAGE_MODEL && model !== FLOW2API_DEFAULT_VIDEO_MODEL)) {
+    throw new Error("Expected a Flow2API remake with a scene and character reference");
+  }
+  return withLocalLease(dayEngine, artifactId, ctx, "generate", () =>
+    runGenerateMedia(dayEngine, job, ctx, async (taskId, output) => {
+      accepted(taskId);
+      const common = { dayEngine, dayBookId, artifactId, taskId, output, workingArtifactId, characterArtifactId, prompt, signal: ctx.signal };
+      if (model === FLOW2API_DEFAULT_IMAGE_MODEL) {
+        return completeRemakeKeyframeArtifact({ ...common, model, sourceFrameArtifactId: reference });
+      }
+      await completeRemakeArtifact({ ...common, model, spec: remakeModelSpec(model), sourceImageIds: job.refs.image });
+    }),
+  );
 }

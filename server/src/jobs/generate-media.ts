@@ -18,6 +18,7 @@ import { checkSeedanceEditSource, checkInsertVideoTiming, checkReframeVideoGeome
 import { kieTaskSourceCostHints } from "../media/kie-task-source.js";
 import { resolveGenerationSource } from "../media/generation-source.js";
 import { adapterFor } from "../media/adapters/index.js";
+import type { ProviderOutput } from "../media/adapters/types.js";
 import { completeMediaGeneration } from "../media/complete.js";
 import type { FieldRefs, MediaRefs, ResolvedModel } from "../media/types.js";
 
@@ -101,7 +102,9 @@ function generationMeta(job: GenerateMediaJob, model: ResolvedModel, refs: Resol
   };
 }
 
-async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext): Promise<Record<string, unknown>> {
+type CompleteInline = (taskId: string, output: ProviderOutput) => Promise<void>;
+
+async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext, completeInline?: CompleteInline): Promise<Record<string, unknown>> {
   const model = resolveModel(job.model);
   const adapter = adapterFor(model);
   requireApiKey(adapter.envKey);
@@ -142,13 +145,16 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   const result = job.quotedEstimate
     ? await withQuotedEstimate(job.quotedEstimate, submit)
     : await submit();
-  if (result.kind === "done") {
+  if (result.kind === "done" && completeInline) {
+    if (!result.outputs[0]) throw new Error(`Provider returned no ${model.media}`);
+    await completeInline(result.taskId, result.outputs[0]);
+  } else if (result.kind === "done") {
     await completeMediaGeneration({ engine, assetId: job.assetId, assetDir: job.assetDir, bookId: job.bookId, meta, outputs: result.outputs, signal: ctx.signal });
   }
   return { success: true, model: model.id, taskId: result.taskId, status: result.kind };
 }
 
-export async function runGenerateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext): Promise<Record<string, unknown>> {
+export async function runGenerateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext, completeInline?: CompleteInline): Promise<Record<string, unknown>> {
   if ("goalOrigin" in job) {
     const { goalOrigin, ...mediaJob } = job;
     if (goalOrigin && typeof goalOrigin === "object" && "automation" in goalOrigin && goalOrigin.automation) {
@@ -167,7 +173,7 @@ export async function runGenerateMedia(engine: Engine, job: GenerateMediaJob, ct
     ...(notebookId ? { notebookId } : {}),
     ...(cellId ? { cellId } : {}),
     ...(parent?.jobId ? { jobId: parent.jobId } : {}),
-  }, () => withHarLocalFailure({ provider: resolveModel(job.model).provider, endpoint: generationHarEndpoint(resolveModel(job.model), job.refs), input: job }, () => generateMedia(engine, job, ctx)));
+  }, () => withHarLocalFailure({ provider: resolveModel(job.model).provider, endpoint: generationHarEndpoint(resolveModel(job.model), job.refs), input: job }, () => generateMedia(engine, job, ctx, completeInline)));
 }
 
 export function registerGenerateMediaJob(engine: Engine): void {

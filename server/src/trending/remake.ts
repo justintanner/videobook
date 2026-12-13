@@ -14,6 +14,8 @@ import { describeFalError, falResponseError } from "../jobs/_fal-shared.js";
 import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.js";
 import { deriveImageVariants } from "../jobs/process-image.js";
 import { processVideoFiles } from "../jobs/process-video.js";
+import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL, flow2apiBaseURL } from "../media/flow2api-config.js";
+import { MAX_FLOW_VIDEOS_PER_NIGHT, usesFlow, planFlowRemake } from "./remake-flow.js";
 import { estimateGeneration } from "../media/cost.js";
 import { resolveModel } from "../media/descriptor.js";
 import { providerEndpoints } from "../media/endpoints.js";
@@ -24,6 +26,8 @@ import { createPost } from "../posts/post-store.js";
 import { withProviderDispatch, withQuotedEstimate } from "../provider-usage.js";
 import { queue, type JobHandlerContext, type LeaseToken } from "../queue.js";
 import { normalizeHandle } from "../watermark-config.js";
+import { resolveCriteria } from "./authenticity.js";
+import { screenFlowCandidate } from "./remake-flow-screen.js";
 import { syncDayBookDownloads } from "./day-book.js";
 import { readRemakePool, readRuns, readSchedule, remadeVideoIds, updateRun } from "./ledger.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
@@ -80,6 +84,7 @@ import {
 import {
   collectionFailure,
   collectionRecorded,
+  generateFlowRemake,
   failPendingTake,
   FinalRemakeResult,
   pollAndCompleteKeyframe,
@@ -150,16 +155,23 @@ function buildVideoRemakePrompt(
   return `Edit @video1 using @image1 as the swapped first-frame reference: replace ${plan.swapTarget} throughout @video1 with ${characterDescription} from @image2, matching the character appearance and placement in @image1 while keeping the exact camera, background, lighting, other subjects, action, and timing of @video1. No talking, no speech, no lip movement, no on-screen graphics.`;
 }
 
+function keyframeSettings(flow: boolean) {
+  return flow
+    ? { provider: "flow2api", model: FLOW2API_DEFAULT_IMAGE_MODEL, options: { aspect_ratio: "9:16", image_size: "2K" } } as const
+    : { provider: "kie", model: NANO_BANANA_3_MODEL, options: NANO_BANANA_3_OPTIONS } as const;
+}
+
 function quoteKeyframe(
   estimate: typeof estimateGeneration,
   prompt: string,
+  settings = keyframeSettings(false),
 ) {
-  return estimate(resolveModel(NANO_BANANA_3_MODEL), {
+  return estimate(resolveModel(settings.model), {
     prompt,
     refUrls: {
       image: ["https://example.invalid/source-frame.png", "https://example.invalid/character.png"],
     },
-    options: { ...NANO_BANANA_3_OPTIONS },
+    options: { ...settings.options },
   });
 }
 
@@ -622,6 +634,7 @@ async function ensureSourceFirstFrame(input: {
 function initialKeyframe(
   remake: TrendingRemakeRecord,
   receipt: RemakeAttempt | undefined,
+  flow = false,
 ): TrendingRemakeKeyframeRecord {
   if (remake.keyframe) {
     const current = { ...remake.keyframe };
@@ -641,10 +654,11 @@ function initialKeyframe(
     }
     return current;
   }
+  const { model, provider } = keyframeSettings(receipt ? receipt.imageModel === FLOW2API_DEFAULT_IMAGE_MODEL : flow);
   if (receipt) {
     return {
-      model: NANO_BANANA_3_MODEL,
-      provider: "kie",
+      model,
+      provider,
       stage: "waiting",
       attempted: true,
       artifactId: receipt.artifactId,
@@ -654,8 +668,8 @@ function initialKeyframe(
     };
   }
   return {
-    model: NANO_BANANA_3_MODEL,
-    provider: "kie",
+    model,
+    provider,
     stage: "pending",
     providerEndpointId: NANO_BANANA_3_API_ID,
   };
@@ -752,7 +766,11 @@ function initialTakes(
       ...(remake.audio ? { audio: remake.audio } : {}),
     }];
   } else {
-    takes = configuredModels.map((model) => ({
+    const models = configuredModels.includes(FLOW2API_DEFAULT_VIDEO_MODEL)
+      ? Array.from({ length: MAX_FLOW_VIDEOS_PER_NIGHT }, (): TrendingRemakeModelId => FLOW2API_DEFAULT_VIDEO_MODEL)
+      : configuredModels;
+    takes = models.map((model, index) => ({
+      ...(model === FLOW2API_DEFAULT_VIDEO_MODEL ? { ordinal: index + 1 } : {}),
       model,
       provider: remakeModelSpec(model).provider,
       stage: "pending",
@@ -760,10 +778,11 @@ function initialTakes(
   }
   for (const receipt of receipts) {
     const model = receipt.model ?? HEYGEN_R2V_MODEL;
-    const index = takes.findIndex((entry) => entry.model === model);
+    const index = takes.findIndex((entry) => entry.model === model && entry.ordinal === receipt.ordinal);
     if (index === -1) {
       takes.push({
         model,
+        ordinal: receipt.ordinal,
         provider: remakeModelSpec(model).provider,
         stage: "waiting",
         attempted: true,
@@ -842,6 +861,7 @@ async function runRemake(
   if (!run?.completed) return undefined;
 
   const configuredModels = resolveRemakeModels(config);
+  const flow = usesFlow(config);
   const finishingWinner = options.finishModel !== undefined;
   const hasTakeWork = hasGenerationReceipt(control, schedule.scheduleId, date)
     || Boolean(run.remake?.generationAttempted)
@@ -956,7 +976,7 @@ async function runRemake(
 
   const finishSelectedTake = async (winnerModel: TrendingRemakeModelId, artifactId: string, cellId?: string): Promise<TrendingRemakeRecord> => {
     if (!automationEnabled(dayEngine)) {
-      const reason = "Paid take collected. Finishing waits until automation is enabled and unpaused";
+      const reason = "Take collected. Finishing waits until automation is enabled and unpaused";
       return remake.reason === reason ? remake : persist({ reason });
     }
     if (!remake.plan) throw new Error("Missing remake plan for finishing");
@@ -1057,7 +1077,8 @@ async function runRemake(
 
   if (finishingWinner) {
     const takes = initialTakes(remake, configuredModels, spend.generations());
-    const chosen = takes.find((take) => take.model === options.finishModel);
+    const chosen = takes.find((take) => take.model === options.finishModel && take.stage === "completed")
+      ?? takes.find((take) => take.model === options.finishModel);
     if (!chosen) {
       throw new Error(`No ${remakeModelLabel(options.finishModel!)} take exists for ${date}`);
     }
@@ -1083,6 +1104,13 @@ async function runRemake(
         completedAt: now().toISOString(),
         reason: "Missing generation artifact for Nano Banana 3",
       };
+    }
+    if (keyframe.provider === "flow2api") {
+      const id = attempt?.requestId ?? keyframe.providerRequestId;
+      const saved = id && await collectionRecorded(dayEngine, artifactId, id);
+      const reason = saved ? undefined : "Flow2API did not finish saving the Nano Banana 3 keyframe";
+      if (keyframe.cellId) await updateCellState(dayEngine, notebookId, keyframe.cellId, saved ? "completed" : "failed", reason);
+      return { ...keyframe, stage: saved ? "completed" : "failed", attempted: Boolean(attempt), providerRequestId: id, completedAt: now().toISOString(), reason };
     }
     const previousUsage = attempt && dayEngine.usage.read(attempt.usageId);
     const pending = dayEngine.jobs.pending.read(artifactId);
@@ -1202,7 +1230,7 @@ async function runRemake(
       return take;
     }
     const spec = remakeModelSpec(take.model);
-    const attempt = spend.generation(take.model);
+    const attempt = spend.generation(take.model, take.ordinal);
     const artifactId = attempt?.artifactId ?? take.artifactId;
     if (!artifactId) {
       return { ...take, stage: "failed", completedAt: now().toISOString(), reason: `Missing generation artifact for ${spec.label}` };
@@ -1211,7 +1239,7 @@ async function runRemake(
     const pending = dayEngine.jobs.pending.read(artifactId);
     if (!pending.ok) throw new Error(pending.error.message);
     let id = attempt?.requestId ?? take.providerRequestId ?? pending.value?.taskId ?? previousUsage?.externalId;
-    if (id) spend.accepted(id, take.model);
+    if (id) spend.accepted(id, take.model, take.ordinal);
     const deadline = takeDeadline(take, attempt?.at, id ?? undefined);
     if (now().getTime() >= deadline && !(id && await collectionRecorded(dayEngine, artifactId, id))) {
       const expired = collectionFailure(take, now(), take.reason ?? "Take was not collected", attempt?.at, id ?? undefined, spec.label);
@@ -1253,7 +1281,7 @@ async function runRemake(
       };
     }
 
-    spend.accepted(id, take.model);
+    spend.accepted(id, take.model, take.ordinal);
     let updated: TrendingRemakeTakeRecord = {
       ...take,
       attempted: true,
@@ -1267,7 +1295,7 @@ async function runRemake(
       throw new Error("Missing inputs for paid take collection");
     }
 
-    if (attempt && !previousUsage?.externalId) {
+    if (spec.provider !== "flow2api" && attempt && !previousUsage?.externalId) {
       const linked = dayEngine.usage.record({
         ...(previousUsage ?? {
           id: attempt.usageId,
@@ -1384,7 +1412,7 @@ async function runRemake(
     }
 
     if (hasPending) {
-      const reason = "Paid take collected. Remaining models wait until automation is enabled and unpaused";
+      const reason = "Take collected. Remaining takes wait until automation is enabled and unpaused";
       return persist({
         ...mirrored,
         stage: "pending",
@@ -1392,9 +1420,9 @@ async function runRemake(
       });
     }
 
-    if (working.length === 1) {
-      const only = working[0]!;
-      if (only.stage === "completed" && only.artifactId) {
+    if (working.length === 1 || working.every((take) => take.provider === "flow2api")) {
+      const winner = working.find((take) => take.stage === "completed") ?? working[0]!;
+      if (winner.stage === "completed" && winner.artifactId) {
         await persist({
           ...mirrored,
           stage: "rendering",
@@ -1402,14 +1430,14 @@ async function runRemake(
           nextPollAt: undefined,
           pollAttempts: undefined,
         });
-        return finishSelectedTake(only.model, only.artifactId, only.cellId);
+        return finishSelectedTake(winner.model, winner.artifactId, winner.cellId);
       }
       return persist({
         ...mirrored,
-        stage: only.stage === "stopped" ? "stopped" : "failed",
-        completedAt: only.completedAt ?? now().toISOString(),
+        stage: winner.stage === "stopped" ? "stopped" : "failed",
+        completedAt: winner.completedAt ?? now().toISOString(),
         nextPollAt: undefined,
-        reason: only.reason,
+        reason: winner.reason,
       });
     }
 
@@ -1449,7 +1477,7 @@ async function runRemake(
       return settleAndFinalizeTakes(existingTakes);
     }
   } else if (hasKeyframeWork) {
-    const currentKeyframe = initialKeyframe(remake, spend.keyframe());
+    const currentKeyframe = initialKeyframe(remake, spend.keyframe(), flow);
     if (currentKeyframe.stage === "generating" || currentKeyframe.stage === "waiting") {
       const settledKeyframe = await collectKeyframe(currentKeyframe);
       if (settledKeyframe.stage === "waiting") {
@@ -1480,20 +1508,23 @@ async function runRemake(
       });
     }
     if (!automationEnabled(dayEngine)) {
-      const reason = "Paid keyframe collected. Video generation waits until automation is enabled and unpaused";
+      const reason = "Keyframe collected. Video generation waits until automation is enabled and unpaused";
       return remake.stage === "pending" && remake.reason === reason
         ? remake
         : persist({ stage: "pending", nextPollAt: undefined, reason });
     }
     if (options.automatic && !isPaidAutomaticCut(schedule, run, runs, now())) {
-      const reason = "Paid keyframe collected. Older cuts require an on-demand remake for video generation";
+      const reason = "Keyframe collected. Older cuts require an on-demand remake for video generation";
       return remake.stage === "pending" && remake.reason === reason
         ? remake
         : persist({ stage: "pending", nextPollAt: undefined, reason });
     }
   }
 
-  if (!collecting && (!Number.isFinite(nightlyBudgetUsd) || nightlyBudgetUsd <= 0)) {
+  if (flow && (!flow2apiBaseURL() || !getApiKey("FLOW2API_API_KEY"))) {
+    return persist({ stage: "stopped", completedAt: now().toISOString(), reason: "FLOW2API_BASE_URL and FLOW2API_API_KEY are required" });
+  }
+  if (!flow && !collecting && (!Number.isFinite(nightlyBudgetUsd) || nightlyBudgetUsd <= 0)) {
     return persist({
       stage: "stopped",
       completedAt: now().toISOString(),
@@ -1537,7 +1568,7 @@ async function runRemake(
 
       const checkedCount = remake.candidates.filter((entry) =>
         !entry.localCheck && (entry.outcome === "selected" || entry.outcome === "rejected" || entry.outcome === "error")).length;
-      if (checkedCount >= MAX_REMAKE_CANDIDATES_CHECKED) break;
+      if (!flow && checkedCount >= MAX_REMAKE_CANDIDATES_CHECKED) break;
 
       const verdictSkip = verdictClearlyUnsuitable(candidate.video.authentic?.verdict);
       if (verdictSkip) {
@@ -1694,6 +1725,40 @@ async function runRemake(
         };
         await persist({ candidates: [...remake.candidates, entry] });
         continue;
+      }
+
+      if (flow) {
+        const window = planFlowRemake(candidate.video, probeDuration, clipCutCheck.continuousSpans);
+        let eligible = false;
+        if (window) {
+          try {
+            eligible = await screenFlowCandidate({
+              engine: dayEngine, bookId: dayBookId, artifactId, videoId: candidate.video.videoId,
+              path, plan: window, brief: resolveCriteria(schedule, { eventContext: run.eventContext }).brief, signal, spend,
+            });
+          } catch (error) {
+            if (isAbortError(error, signal)) throw error;
+            return stopBeforeDispatch(`Flow2API Nano Banana 3 screening failed: ${errorMessage(error)}`);
+          }
+        }
+        const plan = eligible ? window : null;
+        const entry: TrendingRemakeCandidateRecord = {
+          videoId: candidate.video.videoId, rank: candidate.video.rank, handle: candidate.video.author.handle,
+          source: candidate.source, localCheck: !window, checkedAt: now().toISOString(),
+          outcome: plan ? "selected" : "rejected",
+          reason: plan ? "Nano Banana 3 isolated a subject in a continuous portrait shot" : "No suitable adult swap window for Flow",
+          ...(plan?.trimStartSeconds !== undefined && plan.trimEndSeconds !== undefined
+            ? { trimWindow: { startSeconds: plan.trimStartSeconds, endSeconds: plan.trimEndSeconds } } : {}),
+        };
+        if (!plan) {
+          await persist({ candidates: [...remake.candidates, entry] });
+          continue;
+        }
+        await persist({
+          stage: "trimming", candidates: [...remake.candidates, entry], selectedVideoId: entry.videoId,
+          selectedRank: entry.rank, selectedHandle: entry.handle, selectedReason: entry.reason, sourceArtifactId: artifactId, plan,
+        });
+        break;
       }
 
       const frames = await sampleClipFrames(path, probeDuration, signal);
@@ -2036,7 +2101,7 @@ async function runRemake(
       });
     }
 
-    let keyframe = initialKeyframe(remake, spend.keyframe());
+    let keyframe = initialKeyframe(remake, spend.keyframe(), flow);
     keyframe = {
       ...keyframe,
       sourceFrameArtifactId: keyframe.sourceFrameArtifactId ?? remake.sourceFrameArtifactId,
@@ -2044,9 +2109,12 @@ async function runRemake(
     };
 
     if (keyframe.stage === "pending") {
+      const image = keyframeSettings(flow);
+      const keyframeEnv = flow ? "FLOW2API_API_KEY" : "KIE_API_KEY";
+      const flowModel = flow ? FLOW2API_DEFAULT_IMAGE_MODEL : undefined;
       const keyframeRefs = { image: [remake.sourceFrameArtifactId!, remake.characterArtifactId!] };
       const keyframePrompt = buildKeyframeSwapPrompt(plan.swapTarget, characterDescription);
-      const resolvedKeyframePrompt = applyPromptDialect("natural_numbered", keyframePrompt, keyframeRefs);
+      const resolvedKeyframePrompt = applyPromptDialect(flow ? "natural" : "natural_numbered", keyframePrompt, keyframeRefs);
 
       if (!keyframe.generatorCellId) {
         const generatorCell = await ensureCell(
@@ -2062,15 +2130,15 @@ async function runRemake(
               label: `Nano Banana 3 · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
               slot: freeSlotOnRow(notebook, remakeRow + 1, 0),
               prompt: keyframePrompt,
-              provider: "kie",
-              model: NANO_BANANA_3_MODEL,
+              provider: image.provider,
+              model: image.model,
               operation: "edit_image",
               tool: "generate_image",
               inputs: {
-                generationSettings: { ...NANO_BANANA_3_OPTIONS },
+                generationSettings: { ...image.options },
                 resolvedPrompt: resolvedKeyframePrompt,
                 trendingRemakeScheduleId: schedule.scheduleId,
-                trendingRemakeModel: NANO_BANANA_3_MODEL,
+                trendingRemakeModel: image.model,
                 workflowRole: "trending-remake-keyframe-generator",
               },
             });
@@ -2087,12 +2155,12 @@ async function runRemake(
         await persist({ keyframe });
       }
 
-      if (!getApiKey("KIE_API_KEY")) {
+      if (!getApiKey(keyframeEnv)) {
         keyframe = {
           ...keyframe,
           stage: "stopped",
           completedAt: now().toISOString(),
-          reason: "KIE_API_KEY is not set",
+          reason: `${keyframeEnv} is not set`,
         };
         return persist({
           keyframe,
@@ -2102,8 +2170,8 @@ async function runRemake(
         });
       }
 
-      const keyframeQuoted = await quoteKeyframe(options.estimateGeneration ?? estimateGeneration, resolvedKeyframePrompt);
-      if (!keyframeQuoted.ok || !pricedEstimate(keyframeQuoted.estimate)) {
+      const keyframeQuoted = await quoteKeyframe(options.estimateGeneration ?? estimateGeneration, resolvedKeyframePrompt, image);
+      if (!keyframeQuoted.ok || (!flow && !pricedEstimate(keyframeQuoted.estimate))) {
         const reason = keyframeQuoted.ok ? "Nano Banana 3 cost estimate is unavailable" : keyframeQuoted.error;
         keyframe = {
           ...keyframe,
@@ -2120,7 +2188,7 @@ async function runRemake(
       }
 
       let videoHeadroomUsd = 0;
-      for (const modelId of configuredModels) {
+      for (const modelId of flow ? [] : configuredModels) {
         if (spend.generation(modelId)) continue;
         const spec = remakeModelSpec(modelId);
         const duration = Math.max(
@@ -2142,7 +2210,7 @@ async function runRemake(
       }
 
       try {
-        spend.check("keyframe", keyframeQuoted.estimate, undefined, videoHeadroomUsd);
+        spend.check("keyframe", keyframeQuoted.estimate, undefined, videoHeadroomUsd, flowModel);
       } catch (error) {
         return stopBeforeDispatch(errorMessage(error), { keyframe });
       }
@@ -2177,8 +2245,8 @@ async function runRemake(
               ? freeSlotOnRow(notebook, generator.slot.row, generator.slot.column + 1)
               : freeSlotOnRow(notebook, remakeRow + 1, 1),
             prompt: keyframePrompt,
-            provider: "kie",
-            model: NANO_BANANA_3_MODEL,
+            provider: image.provider,
+            model: image.model,
             tool: "generate_image",
             outputArtifactId: keyframeArtifactId,
             inputs: {
@@ -2198,7 +2266,7 @@ async function runRemake(
               resolvedPrompt: resolvedKeyframePrompt,
               state: "generating",
               trendingRemakeScheduleId: schedule.scheduleId,
-              trendingRemakeModel: NANO_BANANA_3_MODEL,
+              trendingRemakeModel: image.model,
               workflowRole: "trending-remake-keyframe",
             },
           });
@@ -2220,7 +2288,7 @@ async function runRemake(
 
       const keyframeJob: GenerateMediaJob = {
         type: "generate_media",
-        model: NANO_BANANA_3_MODEL,
+        model: image.model,
         notebookId,
         cellId: keyframe.generatorCellId,
         bookId: dayBookId,
@@ -2228,7 +2296,7 @@ async function runRemake(
         assetDir: keyframeArtifact.value.path,
         prompt: keyframePrompt,
         refs: keyframeRefs,
-        options: { ...NANO_BANANA_3_OPTIONS },
+        options: { ...image.options },
         transcribe: false,
         skipDownstreamJobs: true,
         skipAssetTagging: true,
@@ -2238,32 +2306,36 @@ async function runRemake(
       };
 
       const inline = createInlineJobContext(signal);
-      const claimed = await dayEngine.jobs.artifactWork.begin(keyframeArtifactId, {
-        kind: "generate",
-        ownerKind: "job",
-        durationMs: KIE_SUBMIT_LEASE_MS,
-      });
-      if (!claimed) {
-        const msg = "Could not claim local lease for Nano Banana 3 keyframe";
-        await updateCellState(dayEngine, notebookId, keyframeCell.id, "failed", msg);
-        keyframe = { ...keyframe, stage: "failed", completedAt: now().toISOString(), reason: msg };
-        return persist({ keyframe, stage: "failed", completedAt: keyframe.completedAt, reason: msg });
+      if (!flow) {
+        const claimed = await dayEngine.jobs.artifactWork.begin(keyframeArtifactId, {
+          kind: "generate",
+          ownerKind: "job",
+          durationMs: KIE_SUBMIT_LEASE_MS,
+        });
+        if (!claimed) {
+          const msg = "Could not claim local lease for Nano Banana 3 keyframe";
+          await updateCellState(dayEngine, notebookId, keyframeCell.id, "failed", msg);
+          keyframe = { ...keyframe, stage: "failed", completedAt: now().toISOString(), reason: msg };
+          return persist({ keyframe, stage: "failed", completedAt: keyframe.completedAt, reason: msg });
+        }
+        inline.ctx.setLease({ kind: "owner", ownerId: claimed.ownerId });
       }
-      inline.ctx.setLease({ kind: "owner", ownerId: claimed.ownerId });
 
       let stopReason: string | undefined;
       try {
         const submitted = await withProviderDispatch({
           reserve: (usageId) => {
             try {
-              spend.reserve("keyframe", keyframeQuoted.estimate, usageId, keyframeArtifactId, undefined, videoHeadroomUsd);
+              spend.reserve("keyframe", keyframeQuoted.estimate, usageId, keyframeArtifactId, undefined, videoHeadroomUsd, flowModel);
             } catch (error) {
               stopReason = errorMessage(error);
               throw error;
             }
           },
           accepted: (requestId) => spend.keyframeAccepted(requestId),
-        }, () => runGenerateMedia(dayEngine, keyframeJob, inline.ctx));
+        }, () => flow
+          ? generateFlowRemake(dayEngine, keyframeJob, inline.ctx, remake.workingArtifactId!, resolvedKeyframePrompt, spend.keyframeAccepted)
+          : runGenerateMedia(dayEngine, keyframeJob, inline.ctx));
         const taskId = typeof submitted.taskId === "string" ? submitted.taskId : undefined;
         if (taskId) {
           spend.keyframeAccepted(taskId);
@@ -2286,7 +2358,7 @@ async function runRemake(
         const reserved = spend.keyframe();
         const status = submitError instanceof KieError ? submitError.status : errorStatus(submitError);
         const refused = Boolean(reserved && !reserved.requestId && status !== null && status >= 400 && status < 500);
-        if (reserved && !refused) {
+        if (!flow && reserved && !refused) {
           if (reserved.requestId) {
             keyframe = {
               ...keyframe,
@@ -2375,7 +2447,7 @@ async function runRemake(
         return persist({
           stage: "pending",
           nextPollAt: undefined,
-          reason: "Paid keyframe collected. Video generation waits until automation is enabled and unpaused",
+          reason: "Keyframe collected. Video generation waits until automation is enabled and unpaused",
         });
       }
     } else if (keyframe.stage !== "completed") {
@@ -2404,8 +2476,8 @@ async function runRemake(
   for (let index = 0; index < takes.length; index += 1) {
     const take = takes[index]!;
     if (take.stage !== "pending") continue;
-    if (spend.generation(take.model)) {
-      const receipt = spend.generation(take.model)!;
+    if (spend.generation(take.model, take.ordinal)) {
+      const receipt = spend.generation(take.model, take.ordinal)!;
       takes[index] = {
         ...take,
         stage: "waiting",
@@ -2430,7 +2502,7 @@ async function runRemake(
     const takePrompt = buildVideoRemakePrompt(spec, plan, characterDescription);
     const resolvedPrompt = applyPromptDialect(spec.dialect, takePrompt, takeRefs);
     const genRole = takeGeneratorRole(spec.id, singleLegacyHeygen);
-    const vidRole = takeVideoRole(spec.id, singleLegacyHeygen);
+    const vidRole = takeVideoRole(spec.id, singleLegacyHeygen) + (take.ordinal ? `:${take.ordinal}` : "");
 
     if (!take.generatorCellId) {
       const pairRow = remakeRow + (needsKeyframe ? 2 : 1) + Math.floor(index / 4);
@@ -2491,7 +2563,7 @@ async function runRemake(
     }
 
     const quoted = await quoteModel(options.estimateGeneration ?? estimateGeneration, spec.id, duration, resolvedPrompt);
-    if (!quoted.ok || !pricedEstimate(quoted.estimate)) {
+    if (!quoted.ok || (spec.provider !== "flow2api" && !pricedEstimate(quoted.estimate))) {
       takes[index] = {
         ...takes[index]!,
         stage: "stopped",
@@ -2503,7 +2575,7 @@ async function runRemake(
     }
 
     try {
-      spend.check("generation", quoted.estimate, undefined, undefined, spec.id);
+      spend.check("generation", quoted.estimate, undefined, undefined, spec.id, take.ordinal);
     } catch (error) {
       const reason = errorMessage(error);
       if (takes.length === 1) return stopBeforeDispatch(reason, mirrorSingleTakeFields(takes));
@@ -2524,7 +2596,7 @@ async function runRemake(
     if (!takeArtifactId) {
       const created = await dayEngine.artifacts.create({
         kind: "video",
-        label: `${spec.label} remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
+        label: `${spec.label} remake${take.ordinal ? ` ${take.ordinal}` : ""} · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
       });
       if (!created.ok) throw new Error(created.error.message);
       takeArtifactId = created.value.artifactId;
@@ -2545,7 +2617,7 @@ async function runRemake(
         const generator = notebook.cells.find((candidate) => candidate.id === takes[index]!.generatorCellId);
         const cell = dayEngine.notebooks.createCell({
           type: "video",
-          label: `${spec.label} remake · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
+          label: `${spec.label} remake${take.ordinal ? ` ${take.ordinal}` : ""} · #${selectedVideo.rank} ${selectedVideo.author.handle}`,
           slot: generator
             ? freeSlotOnRow(notebook, generator.slot.row, generator.slot.column + 1)
             : freeSlotOnRow(notebook, remakeRow + 2, 0),
@@ -2557,7 +2629,7 @@ async function runRemake(
           inputs: {
             producerCellId: takes[index]!.generatorCellId!,
             mediaRole: "generate-video-output",
-            runOrdinal: 1,
+            runOrdinal: take.ordinal ?? 1,
             runInputs: {
               video1: {
                 cellId: remake.workingCellId!,
@@ -2645,14 +2717,17 @@ async function runRemake(
     try {
       const submitted = await withProviderDispatch({
         reserve: (usageId) => {
-          try { spend.reserve("generation", quoted.estimate, usageId, takeArtifactId, undefined, undefined, spec.id); }
+          try { spend.reserve("generation", quoted.estimate, usageId, takeArtifactId, undefined, undefined, spec.id, take.ordinal); }
           catch (error) { stopReason = errorMessage(error); throw error; }
         },
-        accepted: (requestId) => spend.accepted(requestId, spec.id),
-      }, () => runGenerateMedia(dayEngine, job, inline.ctx));
+        accepted: (requestId) => spend.accepted(requestId, spec.id, take.ordinal),
+      }, () => spec.provider === "flow2api"
+        ? generateFlowRemake(dayEngine, job, inline.ctx, remake.workingArtifactId!, resolvedPrompt,
+          (id) => spend.accepted(id, spec.id, take.ordinal))
+        : runGenerateMedia(dayEngine, job, inline.ctx));
       const taskId = typeof submitted.taskId === "string" ? submitted.taskId : undefined;
       if (taskId) {
-        spend.accepted(taskId, spec.id);
+        spend.accepted(taskId, spec.id, take.ordinal);
         takes[index] = {
           ...takes[index]!,
           attempted: true,
@@ -2673,11 +2748,11 @@ async function runRemake(
         if (!automationEnabled(dayEngine)) break;
         continue;
       }
-      const reserved = spend.generation(spec.id);
+      const reserved = spend.generation(spec.id, take.ordinal);
       const falResponse = spec.provider === "fal" ? falResponseError(submitError) : undefined;
       const status = falResponse?.status ?? (submitError instanceof KieError ? submitError.status : errorStatus(submitError));
       const refused = Boolean(reserved && !reserved.requestId && status !== null && status >= 400 && status < 500);
-      if (reserved && !refused) {
+      if (spec.provider !== "flow2api" && reserved && !refused) {
         if (reserved.requestId || spec.supportsHistoryLookup) {
           takes[index] = {
             ...takes[index]!,

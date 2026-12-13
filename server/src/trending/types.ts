@@ -65,6 +65,7 @@ export interface TrendingFunnel {
 }
 
 export type TrendingRemakeModelId =
+  | "flow2api:omni-1.2-flash"
   | "kie:google/gemini-omni-flash-1-2"
   | "kie:minimax-h3/reference-to-video"
   | "kie:wan/3-0-video"
@@ -106,8 +107,8 @@ export interface TrendingRemakeAudioRecord {
 }
 
 export interface TrendingRemakeKeyframeRecord {
-  model: "kie:nano-banana-3";
-  provider: "kie";
+  model: "kie:nano-banana-3" | "flow2api:nano-banana-3";
+  provider: "kie" | "flow2api";
   stage: TrendingRemakeTakeStage;
   sourceFrameArtifactId?: string;
   sourceFrameCellId?: string;
@@ -126,7 +127,8 @@ export interface TrendingRemakeKeyframeRecord {
 
 export interface TrendingRemakeTakeRecord {
   model: TrendingRemakeModelId;
-  provider: "kie" | "fal";
+  provider: "kie" | "fal" | "flow2api";
+  ordinal?: number;
   stage: TrendingRemakeTakeStage;
   generatorCellId?: string;
   artifactId?: string;

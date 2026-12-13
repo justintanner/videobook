@@ -143,8 +143,9 @@ export async function sampleClipFrames(
   videoPath: string,
   durationSeconds: number,
   signal?: AbortSignal,
+  startSeconds = 0,
 ): Promise<Array<{ timestampSeconds: number; base64: string }>> {
-  const timestamps = sampleTimestamps(durationSeconds);
+  const timestamps = sampleTimestamps(durationSeconds).map((ts) => startSeconds + ts);
   const scratch = await mkdtemp(join(tmpdir(), "videobook-remake-frames-"));
   const frames: Array<{ timestampSeconds: number; base64: string }> = [];
   try {

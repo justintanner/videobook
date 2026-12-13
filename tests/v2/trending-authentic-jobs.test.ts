@@ -386,6 +386,23 @@ describe("AI checks during authentic cuts", () => {
     }));
   }
 
+  it("runs a Flow-only cut with local ranking and cache-only downloads even with a paid judge configured", async () => {
+    const control = await setup({
+      criteria: { judgeLimit: 30 },
+      remake: { enabled: true, models: ["flow2api:omni-1.2-flash"], nightlyBudgetUsd: 0 },
+    });
+    await seed(control.engine, ["street"]);
+    const run = (await withBookContext(control, () => cutTrending(control.engine, books, date, cutAt, options)))!;
+    expect(run.funnel?.checked).toBe(0);
+    expect(requests).toHaveLength(0);
+    expect(control.engine.usage.recent(10)).toHaveLength(0);
+    const [download] = dayEngine(run).jobs.queue.list({ type: "download_video" });
+    expect(download.payload).toMatchObject({
+      remakeCandidate: true,
+      research: { downstream: { transcribe: false, translateTo: [], analyze: false } },
+    });
+  });
+
   it("freezes a fit-led selection and usage before downloads, including partial check failures", async () => {
     const control = await setup({ criteria: { judgeLimit: 4 } });
     await seed(control.engine, ["a-good", "b-low", "c-best", "d-fails", "e-unchecked"]);

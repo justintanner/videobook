@@ -154,7 +154,7 @@ function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
   if (remake.takes && remake.takes.length > 0) {
     const takesLine = remake.takes
       .map((take) => {
-        const label = remakeModelLabel(take.model);
+        const label = remakeModelLabel(take.model) + (take.ordinal ? ` #${take.ordinal}` : "");
         const detail = take.reason ? `${take.stage}: ${text(take.reason)}` : take.stage;
         return `${label} (${detail})`;
       })

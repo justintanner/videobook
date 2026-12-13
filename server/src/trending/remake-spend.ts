@@ -1,5 +1,7 @@
 import { BOOK_AUTOMATION_PAUSED_KEY, type Engine } from "videobook-engine";
 import type { CostEstimate } from "@apicity/cost";
+import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
+import { MAX_FLOW_VIDEOS_PER_NIGHT, usesFlow } from "./remake-flow.js";
 import { localDate, readRuns, readSchedule } from "./ledger.js";
 import {
   HEYGEN_R2V_MODEL,
@@ -15,8 +17,10 @@ export interface RemakeAttempt {
   night: string;
   usageId: string;
   artifactId: string;
-  kind: "generation" | "keyframe" | "understanding" | "transcription";
+  kind: "generation" | "keyframe" | "understanding" | "transcription" | "screening";
   model?: TrendingRemakeModelId;
+  ordinal?: number;
+  imageModel?: typeof FLOW2API_DEFAULT_IMAGE_MODEL;
   candidate?: string;
   at: string;
   estimateUsd: number;
@@ -41,10 +45,14 @@ function modelOf(attempt: RemakeAttempt): TrendingRemakeModelId {
   return attempt.model ?? HEYGEN_R2V_MODEL;
 }
 
+function receiptKey(entry: RemakeAttempt): string {
+  return entry.ordinal ? `${modelOf(entry)}#${entry.ordinal}` : modelOf(entry);
+}
+
 export function generationReceipts(control: Engine, scheduleId: string, date: string): RemakeAttempt[] {
-  const map = control.settings.get<Partial<Record<TrendingRemakeModelId, RemakeAttempt>>>(generationsMapKey(scheduleId, date));
+  const map = control.settings.get<Record<string, RemakeAttempt>>(generationsMapKey(scheduleId, date));
   const legacy = control.settings.get<RemakeAttempt>(legacyGenerationKey(scheduleId, date));
-  const merged = new Map<TrendingRemakeModelId, RemakeAttempt>();
+  const merged = new Map<string, RemakeAttempt>();
   if (legacy) {
     const model = modelOf(legacy);
     merged.set(model, { ...legacy, model });
@@ -53,7 +61,7 @@ export function generationReceipts(control: Engine, scheduleId: string, date: st
     for (const [key, entry] of Object.entries(map)) {
       if (!entry) continue;
       const model = (entry.model ?? key) as TrendingRemakeModelId;
-      merged.set(model, { ...entry, model });
+      merged.set(receiptKey({ ...entry, model }), { ...entry, model });
     }
   }
   return [...merged.values()];
@@ -64,9 +72,10 @@ export function generationReceipt(
   scheduleId: string,
   date: string,
   model?: TrendingRemakeModelId,
+  ordinal?: number,
 ): RemakeAttempt | undefined {
   const all = generationReceipts(control, scheduleId, date);
-  if (model) return all.find((entry) => modelOf(entry) === model);
+  if (model) return all.find((entry) => modelOf(entry) === model && (ordinal === undefined || entry.ordinal === ordinal));
   return all.find((entry) => modelOf(entry) === HEYGEN_R2V_MODEL) ?? (all.length === 1 ? all[0] : undefined);
 }
 
@@ -141,8 +150,8 @@ export function remakeSpend(
   const writeGenerationAttempt = (entry: RemakeAttempt) => {
     const model = modelOf(entry);
     const normalized: RemakeAttempt = { ...entry, model };
-    const current = control.settings.get<Partial<Record<TrendingRemakeModelId, RemakeAttempt>>>(mapKey) ?? {};
-    write(control, mapKey, { ...current, [model]: normalized });
+    const current = control.settings.get<Record<string, RemakeAttempt>>(mapKey) ?? {};
+    write(control, mapKey, { ...current, [receiptKey(normalized)]: normalized });
     if (model === HEYGEN_R2V_MODEL) {
       write(control, legacyKey, normalized);
     }
@@ -188,21 +197,42 @@ export function remakeSpend(
     quote: CostEstimate,
     candidate?: string,
     generationHeadroom?: number,
-    model?: TrendingRemakeModelId,
+    model?: TrendingRemakeModelId | typeof FLOW2API_DEFAULT_IMAGE_MODEL,
+    ordinal?: number,
   ) => {
     const schedule = readSchedule(control);
     if (!schedule?.enabled || schedule.scheduleId !== scheduleId || !schedule.remake?.enabled) throw new Error("Remake is switched off");
     if ([control, day].some((engine) => engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true)) throw new Error("Book automation is paused");
     const at = now();
     if (automatic && !isPaidAutomaticCut(schedule, run, readRuns(control), at)) throw new Error("Older cuts require an on-demand remake for paid steps");
-    if (!pricedEstimate(quote)) throw new Error("A positive, warning-free cost estimate is required");
+
     const night = localDate(at, schedule.timezone);
     const nightKey = `trending.remake.night.${scheduleId}.${night}`;
     const dates = control.settings.get<string[]>(nightKey) ?? [];
-    const book = totals();
     const fromNight = (date: string) => attempts(date).filter((entry) => entry.night === night);
     const otherDates = dates.filter((date) => date !== run.date).flatMap(fromNight);
     const nightly = [...fromNight(run.date), ...otherDates];
+    const flow = usesFlow(schedule.remake);
+    if (flow || model === FLOW2API_DEFAULT_VIDEO_MODEL || model === FLOW2API_DEFAULT_IMAGE_MODEL) {
+      const image = (kind === "keyframe" || kind === "screening") && model === FLOW2API_DEFAULT_IMAGE_MODEL;
+      const video = kind === "generation" && model === FLOW2API_DEFAULT_VIDEO_MODEL;
+      if (!flow || schedule.remake.models?.length !== 1 || (!image && !video)
+        || quote.usd !== 0 || quote.source !== "free" || quote.warnings?.length) {
+        throw new Error("Flow-only research permits only Flow2API Nano Banana 3 and Omni");
+      }
+      if (video) {
+        if (!ordinal || !Number.isInteger(ordinal) || ordinal < 1 || ordinal > MAX_FLOW_VIDEOS_PER_NIGHT) {
+          throw new Error("Invalid Flow2API take number");
+        }
+        if (nightly.filter((attempt) => attempt.model === model && attempt.kind === "generation").length >= MAX_FLOW_VIDEOS_PER_NIGHT) {
+          throw new Error("Four Flow2API Omni videos have already been attempted this night");
+        }
+        if (generationReceipt(control, scheduleId, run.date, model, ordinal)) throw new Error("Flow2API take already attempted");
+      }
+      return { at, night, nightKey, dates, estimateUsd: 0 };
+    }
+    if (!pricedEstimate(quote)) throw new Error("A positive, warning-free cost estimate is required");
+    const book = totals();
     const legacy = readRuns(control).filter((entry) => entry.remake?.generationAttempted
       && !hasGenerationReceipt(control, scheduleId, entry.date)
       && localDate(entry.remake.generationStartedAt ?? entry.remake.startedAt, schedule.timezone) === night);
@@ -233,7 +263,7 @@ export function remakeSpend(
     }
     const entries = attempts();
     const allGenerations = [...nightly, ...entries].filter((entry) => entry.kind === "generation");
-    const allKeyframes = [...nightly, ...entries].filter((entry) => entry.kind === "keyframe");
+    const allKeyframes = [...nightly, ...entries].filter((entry) => entry.kind === "keyframe" && !entry.imageModel);
     if (kind === "generation") {
       const targetModel = model ?? HEYGEN_R2V_MODEL;
       if (allGenerations.some((entry) => modelOf(entry) === targetModel)) {
@@ -268,17 +298,20 @@ export function remakeSpend(
     artifactId: string,
     candidate?: string,
     generationHeadroom?: number,
-    model?: TrendingRemakeModelId,
+    model?: TrendingRemakeModelId | typeof FLOW2API_DEFAULT_IMAGE_MODEL,
+    ordinal?: number,
   ) => {
-    const { at, night, nightKey, dates, estimateUsd } = check(kind, quote, candidate, generationHeadroom, model);
+    const { at, night, nightKey, dates, estimateUsd } = check(kind, quote, candidate, generationHeadroom, model, ordinal);
     if (!dates.includes(run.date)) write(control, nightKey, [...dates, run.date]);
-    const targetModel = kind === "generation" ? (model ?? HEYGEN_R2V_MODEL) : undefined;
+    const targetModel = kind === "generation" && model !== FLOW2API_DEFAULT_IMAGE_MODEL ? (model ?? HEYGEN_R2V_MODEL) : undefined;
     const attempt: RemakeAttempt = {
       night,
       usageId,
       artifactId,
       kind,
       ...(targetModel ? { model: targetModel } : {}),
+      ...(ordinal ? { ordinal } : {}),
+      ...(model === FLOW2API_DEFAULT_IMAGE_MODEL ? { imageModel: model } : {}),
       estimateUsd,
       at: at.toISOString(),
       ...(candidate ? { candidate } : {}),
@@ -288,8 +321,8 @@ export function remakeSpend(
     else write(control, key(run.date), [...candidates(run.date), attempt]);
   };
 
-  const accepted = (requestId: string, model: TrendingRemakeModelId = HEYGEN_R2V_MODEL) => {
-    const generation = generationReceipt(control, scheduleId, run.date, model);
+  const accepted = (requestId: string, model: TrendingRemakeModelId = HEYGEN_R2V_MODEL, ordinal?: number) => {
+    const generation = generationReceipt(control, scheduleId, run.date, model, ordinal);
     if (generation && !generation.requestId) {
       writeGenerationAttempt({ ...generation, requestId });
     }
@@ -313,7 +346,7 @@ export function remakeSpend(
     keyframeAccepted,
     truncated,
     keyframe: () => keyframeReceipt(control, scheduleId, run.date),
-    generation: (model?: TrendingRemakeModelId) => generationReceipt(control, scheduleId, run.date, model),
+    generation: (model?: TrendingRemakeModelId, ordinal?: number) => generationReceipt(control, scheduleId, run.date, model, ordinal),
     generations: () => generationReceipts(control, scheduleId, run.date),
   };
 }

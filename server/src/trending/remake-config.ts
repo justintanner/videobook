@@ -1,3 +1,5 @@
+import { FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
+import { usesFlow } from "./remake-flow.js";
 import { localDate } from "./ledger.js";
 import type { BookManager } from "../book-manager.js";
 import { normalizeHandle } from "../watermark-config.js";
@@ -35,6 +37,7 @@ export const DEFAULT_REMAKE_CHARACTER_DESCRIPTION = "the man in the green shirt"
 export const MAX_REMAKE_CANDIDATES_CHECKED = 12;
 
 export const REMAKE_MODEL_IDS: readonly TrendingRemakeModelId[] = [
+  FLOW2API_DEFAULT_VIDEO_MODEL,
   GEMINI_OMNI_12_MODEL,
   H3_R2V_MODEL,
   WAN_R2V_MODEL,
@@ -48,12 +51,12 @@ export const DEFAULT_REMAKE_MODELS: readonly TrendingRemakeModelId[] = [
 export interface RemakeModelSpec {
   id: TrendingRemakeModelId;
   label: string;
-  provider: "kie" | "fal";
+  provider: "kie" | "fal" | "flow2api";
   apiId: string;
   namespace?: string;
   mode?: string;
   dialect: "natural" | "seedance" | "gemini_omni";
-  envKey: "KIE_API_KEY" | "FAL_API_KEY";
+  envKey: "KIE_API_KEY" | "FAL_API_KEY" | "FLOW2API_API_KEY";
   supportsHistoryLookup: boolean;
   requiresKeyframeSwap?: boolean;
   minDurationSeconds: number;
@@ -62,6 +65,20 @@ export interface RemakeModelSpec {
 }
 
 const MODEL_SPECS: Record<TrendingRemakeModelId, RemakeModelSpec> = {
+  [FLOW2API_DEFAULT_VIDEO_MODEL]: {
+    id: FLOW2API_DEFAULT_VIDEO_MODEL,
+    label: "Gemini Omni 1.2 Flash (Flow2API)",
+    provider: "flow2api",
+    apiId: "omni-1.2-flash",
+    mode: "v2v",
+    dialect: "natural",
+    envKey: "FLOW2API_API_KEY",
+    supportsHistoryLookup: false,
+    requiresKeyframeSwap: true,
+    minDurationSeconds: 3,
+    maxDurationSeconds: 15,
+    options: () => ({ aspect_ratio: "9:16" }),
+  },
   "kie:google/gemini-omni-flash-1-2": {
     id: "kie:google/gemini-omni-flash-1-2",
     label: "Gemini Omni 1.2 Flash",
@@ -136,7 +153,7 @@ const MODEL_SPECS: Record<TrendingRemakeModelId, RemakeModelSpec> = {
 };
 
 export function isRemakeModelId(value: string): value is TrendingRemakeModelId {
-  return value in MODEL_SPECS;
+  return Object.hasOwn(MODEL_SPECS, value);
 }
 
 export function remakeModelSpec(id: TrendingRemakeModelId): RemakeModelSpec {
@@ -155,8 +172,8 @@ export function resolveRemakeModels(config: Pick<TrendingRemakeConfig, "models">
   return [...DEFAULT_REMAKE_MODELS];
 }
 
-export function requiredRemakeEnvKeys(models: readonly TrendingRemakeModelId[]): Array<"KIE_API_KEY" | "FAL_API_KEY"> {
-  const keys = new Set<"KIE_API_KEY" | "FAL_API_KEY">();
+export function requiredRemakeEnvKeys(models: readonly TrendingRemakeModelId[]): Array<RemakeModelSpec["envKey"]> {
+  const keys = new Set<RemakeModelSpec["envKey"]>();
   for (const id of models) keys.add(remakeModelSpec(id).envKey);
   return [...keys];
 }
@@ -288,12 +305,15 @@ export async function validateRemakeConfig(
       }
     }
   }
+  if (usesFlow(config) && config.models?.length !== 1) {
+    throw new Error("Flow2API remakes cannot be combined with paid models");
+  }
   if (patch?.character) {
     const check = await checkRemakeCharacter(books, config.character!);
     if (!check.ok) throw new Error(`Invalid remake.character: ${check.reason}`);
   }
   if (!config.enabled) return;
-  if (config.nightlyBudgetUsd === undefined || !Number.isFinite(config.nightlyBudgetUsd) || config.nightlyBudgetUsd <= 0) {
+  if (!usesFlow(config) && (config.nightlyBudgetUsd === undefined || !Number.isFinite(config.nightlyBudgetUsd) || config.nightlyBudgetUsd <= 0)) {
     throw new Error("remake.nightlyBudgetUsd must be a positive number when remake.enabled is true");
   }
   if (!config.character) {

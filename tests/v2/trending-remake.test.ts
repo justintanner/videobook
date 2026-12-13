@@ -19,7 +19,9 @@ import { retainTrending } from "../../server/src/jobs/trending-retention.js";
 import { registerTrendingRemakeJob } from "../../server/src/jobs/trending-remake.js";
 import { runAssetTagging } from "../../server/src/jobs/tag-asset.js";
 import { retryTrending } from "../../server/src/jobs/trending-retry.js";
+import type { CostEstimate } from "@apicity/cost";
 import { computeEstimate } from "@apicity/cost";
+import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../../server/src/media/flow2api-config.js";
 import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
 import { listPosts } from "../../server/src/posts/post-store.js";
 import { configureProviderPollDriverForTests, enqueueOptions, pauseBookQueueForTests, queue, resetProviderPollDriverForTests, setEngineRoot, setProviderPollTickHookForTests } from "../../server/src/queue.js";
@@ -94,7 +96,18 @@ interface FakeKieModelBehavior {
   }>;
 }
 
+interface FlowRequest {
+  path: string;
+  body: {
+    contents: Array<{ parts: Array<{ inlineData?: { mimeType: string; data: string }; text?: string }> }>;
+    generationConfig: Record<string, unknown>;
+  };
+}
+
 interface ProviderStub {
+  flowRequests: FlowRequest[];
+  flowFailures: Set<number>;
+  emptyMasks: number;
   baseURL: string;
   openaiRequests: Array<Record<string, unknown>>;
   elevenlabsRequests: Array<{ path: string; contentType: string; body: Buffer }>;
@@ -172,6 +185,9 @@ async function startProviderStub(
 
   const stub: ProviderStub = {
     baseURL: "",
+    flowRequests: [],
+    flowFailures: new Set(),
+    emptyMasks: 0,
     openaiRequests: [],
     elevenlabsRequests: [],
     falSubmissions: [],
@@ -186,6 +202,9 @@ async function startProviderStub(
     falBehavior: {},
     kieBehavior: {},
     reset() {
+      this.flowRequests.length = 0;
+      this.flowFailures.clear();
+      this.emptyMasks = 0;
       this.openaiRequests.length = 0;
       this.elevenlabsRequests.length = 0;
       this.falSubmissions.length = 0;
@@ -217,6 +236,18 @@ async function startProviderStub(
     const method = request.method ?? "GET";
     const path = url.pathname;
 
+    if (method === "POST" && path.startsWith("/v1beta/models/")) {
+      stub.flowRequests.push({ path, body: JSON.parse(body.toString()) });
+      const number = stub.flowRequests.length;
+      if (stub.flowFailures.has(number)) return sendJson(response, { error: { message: "Flow refused" } }, 503);
+      const imageConfig = stub.flowRequests.at(-1)!.body.generationConfig.imageConfig as { imageSize?: string } | undefined;
+      const screening = imageConfig?.imageSize === "1K";
+      const image = screening ? (number <= stub.emptyMasks ? images.blank! : images.mask!) : images.keyframe!;
+      const part = path === "/v1beta/models/nano-banana-3:generateContent"
+        ? { inlineData: { data: image.toString("base64"), mimeType: "image/png" } }
+        : { fileData: { fileUri: "/files/output15.mp4", mimeType: "video/mp4" } };
+      return sendJson(response, { responseId: `flow-${number}`, candidates: [{ content: { parts: [part] } }] });
+    }
     if (method === "POST" && path === "/api/file-stream-upload") {
       kieUploadCounter += 1;
       const fileUrl = `${stub.baseURL}/kie-uploaded/file-${kieUploadCounter}`;
@@ -548,6 +579,7 @@ describe("trending nightly HeyGen remake", () => {
   let restoreEndpoints: (() => void) | undefined;
   let restoreStorage: (() => void) | undefined;
   const savedEnv = {
+    FLOW2API_API_KEY: process.env.FLOW2API_API_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY,
     FAL_API_KEY: process.env.FAL_API_KEY,
@@ -577,7 +609,12 @@ describe("trending nightly HeyGen remake", () => {
     }
     stub = await startProviderStub(
       { output15, generatedNoisy12, broken: Buffer.from("unplayable output") },
-      { keyframe: characterPng, brokenImage: Buffer.from("unreadable image") },
+      {
+        keyframe: characterPng, brokenImage: Buffer.from("unreadable image"),
+        blank: await sharp({ create: { width: 60, height: 110, channels: 3, background: "black" } }).png().toBuffer(),
+        mask: await sharp({ create: { width: 30, height: 90, channels: 3, background: "white" } })
+          .extend({ top: 10, bottom: 10, left: 15, right: 15, background: "black" }).png().toBuffer(),
+      },
     );
   }, testBudget(90_000));
 
@@ -591,6 +628,7 @@ describe("trending nightly HeyGen remake", () => {
     root = await mkdtemp(join(tmpdir(), "trending-remake-"));
     books = new BookManager({ libraryDir: root });
     librarySeeded = false;
+    process.env.FLOW2API_API_KEY = "offline-flow-remake-key";
     process.env.OPENAI_API_KEY = "offline-openai-remake-key";
     process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-remake-key";
     process.env.FAL_API_KEY = "offline-fal-remake-key";
@@ -598,6 +636,7 @@ describe("trending nightly HeyGen remake", () => {
     process.env.VIDEOBOOK_HAR_CAPTURE = "off";
     restoreStorage = redirectFalStorage(stub.baseURL);
     restoreEndpoints = configureProviderEndpoints({
+      flow2apiBaseURL: stub.baseURL,
       falQueueBaseURL: stub.baseURL,
       falBaseURL: stub.baseURL,
       kieBaseURL: stub.baseURL,
@@ -615,6 +654,8 @@ describe("trending nightly HeyGen remake", () => {
     restoreEndpoints?.();
     restoreStorage?.();
     await books?.close();
+    if (savedEnv.FLOW2API_API_KEY === undefined) delete process.env.FLOW2API_API_KEY;
+    else process.env.FLOW2API_API_KEY = savedEnv.FLOW2API_API_KEY;
     if (savedEnv.OPENAI_API_KEY === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = savedEnv.OPENAI_API_KEY;
     if (savedEnv.ELEVENLABS_API_KEY === undefined) delete process.env.ELEVENLABS_API_KEY;
@@ -755,6 +796,122 @@ describe("trending nightly HeyGen remake", () => {
       },
     });
   }
+
+  it("uses only Flow2API for the scheduled edit, counts failed Omni attempts and auto-finishes the first success", async () => {
+    const { control, day, date, run, schedule } = await seedDayBookRun({
+      delivered: [{ video: makeRankedVideo("7712855322238429101", 1, "street"), bytes: media21 }],
+      ownHandle: "jtbkk",
+      models: [WAN_R2V_MODEL],
+      nightlyBudgetUsd: 6,
+    });
+    const tool = makeTool();
+    const mixed = await tool.handler({ op: "schedule", remake: { models: [FLOW2API_DEFAULT_VIDEO_MODEL, WAN_R2V_MODEL] } });
+    expect(mixed.isError).toBe(true);
+    const changed = await tool.handler({
+      op: "schedule", country: "TH",
+      remake: { models: [FLOW2API_DEFAULT_VIDEO_MODEL], nightlyBudgetUsd: 0 },
+      criteria: { judgeLimit: 30 },
+      sources: [{ id: "endless" }, { id: "omkar" }],
+      archive_top_clips: true,
+      downstream: { transcribe: true, translateTo: ["en"], analyze: true },
+    });
+    expect(changed.isError).toBeUndefined();
+    const updated = readSchedule(control.engine)!;
+    expect(updated).toMatchObject({
+      scheduleId: schedule.scheduleId, cutoffLocalTime: schedule.cutoffLocalTime,
+      sources: [{ id: "endless" }], archiveTopClips: false, criteria: { judgeLimit: 0 },
+      downstream: { transcribe: false, translateTo: [], analyze: false },
+      remake: { enabled: true, ownHandle: "jtbkk", nightlyBudgetUsd: 0, models: [FLOW2API_DEFAULT_VIDEO_MODEL] },
+    });
+    const now = () => new Date("2026-12-03T01:00:00Z");
+    await writeSchedule(control.engine, { ...updated, remake: { ...updated.remake!, enabledAt: "2026-10-01T00:00:00Z", enabled: false } });
+    await writeSchedule(control.engine, { ...updated, remake: { ...updated.remake!, enabledAt: "2026-10-01T00:00:00Z" } });
+    stub.flowFailures.add(3);
+    await setEngineRoot(root, day.engine);
+    await pauseBookQueueForTests(day.bookId);
+    const previousNodeEnv = process.env.NODE_ENV;
+    let result: Awaited<ReturnType<typeof remakeTrending>>;
+    try {
+      process.env.NODE_ENV = "production";
+      result = await remakeTrending(control.engine, books, date, { now, automatic: true });
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
+    expect(result?.stage, result?.reason).toBe("completed");
+    expect(result?.keyframe).toMatchObject({ provider: "flow2api", model: FLOW2API_DEFAULT_IMAGE_MODEL, stage: "completed" });
+    expect(result?.takes?.map((take) => take.stage)).toEqual(["failed", "completed", "completed", "completed"]);
+    expect(result?.generationArtifactId).toBe(result?.takes?.[1]?.artifactId);
+    expect(result?.takes?.slice(1).every((take) => take.audio?.source === "source-window")).toBe(true);
+    expect(new Set(result?.takes?.map((take) => take.cellId)).size).toBe(4);
+    expect(new Set(result?.takes?.map((take) => take.artifactId)).size).toBe(4);
+    expect(result?.spendUsd).toBe(0);
+    expect(listPosts(day.engine).map((post) => post.runtime.status)).toEqual(["draft"]);
+    expect(await sourceCredit(day.engine, result!.generationArtifactId!)).toMatchObject({ handle: "street" });
+    expect(stub.flowRequests.map((entry) => entry.path)).toEqual([
+      "/v1beta/models/nano-banana-3:generateContent",
+      "/v1beta/models/nano-banana-3:generateContent",
+      ...Array(4).fill("/v1beta/models/omni-1.2-flash:generateContent"),
+    ]);
+    expect(stub.flowRequests[0]!.body.generationConfig).toMatchObject({ imageConfig: { aspectRatio: "9:16", imageSize: "1K" } });
+    expect(stub.flowRequests[0]!.body.contents[0]!.parts).toHaveLength(7);
+    expect(stub.flowRequests[1]!.body.generationConfig).toMatchObject({ imageConfig: { aspectRatio: "9:16", imageSize: "2K" } });
+    for (const { body } of stub.flowRequests.slice(2)) {
+      expect(body.generationConfig).toEqual({ aspectRatio: "9:16" });
+      expect(body.contents[0]!.parts.map((part) => part.inlineData?.mimeType)).toEqual(["video/mp4", "image/png", "image/png", undefined]);
+    }
+    expect(stub.openaiRequests.concat(stub.kieSubmissions, stub.falSubmissions)).toHaveLength(0);
+    expect(stub.elevenlabsRequests).toHaveLength(0);
+    expect(stub.kiePolls).toHaveLength(0);
+    expect(stub.uploads.size).toBe(0);
+    expect(day.engine.usage.recent(20).map((row) => row.provider)).toEqual(Array(6).fill("flow2api"));
+    expect(day.engine.jobs.queue.list().filter((job) => !job.payload.cacheOnly && job.type !== "semantic_index")).toEqual([]);
+    const receipts = generationReceipts(control.engine, schedule.scheduleId, date);
+    expect(receipts.map((receipt) => receipt.ordinal)).toEqual([1, 2, 3, 4]);
+    await remakeTrending(control.engine, books, date, { now });
+    expect(stub.flowRequests).toHaveLength(6);
+    const other = { ...run, date: "2026-12-02" };
+    const spend = remakeSpend(control.engine, day.engine, schedule.scheduleId, other, now, false);
+    const free: CostEstimate = { usd: 0, currency: "USD", source: "free", warnings: [], rateAsOf: null, breakdown: {} };
+    expect(() => spend.check("generation", free, undefined, undefined, FLOW2API_DEFAULT_VIDEO_MODEL, 1)).toThrow(/four/i);
+    expect(() => spend.check("keyframe", free, undefined, undefined, FLOW2API_DEFAULT_IMAGE_MODEL)).not.toThrow();
+    expect(() => spend.check("generation", free, undefined, undefined, WAN_R2V_MODEL)).toThrow(/Flow-only/);
+    expect(() => spend.check("understanding", free)).toThrow(/Flow-only/);
+    expect(() => spend.check("keyframe", { ...free, usd: 0.01 }, undefined, undefined, FLOW2API_DEFAULT_IMAGE_MODEL)).toThrow(/Flow-only/);
+    const nextNight = remakeSpend(control.engine, day.engine, schedule.scheduleId, other, () => new Date("2026-12-03T17:00:00Z"), false);
+    expect(() => nextNight.check("generation", free, undefined, undefined, FLOW2API_DEFAULT_VIDEO_MODEL, 1)).not.toThrow();
+  }, testBudget(90_000));
+
+  it("stops before selection when Flow2API is missing instead of using configured paid keys", async () => {
+    delete process.env.FLOW2API_API_KEY;
+    const { control, date, day } = await seedDayBookRun({
+      delivered: [{ video: makeRankedVideo("7712855322238429102", 1, "street"), bytes: media15 }],
+      models: [FLOW2API_DEFAULT_VIDEO_MODEL],
+    });
+    const result = await remakeTrending(control.engine, books, date);
+    expect(result?.stage).toBe("stopped");
+    expect(result?.reason).toContain("FLOW2API_API_KEY");
+    expect(day.engine.usage.recent(10)).toHaveLength(0);
+    expect(stub.flowRequests).toHaveLength(0);
+  });
+
+  it("uses uncapped NB3 screening and never falls back after an empty mask or a failed Flow keyframe", async () => {
+    const { control, date, day } = await seedDayBookRun({
+      delivered: Array.from({ length: 5 }, (_, index) => ({
+        video: makeRankedVideo(String(index + 1), index + 1, "street"), bytes: media15,
+      })),
+      models: [FLOW2API_DEFAULT_VIDEO_MODEL],
+      nightlyBudgetUsd: 0,
+    });
+    stub.emptyMasks = 4;
+    stub.flowFailures.add(6);
+    const result = await remakeTrending(control.engine, books, date);
+    expect(result?.stage, result?.reason).toBe("failed");
+    expect(result?.selectedRank).toBe(5);
+    expect(result?.candidates.map((entry) => entry.outcome)).toEqual(["rejected", "rejected", "rejected", "rejected", "selected"]);
+    expect(stub.flowRequests.map((entry) => entry.path)).toEqual(Array(6).fill("/v1beta/models/nano-banana-3:generateContent"));
+    expect(day.engine.usage.recent(10).every((row) => row.provider === "flow2api")).toBe(true);
+    expect(listPosts(day.engine)).toHaveLength(0);
+  }, testBudget(90_000));
 
   it("enqueues only a settled cut after switch-on and only free recovery for older dates", async () => {
     const { control, run } = await seedDayBookRun({ remakeEnabled: false, delivered: [] });

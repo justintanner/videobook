@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Engine } from "videobook-engine";
 import { normalizeBookSlug } from "videobook-engine/book-slug";
+import { researchSpendSettings } from "./remake-flow.js";
 import type {
   RankedVideo, SourceHealth, TrendingHistoryEntry, TrendingLedger, TrendingPostScanState, TrendingRetentionState,
   TrendingRunRecord, TrendingSchedule, TrendingVerdictStore,
@@ -65,7 +66,7 @@ export function writeSchedule(engine: Engine, schedule: TrendingSchedule): Promi
       const enabledAt = previous?.scheduleId === schedule.scheduleId && previous.remake?.enabled && previous.enabled ? previous.remake.enabledAt : undefined;
       schedule = { ...schedule, remake: { ...schedule.remake, enabledAt: enabledAt ?? schedule.remake.enabledAt ?? new Date().toISOString() } };
     }
-    write(engine, "trending.schedule.v1", schedule);
+    write(engine, "trending.schedule.v1", researchSpendSettings(schedule));
   });
 }
 
