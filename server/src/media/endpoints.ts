@@ -9,6 +9,8 @@ export interface ProviderEndpoints {
   nunchuxBaseURL?: string;
   xaiBaseURL?: string;
   openaiBaseURL?: string;
+  anthropicBaseURL?: string;
+  kimiCodingBaseURL?: string;
   alibabaBaseURL?: string;
   googleBaseURL?: string;
   googleTokenURL?: string;

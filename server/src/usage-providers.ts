@@ -11,6 +11,7 @@ import { createXai as xai } from "@apicity/xai";
 import { createKie as kie, uploadFile as kieUpload, submitMediaJob as submitKieMediaJob } from "@apicity/kie";
 import { createFal as fal, uploadFile as falUpload } from "@apicity/fal";
 import { createAlibaba as alibaba, uploadFile as alibabaUpload } from "@apicity/alibaba";
+import { createAnthropic as anthropic } from "@apicity/anthropic";
 import { createElevenLabs as elevenlabs } from "@apicity/elevenlabs";
 import { createMachGen as machgen } from "@apicity/machgen";
 import { createWaveSpeed as wavespeed } from "@apicity/wavespeed";
@@ -36,6 +37,10 @@ export function createXai(options: Parameters<typeof xai>[0]): ReturnType<typeof
     provider.post.v1.chat.completions = withResponseRefusals("xai", provider.post.v1.chat.completions);
     return provider;
   }, providerUsageFetch("xai", options.fetch));
+}
+
+export function createAnthropic(options: Parameters<typeof anthropic>[0]): ReturnType<typeof anthropic> {
+  return capturedProvider("anthropic", (fetch) => anthropic({ ...options, fetch }), providerUsageFetch("anthropic", options.fetch));
 }
 
 export function createKie(options: Parameters<typeof kie>[0]): ReturnType<typeof kie> {

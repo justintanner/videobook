@@ -165,8 +165,8 @@ describe("apicity 0.32.5", () => {
     }
   });
 
-  it("reads the 2026-12-11 boards, ranks Nano Banana 3 on every provider and records the fal MAGI-2 gap", () => {
-    for (const type of ["t2i", "i2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-11");
+  it("reads the 2026-12-12 boards, ranks Nano Banana 3 on every provider and records the fal MAGI-2 gap", () => {
+    for (const type of ["t2i", "i2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-12");
     for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 5], ["i2i", 5]]);
     for (const id of ["fal:google/nano-banana-3", "wavespeed:google/nano-banana-3/text-to-image"]) expect(boards(id), id).toEqual([["t2i", 5]]);
     for (const id of ["fal:google/nano-banana-3/edit", "wavespeed:google/nano-banana-3/edit"]) expect(boards(id), id).toEqual([["i2i", 5]]);

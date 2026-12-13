@@ -4,6 +4,7 @@ import {
   CHAT_MODEL_OPTIONS,
   DEFAULT_CHAT_MODEL,
   chatIntelligenceRequestOptions,
+  chatModelSchema,
   listChatModelsDef,
   resolveChatModel,
 } from "./chat-models.js";
@@ -14,32 +15,37 @@ import {
 } from "./openai-intelligence.js";
 
 describe("chat models", () => {
-  it("uses Astra for every chat routing request", () => {
-    expect(DEFAULT_CHAT_MODEL).toBe("gpt-6-astra");
-    expect(CHAT_MODEL_OPTIONS.map((model) => model.id)).toEqual(["gpt-6-astra"]);
-    expect(resolveChatModel(undefined)).toMatchObject({
-      id: "gpt-6-astra",
-      label: "Astra",
-      reasoningEffort: "medium",
-    });
+  it("defaults Astra to GPT-6 Astra on OpenAI and offers every requested model on each provider that serves it", () => {
+    expect(DEFAULT_CHAT_MODEL).toBe("openai:gpt-6-astra");
+    expect(CHAT_MODEL_OPTIONS.map(({ id, provider, model, reasoning, billing, credential }) => [id, provider, model, reasoning, billing, credential])).toEqual([
+      ["openai:gpt-6.3-astra", "openai", "gpt-6.3-astra", "medium", "paid", "OPENAI_API_KEY"],
+      ["openai:gpt-6-astra", "openai", "gpt-6-astra", "medium", "paid", "OPENAI_API_KEY"],
+      ["kie:gpt-6-astra", "kie", "gpt-6-astra", "medium", "paid", "KIE_API_KEY"],
+      ["anthropic:claude-opus-5-5", "anthropic", "claude-opus-5-5", "adaptive", "paid", "ANTHROPIC_API_KEY"],
+      ["anthropic:claude-fable-5-2", "anthropic", "claude-fable-5-2", "adaptive", "paid", "ANTHROPIC_API_KEY"],
+      ["kie:claude-opus-5-5", "kie", "claude-opus-5-5", "adaptive", "paid", "KIE_API_KEY"],
+      ["google:gemini-4-neon", "google", "gemini-4-neon", "xhigh", "paid", "GOOGLE_API_KEY"],
+      ["kimicoding:k3", "kimicoding", "k3", "high", "plan", "KIMI_CODING_API_KEY"],
+    ]);
+    expect(resolveChatModel(undefined)).toMatchObject({ id: "openai:gpt-6-astra", label: "Astra", reasoning: "medium" });
+    expect(resolveChatModel("gpt-6-astra").id).toBe("openai:gpt-6-astra");
+    expect(resolveChatModel("google:gemini-4-neon")).toMatchObject({ label: "Neon 4", reasoning: "xhigh", api: "google-generate-content" });
+    expect(chatModelSchema.safeParse("anthropic:claude-fable-5-2").success).toBe(true);
+    expect(chatModelSchema.safeParse("gpt-5.6-sol").success).toBe(false);
     expect(INTELLIGENCE_MODEL).toBe("gpt-5.6-sol");
   });
 
   it("publishes a client-safe catalog through MCP", async () => {
     const result = await listChatModelsDef().handler({});
-    const catalog = JSON.parse(result.content[0]!.text) as Record<string, unknown>;
-    expect(catalog).toEqual({
-      defaultModel: "gpt-6-astra",
-      models: CHAT_MODEL_OPTIONS.map(({ id, label, description }) => ({
-        id,
-        label,
-        description,
-      })),
-    });
+    const catalog = JSON.parse(result.content[0]!.text) as { defaultModel: string; models: Array<Record<string, unknown>> };
+    expect(catalog.models).toHaveLength(CHAT_MODEL_OPTIONS.length);
+    for (const model of catalog.models) {
+      expect(Object.keys(model).sort()).toEqual(["available", "billing", "credential", "description", "id", "label", "model", "provider", "providerLabel", "reasoning"]);
+    }
   });
 
   it("builds chat Responses requests with Astra, medium reasoning, and no sampling params", async () => {
-    const options = chatIntelligenceRequestOptions(undefined);
+    const options = chatIntelligenceRequestOptions();
     let captured: OpenAiResponseRequest | undefined;
     const doFetch = (async (_input, init) => {
       captured = JSON.parse(String(init?.body)) as OpenAiResponseRequest;

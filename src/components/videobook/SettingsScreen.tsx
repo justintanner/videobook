@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { AstraSettings, BillingBadge } from './AstraSettings'
 import { BusyIndicator } from './BusyIndicator'
 import { HarCaptureSettings } from './HarCaptureSettings'
 import { LoadingScanBar, SkeletonMetricCards, SkeletonRows } from './LoadingSkeleton'
 import type { PostToolCall } from '@/videobook/use-post-actions'
+import type { ChatModelOption } from '@/videobook/chat-models'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { SCHEMA_VERSION } from 'videobook-engine/catalog-metadata'
 import enginePackage from 'videobook-engine/package.json'
@@ -26,6 +28,9 @@ interface SettingsScreenProps {
   onRefresh: () => Promise<void>
   onSave: (key: string, value: string) => Promise<void>
   onConnect: () => void
+  chatModels: readonly ChatModelOption[]
+  selectedChatModel: string
+  onChatModelChange: (model: string) => void
 }
 
 type SettingsEditor = ReturnType<typeof useSettingsEditor>
@@ -81,6 +86,7 @@ function CredentialRow({ provider, editor, busy }: { provider: SettingsProvider;
         <strong>{label}</strong>
         <span className="settings-row-detail">{credentialDetail(provider)}</span>
       </div>
+      {provider.billing && <BillingBadge billing={provider.billing} />}
       <span className={`settings-status settings-key-${provider.keyStatus}`}>{statusLabel(provider.keyStatus)}</span>
       {provider.editable ? <button type="button" className="settings-quiet" aria-label={`Edit ${label}`}
         aria-expanded={editing} disabled={busy || editor.saving}
@@ -114,6 +120,7 @@ function Disclosure({ summary, children }: { summary: string; children: ReactNod
 }
 
 const SECTION_LINKS = [
+  { id: 'settings-astra-heading', label: 'Astra' },
   { id: 'settings-providers-heading', label: 'Providers' },
   { id: 'settings-accounts-heading', label: 'Accounts' },
   { id: 'settings-storage-heading', label: 'Storage' },
@@ -159,7 +166,7 @@ function StorageStatus({ storage, bookId, loading }: {
 }
 
 export function SettingsScreen({ call, providers, loading, error, refreshed, storage, bookId, bookName,
-  connection, busy, onRefresh, onSave, onConnect }: SettingsScreenProps) {
+  connection, busy, onRefresh, onSave, onConnect, chatModels, selectedChatModel, onChatModelChange }: SettingsScreenProps) {
   const editor = useSettingsEditor(onSave)
   const aiProviders = providers.filter(provider => !APPLICATION_PROVIDERS.includes(provider.provider))
   const accountCredentials = providers.filter(provider => provider.provider === 'x')
@@ -170,7 +177,7 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
       <header>
         <div>
           <h1>Settings</h1>
-          <p>API keys, accounts and storage. Keys are saved on this computer.</p>
+          <p>Astra, API keys, accounts and storage. Keys are saved on this computer.</p>
         </div>
         <div className="settings-refresh">
           <span role="status">{loading ? 'Refreshing…' : refreshed ? 'Up to date' : ''}</span>
@@ -186,6 +193,7 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
 
       <div className="settings-columns">
         <div className="settings-column">
+          <AstraSettings models={chatModels} selected={selectedChatModel} onChange={onChatModelChange} />
           <section className="settings-section settings-providers" aria-labelledby="settings-providers-heading">
             <div className="settings-section-heading">
               <h2 id="settings-providers-heading">AI providers</h2>

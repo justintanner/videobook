@@ -1,63 +1,69 @@
 import { describe, expect, it } from 'vitest'
 import {
   asChatModelCatalog,
+  chatBillingLabel,
   fallbackChatModelCatalog,
   resolveChatModelSelection,
+  selectableChatModels,
 } from '../../src/videobook/chat-models'
 import {
   mcpToolLabel,
   shouldNotifyMcpActivity,
 } from '../../src/videobook/mcp-activity'
 
+const route = (id: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  label: 'Astra',
+  description: 'Routes',
+  provider: id.split(':')[0],
+  providerLabel: 'OpenAI',
+  model: id.split(':')[1],
+  reasoning: 'medium',
+  billing: 'paid',
+  credential: 'OPENAI_API_KEY',
+  available: true,
+  ...overrides,
+})
+
 describe('chat model catalog', () => {
-  it('retains only Astra from the server catalog', () => {
-    expect(asChatModelCatalog({
-      defaultModel: 'gpt-5.6-terra',
+  it('keeps every well-formed route with its provider, billing and availability', () => {
+    const catalog = asChatModelCatalog({
+      defaultModel: 'openai:gpt-6-astra',
       models: [
-        {
-          id: 'gpt-6-astra',
-          label: 'Astra',
-          description: 'Deep',
-        },
-        {
-          id: 'gpt-5.6-sol',
-          label: 'Sol',
-          description: 'Historical',
-        },
-        {
-          id: 'gpt-5.6-terra',
-          label: 'Terra',
-          description: 'Fast',
-        },
+        route('openai:gpt-6-astra'),
+        route('anthropic:claude-fable-5-2', { label: 'Fable 5.2', providerLabel: 'Anthropic', reasoning: 'adaptive', credential: 'ANTHROPIC_API_KEY', available: false }),
+        route('kimicoding:k3', { label: 'Kimi K3', providerLabel: 'Kimi Coding', billing: 'plan', credential: 'KIMI_CODING_API_KEY' }),
         { id: 'broken' },
       ],
-    })).toEqual({
-      defaultModel: 'gpt-6-astra',
-      models: [
-        { id: 'gpt-6-astra', label: 'Astra', description: 'Deep' },
-      ],
     })
+    expect(catalog.defaultModel).toBe('openai:gpt-6-astra')
+    expect(catalog.models.map(model => [model.id, model.billing, model.available])).toEqual([
+      ['openai:gpt-6-astra', 'paid', true],
+      ['anthropic:claude-fable-5-2', 'paid', false],
+      ['kimicoding:k3', 'plan', true],
+    ])
+    expect(selectableChatModels(catalog, 'openai:gpt-6-astra').map(model => model.id)).toEqual(['openai:gpt-6-astra', 'kimicoding:k3'])
+    expect(chatBillingLabel('plan')).toBe('Usage plan')
+    expect(chatBillingLabel('paid')).toBe('Paid')
   })
 
-  it('falls back when the payload or persisted selection is stale', () => {
+  it('falls back when the payload, the persisted selection or its key is stale', () => {
     const catalog = asChatModelCatalog(null)
     expect(catalog).toEqual(fallbackChatModelCatalog)
-    expect(resolveChatModelSelection(catalog, 'retired-model'))
-      .toBe('gpt-6-astra')
-    expect(resolveChatModelSelection(catalog, 'gpt-5.6-sol'))
-      .toBe('gpt-6-astra')
+    expect(resolveChatModelSelection(catalog, 'retired-model')).toBe('openai:gpt-6-astra')
+    expect(resolveChatModelSelection(catalog, 'gpt-5.6-sol')).toBe('openai:gpt-6-astra')
+    const keyless = asChatModelCatalog({
+      defaultModel: 'openai:gpt-6-astra',
+      models: [route('openai:gpt-6-astra', { available: false }), route('google:gemini-4-neon', { label: 'Neon 4' })],
+    })
+    expect(keyless.defaultModel).toBe('google:gemini-4-neon')
+    expect(resolveChatModelSelection(keyless, 'openai:gpt-6-astra')).toBe('google:gemini-4-neon')
   })
 
-  it('recovers a persisted Sol selection to Astra', () => {
-    const catalog = asChatModelCatalog({
-      defaultModel: 'gpt-6-astra',
-      models: [{
-        id: 'gpt-6-astra',
-        label: 'Astra',
-        description: 'Routes every composer request and configures its tools',
-      }],
-    })
-    expect(resolveChatModelSelection(catalog, 'gpt-5.6-sol')).toBe('gpt-6-astra')
+  it('maps a persisted gpt-6-astra selection to the OpenAI route', () => {
+    const catalog = asChatModelCatalog({ defaultModel: 'openai:gpt-6.3-astra', models: [route('openai:gpt-6.3-astra'), route('openai:gpt-6-astra')] })
+    expect(catalog.defaultModel).toBe('openai:gpt-6.3-astra')
+    expect(resolveChatModelSelection(catalog, 'gpt-6-astra')).toBe('openai:gpt-6-astra')
   })
 })
 

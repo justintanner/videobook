@@ -1,4 +1,4 @@
-import type { ChatModelOption } from './chat-models'
+import { chatBillingLabel, type ChatModelOption } from './chat-models'
 import type { VoiceMode } from '../../server/src/voice-contract'
 
 // Each half of the composer's right-hand cluster carries its own engine menu:
@@ -15,7 +15,7 @@ export interface EngineMenuItem {
   /** Position among every item across every group, for roving focus. */
   position: number
   label: string
-  /** The raw handle behind the label — a model id, shown small beside it. */
+  /** Small text beside the label: a chat route's provider and billing. */
   detail: string | null
   /** One line explaining the option, under the label. */
   note: string | null
@@ -62,7 +62,7 @@ function modelItems(input: ChatModelMenuInput): readonly EngineMenuItem[] {
     id: `model:${model.id}`,
     position,
     label: model.label,
-    detail: model.id,
+    detail: `${model.providerLabel} · ${chatBillingLabel(model.billing)}`,
     note: model.description,
     checked: model.id === input.selectedModel,
     choice: { kind: 'model', model: model.id },

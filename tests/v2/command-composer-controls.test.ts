@@ -210,14 +210,14 @@ describe('CommandComposer controls', () => {
     expect(playback).toContain('aria-label="Message log"')
   })
 
-  it('shows the model by name on the bar and keeps its full id for the menu', () => {
+  it('shows the model by name on the bar and keeps its provider and billing for the menu', () => {
     const html = renderComposer(true)
 
-    // The bar carries the short name; gpt-6-astra now lives one click deep, in
-    // the engine menu, which is closed in this static render.
+    // The bar carries the short name; the route's provider and billing live
+    // one click deep, in the engine menu, which is closed in this static render.
     expect(controlMarkup(html, 'Chat model')).toContain('aria-haspopup="menu"')
     expect(html).toContain('>Astra</span>')
-    expect(html).not.toContain('gpt-6-astra')
+    expect(html).not.toContain('OpenAI · Paid')
   })
 
   it('offers the chat model and the speech provider from separate menus', () => {
@@ -227,7 +227,7 @@ describe('CommandComposer controls', () => {
       modelSelectable: true,
     }))
     expect(models.map((item) => item.label)).toEqual(['Astra'])
-    expect(models.find((item) => item.label === 'Astra')?.detail).toBe('gpt-6-astra')
+    expect(models.find((item) => item.label === 'Astra')?.detail).toBe('OpenAI · Paid')
     expect(models.filter((item) => item.checked).map((item) => item.label)).toEqual(['Astra'])
 
     const speech = engineMenuItems(speechMenu('openai'))

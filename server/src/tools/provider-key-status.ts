@@ -20,6 +20,7 @@ type ProviderGroup =
   | "kie"
   | "elevenlabs"
   | "openai"
+  | "anthropic"
   | "xai"
   | "x"
   | "kimicoding"
@@ -31,6 +32,7 @@ type ProviderGroup =
   | "google"
   | "flow2api"
   | "b2";
+type ProviderBilling = "plan" | "paid";
 type LiveLookup = "kie-credits" | "elevenlabs-credits" | "openai-tokens" | "xai-tokens";
 
 interface CreditLookupResult {
@@ -59,6 +61,7 @@ interface ProviderKeyInfo {
   envKey: ManagedEnvKey;
   provider: ProviderGroup;
   label: string;
+  billing: ProviderBilling | null;
   keyStatus: KeyStatus;
   maskedKey: string | null;
   secret: boolean;
@@ -84,6 +87,7 @@ const KEY_REGISTRY: Record<ManagedEnvKey, KeyRegistryEntry> = {
   ELEVENLABS_API_KEY: { provider: "elevenlabs", label: "ElevenLabs", live: "elevenlabs-credits" },
   OPENAI_API_KEY: { provider: "openai", label: "OpenAI", live: "openai-tokens" },
   XAI_API_KEY: { provider: "xai", label: "xAI", live: "xai-tokens" },
+  ANTHROPIC_API_KEY: { provider: "anthropic", label: "Anthropic" },
   X_CLIENT_ID: { provider: "x", label: "X OAuth" },
   X_CLIENT_SECRET: { provider: "x", label: "X OAuth" },
   KIMI_CODING_API_KEY: { provider: "kimicoding", label: "Kimi Coding" },
@@ -111,6 +115,7 @@ const ROW_ORDER: readonly ManagedEnvKey[] = [
   "ELEVENLABS_API_KEY",
   "OPENAI_API_KEY",
   "XAI_API_KEY",
+  "ANTHROPIC_API_KEY",
   "X_CLIENT_ID",
   "X_CLIENT_SECRET",
   "KIMI_CODING_API_KEY",
@@ -238,10 +243,29 @@ function unavailableTokenLookup(message: string): TokenLookupInfo {
 const NO_CREDITS_MESSAGE = "Credit balance is not available for this provider";
 const NO_TOKEN_LOOKUP_MESSAGE = "Token lookup is not available for this provider";
 
+const PROVIDER_BILLING: Record<ProviderGroup, ProviderBilling | null> = {
+  kie: "paid",
+  elevenlabs: "paid",
+  openai: "paid",
+  anthropic: "paid",
+  xai: "paid",
+  x: null,
+  kimicoding: "plan",
+  fal: "paid",
+  dashscope: "paid",
+  machgen: "paid",
+  wavespeed: "paid",
+  nunchux: "paid",
+  google: "paid",
+  flow2api: "plan",
+  b2: null,
+};
+
 interface KeyBase {
   envKey: ManagedEnvKey;
   provider: ProviderGroup;
   label: string;
+  billing: ProviderBilling | null;
   keyStatus: KeyStatus;
   maskedKey: string | null;
   secret: boolean;
@@ -272,6 +296,7 @@ function buildKeyBase(envKey: ManagedEnvKey, store: SecretStore): { base: KeyBas
       envKey,
       provider: entry.provider,
       label: entry.label,
+      billing: PROVIDER_BILLING[entry.provider],
       keyStatus,
       maskedKey,
       secret,

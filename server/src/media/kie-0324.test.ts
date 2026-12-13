@@ -343,7 +343,7 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
       expect(modelFrontierRankings(id), id).toContainEqual(expect.objectContaining({
         type: "i2v",
         rank: 9,
-        capturedOn: "2026-12-11",
+        capturedOn: "2026-12-12",
       }));
     }
 

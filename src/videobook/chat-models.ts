@@ -1,9 +1,18 @@
 import { recordValue } from './value-decoders'
 
+export type ChatBilling = 'plan' | 'paid'
+
 export interface ChatModelOption {
   id: string
   label: string
   description: string
+  provider: string
+  providerLabel: string
+  model: string
+  reasoning: string
+  billing: ChatBilling
+  credential: string
+  available: boolean
 }
 
 export interface ChatModelCatalog {
@@ -11,38 +20,64 @@ export interface ChatModelCatalog {
   models: readonly ChatModelOption[]
 }
 
-const chatModelId = 'gpt-6-astra'
+const DEFAULT_ROUTE = 'openai:gpt-6-astra'
+
+const LEGACY_SELECTIONS: Readonly<Record<string, string>> = {
+  'gpt-6-astra': DEFAULT_ROUTE,
+}
 
 export const fallbackChatModelCatalog: ChatModelCatalog = {
-  defaultModel: 'gpt-6-astra',
+  defaultModel: DEFAULT_ROUTE,
   models: [{
-    id: chatModelId,
+    id: DEFAULT_ROUTE,
     label: 'Astra',
     description: 'Routes every composer request and configures its tools',
+    provider: 'openai',
+    providerLabel: 'OpenAI',
+    model: 'gpt-6-astra',
+    reasoning: 'medium',
+    billing: 'paid',
+    credential: 'OPENAI_API_KEY',
+    available: true,
   }],
+}
+
+function stringField(source: Record<string, unknown>, key: string): string | null {
+  const value = source[key]
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
+function chatModelOption(entry: unknown): ChatModelOption[] {
+  const source = recordValue(entry)
+  if (!source) return []
+  const id = stringField(source, 'id')
+  const label = stringField(source, 'label')
+  const description = stringField(source, 'description')
+  const provider = stringField(source, 'provider')
+  const providerLabel = stringField(source, 'providerLabel')
+  const model = stringField(source, 'model')
+  if (!id || !label || !description || !provider || !providerLabel || !model) return []
+  return [{
+    id,
+    label,
+    description,
+    provider,
+    providerLabel,
+    model,
+    reasoning: stringField(source, 'reasoning') ?? '',
+    billing: source.billing === 'plan' ? 'plan' : 'paid',
+    credential: stringField(source, 'credential') ?? '',
+    available: source.available !== false,
+  }]
 }
 
 export function asChatModelCatalog(value: unknown): ChatModelCatalog {
   const source = recordValue(value)
-  const models = Array.isArray(source?.models)
-    ? source.models.flatMap((entry) => {
-        const model = recordValue(entry)
-        return typeof model?.id === 'string'
-          && typeof model.label === 'string'
-          && typeof model.description === 'string'
-          && model.id === chatModelId
-          ? [{
-              id: model.id,
-              label: model.label,
-              description: model.description,
-            }]
-          : []
-      })
-    : []
-  const requestedDefault = chatModelId
-  const defaultModel = models.some((model) => model.id === requestedDefault)
-    ? requestedDefault
-    : models[0]?.id
+  const models = Array.isArray(source?.models) ? source.models.flatMap(chatModelOption) : []
+  const requested = typeof source?.defaultModel === 'string' ? source.defaultModel : DEFAULT_ROUTE
+  const defaultModel = models.find((model) => model.id === requested && model.available)?.id
+    ?? models.find((model) => model.available)?.id
+    ?? models[0]?.id
   return defaultModel
     ? { defaultModel, models }
     : fallbackChatModelCatalog
@@ -52,7 +87,19 @@ export function resolveChatModelSelection(
   catalog: ChatModelCatalog,
   selection: string,
 ): string {
-  return catalog.models.some((model) => model.id === selection)
-    ? selection
+  const id = LEGACY_SELECTIONS[selection] ?? selection
+  return catalog.models.some((model) => model.id === id && model.available)
+    ? id
     : catalog.defaultModel
+}
+
+export function selectableChatModels(
+  catalog: ChatModelCatalog,
+  selection: string,
+): readonly ChatModelOption[] {
+  return catalog.models.filter((model) => model.available || model.id === selection)
+}
+
+export function chatBillingLabel(billing: ChatBilling): string {
+  return billing === 'plan' ? 'Usage plan' : 'Paid'
 }

@@ -53,15 +53,11 @@ import {
   type ResolvedArtifactRef,
 } from "../artifact-refs.js";
 import {
-  buildIntelligenceResponses,
-  firstResponseText,
-  intelligenceRequest,
-} from "../openai-intelligence.js";
-import {
-  chatIntelligenceRequestOptions,
   chatModelSchema,
-  type ChatModelId,
+  resolveChatModel,
+  type ChatModelSelection,
 } from "../chat-models.js";
+import { chatRouteTimeoutMs, completeChatRouting } from "../chat-routing-completion.js";
 import {
   notebookGridAddress,
 } from "videobook-engine/notebook-grid";
@@ -125,8 +121,6 @@ const chatActionPlanSchema = z.object({
   }).optional(),
 });
 
-const CHAT_ROUTING_MAX_OUTPUT_TOKENS = 2048;
-const CHAT_ROUTING_TIMEOUT_MS = 45_000;
 const NOTEBOOK_DESTINATION_SOURCE = NOTEBOOK_GRID_ADDRESS_SOURCE;
 
 function duplicateDestinationReference(prompt: string): string | null {
@@ -571,7 +565,7 @@ export function chatDef(engine: Engine): ToolDef {
       prompt: z.string().min(1).optional().describe("Natural language query with optional @asset tags"),
       book_id: z.string().uuid().describe("Book UUID"),
       notebook_id: z.string().uuid().optional().describe("Open notebook UUID for resolving grid addresses"),
-      model: chatModelSchema.optional().describe("Chat routing model"),
+      model: chatModelSchema.optional().describe("Astra route as provider:model, from list_chat_models; defaults to openai:gpt-6-astra"),
       action_plan: chatActionPlanSchema.optional().describe("Previously previewed action to apply"),
     },
     handler: (args) => handleChatRequest(engine, args),
@@ -595,12 +589,12 @@ async function handleChatRequest(
     prompt?: string;
     book_id: string;
     notebook_id?: string;
-    model?: ChatModelId;
+    model?: ChatModelSelection;
     action_plan?: ChatActionPlan;
   };
   if (actionPlan) return await applyChatActionPlan(engine, bookId, actionPlan);
   if (!prompt) return error("A chat prompt is required");
-  const chatRequest = chatIntelligenceRequestOptions(model);
+  const route = resolveChatModel(model);
   const book = engine.book.get();
   let notebookDocument: NotebookDocument | null = null;
   try {
@@ -758,9 +752,8 @@ async function handleChatRequest(
   }) ?? planDubFromQuery({
     query: expandedPrompt, assetContext, notebookContext,
   });
-  const apiKey = getApiKey("OPENAI_API_KEY");
-  if (!apiKey && !initialDecision) {
-    return error("OPENAI_API_KEY environment variable is not set");
+  if (!getApiKey(route.credential) && !initialDecision) {
+    return error(`${route.credential} environment variable is not set`);
   }
 
   const { getAllToolDefs } = await import("./index.js");
@@ -785,22 +778,15 @@ async function handleChatRequest(
   if (initialDecision) {
     decision = initialDecision;
   } else try {
-    const responses = buildIntelligenceResponses(apiKey ?? undefined, {
-      timeout: CHAT_ROUTING_TIMEOUT_MS,
-      model: chatRequest.model,
-      reasoningEffort: chatRequest.reasoningEffort,
-    });
     let lastError: unknown;
     decision = { tool: "", params: {}, message: "" };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const response = await responses(intelligenceRequest({
+        const outputText = await completeChatRouting(route, {
           instructions: systemPrompt,
           input: userMessage,
-          text: { format: { type: "json_object" } },
-          max_output_tokens: CHAT_ROUTING_MAX_OUTPUT_TOKENS,
-        }, chatRequest), AbortSignal.timeout(CHAT_ROUTING_TIMEOUT_MS));
-        const outputText = firstResponseText(response);
+          signal: AbortSignal.timeout(chatRouteTimeoutMs(route)),
+        });
         decision = parseChatDecision(outputText);
         lastError = null;
         break;

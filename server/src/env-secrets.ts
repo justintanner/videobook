@@ -29,6 +29,7 @@ import { resolveOnePasswordEnv, type OnePasswordResolution } from "./one-passwor
 
 export const MANAGED_ENV_KEYS = [
   "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
   "KIE_API_KEY",
   "XAI_API_KEY",
   "X_CLIENT_ID",

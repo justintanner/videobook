@@ -21,6 +21,7 @@ import { JobsScreen } from '@/components/videobook/JobsScreen'
 import { MediaLibraryAssetPreview } from '@/components/videobook/MediaLibraryAssetPreview'
 import { MediaLibraryPanel, type MediaLibraryPanelState } from '@/components/videobook/MediaLibraryPanel'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
+import { fallbackChatModelCatalog } from '@/videobook/chat-models'
 import { SpeakCommandPreview } from '@/components/videobook/SpeakCommandPreview'
 import { WorkspaceActionSheet } from '@/components/videobook/WorkspaceActionSheet'
 import { initialXConnectionState } from '@/videobook/x-connection'
@@ -260,6 +261,9 @@ describe('Component loading skeletons and animations', () => {
       onRefresh: noopAsync,
       onSave: noopAsync,
       onConnect: ignore,
+      chatModels: fallbackChatModelCatalog.models,
+      selectedChatModel: fallbackChatModelCatalog.defaultModel,
+      onChatModelChange: ignore,
     }))
     expect(settingsHtml).toContain('vb-spin')
     expect(settingsHtml).toContain('Loading providers…')

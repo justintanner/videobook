@@ -96,6 +96,10 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.elevenlabs.scribeV3": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
   "api.v3.heygen.voice": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
   "api.v3.murekaAi.murekaV9p5.generateBgm": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
+  "api.v3.heygen.voice.turbo": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
+  "api.v3.murekaAi.murekaV9.generateBgm": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
+  "api.v3.murekaAi.murekaV9p5.generateSong": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
+  "api.v3.murekaAi.murekaV9p5.promptToSong": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
 };
 
 describe("WaveSpeed catalog", () => {

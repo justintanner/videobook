@@ -5,7 +5,7 @@ import type { ToolDef, ToolResult } from "./tool-def.js";
 import { forecastLanguageCall } from "../cost.js";
 import type { BookManager } from "../book-manager.js";
 import { INTELLIGENCE_MODEL, OPENAI_ANALYSIS_TOOL } from "../openai-intelligence.js";
-import { DEFAULT_CHAT_MODEL } from "../chat-models.js";
+import { DEFAULT_CHAT_ROUTE_MODEL } from "../chat-models.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
 import { readImageSubjectMapRecord, resolveImageSubjectSource } from "../image-subject-map.js";
 import { grokSegmentMapRequest, readGrokImagineImage2SourceTaskId, seedreamLayerDecompositionRequest } from "../jobs/image-subjects.js";
@@ -162,7 +162,7 @@ async function estimateImageEdit(input: Record<string, unknown>): Promise<CostEs
 }
 
 function estimateLanguageCall(toolName: string, input: Record<string, unknown>): CostEstimate {
-  const model = toolName === "chat" ? DEFAULT_CHAT_MODEL : INTELLIGENCE_MODEL;
+  const model = toolName === "chat" ? DEFAULT_CHAT_ROUTE_MODEL : INTELLIGENCE_MODEL;
   const prompt = text(input.prompt) ?? text(input.text) ?? text(input.message) ?? "Analyze the connected input";
   const estimate = forecastLanguageCall(model, prompt);
   return { ...estimate, notes: [...(estimate.notes ?? []), "Forecast for one text call; excludes media tokens, tool calls and conversation history."] };

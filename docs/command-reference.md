@@ -108,7 +108,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `list_book_actions` — List authored semantic revisions for a book
 - `list_books` — List all Videobook books
 - `list_cell_generations` — List recorded generation attempts for a notebook cell: one attempt per dispatch, each with its per-attempt transition timeline.
-- `list_chat_models` — List supported chat routing models and the default selection
+- `list_chat_models` — List the provider and model routes for Astra, the composer's chat routing model: billing (plan or paid), whether each route's credential is set, and the default
 - `list_elevenlabs_voices` — List available ElevenLabs voice IDs with custom voices first and generic voices after them
 - `list_entities` — List reusable prompts, scenes and characters, optionally of one kind
 - `list_generation_models` — List the image, video and audio generation models with their input roles, modes and options, read from apicity
@@ -334,7 +334,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/list-book-actions` — List authored semantic revisions for a book; MCP: `list_book_actions`
 - `/list-books` — List all Videobook books; MCP: `list_books`
 - `/list-cell-generations` — List recorded generation attempts for a notebook cell: one attempt per dispatch, each with its per-attempt transition timeline.; MCP: `list_cell_generations`
-- `/list-chat-models` — List supported chat routing models and the default selection; MCP: `list_chat_models`
+- `/list-chat-models` — List the provider and model routes for Astra, the composer's chat routing model: billing (plan or paid), whether each route's credential is set, and the default; MCP: `list_chat_models`
 - `/list-elevenlabs-voices` — List available ElevenLabs voice IDs with custom voices first and generic voices after them; MCP: `list_elevenlabs_voices`
 - `/list-entities` — List reusable prompts, scenes and characters, optionally of one kind; MCP: `list_entities`
 - `/list-generation-models` — List the image, video and audio generation models with their input roles, modes and options, read from apicity; MCP: `list_generation_models`

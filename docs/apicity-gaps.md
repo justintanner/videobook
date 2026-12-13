@@ -2299,3 +2299,87 @@ edit catalog ranks), `server/src/tools/book-usage.test.ts`,
 (Scribe at $0.20 an hour), `tests/v2/generation-frontier.test.ts`,
 `tests/v2/generation-field-slots.test.ts`, and the regenerated
 generation-input goldens and command docs. No provider was called.
+
+## 70. Api City 0.33.1: Astra routes and the 2026-12-12 boards (2026-12-13)
+
+Every `@apicity/*` floor is raised to `^0.33.1` in `package.json` and
+`server/package.json` (`vb-89k4k`), and `@apicity/anthropic` joins the server
+dependencies; only the `@apicity/*` packages move in `package-lock.json`.
+
+### Astra routes
+
+Astra, the model behind the `chat` tool, is now a route: a provider and a model
+(`server/src/chat-models.ts`, `server/src/chat-routing-completion.ts`). Each
+route calls its provider package:
+
+| Route | Call | Thinking |
+| --- | --- | --- |
+| `openai:gpt-6.3-astra`, `openai:gpt-6-astra` | `@apicity/openai` Responses, `json_object` | `reasoning.effort: "medium"` |
+| `kie:gpt-6-astra` | `@apicity/kie` `post.codex.v1.responses` | `reasoning.effort: "medium"` |
+| `anthropic:claude-opus-5-5`, `anthropic:claude-fable-5-2` | `@apicity/anthropic` `v1.messages` | `thinking: { type: "adaptive" }` |
+| `kie:claude-opus-5-5` | `@apicity/kie` `post.anthropic.v1.messages` | `thinking: { type: "adaptive" }` |
+| `google:gemini-4-neon` | `@apicity/google` express `generateContent`, `application/json` | `thinkingLevel: "XHIGH"` |
+| `kimicoding:k3` | `@apicity/kimicoding` `post.coding.v1.messages` | provider default |
+
+Message routes may wrap their JSON in a code fence, which is stripped before
+the decision is parsed. An Anthropic `refusal` stop reason and a Google
+`blockReason` or safety finish reason end the request with a refusal, as an
+OpenAI refusal already did. Kimi Coding is the only usage-plan route: OpenAI,
+Anthropic and Google subscriptions have no API inference in Api City, so their
+routes bill per token. Usage rows record each route as `chat`; Anthropic and
+Kie chat calls are now billable paths, and Kie chat rows complete on the
+response instead of waiting for a task.
+
+Gaps, worked around:
+
+- `@apicity/google` types `thinkingLevel` as `MINIMAL`, `LOW`, `MEDIUM` or
+  `HIGH`. Gemini 4 Neon's `XHIGH` is sent through a cast, so the express
+  request is not checked against the zod schema for that field.
+- The `@apicity/openai` Responses type allows `low`, `medium` and `high`
+  efforts only; no OpenAI route asks for `xhigh`.
+- `@apicity/cost` has no rate for `gpt-6.3-astra`, `claude-fable-5-2` or
+  `gemini-4-neon`, so their usage rows record tokens with no price, and
+  `estimate_cost` keeps forecasting the chat step with `gpt-6-astra`.
+- Kie serves `claude-opus-5-5` and `gpt-6-astra` (both priced), but Api City
+  lists neither `claude-fable-5-2` nor `gpt-6.3-astra` nor `gemini-4-neon` on
+  Kie, so those have no Kie route.
+- `@apicity/anthropic` exposes no `output_config.effort`; Anthropic routes use
+  adaptive thinking alone.
+
+### Frontier boards
+
+All six image and video boards are captured 2026-12-12. Seedance 2.5 drops to
+`i2v` #3 and `t2v` #7 and rises to `r2v` #4; Seedance 2.5 Flash drops to `i2v`
+#10 and leaves `r2v`; Seedance 2.0 drops to `i2v` #6; Kling 4.0 drops to `i2v`
+#7; MiniMax H3 drops to `t2v` #5 and `i2v` #8; MachGen Hyperflow H3 drops to
+`t2v` #6 and `r2v` #5; MAGI-2 (WaveSpeed) drops to `i2v` #2 and leaves `t2v`;
+HeyGen Video 1 leaves `t2v` and drops to `r2v` #10; MiniMax H3 Max and H3 Max
+Turbo on fal return at `t2v` #10 and `r2v` #7. No hidden flag changes. fal
+MAGI-2 text-to-video left the boards, so its `FRONTIER_CATALOG_GAPS` entry is
+removed. Kung Fu Santa Preview replaces HiDream-O1-Video-1.1 in the list of
+models with no provider endpoint.
+
+### Moved estimates
+
+None: every catalog entry and mode quotes the same price as with the 0.33.0
+`@apicity/cost`, and so does the `gpt-6-astra` chat forecast.
+
+### Not adopted
+
+- Kie Nano Banana 3 segment and upscale endpoints.
+- OpenAI `gpt-live-1.1` and `/live/sessions`.
+- xAI streaming speech to text (`connectXaiStt`) and its rate.
+- ElevenLabs realtime speech to text.
+- Alibaba `qwen-audio-3.1-tts-flash`.
+- WaveSpeed HeyGen Voice Turbo, Mureka V9 background music and Mureka V9.5
+  song generation (listed in `NOT_OFFERED` in
+  `server/src/media/wavespeed.test.ts`).
+
+Offline checks: `server/src/tools/chat-routes.test.ts` (every route's request
+against a local stub, credentials, refusals, usage rows and prices, the legacy
+id, the catalog and its fallback), `server/src/chat-models.test.ts`,
+`server/src/tools/provider-key-status.test.ts` (the Anthropic row and billing),
+`tests/v2/astra-settings.test.ts`, `tests/v2/chat-models.test.ts`,
+`tests/v2/command-composer-controls.test.ts`, the 0.18.1-0.33.0 media suites
+moved to the 2026-12-12 ranks, `tests/v2/generation-frontier.test.ts` and the
+regenerated command docs. No provider was called.

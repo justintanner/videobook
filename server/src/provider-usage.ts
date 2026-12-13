@@ -20,7 +20,7 @@ import type { UsageQuote } from "./usage-quote.js";
 
 const COST_PACKAGE_VERSION = installedPackageVersion("@apicity/cost");
 
-type Provider = "openai" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google" | "flow2api";
+type Provider = "openai" | "anthropic" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google" | "flow2api";
 type RecordValue = Record<string, unknown>;
 type Price = Pick<UsageEntry, "costUsd" | "basis" | "rateSource" | "pricingVersion" | "warnings" | "units" | "unit">;
 const incomplete = new WeakSet<Engine>();
@@ -255,9 +255,11 @@ function endpointModel(provider: Provider, endpoint: string): string {
   return endpoint.split("/").slice(-2).join("/");
 }
 
+const CHAT_PATH = /(?:\/(?:responses|completions|messages)|:generateContent)$/u;
+
 function activityFor(provider: Provider, model: string, path: string, operation = ""): UsageEntry["activity"] {
-  if (/\/(responses|completions)$/u.test(path) && /chat|rewrite_prompt/u.test(operation)) return "chat";
   const media = catalogMedia(provider, model, path);
+  if (CHAT_PATH.test(path) && /chat|rewrite_prompt/u.test(operation) && !media) return "chat";
   if (media) return MEDIA_ACTIVITY[media];
   if (/transcrib|speech.to.text|analy|describe|tag_|rename|suggest|translate|vision|image.subjects|regions|verify/iu.test(`${operation} ${path}`)) return "analysis";
   if (/video|veo|wan\/|kling|seedance|happyhorse|lipsync/iu.test(`${model} ${path}`)) return "video";
@@ -269,7 +271,10 @@ function activityFor(provider: Provider, model: string, path: string, operation 
 function isBillable(provider: Provider, path: string, method: string): boolean {
   if (method !== "POST") return false;
   if (provider === "openai" || provider === "xai") return /\/(responses|chat\/completions|images\/(generations|edits)|videos\/(generations|edits|extensions)|audio\/(speech|transcriptions|translations)|embeddings|tts|stt)$/u.test(path);
-  if (provider === "kie") return /\/(createTask|veo\/(generate|extend))$/u.test(path) || kieSunoApiId(provider, path) !== undefined;
+  if (provider === "anthropic") return /\/v1\/messages$/u.test(path);
+  if (provider === "kie") return /\/(createTask|veo\/(generate|extend))$/u.test(path)
+    || /^\/(anthropic\/v1\/messages|codex\/v1\/responses)$/u.test(path)
+    || kieSunoApiId(provider, path) !== undefined;
   if (provider === "fal") return !/\/requests\//u.test(path)
     && (/^\/(fal-ai|alibaba)\//u.test(path) || modelEntry(`fal:${path.slice(1)}`) !== undefined);
   if (provider === "alibaba") return path.includes("/services/aigc/");
@@ -604,7 +609,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
         : {};
       entry = {
         id: randomUUID(), provider, model, activity, status: "pending",
-        tokenBased: /\/(responses|completions|embeddings)$/u.test(url.pathname),
+        tokenBased: /\/(responses|completions|embeddings|messages)$/u.test(url.pathname),
         operation: context.operation ?? null, artifactId: context.artifactId ?? null,
         ...price,
         ...falQuotedPrice,
@@ -636,7 +641,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
       };
       if (entry) {
         const accepted = !!externalId
-          && (provider === "kie" || provider === "fal" || provider === "machgen" || provider === "wavespeed" || provider === "nunchux" || /videos|tasks/u.test(url.pathname) || !!object(body.output).task_id);
+          && ((provider === "kie" && !CHAT_PATH.test(url.pathname)) || provider === "fal" || provider === "machgen" || provider === "wavespeed" || provider === "nunchux" || /videos|tasks/u.test(url.pathname) || !!object(body.output).task_id);
         const status = response.ok ? responseStatus(body, accepted) : "failed";
         safeRecord(engine, { ...entry, ...(externalId ? { externalId } : {}), ...await observedPatch(engine, entry, exchange, status) });
       } else if (method === "GET" && (response.ok || falResultFailed(provider, url, response))) {

@@ -211,7 +211,7 @@ describe("MachGen 0.29.0 catalog", () => {
   });
 
   it("sends Hyperflow H3 and Pika H3 Flex as MiniMax H3 Turbo with MachGen's adapter", async () => {
-    for (const [adapter, title, ranks] of [["hyperflow", "Hyperflow H3 (MachGen)", [["t2v", 5], ["v2v", 4], ["r2v", 4]]], ["pika_h3_flex", "Pika H3 Flex (MachGen)", [["v2v", 9]]]] as const) {
+    for (const [adapter, title, ranks] of [["hyperflow", "Hyperflow H3 (MachGen)", [["t2v", 6], ["v2v", 4], ["r2v", 5]]], ["pika_h3_flex", "Pika H3 Flex (MachGen)", [["v2v", 9]]]] as const) {
       const id = `machgen:MiniMax-H3-Turbo/${adapter}`;
       expect(resolveModel(id).title).toBe(title);
       expect(optionsOf(id).resolution).toMatchObject({ enumValues: ["480p", "768p"] });

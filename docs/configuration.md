@@ -17,6 +17,23 @@ Outside `op run`, values that are `op://` references and the vault named by
 `VIDEOBOOK_OP_SERVICE_TOKEN` names the service-account token, for example
 `env:OP_SERVICE_ACCOUNT_TOKEN`.
 
+## Astra routes
+
+Astra is the model that routes every composer request (the `chat` tool). Settings lists each route as a provider and a model, marks it as a usage plan or paid, and greys out a route whose key is not set; the choice is saved in the browser and sent with each chat request as `model`. `list_chat_models` returns the same list with each route's `billing` and `available` flag.
+
+| Route | Provider and key | Thinking | Billing |
+|-------|------------------|----------|---------|
+| `openai:gpt-6.3-astra` | OpenAI Responses, `OPENAI_API_KEY` | medium | Paid |
+| `openai:gpt-6-astra` (default) | OpenAI Responses, `OPENAI_API_KEY` | medium | Paid |
+| `kie:gpt-6-astra` | Kie `codex/v1/responses`, `KIE_API_KEY` | medium | Paid (Kie credits) |
+| `anthropic:claude-opus-5-5` | Anthropic Messages, `ANTHROPIC_API_KEY` | adaptive | Paid |
+| `anthropic:claude-fable-5-2` | Anthropic Messages, `ANTHROPIC_API_KEY` | adaptive | Paid |
+| `kie:claude-opus-5-5` | Kie `anthropic/v1/messages`, `KIE_API_KEY` | adaptive | Paid (Kie credits) |
+| `google:gemini-4-neon` | Vertex AI express `generateContent`, `GOOGLE_API_KEY` | XHIGH | Paid |
+| `kimicoding:k3` | Kimi Coding `coding/v1/messages`, `KIMI_CODING_API_KEY` | high (provider default) | Usage plan |
+
+When the default route's key is missing, the first route whose key is set becomes the default. The legacy `model: "gpt-6-astra"` still selects `openai:gpt-6-astra`. In Settings, every AI provider key also carries its billing: Kimi Coding and Flow2API are usage plans, the rest are paid. GPT-6.3 Astra, Fable 5.2 and Gemini 4 Neon have no `@apicity/cost` rates yet, so their usage rows record tokens without a price (see section 70 of [apicity-gaps.md](apicity-gaps.md)).
+
 ## Media binaries
 
 `VIDEOBOOK_FFMPEG_PATH`, `VIDEOBOOK_FFPROBE_PATH` and `VIDEOBOOK_YTDLP_PATH`

@@ -514,6 +514,7 @@ import {
   asChatModelCatalog,
   fallbackChatModelCatalog,
   resolveChatModelSelection,
+  selectableChatModels,
   type ChatModelCatalog,
 } from '@/videobook/chat-models'
 import {
@@ -5692,6 +5693,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       call('provider_key_status', {}),
       targetBookId ? call('storage_status', { book_id: targetBookId }) : Promise.resolve(null),
       refreshXConnection({ refreshAccount: true }),
+      refreshChatModels(),
     ])
     if (request !== settingsRequestRef.current) return
     let refreshed = true
@@ -10956,6 +10958,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               onRefresh={refreshSettings}
               onSave={storeSecret}
               onConnect={() => void connectX()}
+              chatModels={chatModelCatalog.models}
+              selectedChatModel={chatModel}
+              onChatModelChange={changeChatModel}
             />
           )}
       </>
@@ -11102,7 +11107,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         onDismissComposer={temporaryActionComposer ? dismissActionComposer : undefined}
         bookId={bookId}
         callTool={call}
-        chatModels={chatModelCatalog.models}
+        chatModels={selectableChatModels(chatModelCatalog, chatModel)}
         disabled={
           busy
           || mediaFullscreenSidebarEditing

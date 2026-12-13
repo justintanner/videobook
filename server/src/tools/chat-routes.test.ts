@@ -1,0 +1,236 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Client } from "@modelcontextprotocol/client";
+import type { Engine } from "videobook-engine";
+import { CHAT_MODEL_OPTIONS, chatModelCatalog, resolveChatModel } from "../chat-models.js";
+import { routedJsonText } from "../chat-routing-completion.js";
+import { configureProviderEndpoints } from "../media/endpoints.js";
+import { createTestClient } from "../test-client.js";
+import { createEngineForTest } from "../engine.js";
+
+type Captured = { path: string; headers: Record<string, string | string[] | undefined>; body: Record<string, unknown> };
+type Mode = "ok" | "refusal";
+
+const DECISION = { tool: "slash_commands", params: {}, message: "Listing the commands." };
+const ROUTE_KEYS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "KIE_API_KEY", "GOOGLE_API_KEY", "KIMI_CODING_API_KEY"] as const;
+const KEY = "offline-astra-key";
+
+function messagesBody(model: unknown, mode: Mode): Record<string, unknown> {
+  return {
+    id: "msg_astra",
+    type: "message",
+    role: "assistant",
+    model,
+    content: mode === "refusal"
+      ? [{ type: "text", text: "I can't help with that." }]
+      : [{ type: "thinking", thinking: "routing", signature: "sig" }, { type: "text", text: `\`\`\`json\n${JSON.stringify(DECISION)}\n\`\`\`` }],
+    stop_reason: mode === "refusal" ? "refusal" : "end_turn",
+    stop_sequence: null,
+    usage: { input_tokens: 1000, output_tokens: 200 },
+  };
+}
+
+function responsesBody(model: unknown): Record<string, unknown> {
+  return {
+    id: "resp_astra",
+    object: "response",
+    created_at: 1,
+    status: "completed",
+    model,
+    output: [{ type: "message", id: "msg_astra", role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify(DECISION), annotations: [] }] }],
+    usage: { input_tokens: 1000, output_tokens: 200, total_tokens: 1200 },
+  };
+}
+
+function googleBody(mode: Mode): Record<string, unknown> {
+  return mode === "refusal"
+    ? { promptFeedback: { blockReason: "PROHIBITED_CONTENT" }, candidates: [] }
+    : {
+        responseId: "google_astra",
+        modelVersion: "gemini-4-neon",
+        candidates: [{ finishReason: "STOP", content: { role: "model", parts: [{ text: "thinking", thought: true }, { text: JSON.stringify(DECISION) }] } }],
+        usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 200, totalTokenCount: 1200 },
+      };
+}
+
+describe("Astra provider and model routes", () => {
+  let server: Server;
+  let baseURL: string;
+  let requests: Captured[];
+  let mode: Mode;
+  let root: string;
+  let engine: Engine;
+  let client: Client;
+  let restoreEndpoints: () => void;
+  const savedKeys = new Map<string, string | undefined>();
+
+  beforeAll(async () => {
+    server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString() || "{}") as Record<string, unknown>;
+      const path = req.url!;
+      requests.push({ path, headers: req.headers, body });
+      res.writeHead(200, { "content-type": "application/json" });
+      if (path.endsWith("/messages")) return res.end(JSON.stringify(messagesBody(body.model, mode)));
+      if (path.endsWith(":generateContent")) return res.end(JSON.stringify(googleBody(mode)));
+      return res.end(JSON.stringify(responsesBody(body.model)));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  beforeEach(async () => {
+    requests = [];
+    mode = "ok";
+    for (const key of ROUTE_KEYS) {
+      savedKeys.set(key, process.env[key]);
+      process.env[key] = KEY;
+    }
+    restoreEndpoints = configureProviderEndpoints({
+      openaiBaseURL: baseURL,
+      anthropicBaseURL: baseURL,
+      kieBaseURL: baseURL,
+      googleBaseURL: `${baseURL}/v1`,
+      kimiCodingBaseURL: `${baseURL}/coding/`,
+    });
+    root = await mkdtemp(join(tmpdir(), "videobook-astra-routes-"));
+    engine = createEngineForTest(join(root, "book"));
+    client = await createTestClient(join(root, "book"));
+  });
+
+  afterEach(async () => {
+    await client.close();
+    restoreEndpoints();
+    for (const [key, value] of savedKeys) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  async function chat(model: string): Promise<{ isError: boolean; text: string }> {
+    const result = await client.callTool({ name: "chat", arguments: { book_id: engine.book.get().bookId, prompt: "show me the commands", model } });
+    return { isError: result.isError === true, text: (result.content as Array<{ text: string }>)[0]!.text };
+  }
+
+  it.each([
+    ["openai:gpt-6.3-astra", "/responses", { model: "gpt-6.3-astra", reasoning: { effort: "medium" }, text: { format: { type: "json_object" } }, max_output_tokens: 2048, store: false }],
+    ["openai:gpt-6-astra", "/responses", { model: "gpt-6-astra", reasoning: { effort: "medium" } }],
+    ["kie:gpt-6-astra", "/codex/v1/responses", { model: "gpt-6-astra", reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
+    ["anthropic:claude-opus-5-5", "/v1/messages", { model: "claude-opus-5-5", max_tokens: 16000, thinking: { type: "adaptive" }, messages: [{ role: "user" }] }],
+    ["anthropic:claude-fable-5-2", "/v1/messages", { model: "claude-fable-5-2", thinking: { type: "adaptive" } }],
+    ["kie:claude-opus-5-5", "/anthropic/v1/messages", { model: "claude-opus-5-5", thinking: { type: "adaptive" } }],
+    ["kimicoding:k3", "/coding/v1/messages", { model: "k3", max_tokens: 16000 }],
+    ["google:gemini-4-neon", "/v1/publishers/google/models/gemini-4-neon:generateContent", {
+      generationConfig: { responseMimeType: "application/json", maxOutputTokens: 32768, thinkingConfig: { thinkingLevel: "XHIGH" } },
+      contents: [{ role: "user" }],
+    }],
+  ] as const)("routes %s through %s", async (model, path, body) => {
+    const result = await chat(model);
+    expect(result.isError, result.text).toBe(false);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ path, body });
+    const system = requests[0]!.body.system ?? requests[0]!.body.instructions
+      ?? (requests[0]!.body.systemInstruction as { parts: Array<{ text: string }> } | undefined)?.parts[0]?.text
+      ?? (requests[0]!.body.input as Array<{ content: Array<{ text: string }> }>)[0]!.content[0]!.text;
+    expect(String(system)).toContain("Respond with JSON only");
+  });
+
+  it("sends each provider's own credential header", async () => {
+    for (const model of ["anthropic:claude-opus-5-5", "kie:claude-opus-5-5", "google:gemini-4-neon", "kimicoding:k3"]) await chat(model);
+    expect(requests.map(({ path, headers }) => [path, headers["x-api-key"] ?? headers["x-goog-api-key"] ?? headers.authorization])).toEqual([
+      ["/v1/messages", KEY],
+      ["/anthropic/v1/messages", `Bearer ${KEY}`],
+      ["/v1/publishers/google/models/gemini-4-neon:generateContent", KEY],
+      ["/coding/v1/messages", expect.stringContaining(KEY)],
+    ]);
+  });
+
+  it("records paid Anthropic and Kie chat usage with token prices and leaves the Kimi Coding plan unbilled", async () => {
+    for (const model of ["anthropic:claude-opus-5-5", "kie:claude-opus-5-5", "kie:gpt-6-astra", "kimicoding:k3"]) await chat(model);
+    const usage = engine.usage.recent(20);
+    expect(usage.find((entry) => entry.provider === "anthropic")).toMatchObject({
+      model: "claude-opus-5-5", activity: "chat", status: "completed", tokenBased: true, inputTokens: 1000, outputTokens: 200,
+      costUsd: expect.closeTo(1000 * 4 / 1e6 + 200 * 20 / 1e6, 9),
+    });
+    const kie = usage.filter((entry) => entry.provider === "kie");
+    expect(kie.map((entry) => [entry.model, entry.activity, entry.status]).sort()).toEqual([
+      ["claude-opus-5-5", "chat", "completed"],
+      ["gpt-6-astra", "chat", "completed"],
+    ]);
+    expect(kie.find((entry) => entry.model === "claude-opus-5-5")?.costUsd).toBeCloseTo(1000 * 1.6 / 1e6 + 200 * 8 / 1e6, 9);
+    expect(usage.some((entry) => entry.provider === "kimicoding")).toBe(false);
+  });
+
+  it("records the routes Api City has no rate for without a price", async () => {
+    for (const model of ["openai:gpt-6.3-astra", "anthropic:claude-fable-5-2", "google:gemini-4-neon"]) await chat(model);
+    const usage = engine.usage.recent(20).map(({ provider, model, activity, status, costUsd }) => ({ provider, model, activity, status, costUsd }));
+    expect(usage).toEqual(expect.arrayContaining([
+      { provider: "openai", model: "gpt-6.3-astra", activity: "chat", status: "completed", costUsd: null },
+      { provider: "anthropic", model: "claude-fable-5-2", activity: "chat", status: "completed", costUsd: null },
+      { provider: "google", model: "gemini-4-neon", activity: "chat", status: "completed", costUsd: null },
+    ]));
+  });
+
+  it.each(["anthropic:claude-opus-5-5", "google:gemini-4-neon"])("returns a %s refusal without a second attempt", async (model) => {
+    mode = "refusal";
+    const result = await chat(model);
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/refused this request/u);
+    expect(result.text).not.toContain("Routing failed");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("names the missing credential of the chosen route", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    const result = await chat("anthropic:claude-fable-5-2");
+    expect(result).toEqual({ isError: true, text: "ANTHROPIC_API_KEY environment variable is not set" });
+    expect(requests).toHaveLength(0);
+  });
+
+  it("keeps the legacy gpt-6-astra selection on the OpenAI route", async () => {
+    expect(resolveChatModel("gpt-6-astra").id).toBe("openai:gpt-6-astra");
+    expect(resolveChatModel(undefined).id).toBe("openai:gpt-6-astra");
+    const result = await chat("gpt-6-astra");
+    expect(result.isError, result.text).toBe(false);
+    expect(requests[0]).toMatchObject({ path: "/responses", body: { model: "gpt-6-astra" } });
+  });
+
+  it("lists every route with its billing and availability and falls back to a route whose key is set", async () => {
+    const catalog = chatModelCatalog();
+    expect(catalog.defaultModel).toBe("openai:gpt-6-astra");
+    expect(catalog.models.map(({ id, billing, available }) => [id, billing, available])).toEqual([
+      ["openai:gpt-6.3-astra", "paid", true],
+      ["openai:gpt-6-astra", "paid", true],
+      ["kie:gpt-6-astra", "paid", true],
+      ["anthropic:claude-opus-5-5", "paid", true],
+      ["anthropic:claude-fable-5-2", "paid", true],
+      ["kie:claude-opus-5-5", "paid", true],
+      ["google:gemini-4-neon", "paid", true],
+      ["kimicoding:k3", "plan", true],
+    ]);
+    for (const key of ["OPENAI_API_KEY", "KIE_API_KEY"]) delete process.env[key];
+    process.env.ANTHROPIC_API_KEY = "test-placeholder";
+    const fallback = chatModelCatalog();
+    expect(fallback.defaultModel).toBe("google:gemini-4-neon");
+    expect(fallback.models.filter((model) => model.available).map((model) => model.id)).toEqual(["google:gemini-4-neon", "kimicoding:k3"]);
+    const listed = await client.callTool({ name: "list_chat_models", arguments: {} });
+    expect(JSON.parse((listed.content as Array<{ text: string }>)[0]!.text)).toEqual(fallback);
+    expect(CHAT_MODEL_OPTIONS.filter((option) => option.billing === "plan").map((option) => option.credential)).toEqual(["KIMI_CODING_API_KEY"]);
+  });
+
+  it("unwraps fenced JSON from message routes", () => {
+    expect(routedJsonText("```json\n{\"tool\":\"x\"}\n```")).toBe("{\"tool\":\"x\"}");
+    expect(routedJsonText("  {\"tool\":\"x\"} ")).toBe("{\"tool\":\"x\"}");
+  });
+});
