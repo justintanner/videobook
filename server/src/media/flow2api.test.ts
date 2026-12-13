@@ -29,6 +29,7 @@ import { buildWireRequest, type WireRequestInput } from "./request.js";
 
 const IMAGE = "https://example.com/image.png";
 const IMAGE_2 = "https://example.com/image2.png";
+const VIDEO = "https://example.com/clip.mp4";
 const ENV_KEYS = ["FLOW2API_API_KEY", "FLOW2API_BASE_URL"] as const;
 
 interface RecordedRequest {
@@ -128,6 +129,47 @@ describe("Flow2API catalog and wire contracts", () => {
     });
     expect(flow2apiTargetModel("veo-3.1-fast", r2vPayload, "r2v")).toBe("veo-3.1-fast-r2v-8s-portrait");
     expect(flow2apiTargetModel("veo-3.1-fast", r2vPayload, "i2v")).toBe("veo-3.1-fast");
+  });
+
+  it("builds Omni 1.2 Flash video edits from one source clip plus reference images", () => {
+    const edit = build("flow2api:omni-1.2-flash", {
+      prompt: "replace the rider with the man in green",
+      refUrls: { video: [VIDEO], image: [IMAGE] },
+      options: { aspect_ratio: "9:16", duration: 12 },
+      mode: "v2v",
+    });
+    expect(edit).toEqual({
+      contents: [{
+        role: "user",
+        parts: [
+          { inlineData: { mimeType: "video/mp4", data: VIDEO } },
+          { inlineData: { mimeType: "image/png", data: IMAGE } },
+          { text: "replace the rider with the man in green" },
+        ],
+      }],
+      generationConfig: { aspectRatio: "9:16" },
+    });
+    expect(flow2apiTargetModel("omni-1.2-flash", edit, "v2v")).toBe("omni-1.2-flash");
+
+    const omni = resolveModel("flow2api:omni-1.2-flash");
+    expect(omni.entry.operations).toContain("edit_video");
+    expect(omni.modes.map((mode) => mode.id)).toEqual(["t2v", "r2v", "v2v"]);
+
+    expect(refusal("flow2api:omni-1.2-flash", {
+      prompt: "edit without a clip",
+      refUrls: { image: [IMAGE] },
+      mode: "v2v",
+    })).not.toBe("");
+    expect(refusal("flow2api:omni-1.2-flash", {
+      prompt: "two clips",
+      refUrls: { video: [VIDEO, VIDEO] },
+      mode: "v2v",
+    })).not.toBe("");
+    expect(refusal("flow2api:omni-1.2-flash", {
+      prompt: "references take no video",
+      refUrls: { video: [VIDEO], image: [IMAGE] },
+      mode: "r2v",
+    })).not.toBe("");
   });
 });
 
@@ -264,6 +306,14 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
     return created.value.artifactId;
   }
 
+  async function seedBookVideo(): Promise<string> {
+    const created = await engine.artifacts.create({ kind: "video", label: "Source clip" });
+    if (!created.ok) throw new Error(created.error.message);
+    const written = await engine.files.write(created.value.artifactId, "original.mp4", mp4);
+    if (!written.ok) throw new Error(written.error.message);
+    return created.value.artifactId;
+  }
+
   function parseTool(result: { content?: unknown; isError?: unknown }): Record<string, unknown> {
     expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
     const text = (result.content as Array<{ type: string; text: string }>)[0]!.text;
@@ -393,6 +443,35 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
       "/v1beta/models/omni-1.2-flash:generateContent",
       "/v1beta/models/veo-3.1-fast-r2v-8s-portrait:generateContent",
     ]);
+  }, testBudget(30_000));
+
+  it("edits a book video with Omni 1.2 Flash, sending the clip and reference image inline", async () => {
+    const videoId = await seedBookVideo();
+    const imageId = await seedBookImage();
+    const edit = parseTool(await client.callTool({
+      name: "generate_video",
+      arguments: {
+        book_id: bookId,
+        model: "flow2api:omni-1.2-flash",
+        prompt: "same motion, replace the subject with the reference image",
+        refs: { video: [videoId], image: [imageId] },
+        mode: "v2v",
+        options: { aspect_ratio: "9:16" },
+      },
+    }));
+    await waitForJob(String(edit.job_id), testBudget(30_000));
+    expect((await engine.files.read(String(edit.asset_id), "original.mp4")).ok).toBe(true);
+
+    expect(recorded.map((req) => req.path)).toEqual(["/v1beta/models/omni-1.2-flash:generateContent"]);
+    const body = recorded[0]!.body as {
+      contents: Array<{ parts: Array<{ inlineData?: { mimeType: string; data: string }; text?: string }> }>;
+      generationConfig: Record<string, unknown>;
+    };
+    const parts = body.contents[0]!.parts;
+    expect(parts[0]!.inlineData).toEqual({ mimeType: "video/mp4", data: mp4.toString("base64") });
+    expect(parts[1]!.inlineData).toEqual({ mimeType: "image/png", data: png.toString("base64") });
+    expect(parts[2]!.text).toContain("replace the subject");
+    expect(body.generationConfig).toEqual({ aspectRatio: "9:16" });
   }, testBudget(30_000));
 
   it("surfaces Flow2API error messages cleanly without leaking the API key", async () => {

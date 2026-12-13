@@ -110,20 +110,26 @@ function imageRequest(value: Value): Value {
 const OMNI_INPUT = z.object({
   prompt: PROMPT,
   images: z.array(z.string().min(1)).max(3).optional().describe("Reference images, up to 3"),
+  videos: z.array(z.string().min(1)).max(1).optional()
+    .describe("Source video to edit, one clip; the output keeps its length"),
   aspect_ratio: z.enum(VIDEO_ASPECT_RATIOS).default("9:16").describe("Output aspect ratio"),
   duration: z.number().int().min(3).max(15).default(8).describe("Output length in whole seconds, 3-15 (11-15s requires Plus+)"),
 }) as unknown as AnyObject;
 
 function omniRequest(value: Value): Value {
+  const videos = list(value.videos);
   const parts: Array<Record<string, unknown>> = [
+    ...videos.map((ref) => ({ inlineData: { mimeType: "video/mp4", data: ref } })),
     ...list(value.images).map((ref) => ({ inlineData: { mimeType: "image/png", data: ref } })),
     { text: String(value.prompt) },
   ];
+  // An edit keeps its source clip's length, so it never sends a duration.
+  const sendsDuration = typeof value.duration === "number" && videos.length === 0;
   return {
     contents: [{ role: "user", parts }],
     generationConfig: {
       aspectRatio: value.aspect_ratio,
-      ...(typeof value.duration === "number" ? { videoConfig: { durationSeconds: value.duration } } : {}),
+      ...(sendsDuration ? { videoConfig: { durationSeconds: value.duration } } : {}),
     },
   };
 }
@@ -177,9 +183,13 @@ function veoRequest(value: Value): Value {
   };
 }
 
+// Flow2API's Omni edit (justintanner/flow2api feat/omni-video-edit) restyles one
+// source clip, optionally guided by reference images; the output keeps the
+// clip's length, so duration is not sent.
 const OMNI_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
   { id: "r2v", label: "References", roles: ["image"], requireAny: ["image"] },
+  { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"], omit: ["duration"] },
 ];
 
 const VEO_MODES: readonly ModeSpec[] = [
@@ -262,7 +272,7 @@ const FLOW2API_MODELS: Readonly<Record<string, Flow2ApiModel>> = {
     video: true,
     entry: {
       media: "video",
-      operations: ["text_to_video", "image_to_video", "reference_to_video"],
+      operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video"],
       title: "Gemini Omni 1.2 Flash (Flow2API)",
       family: "Gemini Omni 1.2 Flash",
       dialect: "natural",

@@ -20,6 +20,13 @@ const IMAGE_MIME_TYPES: Readonly<Record<string, string>> = {
   ".heif": "image/heif",
 };
 
+const VIDEO_MIME_TYPES: Readonly<Record<string, string>> = {
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+};
+
 const OUTPUT_EXTENSIONS: Readonly<Record<string, string>> = {
   "image/jpeg": "jpeg",
   "image/png": "png",
@@ -43,13 +50,18 @@ interface Flow2ApiResponse {
   candidates?: Flow2ApiCandidate[];
 }
 
-async function inlineBookImage(engine: Engine, ref: string): Promise<{ data: string; mimeType: string }> {
+async function inlineBookMedia(
+  engine: Engine,
+  ref: string,
+  kind: "image" | "video",
+): Promise<{ data: string; mimeType: string }> {
   if (!ref.startsWith("asset://")) {
-    throw new Error(`Flow2API takes images from this book, not a URL: ${ref}`);
+    throw new Error(`Flow2API takes ${kind}s from this book, not a URL: ${ref}`);
   }
   const { bytes, filename } = await readAssetRef(engine, ref);
-  const mimeType = IMAGE_MIME_TYPES[extname(filename).toLowerCase()];
-  if (!mimeType) throw new Error(`Flow2API does not accept ${filename} as an image`);
+  const table = kind === "video" ? VIDEO_MIME_TYPES : IMAGE_MIME_TYPES;
+  const mimeType = table[extname(filename).toLowerCase()];
+  if (!mimeType) throw new Error(`Flow2API does not accept ${filename} as ${kind === "video" ? "a video" : "an image"}`);
   return { data: bytes.toString("base64"), mimeType };
 }
 
@@ -62,7 +74,8 @@ async function hydrateContents(engine: Engine, request: Record<string, unknown>)
     parts: await Promise.all((entry.parts ?? []).map(async (part) => {
       const inline = part.inlineData as { data?: unknown; mimeType?: unknown } | undefined;
       if (inline && typeof inline.data === "string" && inline.data.startsWith("asset://")) {
-        const { data, mimeType } = await inlineBookImage(engine, inline.data);
+        const kind = typeof inline.mimeType === "string" && inline.mimeType.startsWith("video/") ? "video" : "image";
+        const { data, mimeType } = await inlineBookMedia(engine, inline.data, kind);
         return { ...part, inlineData: { mimeType, data } };
       }
       return part;
