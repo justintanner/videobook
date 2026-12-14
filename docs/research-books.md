@@ -59,7 +59,7 @@ Every clip that passes gets its own notebook row:
 
 Each finished edit keeps the trim's own soundtrack. The first finished edit also gets burned graphics with creator credit and a TikTok draft Post with a locally written Thai caption; review it before posting. The other edits stay in the notebook, ready to finish by hand. The day book summary counts the clips, frames and edits and lists the clips the checks turned down.
 
-When Google refuses a frame or an edit, only that clip fails, and a clip whose frame failed skips its edit. When Flow2API itself is unavailable (a signed-out Google account, no available token, or a connection error), the remake waits 30 minutes and continues where it stopped, up to 16 times and never past the next cut. A generation interrupted by a server restart is tried once more.
+Each frame and each edit gets up to four attempts. Google refuses some swaps on one try and accepts them on the next (for example "Google refused to edit speech in this clip"), so a refusal or other failure is tried again; after the fourth attempt only that clip fails, and a clip whose frame failed skips its edit. A generation that a server restart interrupted counts as one of those attempts. When Flow2API itself is unavailable (a signed-out Google account, no available token, or a connection error), the remake waits 30 minutes and continues where it stopped, up to 16 times and never past the next cut.
 
 Run or resume a remake on demand with `op=remake`, which uses the latest cut unless you pass a date. A remake that stopped, for example because Flow2API was not configured, starts again from where it stopped:
 

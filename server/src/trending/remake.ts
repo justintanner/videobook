@@ -59,7 +59,7 @@ import type {
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 const OUTAGE_RETRY_MS = 30 * 60_000;
 const MAX_OUTAGE_WAITS = 16;
-const MAX_STEP_ATTEMPTS = 2;
+const MAX_STEP_ATTEMPTS = 4;
 const MAX_FINISH_ATTEMPTS = 3;
 const MAX_FREE_STEP_FAILURES = 3;
 const FLOW_OUTAGE = /Flow2API \S+ failed \((?:401|403|429|502|503|504)\)|code=40[13]\b|登录认证失败|No available token|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/iu;
@@ -479,17 +479,13 @@ async function settleStep(
   return persistClip(session, next, stage === "completed" ? { outageWaits: undefined } : {});
 }
 
-async function recoverInterrupted(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord | null> {
-  const step = clip[kind];
-  const receipt = await readStepReceipt(session.day, step.artifactId);
+async function interruptedStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
+  const receipt = await readStepReceipt(session.day, clip[kind].artifactId);
   if (receipt) return settleStep(session, clip, kind, "completed", kind === "edit" && receipt.audio ? { audio: receipt.audio } : {});
-  if (step.attempts >= MAX_STEP_ATTEMPTS) {
-    return settleStep(session, clip, kind, "failed", { reason: "Interrupted twice before Flow2API answered; not tried again" });
-  }
-  return null;
+  return withStep(clip, kind, { stage: "pending", reason: "Interrupted before Flow2API answered" });
 }
 
-async function failedStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, error: unknown): Promise<TrendingRemakeClipRecord> {
+async function failedAttempt(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, error: unknown): Promise<TrendingRemakeClipRecord> {
   if (isAbortError(error, session.signal)) throw error;
   const message = errorMessage(error);
   if (isFlowOutage(error)) {
@@ -497,7 +493,7 @@ async function failedStep(session: RemakeSession, clip: TrendingRemakeClipRecord
     await persistClip(session, withStep(clip, kind, { stage: "pending", attempts: clip[kind].attempts - 1, startedAt: undefined, reason: message }));
     throw new FlowUnavailableError(message);
   }
-  return settleStep(session, clip, kind, "failed", { reason: providerRefusal(error)?.message ?? message });
+  return persistClip(session, withStep(clip, kind, { stage: "pending", reason: providerRefusal(error)?.message ?? message }));
 }
 
 async function generateStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<Partial<TrendingRemakeEditRecord>> {
@@ -527,25 +523,36 @@ async function generateStep(session: RemakeSession, clip: TrendingRemakeClipReco
   return { audio };
 }
 
-async function runStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
-  const step = clip[kind];
-  if (step.stage === "completed" || step.stage === "failed" || step.stage === "skipped") return clip;
-  if (step.stage === "generating") {
-    const recovered = await recoverInterrupted(session, clip, kind);
-    if (recovered) return recovered;
-  }
+async function attemptStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
   assertAutomation(session);
-  await setRemakeCellState(session.day, session.notebookId, step.cellId, "generating");
+  await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "generating");
   const started = await persistClip(session, withStep(clip, kind, {
-    stage: "generating", attempts: step.attempts + 1, startedAt: session.now().toISOString(), reason: undefined,
+    stage: "generating", attempts: clip[kind].attempts + 1, startedAt: session.now().toISOString(), reason: undefined,
   }));
   let extra: Partial<TrendingRemakeEditRecord>;
   try {
     extra = await generateStep(session, started, kind);
   } catch (error) {
-    return failedStep(session, started, kind, error);
+    return failedAttempt(session, started, kind, error);
   }
   return settleStep(session, started, kind, "completed", extra);
+}
+
+function isSettled(clip: TrendingRemakeClipRecord, kind: StepKind): boolean {
+  const stage = clip[kind].stage;
+  return stage === "completed" || stage === "failed" || stage === "skipped";
+}
+
+async function runStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
+  let current = clip[kind].stage === "generating" ? await interruptedStep(session, clip, kind) : clip;
+  while (!isSettled(current, kind)) {
+    if (current[kind].attempts >= MAX_STEP_ATTEMPTS) {
+      const reason = `${current[kind].reason ?? "Flow2API did not finish this generation"} (gave up after ${MAX_STEP_ATTEMPTS} attempts)`;
+      return settleStep(session, current, kind, "failed", { reason });
+    }
+    current = await attemptStep(session, current, kind);
+  }
+  return current;
 }
 
 async function resolveOwnHandle(session: RemakeSession): Promise<string | null> {

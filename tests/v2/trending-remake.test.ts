@@ -393,26 +393,38 @@ describe("nightly Flow2API remake", () => {
     expect(stub.requests).toHaveLength(4);
   }, testBudget(120_000));
 
-  it("fails only the clip whose frame Google refuses and drafts the next clip's edit", async () => {
+  it("gives up on a clip only after Google refuses its frame four times and drafts the next clip's edit", async () => {
     const { control, day, run } = await seedNight({
       delivered: [
         { video: rankedVideo("7712855322238429201", 1, "first"), bytes: clip15 },
         { video: rankedVideo("7712855322238429202", 2, "second"), bytes: clip15 },
       ],
     });
-    stub.answers.set(1, { status: 400, message: "生成失败: PUBLIC_ERROR_UNSAFE_GENERATION" });
+    for (const number of [1, 2, 3, 4]) stub.answers.set(number, { status: 400, message: "生成失败: PUBLIC_ERROR_UNSAFE_GENERATION" });
     const result = await remakeTrending(control.engine, books, date, { now, automatic: true });
 
     expect(result?.stage, result?.reason).toBe("completed");
     const [first, second] = result!.clips!;
-    expect(first!.frame).toMatchObject({ stage: "failed", reason: expect.stringContaining("Google's safety filter") });
+    expect(first!.frame).toMatchObject({ stage: "failed", attempts: 4, reason: expect.stringMatching(/Google's safety filter.*\(gave up after 4 attempts\)$/) });
     expect(first!.edit).toMatchObject({ stage: "skipped", reason: "No Nano Banana 3 frame to edit from" });
     expect(second!.edit.stage).toBe("completed");
     expect(result?.finished?.videoId).toBe(second!.videoId);
-    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, OMNI_PATH]);
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, NB3_PATH, NB3_PATH, NB3_PATH, OMNI_PATH]);
     const cells = new Map(notebookCells(day.engine, run.notebookId!).map((cell) => [cell.id, cell]));
     expect(cells.get(first!.frame.cellId)?.inputs).toMatchObject({ state: "error", error: expect.stringContaining("safety filter") });
     expect(cells.get(first!.edit.cellId)?.inputs).toMatchObject({ state: "error", error: "No Nano Banana 3 frame to edit from" });
+  }, testBudget(90_000));
+
+  it("tries a refused Omni edit again and keeps the attempt that Google accepts", async () => {
+    const { control } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429251", 1, "talker"), bytes: clip15 }] });
+    for (const number of [2, 3]) stub.answers.set(number, { status: 502, message: "视频生成失败: Flow 上游拒绝视频生成：PUBLIC_ERROR_SPEECH_EDIT，请重试" });
+    const result = await remakeTrending(control.engine, books, date, { now, automatic: true });
+
+    expect(result?.stage, result?.reason).toBe("completed");
+    expect(result?.clips?.[0]?.edit).toMatchObject({ stage: "completed", attempts: 3 });
+    expect(result?.clips?.[0]?.edit.reason).toBeUndefined();
+    expect(result?.finished?.postCellId).toBeTruthy();
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, OMNI_PATH, OMNI_PATH]);
   }, testBudget(90_000));
 
   it("waits 30 minutes when Flow2API is unavailable and continues where it stopped without repeating finished work", async () => {
@@ -444,31 +456,32 @@ describe("nightly Flow2API remake", () => {
     expect(cellsWithRole(notebookCells(day.engine, run.notebookId!), "trending-remake-frame-generator")).toHaveLength(2);
   }, testBudget(90_000));
 
-  it("tries a generation a restart interrupted once more, then gives up on that clip", async () => {
+  it("counts a generation a restart interrupted as an attempt and gives up after the fourth", async () => {
     const { control } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429401", 1, "first"), bytes: clip15 }] });
-    async function interruptRequest(number: number): Promise<void> {
-      let arrived!: () => void;
-      let release!: () => void;
-      const reached = new Promise<void>((resolve) => { arrived = resolve; });
-      stub.hold = { number, arrived, released: new Promise<void>((resolve) => { release = resolve; }) };
-      const controller = new AbortController();
-      const running = remakeTrending(control.engine, books, date, { now, automatic: true }, controller.signal);
-      await reached;
-      controller.abort();
-      await expect(running).rejects.toThrow();
-      release();
-      stub.hold = null;
-    }
-
-    await interruptRequest(2);
+    let arrived!: () => void;
+    let release!: () => void;
+    const reached = new Promise<void>((resolve) => { arrived = resolve; });
+    stub.hold = { number: 2, arrived, released: new Promise<void>((resolve) => { release = resolve; }) };
+    const controller = new AbortController();
+    const running = remakeTrending(control.engine, books, date, { now, automatic: true }, controller.signal);
+    await reached;
+    controller.abort();
+    await expect(running).rejects.toThrow();
+    release();
+    stub.hold = null;
     const interrupted = readRuns(control.engine).find((entry) => entry.date === date)!.remake!;
     expect(interrupted.clips?.[0]?.edit).toMatchObject({ stage: "generating", attempts: 1 });
-    await interruptRequest(3);
-    const gaveUp = await remakeTrending(control.engine, books, date, { now, automatic: true });
+    await updateRun(control.engine, date, (current) => ({
+      ...current!,
+      remake: { ...interrupted, clips: interrupted.clips!.map((clip) => ({ ...clip, edit: { ...clip.edit, attempts: 4 } })) },
+    }));
 
+    const gaveUp = await remakeTrending(control.engine, books, date, { now, automatic: true });
     expect(gaveUp?.stage).toBe("failed");
-    expect(gaveUp?.clips?.[0]?.edit).toMatchObject({ stage: "failed", attempts: 2, reason: "Interrupted twice before Flow2API answered; not tried again" });
-    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, OMNI_PATH]);
+    expect(gaveUp?.clips?.[0]?.edit).toMatchObject({
+      stage: "failed", attempts: 4, reason: "Interrupted before Flow2API answered (gave up after 4 attempts)",
+    });
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH]);
   }, testBudget(90_000));
 
   it("resumes an interrupted edit once and finishes the night", async () => {
