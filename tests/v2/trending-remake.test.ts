@@ -427,7 +427,7 @@ describe("nightly Flow2API remake", () => {
     expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, OMNI_PATH, OMNI_PATH]);
   }, testBudget(90_000));
 
-  it("waits 30 minutes when Flow2API is unavailable and continues where it stopped without repeating finished work", async () => {
+  it("keeps making frames while Flow2API takes no videos, then edits them 30 minutes later without repeating finished work", async () => {
     const { control, day, run } = await seedNight({
       delivered: [
         { video: rankedVideo("7712855322238429301", 1, "first"), bytes: clip15 },
@@ -439,21 +439,43 @@ describe("nightly Flow2API remake", () => {
 
     expect(waiting).toMatchObject({ stage: "waiting", outageWaits: 1, nextPollAt: "2026-12-03T01:30:00.000Z" });
     expect(waiting?.reason).toContain("No available token");
-    expect(waiting?.clips).toHaveLength(1);
-    expect(waiting?.clips?.[0]?.frame.stage).toBe("completed");
-    expect(waiting?.clips?.[0]?.edit).toMatchObject({ stage: "pending", attempts: 0 });
-    expect(waiting?.candidates.map((entry) => entry.rank)).toEqual([1]);
+    expect(waiting?.candidates.map((entry) => entry.rank)).toEqual([1, 2]);
+    expect(waiting?.clips?.map((clip) => [clip.frame.stage, clip.edit.stage, clip.edit.attempts])).toEqual([
+      ["completed", "pending", 0], ["completed", "pending", 0],
+    ]);
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, NB3_PATH]);
 
     expect(await remakeTrending(control.engine, books, date, { now: () => new Date("2026-12-03T01:20:00.000Z"), automatic: true }))
       .toMatchObject({ stage: "waiting" });
-    expect(stub.requests).toHaveLength(2);
+    expect(stub.requests).toHaveLength(3);
 
     const done = await remakeTrending(control.engine, books, date, { now: () => new Date("2026-12-03T01:31:00.000Z"), automatic: true });
     expect(done?.stage, done?.reason).toBe("completed");
     expect(done?.outageWaits).toBeUndefined();
     expect(done?.clips?.map((clip) => clip.edit.stage)).toEqual(["completed", "completed"]);
-    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, OMNI_PATH, NB3_PATH, OMNI_PATH]);
+    expect(done?.finished?.videoId).toBe("7712855322238429301");
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, NB3_PATH, OMNI_PATH, OMNI_PATH]);
     expect(cellsWithRole(notebookCells(day.engine, run.notebookId!), "trending-remake-frame-generator")).toHaveLength(2);
+  }, testBudget(90_000));
+
+  it("waits without touching later clips when Flow2API takes no images", async () => {
+    const { control } = await seedNight({
+      delivered: [
+        { video: rankedVideo("7712855322238429351", 1, "first"), bytes: clip15 },
+        { video: rankedVideo("7712855322238429352", 2, "second"), bytes: clip15 },
+      ],
+    });
+    stub.answers.set(1, { status: 503, message: "No available token" });
+    const waiting = await remakeTrending(control.engine, books, date, { now, automatic: true });
+
+    expect(waiting).toMatchObject({ stage: "waiting", outageWaits: 1 });
+    expect(waiting?.candidates.map((entry) => entry.rank)).toEqual([1]);
+    expect(waiting?.clips?.[0]?.frame).toMatchObject({ stage: "pending", attempts: 0 });
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH]);
+
+    const done = await remakeTrending(control.engine, books, date, { now: () => new Date("2026-12-03T01:31:00.000Z"), automatic: true });
+    expect(done?.stage, done?.reason).toBe("completed");
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, OMNI_PATH, NB3_PATH, OMNI_PATH]);
   }, testBudget(90_000));
 
   it("counts a generation a restart interrupted as an attempt and gives up after the fourth", async () => {

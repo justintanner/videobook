@@ -103,6 +103,7 @@ interface RemakeSession {
   character: string;
   record: TrendingRemakeRecord;
   notebookFull: boolean;
+  videoBlocked?: string;
 }
 
 type StepKind = "frame" | "edit";
@@ -640,12 +641,23 @@ async function processClip(session: RemakeSession, clip: TrendingRemakeClipRecor
   const prepared = await prepareOrFail(session, clip);
   if (!prepared.prepared) return;
   const framed = await runStep(session, prepared, "frame");
-  const edited = framed.frame.stage === "completed"
-    ? await runStep(session, framed, "edit")
-    : framed.edit.stage === "pending"
-      ? await settleStep(session, framed, "edit", "skipped", { reason: "No Nano Banana 3 frame to edit from" })
-      : framed;
-  await finishFirstEdit(session, edited);
+  if (framed.frame.stage !== "completed") {
+    if (framed.edit.stage === "pending") await settleStep(session, framed, "edit", "skipped", { reason: "No Nano Banana 3 frame to edit from" });
+    return;
+  }
+  const edited = await runEditUnlessBlocked(session, framed);
+  if (edited) await finishFirstEdit(session, edited);
+}
+
+async function runEditUnlessBlocked(session: RemakeSession, clip: TrendingRemakeClipRecord): Promise<TrendingRemakeClipRecord | null> {
+  if (session.videoBlocked && !isSettled(clip, "edit")) return null;
+  try {
+    return await runStep(session, clip, "edit");
+  } catch (error) {
+    if (!(error instanceof FlowUnavailableError)) throw error;
+    session.videoBlocked = error.message;
+    return null;
+  }
 }
 
 async function ensureCharacter(session: RemakeSession): Promise<void> {
@@ -742,6 +754,7 @@ async function driveRemake(session: RemakeSession): Promise<TrendingRemakeRecord
     if (!(error instanceof NotebookFullError)) throw error;
     session.notebookFull = true;
   }
+  if (session.videoBlocked) return waitForFlow(session, session.videoBlocked);
   const settled = settledReason(session);
   return persist(session, { ...settled, completedAt: session.now().toISOString(), nextPollAt: undefined });
 }
