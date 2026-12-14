@@ -82,7 +82,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `generate_audio` — Generate audio (speech, dialogue, music, sound effects) with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.
 - `generate_image` — Generate an image with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.
 - `generate_video` — Generate a video with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.
-- `get_book` — Read the current book identity
+- `get_book` — Read the identity record of the book named by book_id
 - `get_book_usage` — Read recorded provider tokens and USD cost for this book, with estimated and unavailable prices, activity/model breakdowns, the latest 20 requests, and totals that set quoted estimates against actuals. Pass scope.cell_id or scope.run_id to add that notebook cell's or run's totals and its calls among the latest 200; a cell scope also lists its totals per run. Tracking starts when usage recording is enabled for this book.
 - `get_edit_action` — Read the immutable audit record for a committed CommandPlan edit stage
 - `get_editing_moments` — Read cached editing moments (shot boundaries, motion, ranked source moments) for the current video source
@@ -152,7 +152,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `remove_sequence_track` — Remove an empty canonical track while preserving required track kinds
 - `remove_sound` — Silence a described sound (e.g. a horse neigh) in a video or audio asset in place, using ElevenLabs Scribe audio-event timestamps; the picture is unchanged.
 - `remove_video_graphics` — Locally detect burned-in titles/text, review timed regions and remove OSG, logos or text into a new video copy. get reads source/model/detection state; install_models downloads 213 MB once; detect samples local text candidates (review scene text and add non-text logos manually); render uses reviewed regions. LaMa is frame-by-frame AI inpainting and may flicker; fill is fast interpolation for simple backgrounds. No media upload or API key. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.
-- `rename_all` — Relabel video and image assets in bulk. dry_run proposes descriptive labels from their analysis, transcript and prompts; pass edited renames with dry_run false to apply. Labels are display-only.
+- `rename_all` — Relabel video and image assets in bulk. A dry_run without renames asks OpenAI for descriptive labels from their analysis, transcript and prompts, which spends OpenAI tokens; pass edited renames with dry_run false to apply them for free. Labels are display-only.
 - `rename_asset` — Set an asset's display label. Labels are display-only — the artifact id and all references stay unchanged.
 - `rename_book` — Rename a book. Project names are normalized to lowercase slugs with hyphens.
 - `rename_notebook` — Rename a notebook
@@ -299,7 +299,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/generate-audio` — Generate audio (speech, dialogue, music, sound effects) with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_audio`
 - `/generate-image` — Generate an image with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_image`
 - `/generate-video` — Generate a video with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_video`
-- `/get-book` — Read the current book identity; MCP: `get_book`
+- `/get-book` — Read the identity record of the book named by book_id; MCP: `get_book`
 - `/get-book-usage` — Read recorded provider tokens and USD cost for this book, with estimated and unavailable prices, activity/model breakdowns, the latest 20 requests, and totals that set quoted estimates against actuals. Pass scope.cell_id or scope.run_id to add that notebook cell's or run's totals and its calls among the latest 200; a cell scope also lists its totals per run. Tracking starts when usage recording is enabled for this book.; MCP: `get_book_usage`
 - `/get-edit-action` — Read the immutable audit record for a committed CommandPlan edit stage; MCP: `get_edit_action`
 - `/get-editing-moments` — Read cached editing moments (shot boundaries, motion, ranked source moments) for the current video source; MCP: `get_editing_moments`
@@ -442,7 +442,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/sync-audio` — Smoothly retime video action to match fixed original-audio cues at multiple anchors; MCP: `sync_video_to_audio`
 - `/tool-apply-sfx` — Generate ElevenLabs sound effects and mix them into a video's audio in place, one cue per entry at its timestamp and duration. Get entries from suggest_sfx; use apply_builtin_sfx for free built-in sounds.; MCP: `apply_sfx`
 - `/tool-post` — Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.; MCP: `post`
-- `/tool-rename-all` — Relabel video and image assets in bulk. dry_run proposes descriptive labels from their analysis, transcript and prompts; pass edited renames with dry_run false to apply. Labels are display-only.; MCP: `rename_all`
+- `/tool-rename-all` — Relabel video and image assets in bulk. A dry_run without renames asks OpenAI for descriptive labels from their analysis, transcript and prompts, which spends OpenAI tokens; pass edited renames with dry_run false to apply them for free. Labels are display-only.; MCP: `rename_all`
 - `/tool-rewrite-script` — Rewrite a script asset's markdown in place without re-reading the source image: variant full (reproduction prompt and breakdown) or tldr (one or two sentences), with an optional platform preset and custom_prompt instruction. Asynchronous; earlier versions stay in history.; MCP: `rewrite_script`
 - `/track-add` — Add a video, audio or caption track; preview or workspace operation
 - `/track-remove` — Remove an empty sequence track; preview or workspace operation

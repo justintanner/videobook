@@ -93,6 +93,7 @@ describe('videobook run, tools and gc-books', () => {
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('create_book <name>')
     expect(result.stdout).toContain('list_books')
+    expect(result.stdout).toContain('doctor <book_id> [asset_id] [fix] [gc] [clean]')
     await expect(access(join(home, 'books'))).rejects.toMatchObject({ code: 'ENOENT' })
   }, testBudget(60_000))
 })

@@ -1014,7 +1014,7 @@ export function videobookDomainDefs(
     },
     {
       name: "get_book",
-      description: "Read the current book identity",
+      description: "Read the identity record of the book named by book_id",
       scope: "book",
       schema: bookSchema,
       handler: async () => json(engine.book.get()),

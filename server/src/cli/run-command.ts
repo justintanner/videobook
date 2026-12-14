@@ -1,12 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { Client, StreamableHTTPClientTransport, type CallToolResult, type Tool } from "@modelcontextprotocol/client";
-import { z } from "zod";
 import type { RunFlags } from "./args.js";
 import { onePasswordWarnings } from "./key-report.js";
 import { gcLibraryCatalogs } from "../catalog-gc.js";
 import { bookManager, scopedEngine } from "../engine.js";
 import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
 import { inspectServerOwner, type ServerOwner } from "../server-lock.js";
+import { toolInputJsonSchema } from "../tools/tool-json-schema.js";
 
 interface OwnerSession {
   client: Client;
@@ -217,7 +217,7 @@ function listingFromJsonSchema(tool: Tool): ToolListing {
 async function localListings(): Promise<ToolListing[]> {
   const { getAllToolDefs } = await import("../tools/index.js");
   return getAllToolDefs(scopedEngine, bookManager).map((def) => {
-    const schema = z.object(def.schema).toJSONSchema() as { required?: string[] };
+    const schema = toolInputJsonSchema(def.schema, "any") as { required?: string[] };
     const required = new Set(schema.required ?? []);
     const keys = Object.keys(def.schema);
     return {

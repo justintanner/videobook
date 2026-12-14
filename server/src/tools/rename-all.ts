@@ -63,7 +63,7 @@ export function renameAllDef(engine: Engine): ToolDef {
   return {
     name: "rename_all",
     description:
-      "Relabel video and image assets in bulk. dry_run proposes descriptive labels from their analysis, transcript and prompts; pass edited renames with dry_run false to apply. Labels are display-only.",
+      "Relabel video and image assets in bulk. A dry_run without renames asks OpenAI for descriptive labels from their analysis, transcript and prompts, which spends OpenAI tokens; pass edited renames with dry_run false to apply them for free. Labels are display-only.",
     schema,
     handler: async (args) => {
       const { dry_run, renames } = args as {
