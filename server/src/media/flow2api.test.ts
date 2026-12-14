@@ -181,6 +181,7 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
   let mp4: Buffer;
   let recorded: RecordedRequest[];
   let nextFailure: { status: number; message: string } | null;
+  let nextDelayMs: number;
   let restoreEndpoints: () => void;
   let savedEnv: Record<string, string | undefined>;
   let root: string;
@@ -204,6 +205,7 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
 
     recorded = [];
     nextFailure = null;
+    nextDelayMs = 0;
     server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (req.method === "GET" && url.pathname === "/tmp/generated.mp4") {
@@ -222,6 +224,13 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
         apiKey: typeof req.headers["x-goog-api-key"] === "string" ? req.headers["x-goog-api-key"] : undefined,
         body,
       });
+
+      if (nextDelayMs > 0) {
+        const delayMs = nextDelayMs;
+        nextDelayMs = 0;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        if (req.socket.destroyed) return;
+      }
 
       if (nextFailure) {
         const failure = nextFailure;
@@ -277,6 +286,7 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
   beforeEach(async () => {
     recorded = [];
     nextFailure = null;
+    nextDelayMs = 0;
     savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
     process.env.FLOW2API_API_KEY = "sk-flow-stub-secret-key";
     process.env.FLOW2API_BASE_URL = baseURL;
@@ -494,6 +504,18 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
       advice: "different reference image",
       categories: ["PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED"],
     },
+    {
+      detail: "视频生成失败: 提示词或参考素材触发了人物安全过滤，请重试",
+      explanation: "Google flagged a possible public figure",
+      advice: "different reference image",
+      categories: [],
+    },
+    {
+      detail: "视频生成失败: Flow 上游拒绝视频生成：PUBLIC_ERROR_SPEECH_EDIT，请重试",
+      explanation: "Google refused to edit speech in this clip.",
+      advice: "nobody is talking",
+      categories: ["PUBLIC_ERROR_SPEECH_EDIT"],
+    },
   ])("explains the Flow safety refusal $detail on the notebook card", async ({ detail, explanation, advice, categories }) => {
     nextFailure = { status: 502, message: `${detail} token=sk-flow-stub-secret-key` };
     const model = "flow2api:omni-1.2-flash";
@@ -529,5 +551,29 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
     const technical = `Flow2API nano-banana-3 failed (${status}): ${message}`;
     await expect(waitForJob(String(gen.job_id), testBudget(30_000))).rejects.toThrow(technical);
     expect(engine.jobs.failures.read(String(gen.asset_id))).toMatchObject({ ok: true, value: { message: technical } });
+  }, testBudget(30_000));
+
+  it("waits for a slow Flow2API answer until Videobook's own timeout, not a fetch default", async () => {
+    const limitMs = testBudget(500);
+    restoreEndpoints();
+    restoreEndpoints = configureProviderEndpoints({ flow2apiBaseURL: baseURL, timeoutMs: limitMs });
+    nextDelayMs = limitMs * 4;
+    const gen = parseTool(await client.callTool({
+      name: "generate_image",
+      arguments: { book_id: bookId, model: "flow2api:nano-banana-3", prompt: "a slow fox" },
+    }));
+    await expect(waitForJob(String(gen.job_id), testBudget(30_000)))
+      .rejects.toThrow(`Flow2API request timed out after ${limitMs}ms`);
+    expect(recorded.map((req) => req.path)).toEqual(["/v1beta/models/nano-banana-3:generateContent"]);
+
+    restoreEndpoints();
+    restoreEndpoints = configureProviderEndpoints({ flow2apiBaseURL: baseURL, timeoutMs: limitMs * 8 });
+    nextDelayMs = limitMs * 2;
+    const slow = parseTool(await client.callTool({
+      name: "generate_image",
+      arguments: { book_id: bookId, model: "flow2api:nano-banana-3", prompt: "a patient fox" },
+    }));
+    await waitForJob(String(slow.job_id), testBudget(30_000));
+    expect((await engine.files.read(String(slow.asset_id), "original.png")).ok).toBe(true);
   }, testBudget(30_000));
 });

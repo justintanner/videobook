@@ -6,6 +6,14 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- When Google Flow refuses a Flow2API generation, the failed cell explains it in English and says what to change, instead of showing Flow2API's Chinese message cut off after a "(502)". This covers the audio filter, the public-figure filter, the content filter, other `PUBLIC_ERROR_*` filters, and `PUBLIC_ERROR_SPEECH_EDIT` (Google refused to edit speech in a clip). These count as content refusals, so the cell shows no provider prefix, and the original Flow2API text is kept in the asset's `provider-refusal` record. Other Flow2API errors are shown as they are.
+
+### Fixed
+
+- A Flow2API generation that took more than 5 minutes failed with "fetch failed" even when Google Flow finished it, because Node's `fetch` stops waiting for response headers after 300 seconds and Flow2API answers only when the media is ready. Flow2API calls now wait until Videobook's own limit (25 minutes for a video, 5 for an image).
+
 ## [0.11.2] - 2026-12-14
 
 ### Added

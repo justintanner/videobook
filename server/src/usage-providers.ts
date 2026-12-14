@@ -19,6 +19,7 @@ import { createNunchux as nunchux } from "@apicity/nunchux";
 import { createGoogle as google } from "@apicity/google";
 import { capturedProvider, withHarCapture, withProviderCall } from "./har-capture.js";
 import { providerUsageFetch } from "./provider-usage.js";
+import { flow2apiTransport } from "./media/flow2api-transport.js";
 import { withFalStorageErrors } from "./jobs/_fal-shared.js";
 
 export function createOpenAi(options: Parameters<typeof openai>[0]): ReturnType<typeof openai> {
@@ -185,6 +186,6 @@ export async function callFlow2ApiGenerateContent(call: Flow2ApiGenerateContentC
         call.signal?.removeEventListener("abort", onAbort);
       }
     },
-    providerUsageFetch("flow2api"),
+    providerUsageFetch("flow2api", flow2apiTransport),
   );
 }

@@ -23,8 +23,10 @@ export function flow2ApiRefusal(detail: string, status: number): ProviderRefusal
   let message: string;
   if (code === "PUBLIC_ERROR_AUDIO_FILTERED") {
     message = "Google's audio safety filter blocked the generated soundtrack. Try again, or ask for a video without music or speech.";
-  } else if (code === "PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED") {
+  } else if (code === "PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED" || detail.includes("人物安全过滤")) {
     message = "Google flagged a possible public figure in the prompt or reference material. Try a fictional subject or a different reference image.";
+  } else if (code === "PUBLIC_ERROR_SPEECH_EDIT") {
+    message = "Google refused to edit speech in this clip. Try again, or use a clip where nobody is talking.";
   } else if (detail.includes("内容安全过滤")) {
     message = "Google's safety filter flagged the prompt or reference material. Revise the prompt or replace reference images that show realistic people.";
   } else if (code && /_(?:FILTERED|FILTER_FAILED|UNSAFE_GENERATION)$/u.test(code)) {
