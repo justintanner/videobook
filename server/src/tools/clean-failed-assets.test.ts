@@ -37,7 +37,7 @@ async function writeSyntheticPendingTask(
   if (!written.value) throw new Error(`pendingTasks.write lost lease for ${assetId}`);
 }
 
-describe("clear_failed_tasks tool", () => {
+describe("doctor clean", () => {
   let client: Client;
   let tempDir: string;
   let fs: Engine;
@@ -48,7 +48,7 @@ describe("clear_failed_tasks tool", () => {
     fs = createEngineForTest(tempDir);
     await client.callTool({
       name: "create_project",
-      arguments: { book_id: "test-proj" },
+      arguments: { book_id: "test-proj", clean: true },
     });
   });
 
@@ -70,8 +70,8 @@ describe("clear_failed_tasks tool", () => {
     await failPendingTaskAndLog(fs, failedTwo, fakeTaskTwo, { message: "kaboom" });
 
     const res = await client.callTool({
-      name: "clean_failed_assets",
-      arguments: { book_id: "test-proj" },
+      name: "doctor",
+      arguments: { book_id: "test-proj", clean: true },
     });
     expect(res.isError).toBeFalsy();
     const parsed = JSON.parse(
@@ -113,8 +113,8 @@ describe("clear_failed_tasks tool", () => {
     await failPendingTaskAndLog(fs, husk, "task-husk", { message: "boom" });
 
     const res = await client.callTool({
-      name: "clean_failed_assets",
-      arguments: { book_id: "test-proj" },
+      name: "doctor",
+      arguments: { book_id: "test-proj", clean: true },
     });
     expect(res.isError).toBeFalsy();
     const parsed = JSON.parse(
@@ -134,34 +134,12 @@ describe("clear_failed_tasks tool", () => {
     expect(errorRow.ok && errorRow.value).toBeNull();
   });
 
-  it("runs the same cleanup through doctor clean", async () => {
-    const failed = await createImageAsset(fs, "test-proj", "bad one");
-    const healthy = await createImageAsset(fs, "test-proj", "good");
-    await writeSyntheticPendingTask(fs, "test-proj", failed, "task-doctor-clean");
-    await failPendingTaskAndLog(fs, failed, "task-doctor-clean", { message: "boom" });
-
-    const res = await client.callTool({
-      name: "doctor",
-      arguments: { book_id: "test-proj", clean: true },
-    });
-    expect(res.isError).toBeFalsy();
-    const parsed = JSON.parse(
-      (res.content as Array<{ type: string; text: string }>)[0].text,
-    ) as { cleared: string[] };
-    expect(parsed.cleared).toEqual([failed]);
-    const healthyManifest = await client.callTool({
-      name: "asset_manifest",
-      arguments: { asset_id: healthy, book_id: "test-proj" },
-    });
-    expect(healthyManifest.isError).toBeFalsy();
-  });
-
   it("returns empty lists when there are no failed assets", async () => {
     await createImageAsset(fs, "test-proj", "only good");
 
     const res = await client.callTool({
-      name: "clean_failed_assets",
-      arguments: { book_id: "test-proj" },
+      name: "doctor",
+      arguments: { book_id: "test-proj", clean: true },
     });
     expect(res.isError).toBeFalsy();
     const parsed = JSON.parse(

@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (204)
+## MCP endpoints (196)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -33,7 +33,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `chat` — Route one composer request through the app's chat model: runs reads, starts full-clip URL downloads and audio extraction without approval, and returns reviewable plans for edits and generation. Agents should call the specific tools directly instead.
 - `check_duplicate_bytes` — Find existing book files with the same immutable content hash before import
 - `check_kimi_coding_api` — Check whether the Kimi Coding API is reachable and its configured API key is valid
-- `clean_failed_assets` — Clean up assets with a persisted generation error: delete unmaterialized generation husks (returned as 'cleared'), but keep assets that already hold media and only clear their error row (returned as 'error_cleared').
 - `clean_video_audio` — Clean a video's audio in place with ElevenLabs Voice Isolator: dialogue first, a quiet denoised bed for important sounds, edge fades and optional subtle music. The picture is unchanged.
 - `commit_edit_intent` — Commit an unchanged previewed CommandPlan edit stage atomically
 - `concat_images` — Combine 1-9 image assets into one new image sheet, each fit without stretching; one or two inputs use a two-slot sheet (landscape side by side, portrait stacked).
@@ -41,7 +40,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `connect_notebook_cells` — Create a UUIDv7 notebook edge
 - `connect_service` — Start connecting an X account and return the authorize_url to open; poll service_status until connected. Credentials stay in application state, outside books.
 - `continue_notebook_generation` — Create a reviewable insertion plan for a completed generation or report a stale destination
-- `continue_queued_insert` — Turn a completed generation into an insertion plan only when its pinned sequence destination is still current
 - `create_book` — Create a book with a Main notebook. Project names are normalized to lowercase slugs with hyphens.
 - `create_character` — Create a new character artifact, optionally seeded from existing image artifacts
 - `create_entity` — Create a reusable prompt, scene or character
@@ -123,11 +121,9 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `list_sequence_replace_targets` — List clips that a search moment can explicitly replace
 - `list_workspace_actions` — List workspace actions (tools, app screens and composite commands) as id, command, title, group and what each runs. Filter with query, group or ids; detail full adds typed inputs, surfaces, confirmation policy and tool coverage.
 - `make_cover_song` — Make a new drums-and-strings instrumental cover of 10-240 seconds of a video or audio asset's sound, generated locally with ACE-Step. The duration matches exactly; style matching is best-effort.
-- `mark_asset_seen` — Mark an asset as seen so the sidebar's NEW badge clears. Idempotent: re-marking an already-seen asset is a no-op.
 - `move_notebook_cells` — Persist notebook cell grid slots
 - `pad_video` — Append black video frames at the end to make a whole-second video tail. Retains original audio and makes the appended tail silent.
 - `pin_search_moment` — Pin a revision-stable search moment into a notebook media selection cell
-- `plan_generation_insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion
 - `plan_notebook_generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution
 - `plan_notebook_run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure
 - `plan_notebook_subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation
@@ -144,10 +140,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `reconcile_project_work` — Finish pending provider tasks for this book and pick up files added outside the app (Finder or CLI) that need processing.
 - `record_post_metrics` — Record a performance observation for a published Post: omit values to fetch current X metrics, or pass values for a manual observation (observed_at defaults to now). Omit unavailable metrics; zero means an observed zero.
 - `record_prompt` — Append a user-typed prompt to the per-surface, per-project Dolt history. Surfaces: chat, image_rewrite, video_rewrite, script_rewrite, post, image_generate, video_generate, audio_generate.
-- `recover_asset` — Clear a failed asset's generation error and keep its media, returning it to ready. Use clean_failed_assets instead to delete failed generations.
-- `register_search_manifest` — Register an immutable semantic-index model manifest
 - `relayout_notebook` — Arrange cells into top-to-bottom causal stages on the 8-column grid: active sources and prep media at the top, each generator anchored in column 1 with its takes left-to-right in chronological order (upstream producers strictly above downstream consumers) and its finish chains (subtitles, graphics, edits, copies, posts) directly underneath, then unlinked media, a dedicated bottom Notes row, and Timeline rows last. Migrates legacy inline generate_video / generate_image artifacts into output cells. op "group" (the Group button) also has the intelligence model write each generator group's one-line header (what happened and why), which spends OpenAI tokens.
-- `release_search_reference` — Release a temporary reverse-search reference
 - `remember_generation_provider` — Remember the provider chosen for one model family in this book. The generation Provider select calls this; it is not a slash command.
 - `remove_sequence_track` — Remove an empty canonical track while preserving required track kinds
 - `remove_sound` — Silence a described sound (e.g. a horse neigh) in a video or audio asset in place, using ElevenLabs Scribe audio-event timestamps; the picture is unchanged.
@@ -166,9 +159,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `restore_asset_version` — Restore an asset from an immutable revision as a new revision
 - `restore_edit_action` — Create a forward revision restoring a prior edit action or revision
 - `retag_asset` — Re-run tagging for one asset and return its tag state. Manual tags and dismissals are preserved; use it to retry after adding a provider key or to pick up a newer analysis.
-- `retry_generation` — Re-run a failed generation with its original request payload and inputs, clearing the asset's error first.
 - `retry_ingest` — Retry derivation jobs without uploading source bytes again
-- `retry_job` — Re-enqueue a failed or cancelled persistent job with the same durable payload
+- `retry_job` — Re-enqueue a failed or cancelled job with its original payload, clearing its asset's error first. Pass job_id, or asset_id to retry that asset's latest job when it failed, or to replay the asset's failed generation request when its submitting job had finished.
 - `reverse_video` — Reverse video playback (play backwards). Toggle operation — reversing twice restores original. Max 300s due to memory buffering.
 - `revise_notebook_generation_plan` — Retry, switch the allowed generation model, or omit a preserved notebook generation plan
 - `rewrite_prompt` — Rewrite a generation prompt using model-specific best practices. Supports standard mode (rewrite any prompt) and scene mode (rewrite a specific scene in a Kling 3.0 multi-shot asset).
@@ -215,7 +207,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (246; 95 dedicated command routes)
+## Slash actions (238; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -245,7 +237,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/chat` — Route one composer request through the app's chat model: runs reads, starts full-clip URL downloads and audio extraction without approval, and returns reviewable plans for edits and generation. Agents should call the specific tools directly instead.; MCP: `chat`
 - `/check-kimi-coding-api` — Check whether the Kimi Coding API is reachable and its configured API key is valid; MCP: `check_kimi_coding_api`
 - `/clean-audio` — Clean a video's audio in place with ElevenLabs while preserving vocals and key sound effects; MCP: `clean_video_audio`
-- `/clean-failed-assets` — Clean up assets with a persisted generation error: delete unmaterialized generation husks (returned as 'cleared'), but keep assets that already hold media and only clear their error row (returned as 'error_cleared').; MCP: `clean_failed_assets`
 - `/close` — Close the active viewer, panel, or browser and return to the idle screen; UI: `close_viewer`
 - `/collapse` — Close the project selector (left), chat controls (right), or both; UI: `sidebar_collapse`
 - `/commit-edit-intent` — Commit an unchanged previewed CommandPlan edit stage atomically; MCP: `commit_edit_intent`
@@ -253,7 +244,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/connect-notebook-cells` — Create a UUIDv7 notebook edge; MCP: `connect_notebook_cells`
 - `/connect-service` — Start connecting an X account and return the authorize_url to open; poll service_status until connected. Credentials stay in application state, outside books.; MCP: `connect_service`
 - `/continue-notebook-generation` — Create a reviewable insertion plan for a completed generation or report a stale destination; MCP: `continue_notebook_generation`
-- `/continue-queued-insert` — Turn a completed generation into an insertion plan only when its pinned sequence destination is still current; MCP: `continue_queued_insert`
 - `/copy` (aliases: `/copy-media`, `/copy-video`) — Copy an asset's primary media file to the clipboard; MCP: `export_asset_file`
 - `/copy-name` — Copy an asset's name to the clipboard; UI: `copy_clipboard`
 - `/create-book` — Create a book with a Main notebook. Project names are normalized to lowercase slugs with hyphens.; MCP: `create_book`
@@ -345,7 +335,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/list-prompt-history` — List recent prompts newest-first, for one surface or every surface, in the current book or across the whole library.; MCP: `list_prompt_history`
 - `/list-sequence-replace-targets` — List clips that a search moment can explicitly replace; MCP: `list_sequence_replace_targets`
 - `/make-cover-song` (aliases: `/replicate-song`) — Generate a rhythm-and-style-guided drums-and-strings cover with the source media's exact duration; MCP: `make_cover_song`
-- `/mark-asset-seen` — Mark an asset as seen so the sidebar's NEW badge clears. Idempotent: re-marking an already-seen asset is a no-op.; MCP: `mark_asset_seen`
 - `/move-notebook-cells` — Persist notebook cell grid slots; MCP: `move_notebook_cells`
 - `/notebook` — Open a project Notebook — a workflow of prompt, image, and video steps. Opens the existing notebook when present; creates 'scratch' by default.; UI: `open_notebook`
 - `/notebooks` — List first-class notebooks in the current project; MCP: `list_notebooks`
@@ -354,7 +343,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/overlay` (aliases: `/osg`, `/graphics`) — Edit a video's on-screen graphics: headline, second line, credit, logo and QR layers with a live preview, then render them in; UI: `open_osg`
 - `/pad` — Add a whole-second video tail with black frames and silence; MCP: `pad_video`
 - `/pin-search-moment` — Pin a revision-stable search moment into a notebook media selection cell; MCP: `pin_search_moment`
-- `/plan-generation-insert` — Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion; MCP: `plan_generation_insert`
 - `/plan-notebook-generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution; MCP: `plan_notebook_generation`
 - `/plan-notebook-run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure; MCP: `plan_notebook_run`
 - `/plan-notebook-subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation; MCP: `plan_notebook_subgraph`
@@ -377,10 +365,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/read-transcript` — Read a video or audio asset's transcript: timed per-word cues when available, otherwise plain text; kind reports timed, plain, silence or missing. raw returns the stored file unparsed.; MCP: `read_transcript`
 - `/reconcile-project-work` — Finish pending provider tasks for this book and pick up files added outside the app (Finder or CLI) that need processing.; MCP: `reconcile_project_work`
 - `/record-post-metrics` — Record a performance observation for a published Post: omit values to fetch current X metrics, or pass values for a manual observation (observed_at defaults to now). Omit unavailable metrics; zero means an observed zero.; MCP: `record_post_metrics`
-- `/recover-asset` — Clear a failed asset's generation error and keep its media, returning it to ready. Use clean_failed_assets instead to delete failed generations.; MCP: `recover_asset`
-- `/register-search-manifest` — Register an immutable semantic-index model manifest; MCP: `register_search_manifest`
 - `/relayout-notebook` — Arrange cells into top-to-bottom causal stages on the 8-column grid: active sources and prep media at the top, each generator anchored in column 1 with its takes left-to-right in chronological order (upstream producers strictly above downstream consumers) and its finish chains (subtitles, graphics, edits, copies, posts) directly underneath, then unlinked media, a dedicated bottom Notes row, and Timeline rows last. Migrates legacy inline generate_video / generate_image artifacts into output cells. op "group" (the Group button) also has the intelligence model write each generator group's one-line header (what happened and why), which spends OpenAI tokens.; MCP: `relayout_notebook`
-- `/release-search-reference` — Release a temporary reverse-search reference; MCP: `release_search_reference`
 - `/remove-graphics` (aliases: `/remove-osg`, `/remove-titles`) — Detect and remove burned-in titles, text and graphics locally, with editable timed regions; UI: `open_video_cleanup`
 - `/remove-sequence-track` — Remove an empty canonical track while preserving required track kinds; MCP: `remove_sequence_track`
 - `/remove-sound` — Remove a described sound from a video or audio asset in place by silencing its Scribe-tagged audio events; MCP: `remove_sound`
@@ -399,9 +384,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/restore-asset-version` — Restore an asset from an immutable revision as a new revision; MCP: `restore_asset_version`
 - `/restore-edit-action` — Create a forward revision restoring a prior edit action or revision; MCP: `restore_edit_action`
 - `/retag-asset` — Re-run tagging for one asset and return its tag state. Manual tags and dismissals are preserved; use it to retry after adding a provider key or to pick up a newer analysis.; MCP: `retag_asset`
-- `/retry-generation` — Re-run a failed generation with its original request payload and inputs, clearing the asset's error first.; MCP: `retry_generation`
 - `/retry-ingest` — Retry derivation jobs without uploading source bytes again; MCP: `retry_ingest`
-- `/retry-job` — Re-enqueue a failed or cancelled persistent job with the same durable payload; MCP: `retry_job`
+- `/retry-job` — Re-enqueue a failed or cancelled job with its original payload, clearing its asset's error first. Pass job_id, or asset_id to retry that asset's latest job when it failed, or to replay the asset's failed generation request when its submitting job had finished.; MCP: `retry_job`
 - `/reverse` — Reverse video playback (play backwards); MCP: `reverse_video`
 - `/revise-notebook-generation-plan` — Retry, switch the allowed generation model, or omit a preserved notebook generation plan; MCP: `revise_notebook_generation_plan`
 - `/rewind` — Rewind the project to a previous commit (no hash opens the activity log to pick one); UI: `rewind_activity`

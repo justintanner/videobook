@@ -3,7 +3,7 @@ import { z } from "zod";
 import { gcEngineCatalog, type BookCatalogGcReport } from "../catalog-gc.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 import { queue } from "../queue.js";
-import { clearFailedTasksDef } from "./clear-failed-tasks.js";
+import { cleanFailedAssets } from "./clean-failed-assets.js";
 
 function error(text: string): ToolResult {
   return { isError: true as const, content: [{ type: "text" as const, text }] };
@@ -151,7 +151,7 @@ export function doctorDef(engine: Engine): ToolDef {
         clean?: boolean;
       };
       const assetId = asset_id?.replace(/^@/, "");
-      if (clean) return clearFailedTasksDef(engine).handler({ book_id });
+      if (clean) return ok(await cleanFailedAssets(engine));
 
       if (fix) {
         if (!assetId) {

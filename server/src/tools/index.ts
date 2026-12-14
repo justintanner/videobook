@@ -24,13 +24,9 @@ import { reorderCharacterImagesDef } from "./reorder-character-images.js";
 import { uploadFileDef } from "./upload-file.js";
 import { assetManifestDef } from "./asset-manifest.js";
 import { deleteAssetDef } from "./delete-asset.js";
-import { clearFailedTasksDef } from "./clear-failed-tasks.js";
-import { recoverAssetDef } from "./recover-asset.js";
-import { retryGenerationDef } from "./retry-generation.js";
 import { doctorDef } from "./doctor.js";
 import { renameAssetDef } from "./rename-asset.js";
 import { renameAllDef } from "./rename-all.js";
-import { markAssetSeenDef } from "./mark-asset-seen.js";
 import { duplicateAssetDef } from "./duplicate-asset.js";
 import { exportAssetDef } from "./export-asset.js";
 import { assetHistoryDef } from "./asset-history.js";
@@ -288,13 +284,9 @@ export function getAllToolDefs(
     uploadFileDef(engine),
     assetManifestDef(engine),
     deleteAssetDef(engine),
-    clearFailedTasksDef(engine),
-    recoverAssetDef(engine),
-    retryGenerationDef(engine),
     doctorDef(engine),
     renameAssetDef(engine),
     renameAllDef(engine),
-    markAssetSeenDef(engine),
     duplicateAssetDef(engine),
     exportAssetDef(engine, books),
     assetHistoryDef(engine),

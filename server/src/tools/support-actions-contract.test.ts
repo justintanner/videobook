@@ -9,8 +9,8 @@ describe("support generation actions contract", () => {
     for (const name of [
       "inspect_generation_request",
       "reconcile_project_work",
-      "clean_failed_assets",
-      "retry_generation",
+      "doctor",
+      "retry_job",
       "extend_audio_asset",
       "list_generation_models",
     ]) {
@@ -31,6 +31,9 @@ describe("support generation actions contract", () => {
       "gen_images_all_models",
       "sync",
       "clear_failed_tasks",
+      "clean_failed_assets",
+      "recover_asset",
+      "retry_generation",
       "extend_audio",
     ]) {
       expect(registeredNames.has(name), name).toBe(false);

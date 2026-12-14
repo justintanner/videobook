@@ -161,19 +161,19 @@ const editRequestSchema = z.discriminatedUnion("kind", [
     timeline_limit_frame: z.number().int().positive(),
   }),
 ]);
-const generationPlanSchema = z.object({
-  tool: z.string().regex(/^(?:generate|extend|upscale)_/u),
-  input: z.record(z.string(), z.unknown()),
-  provider: z.string().min(1),
-  model: z.string().min(1),
-  estimated_cost_usd: z.number().nonnegative().optional(),
-  estimate_unavailable: z.boolean().optional(),
-  estimate_historical: z.boolean().optional(),
-  estimate_lower_bound: z.boolean().optional(),
-  track_id: z.string().uuid(),
-  timeline_start_frame: z.number().int().nonnegative(),
-  duration_frames: z.number().int().positive().optional(),
-});
+interface GenerationInsertRequest {
+  tool: string;
+  input: Record<string, unknown>;
+  provider: string;
+  model: string;
+  estimated_cost_usd?: number;
+  estimate_unavailable?: boolean;
+  estimate_historical?: boolean;
+  estimate_lower_bound?: boolean;
+  track_id: string;
+  timeline_start_frame: number;
+  duration_frames?: number;
+}
 
 type EditRequest = z.infer<typeof editRequestSchema>;
 
@@ -1219,7 +1219,7 @@ async function buildSequenceEditPlan(
 
 export function buildGenerationInsertPlan(
   engine: Engine,
-  input: z.infer<typeof generationPlanSchema>,
+  input: GenerationInsertRequest,
   sourceSurface: SourceSurface,
   actor: string,
 ): Record<string, unknown> & { planId: string } {
@@ -1379,52 +1379,6 @@ export function commandPlanDefs(engine: Engine): ToolDef[] {
             typeof args.expected_revision === "string"
               ? args.expected_revision
               : undefined,
-          ));
-        } catch (error) {
-          return failure(error instanceof Error ? error.message : String(error));
-        }
-      },
-    },
-    {
-      name: "plan_generation_insert",
-      description: "Plan a paid queued generation with provider, model, cost, and a revision-pinned insertion",
-      scope: "book",
-      schema: {
-        ...bookSchema,
-        source_surface: z.enum(["ui", "slash", "chat"]),
-        actor: z.string().min(1),
-        generation: generationPlanSchema,
-      },
-      handler: async (args) => {
-        try {
-          return json(buildGenerationInsertPlan(
-            engine,
-            args.generation as z.infer<typeof generationPlanSchema>,
-            args.source_surface as SourceSurface,
-            String(args.actor),
-          ));
-        } catch (error) {
-          return failure(error instanceof Error ? error.message : String(error));
-        }
-      },
-    },
-    {
-      name: "continue_queued_insert",
-      description: "Turn a completed generation into an insertion plan only when its pinned sequence destination is still current",
-      scope: "book",
-      schema: {
-        ...bookSchema,
-        plan: z.record(z.string(), z.unknown()),
-        output_artifact_id: z.string().uuid(),
-        actor: z.string().min(1),
-      },
-      handler: async (args) => {
-        try {
-          return json(await continueQueuedInsert(
-            engine,
-            args.plan as Record<string, unknown>,
-            String(args.output_artifact_id),
-            String(args.actor),
           ));
         } catch (error) {
           return failure(error instanceof Error ? error.message : String(error));

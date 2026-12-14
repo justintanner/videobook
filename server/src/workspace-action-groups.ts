@@ -21,7 +21,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   ],
   Media: [
     "upload_file", "asset_manifest", "crop_asset", "delete_asset", "rename_asset", "rename_all",
-    "mark_asset_seen", "duplicate_asset", "export_asset_to_project",
+    "duplicate_asset", "export_asset_to_project",
     "read_asset_metadata", "download_video", "list_assets", "export_asset_file",
     "check_duplicate_bytes",
     "list_media_streams",
@@ -55,19 +55,19 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   ],
   Sequence: [
     "get_timeline", "set_timeline",
-    "plan_sequence_edit", "plan_generation_insert",
-    "continue_queued_insert", "preview_edit_intent", "commit_edit_intent",
+    "plan_sequence_edit",
+    "preview_edit_intent", "commit_edit_intent",
     "get_edit_action", "restore_edit_action", "validate_sequence_export",
     "enqueue_sequence_export", "get_primary_sequence",
     "add_sequence_track", "remove_sequence_track",
   ],
   Search: [
     "search_moments", "suggest_sequence_coverage",
-    "get_search_coverage", "get_search_index_status", "register_search_manifest",
+    "get_search_coverage", "get_search_index_status",
     "pin_search_moment", "send_search_moment_to_sequence",
     "list_sequence_replace_targets", "replace_sequence_clip_with_search_moment",
     "repair_library_search_indexes", "prepare_search_reference",
-    "release_search_reference", "search_library_assets",
+    "search_library_assets",
   ],
   Tags: [
     "edit_asset_tag", "suggest_asset_tags",
@@ -85,7 +85,6 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "get_history_action",
   ],
   Recovery: [
-    "clean_failed_assets", "recover_asset", "retry_generation",
     "doctor", "archive_clip", "search_archive", "restore_archive_clips",
     "reconcile_project_work", "wait_for_asset_ready", "list_ingest_status",
     "retry_ingest", "list_jobs", "cancel_job", "retry_job",

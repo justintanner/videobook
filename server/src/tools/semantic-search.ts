@@ -2,7 +2,6 @@ import { notebookOccupiedSlots } from "videobook-engine/notebook-grid";
 import type {
   Engine,
   EditIntent,
-  IndexManifest,
   NotebookCell,
   PreparedSearchOptions,
   SearchHit,
@@ -164,26 +163,6 @@ const searchHitSchema = advertisedAs(z.object({
 }), {
   type: "object",
   description: "One hit copied unchanged from a search_moments result",
-});
-const indexManifestSchema = z.object({
-  manifestId: z.string().min(1),
-  provider: z.string().min(1),
-  modelId: z.string().min(1),
-  modelRevision: z.string().min(1),
-  license: z.string().min(1).optional(),
-  embeddingSpace: z.string().min(1),
-  dimensions: z.number().int().positive(),
-  modalities: z.array(z.enum([
-    "visual",
-    "speech",
-    "ocr",
-    "audio",
-    "metadata",
-  ])).min(1),
-  supportedLanguages: z.array(z.string().min(1)),
-  preprocessingVersion: z.string().min(1),
-  extractorVersion: z.string().min(1),
-  createdAt: z.number().int().nonnegative(),
 });
 
 function json(value: unknown): ToolResult {
@@ -497,18 +476,6 @@ export function semanticSearchDefs(
       schema: { ...bookSchema, artifact_id: z.string().uuid() },
       handler: async (args) => {
         const result = engine.streams.list(String(args.artifact_id));
-        return result.ok ? json(result.value) : failure(result.error.message);
-      },
-    },
-    {
-      name: "register_search_manifest",
-      description: "Register an immutable semantic-index model manifest",
-      scope: "book",
-      schema: { ...bookSchema, manifest: indexManifestSchema },
-      handler: async (args) => {
-        const result = engine.temporalSearch.manifests.register(
-          args.manifest as IndexManifest,
-        );
         return result.ok ? json(result.value) : failure(result.error.message);
       },
     },

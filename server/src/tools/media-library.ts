@@ -6,7 +6,6 @@ import {
   setNotebookMediaSlot,
 } from "../media-library.js";
 import { queue } from "../queue.js";
-import { searchReferenceStore } from "../search-reference-store.js";
 import type { AssetTagFilter } from "../asset-tags.js";
 import { isLibraryBrowseStatus, LIBRARY_BROWSE_STATUSES } from "../library-browse.js";
 import { tagSelectorSchema } from "./asset-tags.js";
@@ -95,17 +94,6 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
           return failure(cause);
         }
       },
-    },
-    {
-      name: "release_search_reference",
-      description: "Release a temporary reverse-search reference",
-      scope: "global",
-      schema: {
-        reference_id: z.string().uuid(),
-      },
-      handler: async (args) => json({
-        released: searchReferenceStore.release(String(args.reference_id)),
-      }),
     },
     {
       name: "set_notebook_media_slot",

@@ -9,7 +9,7 @@ import {
 } from 'videobook-engine'
 import { afterEach, describe, expect, it } from 'vitest'
 import { v7 as uuidv7 } from 'uuid'
-import { commandPlanDefs } from '../../server/src/tools/command-plan.js'
+import { buildGenerationInsertPlan, commandPlanDefs, continueQueuedInsert } from '../../server/src/tools/command-plan.js'
 
 function resultJson(result: {
   isError?: true
@@ -334,23 +334,16 @@ describe('CommandPlan edit tools', () => {
         audio: expect.objectContaining({ gainDb: -12 }),
       }),
     ])
-    const generationPlan = resultJson(
-      await tools.get('plan_generation_insert')!.handler({
-        book_id: engine.book.get().bookId,
-        source_surface: 'ui',
-        actor: 'parity-fixture',
-        generation: {
-          tool: 'generate_kie_grok_imagine_text_to_video',
-          input: { prompt: 'A quiet skyline' },
-          provider: 'kie',
-          model: 'grok-imagine-video',
-          estimated_cost_usd: 0.12,
-          track_id: videoTrack.trackId,
-          timeline_start_frame: 120,
-          duration_frames: 90,
-        },
-      }),
-    ) as {
+    const generationPlan = buildGenerationInsertPlan(engine, {
+      tool: 'generate_kie_grok_imagine_text_to_video',
+      input: { prompt: 'A quiet skyline' },
+      provider: 'kie',
+      model: 'grok-imagine-video',
+      estimated_cost_usd: 0.12,
+      track_id: videoTrack.trackId,
+      timeline_start_frame: 120,
+      duration_frames: 90,
+    }, 'ui', 'parity-fixture') as {
       planId: string
       confirmation: { required: boolean }
       stages: Array<{
@@ -369,24 +362,17 @@ describe('CommandPlan edit tools', () => {
         continuation: { baseRevision: expect.any(String) },
       }],
     })
-    const averagePlan = resultJson(
-      await tools.get('plan_generation_insert')!.handler({
-        book_id: engine.book.get().bookId,
-        source_surface: 'ui',
-        actor: 'parity-fixture',
-        generation: {
-          tool: 'generate_video',
-          input: { prompt: 'A fox in snow' },
-          provider: 'fal',
-          model: 'fal-ai/kandinsky6-pro/text-to-video',
-          estimated_cost_usd: 0.32,
-          estimate_historical: true,
-          track_id: videoTrack.trackId,
-          timeline_start_frame: 0,
-          duration_frames: 120,
-        },
-      }),
-    )
+    const averagePlan = buildGenerationInsertPlan(engine, {
+      tool: 'generate_video',
+      input: { prompt: 'A fox in snow' },
+      provider: 'fal',
+      model: 'fal-ai/kandinsky6-pro/text-to-video',
+      estimated_cost_usd: 0.32,
+      estimate_historical: true,
+      track_id: videoTrack.trackId,
+      timeline_start_frame: 0,
+      duration_frames: 120,
+    }, 'ui', 'parity-fixture')
     expect(averagePlan).toMatchObject({
       confirmation: {
         required: true,
@@ -399,24 +385,17 @@ describe('CommandPlan edit tools', () => {
         estimateHistorical: true,
       }],
     })
-    const floorPlan = resultJson(
-      await tools.get('plan_generation_insert')!.handler({
-        book_id: engine.book.get().bookId,
-        source_surface: 'ui',
-        actor: 'parity-fixture',
-        generation: {
-          tool: 'generate_video',
-          input: { prompt: 'Keep walking', duration: 15, resolution: '2K' },
-          provider: 'fal',
-          model: 'minimax/h3-max/extend-video',
-          estimated_cost_usd: 4.8,
-          estimate_lower_bound: true,
-          track_id: videoTrack.trackId,
-          timeline_start_frame: 0,
-          duration_frames: 360,
-        },
-      }),
-    )
+    const floorPlan = buildGenerationInsertPlan(engine, {
+      tool: 'generate_video',
+      input: { prompt: 'Keep walking', duration: 15, resolution: '2K' },
+      provider: 'fal',
+      model: 'minimax/h3-max/extend-video',
+      estimated_cost_usd: 4.8,
+      estimate_lower_bound: true,
+      track_id: videoTrack.trackId,
+      timeline_start_frame: 0,
+      duration_frames: 360,
+    }, 'ui', 'parity-fixture')
     expect(floorPlan).toMatchObject({
       confirmation: {
         required: true,
@@ -429,15 +408,8 @@ describe('CommandPlan edit tools', () => {
         estimateLowerBound: true,
       }],
     })
-    expect((floorPlan as { stages: unknown[] }).stages[0]).not.toHaveProperty('estimateHistorical')
-    const continued = resultJson(
-      await tools.get('continue_queued_insert')!.handler({
-        book_id: engine.book.get().bookId,
-        plan: generationPlan,
-        output_artifact_id: artifact.value.artifactId,
-        actor: 'parity-fixture',
-      }),
-    ) as {
+    expect((floorPlan.stages as unknown[])[0]).not.toHaveProperty('estimateHistorical')
+    const continued = await continueQueuedInsert(engine, generationPlan, artifact.value.artifactId, 'parity-fixture') as {
       parentActionId: string
       sourceSurface: string
       stages: Array<{ intent: EditIntent }>
@@ -448,22 +420,15 @@ describe('CommandPlan edit tools', () => {
       kind: 'insert-clip',
       placement: { timelineStartFrame: 120, durationFrames: 90 },
     })
-    const staleGenerationPlan = resultJson(
-      await tools.get('plan_generation_insert')!.handler({
-        book_id: engine.book.get().bookId,
-        source_surface: 'chat',
-        actor: 'parity-fixture',
-        generation: {
-          tool: 'generate_kie_grok_imagine_text_to_video',
-          input: { prompt: 'A second skyline' },
-          provider: 'kie',
-          model: 'grok-imagine-video',
-          estimate_unavailable: true,
-          track_id: videoTrack.trackId,
-          timeline_start_frame: 240,
-        },
-      }),
-    ) as Record<string, unknown>
+    const staleGenerationPlan = buildGenerationInsertPlan(engine, {
+      tool: 'generate_kie_grok_imagine_text_to_video',
+      input: { prompt: 'A second skyline' },
+      provider: 'kie',
+      model: 'grok-imagine-video',
+      estimate_unavailable: true,
+      track_id: videoTrack.trackId,
+      timeline_start_frame: 240,
+    }, 'chat', 'parity-fixture')
     const volumeIntent = volumePlans[0]!.stages[0]!.intent
     const volumePreview = resultJson(
       await tools.get('preview_edit_intent')!.handler({
@@ -476,14 +441,7 @@ describe('CommandPlan edit tools', () => {
       intent: volumeIntent,
       preview_hash: volumePreview.previewHash,
     }))
-    const staleContinuation = resultJson(
-      await tools.get('continue_queued_insert')!.handler({
-        book_id: engine.book.get().bookId,
-        plan: staleGenerationPlan,
-        output_artifact_id: artifact.value.artifactId,
-        actor: 'parity-fixture',
-      }),
-    ) as { kind: string; outputArtifactId: string }
+    const staleContinuation = await continueQueuedInsert(engine, staleGenerationPlan, artifact.value.artifactId, 'parity-fixture') as { kind: string; outputArtifactId: string }
     expect(staleContinuation).toEqual(expect.objectContaining({
       kind: 'stale-continuation',
       outputArtifactId: artifact.value.artifactId,

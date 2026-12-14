@@ -7,6 +7,8 @@ import { v7 as uuidv7 } from 'uuid'
 import type { EditIntent, Sequence } from 'videobook-engine'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { sequenceContentRevision } from '../../src/videobook/sequence-revision.js'
+import { BookManager } from '../../server/src/book-manager.js'
+import { updateGenerationPlanState } from '../../server/src/jobs/run-notebook.js'
 import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 
 interface Plan { planId: string; parentActionId?: string; stages: Array<{ intent: EditIntent }> }
@@ -45,12 +47,33 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
     const result = await client.callTool({ name, arguments: { book_id: bookId, ...args } })
     expect(result.isError, JSON.stringify(result)).toBe(true)
   }
-  const queued = async () => call<Record<string, unknown>>('plan_generation_insert', {
-    source_surface: 'ui', actor: 'edit-recovery-e2e',
-    generation: { tool: 'generate_image', input: { model: 'kie:nano-banana-pro', prompt: 'A cat' }, provider: 'kie',
-      model: 'kie:nano-banana-pro', estimated_cost_usd: 0.1,
-      track_id: (await sequence()).tracks.find((track) => track.kind === 'video')!.trackId,
-      timeline_start_frame: 180, duration_frames: 90 },
+  const finishGeneration = async (planId: string) => {
+    await client.close()
+    await stopServer(server)
+    const books = new BookManager({ libraryDir: join(rootDir, 'books') })
+    await books.ready()
+    try {
+      const managed = books.get(bookId)
+      if (!managed.ok) throw new Error(managed.error.message)
+      await updateGenerationPlanState(managed.value.engine, notebookId, planId, 'awaiting-output', { outputArtifactId: artifactId })
+    } finally {
+      await books.close()
+    }
+    await connect()
+  }
+  const queued = async () => {
+    const cell = await call<{ id: string }>('create_notebook_cell', { notebook_id: notebookId, cell: {
+      type: 'generate_image', prompt: 'A cat', model: 'kie:nano-banana-pro', slot: { row: 20, column: 0 },
+    } })
+    const planned = await call<Plan>('plan_notebook_generation', {
+      notebook_id: notebookId, cell_id: cell.id, source_surface: 'ui', actor: 'edit-recovery-e2e',
+      timeline_start_frame: 180, duration_frames: 90,
+    })
+    await finishGeneration(planned.planId)
+    return planned
+  }
+  const continueGeneration = (planned: Plan) => call<Plan & { kind?: string }>('continue_notebook_generation', {
+    notebook_id: notebookId, plan_id: planned.planId, actor: 'continue-e2e',
   })
 
   beforeEach(async () => {
@@ -164,11 +187,11 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
   it('continues after notebook edits but requires a fresh destination after a sequence edit', async () => {
     const planned = await queued()
     await call('create_notebook_cell', { notebook_id: notebookId, cell: { type: 'prompt', prompt: 'A cat', slot: { row: 0, column: 0 } } })
-    const continued = await call<Plan>('continue_queued_insert', { plan: planned, output_artifact_id: artifactId, actor: 'continue-e2e' })
+    const continued = await continueGeneration(planned)
     expect(continued.parentActionId).toBe(planned.planId)
     await commit(continued)
     const before = await sequence()
-    expect(await call('continue_queued_insert', { plan: planned, output_artifact_id: artifactId, actor: 'continue-e2e' })).toMatchObject({ kind: 'stale-continuation' })
+    expect(await continueGeneration(planned)).toMatchObject({ kind: 'stale-continuation' })
     expect(await sequence()).toEqual(before)
   })
 
@@ -198,7 +221,7 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
         transition_kind: 'dissolve', duration_frames: 10, alignment: 'center' }))
     }
     const before = await sequence()
-    expect(await call('continue_queued_insert', { plan: planned, output_artifact_id: artifactId, actor: 'continue-e2e' })).toMatchObject({ kind: 'stale-continuation' })
+    expect(await continueGeneration(planned)).toMatchObject({ kind: 'stale-continuation' })
     expect(await sequence()).toEqual(before)
   })
 })
