@@ -7,6 +7,7 @@ import type { BookManager } from "../book-manager.js";
 import { withBookContext } from "../book-context.js";
 import { bookManager } from "../engine.js";
 import type { ToolDef } from "./tool-def.js";
+import type { ToolAudience } from "../mcp-server-info.js";
 import { videobookDomainDefs } from "./videobook-domain.js";
 import { semanticSearchDefs } from "./semantic-search.js";
 import { commandPlanDefs } from "./command-plan.js";
@@ -250,14 +251,20 @@ export function registerAllTools(
   server: McpServer,
   engine: Engine,
   books: BookManager = bookManager,
+  audience: ToolAudience = "agent",
 ): void {
   for (const { def, inputSchema } of preparedToolsFor(engine, books)) {
+    if (!isVisibleTo(def, audience)) continue;
     server.registerTool(def.name, {
       description: def.description,
       inputSchema,
       ...(def.annotations ? { annotations: def.annotations } : {}),
     }, def.handler);
   }
+}
+
+export function isVisibleTo(def: ToolDef, audience: ToolAudience): boolean {
+  return def.audience !== "app" || audience === "app";
 }
 
 export function getAllToolDefs(

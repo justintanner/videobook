@@ -60,6 +60,7 @@ Other scripts are in `package.json`. When the client and the server both changed
 - Call AI and LLM APIs through `@apicity/*` provider packages, not `fetch`. `server/src/usage-providers.ts` has the existing factories.
 - Run long or asynchronous work on the `queue` singleton from `server/src/queue.ts`, not inside an MCP tool handler: `queue.enqueueAndWait()` when the tool returns the result, `queue.enqueue()` when it does not.
 - Define MCP tools as `ToolDef` objects (`server/src/tools/tool-def.ts`) under `server/src/tools/` and add them to `server/src/tools/index.ts`. `bd memories "MCP tool"` lists the tests, contracts and generated docs that a new or removed tool also changes.
+- Mark tools only the web app or the CLI's own commands call with `audience: "app"`; agents never see them ([docs/architecture.md](docs/architecture.md#app-only-tools)).
 - Return a tool failure as `{ isError: true, content: [{ type: "text", text: "..." }] }` instead of throwing.
 - `src/` may import only the browser-safe files of `server/src/graphics/`, listed as `BROWSER_SAFE_FILES` in `server/src/graphics/browser-safe.test.ts`.
 

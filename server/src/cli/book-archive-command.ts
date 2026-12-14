@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { packBookArchive, inspectBookArchive, restoreBookArchive, releaseBookSnapshot, releaseBookImportWorkspace, type BookSnapshot } from "videobook-engine";
 import { bookManager } from "../engine.js";
+import { APP_CLIENT_HEADERS } from "../mcp-server-info.js";
 import { acquireServerLock, inspectServerOwner } from "../server-lock.js";
 import type { BookArchiveFlags } from "./args.js";
 
@@ -18,7 +19,7 @@ async function session(): Promise<ArchiveSession> {
       capabilities: {}, supportedProtocolVersions: ["2026-07-28"], versionNegotiation: { mode: { pin: "2026-07-28" } },
     });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(`${owner.record.url}/mcp`)));
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${owner.record.url}/mcp`), { requestInit: { headers: APP_CLIENT_HEADERS } }));
       if (!(await client.listTools()).tools.some((tool) => tool.name === "book_archive")) {
         throw new Error("The running Videobook does not support portable archives; update the running app to 0.4.3 or newer");
       }

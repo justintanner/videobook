@@ -22,6 +22,7 @@ function invalidSurface(value: unknown) {
 export function recordPromptDef(engine: Engine): ToolDef {
   return {
     name: "record_prompt",
+    audience: "app",
     description:
       "Append a user-typed prompt to the per-surface, per-project Dolt history. " +
       "Surfaces: " +

@@ -9,6 +9,7 @@ export function bookArchiveDefs(books: BookManager): ToolDef[] {
   return [{
     name: "book_archive",
     scope: "global",
+    audience: "app",
     recordsOwnActivity: true,
     description: "Local export-book/import-book CLI coordination: prepare a consistent snapshot, reserve an import workspace, adopt a validated book, or release scratch files. Archive bytes stay on the local filesystem.",
     schema: {

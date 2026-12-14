@@ -1427,6 +1427,7 @@ export function videobookDomainDefs(
     },
     {
       name: "remember_generation_provider",
+      audience: "app",
       description: "Remember the provider chosen for one model family in this book. The generation Provider select calls this; it is not a slash command.",
       scope: "book",
       schema: {

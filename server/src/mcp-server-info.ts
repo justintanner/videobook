@@ -2,6 +2,14 @@ import { createRequire } from "node:module";
 
 export const MCP_PROTOCOL_VERSION = "2026-07-28";
 export const SERVER_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
+const APP_CLIENT_HEADER = "x-videobook-client";
+export const APP_CLIENT_HEADERS: Readonly<Record<string, string>> = { [APP_CLIENT_HEADER]: "app" };
+
+export type ToolAudience = "app" | "agent";
+
+export function requestAudience(request: Request | undefined): ToolAudience {
+  return request?.headers.get(APP_CLIENT_HEADER) === "app" ? "app" : "agent";
+}
 
 export function serverInstructions(baseUrl: string): string {
   return [

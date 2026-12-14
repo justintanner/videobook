@@ -4,10 +4,19 @@ import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { Engine } from "videobook-engine";
 import { createHttpHandler, MCP_PROTOCOL_VERSION } from "./server.js";
+import { APP_CLIENT_HEADERS, type ToolAudience } from "./mcp-server-info.js";
 import { closeEngineForTest, createEngineForTest } from "./engine.js";
 import { registerAllJobHandlers } from "./jobs/index.js";
 import { queue, setEngineRoot, stopBookQueue } from "./queue.js";
 import { writeTimeline } from "./timeline-helpers.js";
+
+interface TestClientOptions {
+  audience?: ToolAudience;
+}
+
+function testRequestInit(audience: ToolAudience): RequestInit {
+  return audience === "app" ? { headers: APP_CLIENT_HEADERS } : {};
+}
 
 function attachBookAliasShim(
   client: Client,
@@ -54,7 +63,7 @@ function attachBookAliasShim(
   return bookAliases;
 }
 
-export async function createTestClient(projectsDir?: string): Promise<Client> {
+export async function createTestClient(projectsDir?: string, options: TestClientOptions = {}): Promise<Client> {
   const fs = projectsDir ? createEngineForTest(projectsDir) : undefined;
   if (fs) registerAllJobHandlers(fs);
   if (projectsDir) await setEngineRoot(projectsDir, fs);
@@ -71,6 +80,7 @@ export async function createTestClient(projectsDir?: string): Promise<Client> {
     new URL("http://localhost/mcp"),
     {
       fetch: (url, init) => handler.fetch(new Request(url, init)),
+      requestInit: testRequestInit(options.audience ?? "app"),
     },
   );
   await client.connect(transport);
@@ -116,6 +126,7 @@ export async function createReusableTestClient(
     new URL("http://localhost/mcp"),
     {
       fetch: (url, init) => handler.fetch(new Request(url, init)),
+      requestInit: testRequestInit("app"),
     },
   );
   await client.connect(transport);

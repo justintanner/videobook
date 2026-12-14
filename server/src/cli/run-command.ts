@@ -215,8 +215,8 @@ function listingFromJsonSchema(tool: Tool): ToolListing {
 }
 
 async function localListings(): Promise<ToolListing[]> {
-  const { getAllToolDefs } = await import("../tools/index.js");
-  return getAllToolDefs(scopedEngine, bookManager).map((def) => {
+  const { getAllToolDefs, isVisibleTo } = await import("../tools/index.js");
+  return getAllToolDefs(scopedEngine, bookManager).filter((def) => isVisibleTo(def, "agent")).map((def) => {
     const schema = toolInputJsonSchema(def.schema, "any") as { required?: string[] };
     const required = new Set(schema.required ?? []);
     const keys = Object.keys(def.schema);

@@ -5,6 +5,7 @@ import {
 } from '@modelcontextprotocol/client'
 
 const MCP_PROTOCOL_VERSION = '2026-07-28'
+const APP_CLIENT_HEADERS = { 'x-videobook-client': 'app' }
 const APPLY_WATERMARK_TIMEOUT_MS = 21 * 60_000
 const GRAPHICS_REGIONS_TIMEOUT_MS = 6 * 60_000
 const CROP_ASSET_TIMEOUT_MS = 6 * 60_000
@@ -28,7 +29,7 @@ export async function connectMcpClient(
     },
   )
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: APP_CLIENT_HEADERS } }))
     return client
   } catch (error) {
     await client.close()

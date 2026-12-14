@@ -559,6 +559,7 @@ export { chatActionPlanSchema, duplicateDestinationReference };
 export function chatDef(engine: Engine): ToolDef {
   return {
     name: "chat",
+    audience: "app",
     description: "Route one composer request through the app's chat model: runs reads, starts full-clip URL downloads and audio extraction without approval, and returns reviewable plans for edits and generation. Agents should call the specific tools directly instead.",
     schema: {
       prompt: z.string().min(1).optional().describe("Natural language query with optional @asset tags"),

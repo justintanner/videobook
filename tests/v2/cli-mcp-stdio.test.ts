@@ -72,6 +72,7 @@ describe('videobook mcp', () => {
 
     const names = await toolNames(stdio.client)
     expect(names.length).toBeGreaterThan(100)
+    expect(names.filter((name) => ['book_archive', 'chat', 'record_prompt', 'remember_generation_provider', 'slash_commands'].includes(name))).toEqual([])
     expect(stdio.client.getInstructions()).toContain(base)
     const http = await connectMcp(`${base}/mcp`)
     try {

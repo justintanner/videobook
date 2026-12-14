@@ -15,6 +15,7 @@ import { MVP_CONTRACT_VERSION, type EditIntent, type NotebookDocument, type Sequ
 import { v7 as uuidv7 } from 'uuid'
 import { MANAGED_ENV_KEYS } from '../../server/src/env-secrets.js'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
+import { APP_CLIENT_HEADERS } from '../../server/src/mcp-server-info.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { selectGenerationAction } from './generation-picker-e2e'
 import { browserPreviewArgs } from './browser-preview.js'
@@ -293,7 +294,7 @@ describe('chat composer browser flow', () => {
         versionNegotiation: { mode: { pin: '2026-07-28' } },
       },
     )
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`)))
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${mcpOrigin}/mcp`), { requestInit: { headers: APP_CLIENT_HEADERS } }))
     await client.callTool({ name: 'create_book', arguments: { name: 'chat-ui-e2e' } })
     const booksValue = resultValue(await client.callTool({
       name: 'list_books',

@@ -8,12 +8,13 @@ import type { BookManager } from "./book-manager.js";
 import { registerAllTools } from "./tools/index.js";
 import { bookManager, scopedEngine as defaultFs } from "./engine.js";
 import { allowsHttpRequest } from "./http-access.js";
-import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "./mcp-server-info.js";
+import { MCP_PROTOCOL_VERSION, SERVER_VERSION, requestAudience, type ToolAudience } from "./mcp-server-info.js";
 
 export { MCP_PROTOCOL_VERSION, SERVER_VERSION, serverInstructions } from "./mcp-server-info.js";
 
 interface CreateServerOptions {
   instructions?: string;
+  audience?: ToolAudience;
 }
 
 export function createServer(
@@ -29,7 +30,7 @@ export function createServer(
     ...(options.instructions ? { instructions: options.instructions } : {}),
   });
 
-  registerAllTools(server, engine, books);
+  registerAllTools(server, engine, books, options.audience);
 
   return server;
 }
@@ -39,7 +40,9 @@ export function createHttpHandler(
   books: BookManager = bookManager,
 ): McpHttpHandler {
   const resolveEngine = typeof engine === "function" ? engine : () => engine;
-  const handler = createMcpHandler(() => createServer(resolveEngine(), books), {
+  const handler = createMcpHandler((context) => createServer(resolveEngine(), books, {
+    audience: requestAudience(context.requestInfo),
+  }), {
     legacy: "reject",
   });
   return {

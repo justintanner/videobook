@@ -1258,6 +1258,7 @@ function commandSummary(command: Command) {
 export function commandsDef(books: BookManager = bookManager, reservedActionNames: () => readonly string[] = () => []): ToolDef {
   return {
     name: "slash_commands",
+    audience: "app",
     description: "List the UI slash commands as command, description, aliases and the tool or UI action each runs; detail full returns the complete records the app renders (params, examples, icons).",
     scope: "global",
     schema: {

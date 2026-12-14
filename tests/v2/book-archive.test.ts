@@ -76,6 +76,7 @@ describe('portable book CLI', () => {
     const from = await live(source)
     const into = await live(target)
     const keep = await callTool<{ bookId: string }>(into.client, 'create_book', { name: 'unrelated' })
+    expect((await into.client.listTools()).tools.map((tool) => tool.name)).not.toContain('book_archive')
     const sourcePid = JSON.parse(await readFile(join(source, 'books', '.videobook-server.json'), 'utf8')).pid as number
     const archivePath = join(source, 'pig.videobook.tar.gz')
     const exported = JSON.parse((await cli(join(source, 'books'), ['export-book', 'portable-pig', '--out', archivePath])).stdout) as BookArchiveResult

@@ -6,6 +6,12 @@ import { callTool } from './mcp-http-test-server.js'
 import { cleanupCli, connectMcp, runCli, spawnCli, stopCli, tempDir, waitForHealth } from './cli-harness.js'
 import { testBudget } from '../../server/src/test-budget.js'
 
+const APP_TOOLS = ['book_archive', 'chat', 'record_prompt', 'remember_generation_provider', 'slash_commands']
+
+function listedNames(stdout: string): string[] {
+  return stdout.split('\n').filter(Boolean).map((line) => line.split(' ')[0]!)
+}
+
 describe('videobook run, tools and gc-books', () => {
   afterEach(cleanupCli)
 
@@ -40,6 +46,14 @@ describe('videobook run, tools and gc-books', () => {
       await http.close()
     }
     expect(JSON.parse(await readFile(join(home, 'books', '.videobook-server.json'), 'utf8'))).toMatchObject({ pid: owner.child.pid })
+
+    const ownerTools = await runCli(['tools', '--home', home])
+    expect(ownerTools.code).toBe(0)
+    expect(listedNames(ownerTools.stdout)).toContain('create_book')
+    expect(listedNames(ownerTools.stdout).filter((name) => APP_TOOLS.includes(name))).toEqual([])
+    const slash = await runCli(['run', 'slash_commands', '--home', home])
+    expect(slash.code).toBe(1)
+    expect(slash.stdout).toBe('')
 
     const gc = await runCli(['gc-books', '--home', home])
     expect(gc.code).toBe(1)
@@ -94,6 +108,7 @@ describe('videobook run, tools and gc-books', () => {
     expect(result.stdout).toContain('create_book <name>')
     expect(result.stdout).toContain('list_books')
     expect(result.stdout).toContain('doctor <book_id> [asset_id] [fix] [gc] [clean]')
+    expect(listedNames(result.stdout).filter((name) => APP_TOOLS.includes(name))).toEqual([])
     await expect(access(join(home, 'books'))).rejects.toMatchObject({ code: 'ENOENT' })
   }, testBudget(60_000))
 })

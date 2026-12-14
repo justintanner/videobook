@@ -22,6 +22,7 @@ type ToolDef = {
   handler: ToolHandler;
   annotations?: ToolAnnotations;
   scope?: "global" | "book";
+  audience?: "app";
   recordsOwnActivity?: boolean;
 };
 
