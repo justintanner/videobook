@@ -458,14 +458,17 @@ describe("nightly Flow2API remake", () => {
     expect(cellsWithRole(notebookCells(day.engine, run.notebookId!), "trending-remake-frame-generator")).toHaveLength(2);
   }, testBudget(90_000));
 
-  it("waits without touching later clips when Flow2API takes no images", async () => {
+  it.each([
+    { status: 503, message: "没有可用的Token进行图片生成。所有Token都处于禁用、冷却、锁定或已过期状态。" },
+    { status: 500, message: "生成失败: Flow API text request failed: HTTP Error 401: User is not authenticated" },
+  ])("waits without touching later clips when Flow2API takes no images ($status)", async (answer) => {
     const { control } = await seedNight({
       delivered: [
         { video: rankedVideo("7712855322238429351", 1, "first"), bytes: clip15 },
         { video: rankedVideo("7712855322238429352", 2, "second"), bytes: clip15 },
       ],
     });
-    stub.answers.set(1, { status: 503, message: "No available token" });
+    stub.answers.set(1, answer);
     const waiting = await remakeTrending(control.engine, books, date, { now, automatic: true });
 
     expect(waiting).toMatchObject({ stage: "waiting", outageWaits: 1 });

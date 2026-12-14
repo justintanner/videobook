@@ -62,7 +62,7 @@ const MAX_OUTAGE_WAITS = 16;
 const MAX_STEP_ATTEMPTS = 4;
 const MAX_FINISH_ATTEMPTS = 3;
 const MAX_FREE_STEP_FAILURES = 3;
-const FLOW_OUTAGE = /Flow2API \S+ failed \((?:401|403|429|502|503|504)\)|code=40[13]\b|登录认证失败|No available token|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/iu;
+const FLOW_OUTAGE = /Flow2API \S+ failed \((?:401|403|429|502|503|504)\)|code=40[13]\b|HTTP Error 40[13]\b|User is not authenticated|登录认证失败|未返回已登录账号|No available token|没有可用的Token|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/iu;
 
 const remakes = new WeakMap<Engine, Promise<unknown>>();
 
