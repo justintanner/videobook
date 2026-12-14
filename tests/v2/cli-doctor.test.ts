@@ -29,14 +29,13 @@ describe('videobook doctor', () => {
     const report = JSON.parse(result.stdout) as { ok: boolean; checks: DoctorCheck[] }
     expect(report.ok).toBe(true)
     expect(report.checks.map((check) => check.id)).toEqual([
-      'node', 'data-home', 'har-capture', 'library', 'ffmpeg', 'ffprobe', 'yt-dlp', 'research-proxy', 'remake-history', 'native-runtime', 'search-runtime', 'render-browser', 'one-password', 'provider-keys', 'owner',
+      'node', 'data-home', 'har-capture', 'library', 'ffmpeg', 'ffprobe', 'yt-dlp', 'research-proxy', 'native-runtime', 'search-runtime', 'render-browser', 'one-password', 'provider-keys', 'owner',
     ])
     const byId = new Map(report.checks.map((check) => [check.id, check]))
     expect(byId.get('data-home')?.detail).toContain(`${home} (VIDEOBOOK_HOME)`)
     expect(byId.get('library')?.detail).toContain(join(home, 'books'))
     expect(byId.get('har-capture')?.detail).toContain(`off; ${join(home, 'har')}; writable: yes`)
     expect(byId.get('native-runtime')?.status).toBe('ok')
-    expect(byId.get('remake-history')?.detail).toBe('never run')
     expect(byId.get('one-password')?.detail).toContain('not used')
     expect(byId.get('provider-keys')?.status).toBe('warn')
     expect(byId.get('owner')?.detail).toContain('not running')
@@ -73,21 +72,15 @@ describe('videobook doctor', () => {
     expect(byId.get('ffprobe')?.detail).toContain(`ffprobe version n4.4.1 (VIDEOBOOK_FFPROBE_PATH: ${ffprobe}); libavformat 58.76.100 reads format duration from mvhd`)
   }, testBudget(60_000))
 
-  it('prints the saved history, supported ffprobe and redacted research proxy in the text report', async () => {
+  it('prints the supported ffprobe and redacted research proxy in the text report', async () => {
     const home = await tempDir()
-    const checkedAt = '2026-12-03T08:30:00.000Z'
-    await writeFile(join(home, 'app-state.json'), JSON.stringify({ values: {
-      'trending.remake.lastHistoryLookup': { checkedAt, httpStatus: 200, matchCount: 1, matchesStoredRequestId: true },
-    } }))
     const ffprobe = await writeProber(home, 'n6.0', '60.  3.100')
     const result = await runCli(['doctor', '--home', home], cliEnv({
       VIDEOBOOK_FFPROBE_PATH: ffprobe, VIDEOBOOK_YTDLP_PATH: join(home, 'no-yt-dlp'),
       VIDEOBOOK_RESEARCH_PROXY: 'http://exit-user:exit-secret@127.0.0.1:18080',
     }))
     expect(result.code, result.stdout + result.stderr).toBe(0)
-    expect(result.stdout.split('\n').filter(line => line.includes('Remake history'))).toEqual([
-      expect.stringContaining(`${checkedAt} · HTTP 200, 1 matching request, matches saved ID`),
-    ])
+    expect(result.stdout).not.toContain('Remake history')
     expect(result.stdout).toMatch(/^ok\s+Research proxy\s+http:\/\/127\.0\.0\.1:18080; one more try through it for research downloads TikTok refuses with status code 10231$/mu)
     expect(result.stdout.match(/Research proxy/gu)).toHaveLength(1)
     expect(result.stdout + result.stderr).not.toContain('exit-secret')

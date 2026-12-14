@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FRONTIER, FRONTIER_TYPES, frontier, type CostHints } from "@apicity/cost";
+import { computeEstimate, FRONTIER, FRONTIER_TYPES, frontier, type CostHints } from "@apicity/cost";
 import { NanoBanana3RequestSchema } from "@apicity/kie/zod";
-import { NANO_BANANA_3_MODEL, NANO_BANANA_3_OPTIONS } from "../trending/remake-config.js";
-import { estimateTranscriptionPass } from "../trending/remake-preflight.js";
+import { ELEVENLABS_SCRIBE_MODEL } from "../elevenlabs-audio-extension.js";
 import { MODEL_ENTRIES } from "./catalog.js";
 import { estimateGeneration, installFalDynamicEstimator } from "./cost.js";
 import { resolveModel } from "./descriptor.js";
@@ -143,12 +142,6 @@ describe("apicity 0.33.0", () => {
     }
   });
 
-  it("keeps the nightly remake keyframe at 9:16 2K for $0.03 with output_format auto", async () => {
-    const input = { prompt, refUrls: { image: [image, image] }, options: { ...NANO_BANANA_3_OPTIONS } };
-    expect(wire(NANO_BANANA_3_MODEL, input).request).toEqual({ model: "nano-banana-3", input: { prompt, image_input: [image, image], ...NB3_DEFAULTS } });
-    expect((await priced(NANO_BANANA_3_MODEL, input)).usd).toBeCloseTo(0.03, 9);
-  });
-
   it("leaves the WaveSpeed Nano Banana 3 Edit mask out, since it needs an unset aspect ratio", () => {
     const model = resolveModel("wavespeed:google/nano-banana-3/edit");
     expect(model.fieldSlots).toEqual([]);
@@ -168,7 +161,8 @@ describe("apicity 0.33.0", () => {
   });
 
   it("prices ElevenLabs Scribe v2 transcription at $0.20 an hour", () => {
-    expect(estimateTranscriptionPass(3600)).toMatchObject({ usd: expect.closeTo(0.2, 9), warnings: [] });
+    expect(computeEstimate({ provider: "elevenlabs", payload: { model_id: ELEVENLABS_SCRIBE_MODEL }, costHints: { durationSeconds: 3600 } }))
+      .toMatchObject({ usd: expect.closeTo(0.2, 9), warnings: [] });
   });
 
   it("sends fal's new safety checker default on the fal ElevenLabs and Gemini 3.8 audio models", () => {

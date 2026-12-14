@@ -23,7 +23,7 @@ export function describeFalError(cause: unknown): string {
   return `${message}: ${detail.slice(0, 2000)}`;
 }
 
-export function falResponseError(error: unknown): FalError | undefined {
+function falResponseError(error: unknown): FalError | undefined {
   if (error instanceof FalError) return error;
   return error instanceof Error && error.cause ? falResponseError(error.cause) : undefined;
 }

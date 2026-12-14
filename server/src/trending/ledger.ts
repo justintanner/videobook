@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Engine } from "videobook-engine";
 import { normalizeBookSlug } from "videobook-engine/book-slug";
-import { researchSpendSettings } from "./remake-flow.js";
+import { researchSpendSettings } from "./research-spend.js";
 import type {
   RankedVideo, SourceHealth, TrendingHistoryEntry, TrendingLedger, TrendingPostScanState, TrendingRetentionState,
   TrendingRunRecord, TrendingSchedule, TrendingVerdictStore,
@@ -180,8 +180,9 @@ export function readHistory(engine: Engine): TrendingHistoryEntry[] {
 export function remadeVideoIds(engine: Engine, date: string): Set<string> {
   const remade = new Set<string>();
   for (const entry of [...readRuns(engine), ...readHistory(engine)]) {
-    const selected = entry.remake?.selectedVideoId;
-    if (entry.date !== date && selected) remade.add(selected);
+    if (entry.date === date || !entry.remake) continue;
+    if (entry.remake.selectedVideoId) remade.add(entry.remake.selectedVideoId);
+    for (const clip of entry.remake.clips ?? []) remade.add(clip.videoId);
   }
   return remade;
 }

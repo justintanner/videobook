@@ -34,38 +34,35 @@ Retention runs once a day after the cutoff. It deletes day books older than `ret
 
 `op=list` lists schedules; `op=status` adds ledger counts, source health, whether omkar is configured, recent failures, upcoming run times and retention (the next run, the last run's deletions, pruned ledger dates and errors, and recent deletions with their archive spend). `op=unschedule` disables automatic runs while preserving the books and history; re-enable with `op=schedule enabled=true`. `op=run` samples immediately. Add `date=2026-10-28` to enqueue a cut for that local date and its configured cutoff using the ledger currently available; completed cuts are idempotent. The chat command `/trending schedule` creates the Thailand schedule. `/trending` and `/trending TH` sample, and `/trending TH 2026-10-28` cuts that date. `/trending status` inspects the only schedule, or Thailand when more than one exists. A disabled schedule must be enabled before a manual run.
 
-## Using Google Flow credits only
+## Nightly remake on Flow2API
 
-For a schedule that already has a character image, enable Flow2API with the following command.
-
-```bash
-videobook run trending_research op=schedule country=TH 'remake={"enabled":true,"models":["flow2api:omni-1.2-flash"],"nightlyBudgetUsd":0}'
-```
-
-The server requires `FLOW2API_BASE_URL` and `FLOW2API_API_KEY`. Check `op=status` for `remake.flow`. If Flow is unavailable, the schedule uses no paid fallback. The setting removes metered feeds, sets the paid judge limit to zero, disables archival, transcription, translation and paid analysis, and confines automatic tagging to cached evidence. Authentic ranking uses engagement. The schedule keeps its brief, character, cutoff and history.
-
-Nano Banana 3 checks the candidate's sampled frames against the brief by drawing a subject mask. A blank or unusable mask skips the clip. This check uses visual evidence only and can miss speech or other unsuitable content. Nano Banana 3 then swaps the character into the first frame at 2K. There is no nightly image limit. Up to four Omni 1.2 Flash edits use the same clip and references. Each submission counts even if the response is lost or the edit fails. A manual remake shares that local night's allowance. The notebook keeps each take with the source soundtrack. The first successful take gets creator credit and a TikTok draft with a locally prepared Thai caption. Review it before posting.
-
-## Paid nightly remake spending and recovery
-
-A nightly remake walks the night's ranked candidate pool in rank order — starting with delivered clips, then substitution runners-up, and then every remaining ranked fit clip from the cut (all clips scoring at least 6/10 for fit on authentic cuts, or up to 63 ranked clips when ranking without verdicts), downloading non-delivered candidates on demand — and runs up to twelve paid checks. It skips any clip an earlier night's remake already selected, so the same source is never remade twice. Free skips based on the saved judge verdict, failed downloads, and free local rejections (sources whose aspect ratio is not near 9:16, or clips/windows with scene cuts detected by FFmpeg) leave the check cap available for another clip and keep their rejection reasons in `op=status`. Each remaining candidate with audio is transcribed with ElevenLabs `scribe_v2` (reusing any cached transcript) and passed with sampled frames into the clip check, which rejects clips where the swapped person speaks on screen, the joke depends on words/lyrics or a costume/prop/identity, the subject is a child or animal, there is a face close-up or impact punchline, there is water or vehicle physics, or obstructing stickers/LIVE chat/captions block the scene, preferring a fixed camera with the whole body in frame. When no candidate passes, the run ends `skipped` reporting `"No suitable clip..."` and makes no take. The default paid path uses a Nano Banana 3 first frame and one `kie:google/gemini-omni-flash-1-2` edit. To compare models side-by-side on the selected clip, set `remake.models` to a list such as `kie:minimax-h3/reference-to-video` (2K), `kie:wan/3-0-video` (1080P, audio off), and `fal:heygen/heygen-video/reference-to-video` (2k `ultraquality`). Every completed take replaces generated sound locally with FFmpeg using the trimmed source window's audio (cut or silence-padded at the end without stretching, or silent if the source window has no audio track) before post-processing, graphics, or later subtitles. Before each paid check, the nightly budget must cover candidate transcription (when needed), the understanding check, and a 15-second take across every configured model.
-
-In multi-model comparison mode, all takes are placed side-by-side in the day book notebook and graphics/draft Post creation is skipped so you can compare them visually. Once you pick a winner, render graphics and stage its TikTok draft Post with:
+The optional remake swaps your character into every suitable clip of the night, using Google Flow credits through Flow2API only. It has no USD budget and no cap on generations. The server needs `FLOW2API_BASE_URL` and `FLOW2API_API_KEY`, and the schedule needs a character image:
 
 ```bash
-videobook run trending_research op=remake date=2026-12-08 finish_model=kie:minimax-h3/reference-to-video
+videobook run trending_research op=schedule country=TH 'remake={"enabled":true,"character":{"bookId":"<book id>","artifactId":"<image id>","description":"the man in the green shirt"},"ownHandle":"jtbkk"}'
 ```
 
-You can also set `remake.models` to a single winning model on `op=schedule` to automatically finish graphics and stage the draft Post every night.
+A schedule with a remake setting uses only the free feeds, sets the paid judge limit to zero, and turns off archival, transcription, translation and paid analysis. Authentic ranking then uses earned engagement. `op=status` shows `remake.flow` (whether Flow2API is configured and the two models), whether the character is available, and the last remake.
 
-An on-demand `trending_research op=remake` can use an older cut. Generation submits count against the local date in the schedule timezone when dispatched. For example, a submit at 17:05 UTC on December 3 uses December 4 in `Asia/Bangkok`. The command returns `date` for the cut and `spendNight` for the reservation, projected from the current time until dispatch. With `op=status`, `remake.models` shows the effective model list, `remake.lastRun.spendUsd` includes the day book’s research charges, `remake.lastRun.remakeSpendUsd` shows the booked USD amounts for `understanding` and `generation` separately, and `remake.lastRun.takes` lists each model's state. Pending estimates remain in `pendingEstimateUsd`.
+Once the night's downloads settle, the remake walks the ranked clips in rank order: delivered clips first, then substitution runners-up, then the rest of the cut's ranked pool, downloading clips as it goes. It skips any clip an earlier night's remake used. Free local checks reject a clip when:
 
-All required provider keys (`KIE_API_KEY` for MiniMax H3 / Wan 3.0, `FAL_API_KEY` for HeyGen) must be configured before candidate understanding starts. An HTTP 4xx refusal at submit stops that model's take and retains its generation reservation while letting remaining models submit. For fal HeyGen, a dropped connection, timeout or HTTP 5xx response searches fal history for up to two hours; for Kie models, an uncertain submit without a task ID marks that take failed without retrying. Once acknowledged, a final provider error, an HTTP 422 result or a result without a usable video URL ends that take as failed. Temporary lookup, download and local video probe failures can recover for up to 48 hours after reservation of an acknowledged request.
+- its picture is not near 9:16;
+- its caption mentions children, pets, lip sync, cosplay or lyrics;
+- it has no stretch of at least 5 seconds without a scene cut.
 
-To check a saved fal HeyGen receipt against fal history, run this command on the instance that owns the research book.
+Every clip that passes gets its own notebook row:
+
+1. The source clip, and a trim of its longest cut-free stretch (up to 15 seconds) when the whole clip does not fit.
+2. The trim's first frame.
+3. A Nano Banana 3 cell (2K, 9:16) with the first frame as `@image1` and the character as `@image2`: "exactly same as @image1 but replace the main person with the man in the green shirt @image2, realistic, matches frame".
+4. An Omni 1.2 Flash video edit of the trim, from that frame: "exactly like @video1 but replace the main person with the man in the green shirt from @image1".
+
+Each finished edit keeps the trim's own soundtrack. The first finished edit also gets burned graphics with creator credit and a TikTok draft Post with a locally written Thai caption; review it before posting. The other edits stay in the notebook, ready to finish by hand. The day book summary counts the clips, frames and edits and lists the clips the checks turned down.
+
+When Google refuses a frame or an edit, only that clip fails, and a clip whose frame failed skips its edit. When Flow2API itself is unavailable (a signed-out Google account, no available token, or a connection error), the remake waits 30 minutes and continues where it stopped, up to 16 times and never past the next cut. A generation interrupted by a server restart is tried once more.
+
+Run or resume a remake on demand with `op=remake`, which uses the latest cut unless you pass a date. A remake that stopped, for example because Flow2API was not configured, starts again from where it stopped:
 
 ```bash
-videobook run trending_research op=remake_history country=TH date=2026-12-03
+videobook run trending_research op=remake date=2026-12-14
 ```
-
-This free lookup compares the endpoint, submitted payload and reservation time. It returns the HTTP status, authorization result, number of matching requests and, for one match, its send time beside the reservation time and whether its ID matches the saved ID. A failed lookup has a null match count. The check leaves the run, receipt, attempts and usage intact. `videobook doctor` displays the result and time of the latest diagnostic or recovery lookup, or `never run`.

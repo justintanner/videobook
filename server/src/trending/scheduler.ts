@@ -3,8 +3,7 @@ import { logger } from "../logger.js";
 import { listBookEngines, queue } from "../queue.js";
 import { BOOK_AUTOMATION_PAUSED_KEY } from "videobook-engine";
 import { initializeRemakeEnabledAt, localDate, readLedger, readPostScan, readRetention, readRuns, readSchedule, retentionStart } from "./ledger.js";
-import { hasPaidRemakeWorkReceipt } from "./remake-spend.js";
-import { isPaidAutomaticCut, isRemakeResumable, isRemakeTakeCollected } from "./remake-config.js";
+import { isAutomaticRemakeCut, isRemakeResumable } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
 
@@ -94,13 +93,10 @@ export function createTrendingScheduler(options: {
       const cursor = engine.settings.get<string>(cursorKey);
       const from = cursor ? Date.parse(cursor) + 60_000 : Date.parse(schedule.createdAt);
       try {
-        const paidDates = new Set<string>();
         for (const run of readRuns(engine)) {
           const remake = run.remake;
-          if (!remake || !isRemakeResumable(remake) || !(remake.generationAttempted || remake.keyframe?.attempted || hasPaidRemakeWorkReceipt(engine, schedule.scheduleId, run.date))) continue;
-          paidDates.add(run.date);
+          if (!remake || !isRemakeResumable(remake) || paused || !schedule.enabled || !schedule.remake?.enabled) continue;
           if (remake.nextPollAt && Date.parse(remake.nextPollAt) > now.getTime()) continue;
-          if (isRemakeTakeCollected(remake) && (paused || !schedule.enabled || !schedule.remake?.enabled)) continue;
           await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, { type: "trending_remake", bookId, date: run.date });
         }
         if (paused || !schedule.enabled || (cursor && from > now.getTime())) continue;
@@ -136,7 +132,7 @@ export function createTrendingScheduler(options: {
             });
             continue;
           }
-          if (!paidDates.has(run.date) && schedule.remake?.enabled && (!run.remake || isRemakeResumable(run.remake)) && isPaidAutomaticCut(schedule, run, runs, now)) {
+          if (schedule.remake?.enabled && !run.remake && isAutomaticRemakeCut(schedule, run, runs, now)) {
             await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, {
               type: "trending_remake", bookId, date: run.date,
             });

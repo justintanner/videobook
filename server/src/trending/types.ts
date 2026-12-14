@@ -64,13 +64,6 @@ export interface TrendingFunnel {
   fit: number;
 }
 
-export type TrendingRemakeModelId =
-  | "flow2api:omni-1.2-flash"
-  | "kie:google/gemini-omni-flash-1-2"
-  | "kie:minimax-h3/reference-to-video"
-  | "kie:wan/3-0-video"
-  | "fal:heygen/heygen-video/reference-to-video";
-
 export interface TrendingRemakeCharacterRef {
   bookId: string;
   artifactId: string;
@@ -80,19 +73,9 @@ export interface TrendingRemakeCharacterRef {
 export interface TrendingRemakeConfig {
   enabledAt?: string;
   enabled: boolean;
-  nightlyBudgetUsd?: number;
   character?: TrendingRemakeCharacterRef;
   ownHandle?: string;
-  models?: TrendingRemakeModelId[];
 }
-
-export type TrendingRemakeTakeStage =
-  | "pending"
-  | "generating"
-  | "waiting"
-  | "completed"
-  | "failed"
-  | "stopped";
 
 export type TrendingRemakeAudioFit = "exact" | "trimmed" | "padded-silence" | "silent-source";
 
@@ -106,52 +89,67 @@ export interface TrendingRemakeAudioRecord {
   replacedAt: string;
 }
 
-export interface TrendingRemakeKeyframeRecord {
-  model: "kie:nano-banana-3" | "flow2api:nano-banana-3";
-  provider: "kie" | "flow2api";
-  stage: TrendingRemakeTakeStage;
-  sourceFrameArtifactId?: string;
-  sourceFrameCellId?: string;
-  generatorCellId?: string;
-  artifactId?: string;
-  cellId?: string;
-  providerRequestId?: string;
-  providerEndpointId?: string;
+export type TrendingRemakeStepStage = "pending" | "generating" | "completed" | "failed" | "skipped";
+
+export interface TrendingRemakeStepRecord {
+  stage: TrendingRemakeStepStage;
+  generatorCellId: string;
+  cellId: string;
+  artifactId: string;
+  attempts: number;
   startedAt?: string;
   completedAt?: string;
-  pollAttempts?: number;
-  nextPollAt?: string;
-  attempted?: boolean;
   reason?: string;
 }
 
-export interface TrendingRemakeTakeRecord {
-  model: TrendingRemakeModelId;
-  provider: "kie" | "fal" | "flow2api";
-  ordinal?: number;
-  stage: TrendingRemakeTakeStage;
-  generatorCellId?: string;
-  artifactId?: string;
-  cellId?: string;
-  providerRequestId?: string;
-  providerEndpointId?: string;
-  startedAt?: string;
-  completedAt?: string;
-  pollAttempts?: number;
-  nextPollAt?: string;
-  attempted?: boolean;
-  reason?: string;
+export interface TrendingRemakeEditRecord extends TrendingRemakeStepRecord {
   audio?: TrendingRemakeAudioRecord;
 }
 
+export type TrendingRemakeCandidateSource = "delivered" | "runner-up" | "ranked";
+
+export interface TrendingRemakePlan {
+  captionTh: string;
+  durationSeconds: number;
+  trimStartSeconds?: number;
+  trimEndSeconds?: number;
+}
+
+export interface TrendingRemakeClipRecord {
+  videoId: string;
+  rank: number;
+  handle: string;
+  source: TrendingRemakeCandidateSource;
+  plan: TrendingRemakePlan;
+  prepared: boolean;
+  sourceArtifactId: string;
+  sourceCellId: string;
+  newSourceCell: boolean;
+  workingArtifactId: string;
+  workingCellId: string;
+  firstFrameArtifactId: string;
+  firstFrameCellId: string;
+  frame: TrendingRemakeStepRecord;
+  edit: TrendingRemakeEditRecord;
+}
+
+export interface TrendingRemakeFinishRecord {
+  videoId: string;
+  takeArtifactId: string;
+  graphicsRequestId: string;
+  attempts: number;
+  graphicsArtifactId?: string;
+  finishedArtifactId?: string;
+  finishedCellId?: string;
+  postCellId?: string;
+  postAddress?: string;
+  reason?: string;
+}
+
 export type TrendingRemakeStage =
-  | "pending"
   | "selecting"
-  | "trimming"
-  | "waiting"
   | "generating"
-  | "rendering"
-  | "drafting"
+  | "waiting"
   | "completed"
   | "skipped"
   | "failed"
@@ -161,32 +159,10 @@ export interface TrendingRemakeCandidateRecord {
   videoId: string;
   rank: number;
   handle: string;
-  source: "delivered" | "runner-up" | "ranked";
-  outcome:
-    | "selected"
-    | "skipped-verdict"
-    | "download-failed"
-    | "rejected"
-    | "budget-exceeded"
-    | "error";
+  source: TrendingRemakeCandidateSource;
+  outcome: "selected" | "download-failed" | "rejected" | "error";
   reason: string;
   checkedAt: string;
-  localCheck?: boolean;
-  transcriptStatus?: "cached" | "transcribed" | "no-audio" | "error";
-  trimWindow?: { startSeconds: number; endSeconds: number };
-}
-
-export type SourceTextPosition = "none" | "top" | "bottom";
-
-export interface TrendingRemakePlan {
-  swapTarget: string;
-  prompt: string;
-  headlineTh: string;
-  sourceTextPosition?: SourceTextPosition;
-  captionTh: string;
-  trimStartSeconds?: number;
-  trimEndSeconds?: number;
-  durationSeconds: number;
 }
 
 export interface TrendingRemakeRecord {
@@ -194,46 +170,16 @@ export interface TrendingRemakeRecord {
   startedAt: string;
   updatedAt: string;
   completedAt?: string;
-  nightlyBudgetUsd: number;
-  spendUsd: number;
-  remakeSpendUsd?: { understanding: number; keyframe?: number; generation: number };
-  pendingEstimateUsd: number;
+  nextPollAt?: string;
   reason?: string;
+  outageWaits?: number;
+  freeStepFailures?: number;
   candidates: TrendingRemakeCandidateRecord[];
-  selectedVideoId?: string;
-  selectedRank?: number;
-  selectedHandle?: string;
-  selectedReason?: string;
-  sourceArtifactId?: string;
-  sourceCellId?: string;
-  workingArtifactId?: string;
-  workingCellId?: string;
   characterArtifactId?: string;
   characterCellId?: string;
-  sourceFrameArtifactId?: string;
-  sourceFrameCellId?: string;
-  keyframe?: TrendingRemakeKeyframeRecord;
-  plan?: TrendingRemakePlan;
-  generatorCellId?: string;
-  generationArtifactId?: string;
-  generationCellId?: string;
-  providerRequestId?: string;
-  providerEndpointId?: string;
-  generationStartedAt?: string;
-  pollAttempts?: number;
-  nextPollAt?: string;
-  generationAttempted?: boolean;
-  freeStepFailures?: number;
-  trimArtifactId?: string;
-  graphicsArtifactId?: string;
-  graphicsRequestId?: string;
-  finishedArtifactId?: string;
-  finishedCellId?: string;
-  postCellId?: string;
-  postAddress?: string;
-  takes?: TrendingRemakeTakeRecord[];
-  selectedTakeModel?: TrendingRemakeModelId;
-  audio?: TrendingRemakeAudioRecord;
+  clips?: TrendingRemakeClipRecord[];
+  finished?: TrendingRemakeFinishRecord;
+  selectedVideoId?: string;
 }
 
 export interface TrendingSchedule {

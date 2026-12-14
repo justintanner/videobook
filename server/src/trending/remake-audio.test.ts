@@ -3,20 +3,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { closeEngineForTest, createEngineForTest } from "../engine.js";
-import { writeCaptionDraft, readCaptionDraft } from "../captions/drafts.js";
-import { captionMediaSource } from "../captions/source.js";
 import { AUDIO_OPTS, FFMPEG, probeVideo, runFfmpeg, withQuietFfmpegArgs } from "../ffmpeg.js";
-import { processVideoFiles } from "../jobs/process-video.js";
-import { estimateGeneration } from "../media/cost.js";
-import { resolveModel } from "../media/descriptor.js";
 import { testBudget } from "../test-budget.js";
-import {
-  ensureTakeArtifactSourceAudio,
-  readTakeAudioRecord,
-  replaceTakeAudioWithSource,
-} from "./remake-audio.js";
-import { REMAKE_MODEL_IDS, remakeModelSpec, WAN_R2V_MODEL } from "./remake-config.js";
+import { replaceTakeAudioWithSource } from "./remake-audio.js";
 
 async function makeClip(path: string, durationSec: number, color: string, audioFilter: string | null): Promise<void> {
   const args = [
@@ -66,7 +55,7 @@ async function measureAudioRms(videoPath: string, startSec: number, durationSec:
   return Math.sqrt(sumSq / sampleCount);
 }
 
-describe("remake audio replacement and Wan audio-off config", () => {
+describe("remake audio replacement", () => {
   let scratch = "";
 
   beforeAll(async () => {
@@ -160,164 +149,4 @@ describe("remake audio replacement and Wan audio-off config", () => {
     expect(result.outputProbe.hasAudio).toBe(false);
     expect(result.outputProbe.videoDuration).toBeCloseTo(3, 1);
   }, testBudget(30_000));
-
-  it("clears stale generated transcripts and refreshes original.mp3 when replacing legacy take audio", async () => {
-    const bookDir = join(scratch, "book-legacy-audio");
-    const engine = createEngineForTest(bookDir);
-    const bookId = engine.book.get().bookId;
-    try {
-      const sourceClip = join(scratch, "artifact-source.mp4");
-      const silentClip = join(scratch, "artifact-silent-source.mp4");
-      const takeClip = join(scratch, "artifact-take.mp4");
-      await makeClip(sourceClip, 3, "navy", "aevalsrc='if(lt(t,1.4),0.6*sin(2*PI*440*t),0)':s=44100:d=3");
-      await makeClip(silentClip, 3, "navy", null);
-      await makeClip(takeClip, 3, "olive", "aevalsrc='if(gt(t,1.6),0.6*sin(2*PI*1000*t),0)':s=44100:d=3");
-
-      const sourceArtifact = await engine.artifacts.create("video", "Source window");
-      const silentSourceArtifact = await engine.artifacts.create("video", "Silent source window");
-      const takeArtifact = await engine.artifacts.create("video", "Legacy take");
-      const silentTakeArtifact = await engine.artifacts.create("video", "Legacy take silent source");
-      if (!sourceArtifact.ok || !silentSourceArtifact.ok || !takeArtifact.ok || !silentTakeArtifact.ok) {
-        throw new Error("Failed to create test artifacts");
-      }
-
-      await engine.files.writeFromPath(sourceArtifact.value.artifactId, "original.mp4", sourceClip);
-      await engine.files.writeFromPath(silentSourceArtifact.value.artifactId, "original.mp4", silentClip);
-
-      for (const target of [takeArtifact.value, silentTakeArtifact.value]) {
-        await engine.files.writeFromPath(target.artifactId, "original.mp4", takeClip);
-        const manifest = await engine.files.manifest(target.artifactId);
-        if (!manifest.ok) throw new Error(manifest.error.message);
-        await processVideoFiles(engine, {
-          type: "process_video",
-          videoPath: join(manifest.value.path, "original.mp4"),
-          assetId: target.artifactId,
-          assetDir: manifest.value.path,
-          bookId,
-          provenance: { model: "fal:heygen/heygen-video/reference-to-video", transcribe: false },
-          skipDownstreamJobs: true,
-          skipAssetTagging: true,
-        });
-        await engine.files.write(target.artifactId, "elevenlabs.json", JSON.stringify({ text: "invented line", words: [] }));
-        await engine.files.write(target.artifactId, "transcript.json", JSON.stringify({ text: "invented line" }));
-        const sourceInfo = await captionMediaSource(engine, target.artifactId);
-        writeCaptionDraft(engine, target.artifactId, "original", {
-          version: 2,
-          language: "original",
-          sourceLanguage: "th",
-          wordTiming: "measured",
-          source: {
-            artifactId: target.artifactId,
-            mediaHash: sourceInfo.mediaHash,
-            durationSeconds: sourceInfo.durationSeconds,
-            width: sourceInfo.width,
-            height: sourceInfo.height,
-            fps: sourceInfo.fps,
-          },
-          bindings: { transcriptKey: "stale", vocalKey: null, translationKey: null },
-          aspect: "9:16",
-          positions: {},
-          style: {
-            preset: "karaoke",
-            motion: "pop",
-            fontScale: 1,
-            textColor: "#FFFFFF",
-            highlightColor: "#FFE14D",
-            outlineColor: "#000000",
-            outlineWidth: 8,
-            shadow: true,
-            background: "blur",
-            uppercase: false,
-            snapToOnsets: true,
-            energySizing: false,
-            avoidFaces: false,
-            avoidText: false,
-            offsetMs: 0,
-          },
-          translations: [],
-          words: [],
-          phrases: [],
-          nextId: 1,
-        });
-      }
-
-      const audio = await ensureTakeArtifactSourceAudio({
-        dayEngine: engine,
-        dayBookId: bookId,
-        artifactId: takeArtifact.value.artifactId,
-        workingArtifactId: sourceArtifact.value.artifactId,
-      });
-      expect(audio).toMatchObject({
-        source: "source-window",
-        sourceArtifactId: sourceArtifact.value.artifactId,
-        hasAudio: true,
-        fit: "exact",
-      });
-      expect(await readTakeAudioRecord(engine, takeArtifact.value.artifactId)).toEqual(audio);
-      expect(readCaptionDraft(engine, takeArtifact.value.artifactId, "original")).toBeNull();
-      const refreshedSource = await captionMediaSource(engine, takeArtifact.value.artifactId);
-      expect(refreshedSource.hasAudio).toBe(true);
-      expect(refreshedSource.transcriptFile).toBeNull();
-      expect(refreshedSource.audioFile?.name).toBe("original.mp3");
-      const mp3Path = join(refreshedSource.directory, "original.mp3");
-      expect(await measureAudioRms(mp3Path, 0.2, 1.0)).toBeGreaterThan(0.25);
-      expect(await measureAudioRms(mp3Path, 1.8, 1.0)).toBeLessThan(0.02);
-
-      const silentAudio = await ensureTakeArtifactSourceAudio({
-        dayEngine: engine,
-        dayBookId: bookId,
-        artifactId: silentTakeArtifact.value.artifactId,
-        workingArtifactId: silentSourceArtifact.value.artifactId,
-      });
-      expect(silentAudio).toMatchObject({
-        source: "source-window",
-        sourceArtifactId: silentSourceArtifact.value.artifactId,
-        hasAudio: false,
-        fit: "silent-source",
-      });
-      expect(readCaptionDraft(engine, silentTakeArtifact.value.artifactId, "original")).toBeNull();
-      const silentCaptionSource = await captionMediaSource(engine, silentTakeArtifact.value.artifactId);
-      expect(silentCaptionSource.hasAudio).toBe(false);
-      expect(silentCaptionSource.audioFile).toBeNull();
-      expect(silentCaptionSource.transcriptFile).toBeNull();
-      expect((await engine.metadata.waveforms.exists(silentTakeArtifact.value.artifactId))).toEqual({ ok: true, value: false });
-    } finally {
-      closeEngineForTest(bookDir, engine);
-    }
-  }, testBudget(60_000));
-
-  it("switches generated audio off on Wan 3.0 and any remake model with an audio toggle at unchanged cost", async () => {
-    for (const modelId of REMAKE_MODEL_IDS) {
-      const resolved = resolveModel(modelId);
-      const hasAudioOption = resolved.options.some((option) => option.name === "audio");
-      const options = remakeModelSpec(modelId).options(6);
-      if (hasAudioOption) {
-        expect(options.audio).toBe(false);
-      }
-    }
-
-    const wanModel = resolveModel(WAN_R2V_MODEL);
-    const wanSpec = remakeModelSpec(WAN_R2V_MODEL);
-    for (const duration of [5, 6, 10, 15]) {
-      const withOff = await estimateGeneration(wanModel, {
-        prompt: "Replace @Video1 with @Image1",
-        refUrls: { video: ["https://example.invalid/source.mp4"], image: ["https://example.invalid/character.png"] },
-        options: wanSpec.options(duration),
-        mode: wanSpec.mode,
-      }, { durationSeconds: duration, inputDurationSeconds: duration });
-      const withOn = await estimateGeneration(wanModel, {
-        prompt: "Replace @Video1 with @Image1",
-        refUrls: { video: ["https://example.invalid/source.mp4"], image: ["https://example.invalid/character.png"] },
-        options: { ...wanSpec.options(duration), audio: true },
-        mode: wanSpec.mode,
-      }, { durationSeconds: duration, inputDurationSeconds: duration });
-
-      expect(withOff.ok).toBe(true);
-      expect(withOn.ok).toBe(true);
-      if (!withOff.ok || !withOn.ok) throw new Error("Wan estimate failed");
-      expect((withOff.request.input as Record<string, unknown>).audio).toBe(false);
-      expect(withOff.estimate.warnings).toEqual([]);
-      expect(withOff.estimate.usd).toBe(withOn.estimate.usd);
-    }
-  });
 });

@@ -1,17 +1,13 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findPrimaryMediaFile, type Engine } from "videobook-engine";
 import { clearCaptionPreparation } from "../captions/analysis.js";
 import { deleteCaptionDrafts } from "../captions/drafts.js";
 import { AUDIO_OPTS, probeVideo, runFfmpeg, type ProbeResult } from "../ffmpeg.js";
-import { processVideoFiles } from "../jobs/process-video.js";
 import { SOUND_SIDECARS } from "../stale-sidecars.js";
 import type { TrendingRemakeAudioFit, TrendingRemakeAudioRecord } from "./types.js";
 
 const AUDIO_FIT_TOLERANCE_SECONDS = 0.05;
 const MIN_DURATION_TOLERANCE_SECONDS = 0.12;
-const REMAKE_AUDIO_SCRATCH_PREFIX = "videobook-remake-audio-";
 
 export interface ReplaceTakeAudioInput {
   takeVideoPath: string;
@@ -177,114 +173,4 @@ export function audioProvenanceFields(audio: TrendingRemakeAudioRecord): Record<
     audio_replaced_at: audio.replacedAt,
     source_audio_duration_seconds: audio.sourceAudioDurationSeconds,
   };
-}
-
-export async function readTakeAudioRecord(engine: Engine, artifactId: string): Promise<TrendingRemakeAudioRecord | null> {
-  const receipt = await engine.metadata.artifacts.read<{ audio?: unknown }>(artifactId, "trending-remake-completed");
-  if (receipt.ok) {
-    const parsed = parseTrendingRemakeAudioRecord(receipt.value?.audio);
-    if (parsed) return parsed;
-  }
-  const original = await engine.metadata.artifacts.read<Record<string, unknown>>(artifactId, "original");
-  if (!original.ok || !original.value) return null;
-  const meta = original.value;
-  if (meta.source_audio !== "source-window" || typeof meta.source_audio_artifact_id !== "string") return null;
-  const fit = isAudioFit(meta.audio_fit) ? meta.audio_fit : (meta.hasAudio === false ? "silent-source" : "exact");
-  const duration = typeof meta.duration === "number" && Number.isFinite(meta.duration) ? meta.duration : 0;
-  const sourceAudioDurationSeconds =
-    typeof meta.source_audio_duration_seconds === "number" && Number.isFinite(meta.source_audio_duration_seconds)
-      ? meta.source_audio_duration_seconds
-      : null;
-  return {
-    source: "source-window",
-    sourceArtifactId: meta.source_audio_artifact_id,
-    hasAudio: meta.hasAudio === true,
-    fit,
-    takeDurationSeconds: roundSeconds(duration),
-    sourceAudioDurationSeconds,
-    replacedAt: typeof meta.audio_replaced_at === "string" ? meta.audio_replaced_at : new Date().toISOString(),
-  };
-}
-
-export async function ensureTakeArtifactSourceAudio(input: {
-  dayEngine: Engine;
-  dayBookId: string;
-  artifactId: string;
-  workingArtifactId: string;
-  signal?: AbortSignal;
-}): Promise<TrendingRemakeAudioRecord> {
-  const { dayEngine, dayBookId, artifactId, workingArtifactId, signal } = input;
-  const existing = await readTakeAudioRecord(dayEngine, artifactId);
-  if (existing && existing.sourceArtifactId === workingArtifactId) return existing;
-
-  const sourceWindowPath = await primaryVideoFilePath(dayEngine, workingArtifactId);
-  if (!sourceWindowPath) {
-    throw new Error(`Remake source window video missing for ${workingArtifactId}`);
-  }
-  const manifest = await dayEngine.files.manifest(artifactId);
-  if (!manifest.ok) throw new Error(manifest.error.message);
-  const takeFile = findPrimaryMediaFile(manifest.value.files, "video");
-  if (!takeFile) throw new Error(`Remake take video missing for ${artifactId}`);
-  const takeBytes = await dayEngine.files.read(artifactId, takeFile.name);
-  if (!takeBytes.ok) throw new Error(takeBytes.error.message);
-
-  const scratch = await mkdtemp(join(tmpdir(), REMAKE_AUDIO_SCRATCH_PREFIX));
-  let audioRecord: TrendingRemakeAudioRecord;
-  try {
-    const takePath = join(scratch, "take.mp4");
-    const finalPath = join(scratch, "final.mp4");
-    await writeFile(takePath, takeBytes.value);
-    const replaced = await replaceTakeAudioWithSource({
-      takeVideoPath: takePath,
-      sourceWindowPath,
-      outputPath: finalPath,
-      signal,
-    });
-    signal?.throwIfAborted();
-    const written = await dayEngine.files.writeFromPath(artifactId, "original.mp4", finalPath);
-    if (!written.ok) throw new Error(written.error.message);
-    audioRecord = {
-      source: "source-window",
-      sourceArtifactId: workingArtifactId,
-      hasAudio: replaced.hasAudio,
-      fit: replaced.fit,
-      takeDurationSeconds: replaced.takeDurationSeconds,
-      sourceAudioDurationSeconds: replaced.sourceAudioDurationSeconds,
-      replacedAt: new Date().toISOString(),
-    };
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
-  }
-
-  await clearStaleAudioArtifacts(dayEngine, artifactId);
-  const previousMeta = await dayEngine.metadata.artifacts.read<Record<string, unknown>>(artifactId, "original");
-  const preserved = previousMeta.ok && previousMeta.value ? previousMeta.value : {};
-  const refreshedManifest = await dayEngine.files.manifest(artifactId);
-  if (!refreshedManifest.ok) throw new Error(refreshedManifest.error.message);
-
-  await processVideoFiles(dayEngine, {
-    type: "process_video",
-    videoPath: join(refreshedManifest.value.path, "original.mp4"),
-    assetId: artifactId,
-    assetDir: refreshedManifest.value.path,
-    bookId: dayBookId,
-    provenance: {
-      ...preserved,
-      ...audioProvenanceFields(audioRecord),
-      transcribe: false,
-    },
-    force: true,
-    skipDownstreamJobs: true,
-    skipAssetTagging: true,
-  }, signal);
-
-  const receipt = await dayEngine.metadata.artifacts.read<{ taskId?: string }>(artifactId, "trending-remake-completed");
-  if (receipt.ok && typeof receipt.value?.taskId === "string") {
-    const updated = await dayEngine.metadata.artifacts.write(artifactId, "trending-remake-completed", {
-      taskId: receipt.value.taskId,
-      audio: audioRecord,
-    });
-    if (!updated.ok) throw new Error(updated.error.message);
-  }
-  return audioRecord;
 }

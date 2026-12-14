@@ -176,15 +176,24 @@ describe("authentic trending research cut jobs", () => {
 
   it("excludes clips an earlier night's remake selected from runs or history even when they were never delivered", async () => {
     const control = await setup();
-    const remake = (selectedVideoId: string): TrendingRemakeRecord => ({
+    const legacyRemake = (selectedVideoId: string): TrendingRemakeRecord => ({
       stage: "completed",
       startedAt: "2026-10-28T00:40:00.000Z",
       updatedAt: "2026-10-28T01:00:00.000Z",
-      nightlyBudgetUsd: 5,
-      spendUsd: 0,
-      pendingEstimateUsd: 0,
       candidates: [],
       selectedVideoId,
+    });
+    const step = { stage: "completed" as const, generatorCellId: "g", cellId: "c", artifactId: "a", attempts: 1 };
+    const flowRemake = (videoId: string): TrendingRemakeRecord => ({
+      stage: "completed",
+      startedAt: "2026-10-15T00:40:00.000Z",
+      updatedAt: "2026-10-15T01:00:00.000Z",
+      candidates: [],
+      clips: [{
+        videoId, rank: 3, handle: "someone", source: "ranked", plan: { captionTh: "", durationSeconds: 10 }, prepared: true,
+        sourceArtifactId: "s", sourceCellId: "s", newSourceCell: true, workingArtifactId: "s", workingCellId: "s",
+        firstFrameArtifactId: "f", firstFrameCellId: "f", frame: step, edit: step,
+      }],
     });
     await updateRun(control.engine, "2026-10-28", () => ({
       date: "2026-10-28",
@@ -196,7 +205,7 @@ describe("authentic trending research cut jobs", () => {
       spend: 0,
       errors: [],
       completed: true,
-      remake: remake("remade-runner-up"),
+      remake: legacyRemake("remade-runner-up"),
     }));
     await writeHistory(control.engine, {
       date: "2026-10-15",
@@ -209,7 +218,7 @@ describe("authentic trending research cut jobs", () => {
       downloads: [],
       spend: 0,
       errors: [],
-      remake: remake("remade-in-history"),
+      remake: flowRemake("remade-in-history"),
     });
     await updateLedger(control.engine, "2026-10-28", (ledger) => ({
       ...ledger,
@@ -389,7 +398,7 @@ describe("AI checks during authentic cuts", () => {
   it("runs a Flow-only cut with local ranking and cache-only downloads even with a paid judge configured", async () => {
     const control = await setup({
       criteria: { judgeLimit: 30 },
-      remake: { enabled: true, models: ["flow2api:omni-1.2-flash"], nightlyBudgetUsd: 0 },
+      remake: { enabled: true },
     });
     await seed(control.engine, ["street"]);
     const run = (await withBookContext(control, () => cutTrending(control.engine, books, date, cutAt, options)))!;

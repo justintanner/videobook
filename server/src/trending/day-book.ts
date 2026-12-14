@@ -9,12 +9,12 @@ import type { BookManager } from "../book-manager.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { placeLooseCell } from "../notebook-rounds-placement.js";
 import { dayBookSlug } from "./ledger.js";
-import { remakeModelLabel } from "./remake-config.js";
 import { formatEventContextSummary } from "./thai-events.js";
 import type {
   RankedVideo,
   TrendingEventContext,
   TrendingFunnel,
+  TrendingRemakeClipRecord,
   TrendingRemakeRecord,
   TrendingRunRecord,
   TrendingSchedule,
@@ -116,58 +116,38 @@ function substitutionLines(videos: readonly RankedVideo[], substitutions: readon
   });
 }
 
-function formatUsd(value: number): string {
-  return `$${(Number.isFinite(value) ? value : 0).toFixed(2)}`;
+function stepDetail(stage: string, reason: string | undefined): string {
+  return reason ? `${stage}: ${text(reason)}` : stage;
+}
+
+function clipLine(clip: TrendingRemakeClipRecord): string {
+  return `#${clip.rank} ${text(clip.handle)} (frame ${stepDetail(clip.frame.stage, clip.frame.reason)}; edit ${stepDetail(clip.edit.stage, clip.edit.reason)})`;
+}
+
+function remakeHeader(remake: TrendingRemakeRecord): string {
+  const clips = remake.clips ?? [];
+  const parts = [`Remake: ${remake.stage}`];
+  if (clips.length > 0) {
+    const frames = clips.filter((clip) => clip.frame.stage === "completed").length;
+    const edits = clips.filter((clip) => clip.edit.stage === "completed").length;
+    parts.push(`Flow2API: ${clips.length} clips, ${frames} Nano Banana 3 frames, ${edits} Omni edits`);
+  }
+  if (remake.finished?.postAddress) parts.push(`draft ${remake.finished.postAddress}`);
+  if (remake.reason) parts.push(`reason: ${text(remake.reason)}`);
+  return `${parts.join("; ")}.`;
 }
 
 function remakeLines(remake: TrendingRemakeRecord | undefined): string[] {
   if (!remake) return [];
-  const spend = `${formatUsd(remake.spendUsd)} / ${formatUsd(remake.nightlyBudgetUsd)}`;
-  const pending = remake.pendingEstimateUsd > 0 ? ` (+${formatUsd(remake.pendingEstimateUsd)} pending)` : "";
-  const headerParts = [`Remake: ${remake.stage}`, `day book spend ${spend}${pending}`];
-  if (remake.remakeSpendUsd) {
-    const keyframePart = remake.remakeSpendUsd.keyframe !== undefined
-      ? `, keyframe ${formatUsd(remake.remakeSpendUsd.keyframe)}`
-      : "";
-    headerParts.push(`remake understanding ${formatUsd(remake.remakeSpendUsd.understanding)}${keyframePart}, generation ${formatUsd(remake.remakeSpendUsd.generation)}`);
-  }
-  if (remake.selectedRank !== undefined && remake.selectedHandle) {
-    headerParts.push(`picked #${remake.selectedRank} ${text(remake.selectedHandle)}`);
-  }
-  if (remake.selectedReason) {
-    headerParts.push(text(remake.selectedReason));
-  }
-  if (remake.selectedTakeModel) {
-    headerParts.push(`winner ${remakeModelLabel(remake.selectedTakeModel)}`);
-  }
-  if (remake.postAddress) {
-    headerParts.push(`draft ${remake.postAddress}`);
-  }
-  if (remake.reason) {
-    headerParts.push(`reason: ${text(remake.reason)}`);
-  }
-  const lines = [`${headerParts.join("; ")}.`];
-  if (remake.keyframe) {
-    const detail = remake.keyframe.reason ? `${remake.keyframe.stage}: ${text(remake.keyframe.reason)}` : remake.keyframe.stage;
-    lines.push(`Remake keyframe: Nano Banana 3 (${detail}).`);
-  }
-  if (remake.takes && remake.takes.length > 0) {
-    const takesLine = remake.takes
-      .map((take) => {
-        const label = remakeModelLabel(take.model) + (take.ordinal ? ` #${take.ordinal}` : "");
-        const detail = take.reason ? `${take.stage}: ${text(take.reason)}` : take.stage;
-        return `${label} (${detail})`;
-      })
-      .join("; ");
-    lines.push(`Remake takes: ${takesLine}.`);
-  }
-  if (remake.candidates.length > 0) {
-    const details = remake.candidates
-      .map((candidate) => `#${candidate.rank} ${text(candidate.handle)} (${candidate.outcome}: ${text(candidate.reason)})`)
-      .join("; ");
-    lines.push(`Remake candidates: ${details}.`);
-  }
-  return lines;
+  const clips = remake.clips ?? [];
+  const skipped = remake.candidates.filter((candidate) => candidate.outcome !== "selected");
+  return [
+    remakeHeader(remake),
+    ...(clips.length > 0 ? [`Remake clips: ${clips.map(clipLine).join("; ")}.`] : []),
+    ...(skipped.length > 0
+      ? [`Remake skipped: ${skipped.map((candidate) => `#${candidate.rank} ${text(candidate.handle)} (${candidate.outcome}: ${text(candidate.reason)})`).join("; ")}.`]
+      : []),
+  ];
 }
 
 function summary(

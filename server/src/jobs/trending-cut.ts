@@ -9,7 +9,6 @@ import { readResearchRoute } from "../research-exit.js";
 import { resolveCriteria } from "../trending/authenticity.js";
 import type { CoverFetchPolicy } from "../trending/cover.js";
 import { buildDayBook, syncDayBookDownloads } from "../trending/day-book.js";
-import { usesFlow } from "../trending/remake-flow.js";
 import { judgeCandidates } from "../trending/judge.js";
 import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, remadeVideoIds, writeRemakePool, writeRun } from "../trending/ledger.js";
 import { prepareAuthenticCandidates, rankAuthentic, rankLegacyCut, runnerUpCapacity, validateRanking } from "../trending/ranking.js";
@@ -89,7 +88,7 @@ export async function enqueueResearchDownload(
     type: "download_video", bookId: run.dayBookId, assetId: download.artifactId,
     assetDir: artifact.value.path, url: video.url, exportVideos: false, full: true,
     sourcePrefix: "tiktok", research, researchAttempt: attempt,
-    ...(usesFlow(schedule.remake) ? { remakeCandidate: true } : {}),
+    ...(schedule.remake?.enabled ? { remakeCandidate: true } : {}),
   });
   download.jobId = jobId;
   download.queueJobId = job.id;

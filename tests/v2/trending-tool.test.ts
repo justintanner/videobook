@@ -265,7 +265,7 @@ describe("trending_research", () => {
     expect(omkarSourceAvailability()).toBe("not configured");
   });
 
-  it("saves criteria.eventFocus and exposes active Thai eventContext and default remake models in status", async () => {
+  it("saves criteria.eventFocus and exposes active Thai eventContext and the Flow2API remake models in status", async () => {
     const tool = trendingResearchDef(books, {
       now: () => new Date("2026-04-10T03:00:00.000Z"),
     });
@@ -280,7 +280,7 @@ describe("trending_research", () => {
     const [row] = JSON.parse(statusRes.content[0].text).schedules as Array<{
       criteria: { brief: string; eventFocus?: string };
       eventContext?: { localDate: string; manualFocus?: string; calendarEvents: Array<{ id: string; status: string }> };
-      remake: { models: string[] };
+      remake: { flow: { imageModel: string; videoModel: string } };
     }>;
     expect(row.criteria.eventFocus).toBe("Songkran Bangkok water fights");
     expect(row.criteria.brief).toContain("Songkran");
@@ -288,8 +288,6 @@ describe("trending_research", () => {
     expect(row.eventContext?.localDate).toBe("2026-04-10");
     expect(row.eventContext?.manualFocus).toBe("Songkran Bangkok water fights");
     expect(row.eventContext?.calendarEvents.some((event) => event.id === "songkran" && event.status === "approaching")).toBe(true);
-    expect(row.remake.models).toEqual([
-      "kie:google/gemini-omni-flash-1-2",
-    ]);
+    expect(row.remake.flow).toMatchObject({ imageModel: "flow2api:nano-banana-3", videoModel: "flow2api:omni-1.2-flash" });
   });
 });

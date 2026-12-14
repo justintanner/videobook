@@ -20,66 +20,17 @@ import { renderGraphicsStills } from "../graphics/render-stills.js";
 import { placeRenderedCell, writeRenderedVideo } from "../jobs/_render-output.js";
 import { processVideoFiles } from "../jobs/process-video.js";
 import { audioProvenanceFields, clearStaleAudioArtifacts } from "./remake-audio.js";
-import type { TrendingRemakeAudioRecord, TrendingRemakePlan } from "./types.js";
+import type { TrendingRemakeAudioRecord } from "./types.js";
 
 const SCRATCH_PREFIX = "videobook-remake-graphics-";
 const OUTPUT_NAME = "graphics.mp4";
 const timing = { enter: "fade", exit: "fade", start: null, end: null, tail: null, fade: 0 } as const;
 
-function headlineLayers(plan: TrendingRemakePlan): GraphicsLayer[] {
-  const edge = plan.sourceTextPosition;
-  if (edge !== "top" && edge !== "bottom") return [];
-  return [
-    {
-      id: "l1",
-      name: "Shade",
-      visible: true,
-      opacity: 1,
-      timing,
-      kind: "scrim",
-      edge,
-      height: 0.35,
-      color: "#000000",
-      strength: 0.6,
-    },
-    {
-      id: "l2",
-      name: "Headline",
-      visible: true,
-      opacity: 1,
-      timing,
-      kind: "text",
-      position: { anchor: edge, x: 0.5, y: edge === "top" ? 0 : 0.88, space: "safe" },
-      width: 0.9,
-      align: "center",
-      gap: 0.012,
-      plate: { color: "#FFFFFF", opacity: 1, paddingX: 0.02, paddingY: 0.012, radius: 0.5, border: false },
-      items: [
-        {
-          id: "t1",
-          text: plan.headlineTh.trim(),
-          slot: "headline",
-          font: "display",
-          size: 0.08,
-          color: "#000000",
-          case: "upper",
-          maxLines: 3,
-          icon: null,
-          accent: "none",
-          outline: false,
-          shadow: true,
-        },
-      ],
-    },
-  ];
-}
-
 export function buildRemakeGraphicsDocument(input: {
-  plan: TrendingRemakePlan;
   creditLine: string | null;
   ownHandle: string | null;
 }): GraphicsDocument {
-  const layers = headlineLayers(input.plan);
+  const layers: GraphicsLayer[] = [];
   if (input.creditLine && input.creditLine.trim().length > 0) {
     layers.push({
       id: "l3",
