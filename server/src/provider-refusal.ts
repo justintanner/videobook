@@ -1,19 +1,43 @@
 import { MODEL_DISPLAY } from "@apicity/cost";
 import type { Engine } from "videobook-engine";
 import { recordFalRefusal } from "./jobs/_fal-shared.js";
+import { sanitizeProviderFailureMessage } from "./sanitize-provider-failure.js";
 
-type Refusal = { message: string; failCode: string; categories: string[] };
+type Refusal = { message: string; failCode: string; categories: string[]; providerMessage?: string };
 type ResponseProvider = "openai" | "xai";
 
 export class ProviderRefusalError extends Error {
-  readonly status = 200;
+  readonly status: number;
   readonly refusal: Refusal;
 
-  constructor(refusal: Refusal) {
+  constructor(refusal: Refusal, status = 200) {
     super(refusal.message);
     this.name = "ProviderRefusalError";
+    this.status = status;
     this.refusal = refusal;
   }
+}
+
+export function flow2ApiRefusal(detail: string, status: number): ProviderRefusalError | null {
+  const code = detail.match(/\bPUBLIC_ERROR_[A-Z0-9_]+\b/u)?.[0];
+  let message: string;
+  if (code === "PUBLIC_ERROR_AUDIO_FILTERED") {
+    message = "Google's audio safety filter blocked the generated soundtrack. Try again, or ask for a video without music or speech.";
+  } else if (code === "PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED") {
+    message = "Google flagged a possible public figure in the prompt or reference material. Try a fictional subject or a different reference image.";
+  } else if (detail.includes("内容安全过滤")) {
+    message = "Google's safety filter flagged the prompt or reference material. Revise the prompt or replace reference images that show realistic people.";
+  } else if (code && /_(?:FILTERED|FILTER_FAILED|UNSAFE_GENERATION)$/u.test(code)) {
+    message = "Google's safety filter blocked this generation. Revise the prompt or change the reference material before trying again.";
+  } else {
+    return null;
+  }
+  return new ProviderRefusalError({
+    message,
+    failCode: "content_policy_violation",
+    categories: code ? [code] : [],
+    providerMessage: sanitizeProviderFailureMessage(detail),
+  }, status);
 }
 
 function record(value: unknown): Record<string, unknown> {

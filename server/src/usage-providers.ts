@@ -1,4 +1,4 @@
-import { withResponseRefusals } from "./provider-refusal.js";
+import { flow2ApiRefusal, withResponseRefusals } from "./provider-refusal.js";
 import { createEndless as endless } from "@apicity/endless";
 import { createOmkar as omkar } from "@apicity/omkar";
 import { createTiktokCreativeCenter as tiktokCreativeCenter } from "@apicity/tiktok-creative-center";
@@ -175,6 +175,8 @@ export async function callFlow2ApiGenerateContent(call: Flow2ApiGenerateContentC
             : typeof parsed.detail === "string" && parsed.detail.trim()
               ? parsed.detail.trim()
               : text.trim().slice(0, 400);
+          const refusal = flow2ApiRefusal(detail, response.status);
+          if (refusal) throw refusal;
           throw new Error(`Flow2API ${call.model} failed (${response.status})${detail ? `: ${detail}` : ""}`);
         }
         return parsed;

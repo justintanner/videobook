@@ -11,6 +11,7 @@ import { applyGenerationRoutingDefaults } from "../chat-generation-routing.js";
 import { createEngineForTest } from "../engine.js";
 import { runFfmpeg } from "../ffmpeg.js";
 import { listNotebookActions } from "../notebook-action-catalog.js";
+import { notebookProviderFailureMessage } from "../notebook-provider-failure.js";
 import { waitForJob } from "../queue.js";
 import { testBudget } from "../test-budget.js";
 import { createTestClient } from "../test-client.js";
@@ -474,18 +475,59 @@ describe("Flow2API end-to-end generation and dynamic defaults", () => {
     expect(body.generationConfig).toEqual({ aspectRatio: "9:16" });
   }, testBudget(30_000));
 
-  it("surfaces Flow2API error messages cleanly without leaking the API key", async () => {
-    nextFailure = { status: 503, message: "No available Flow token" };
+  it.each([
+    {
+      detail: "视频生成失败: 提示词或参考素材触发了内容安全过滤，请重试",
+      explanation: "Google's safety filter flagged the prompt or reference material.",
+      advice: "Revise the prompt",
+      categories: [],
+    },
+    {
+      detail: "视频生成失败: Flow 上游拒绝视频生成：PUBLIC_ERROR_AUDIO_FILTERED，请重试",
+      explanation: "Google's audio safety filter blocked the generated soundtrack.",
+      advice: "without music or speech",
+      categories: ["PUBLIC_ERROR_AUDIO_FILTERED"],
+    },
+    {
+      detail: "PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED",
+      explanation: "Google flagged a possible public figure",
+      advice: "different reference image",
+      categories: ["PUBLIC_ERROR_PROMINENT_PEOPLE_FILTER_FAILED"],
+    },
+  ])("explains the Flow safety refusal $detail on the notebook card", async ({ detail, explanation, advice, categories }) => {
+    nextFailure = { status: 502, message: `${detail} token=sk-flow-stub-secret-key` };
+    const model = "flow2api:omni-1.2-flash";
+    const notebook = await engine.notebooks.create("Flow refusal");
+    if (!notebook.ok) throw new Error(notebook.error.message);
+    const cell = engine.notebooks.createCell({ type: "generate_video", slot: { row: 0, column: 0 }, model });
+    expect((await engine.notebooks.insertCell(notebook.value.id, cell)).ok).toBe(true);
+    const gen = parseTool(await client.callTool({
+      name: "generate_video",
+      arguments: { book_id: bookId, model, prompt: "waves crashing" },
+    }));
+    await expect(waitForJob(String(gen.job_id), testBudget(30_000))).rejects.toThrow(explanation);
+    const assetId = String(gen.asset_id);
+    const card = notebookProviderFailureMessage(engine, { notebookId: notebook.value.id, cellId: cell.id, providerArtifactId: assetId });
+    expect(card.startsWith(explanation)).toBe(true);
+    expect(card).toContain(advice);
+    expect(card).not.toMatch(/502|PUBLIC_ERROR|\p{Script=Han}|sk-flow/u);
+    expect(engine.jobs.failures.read(assetId)).toMatchObject({ ok: true, value: { message: card, failCode: "content_policy_violation" } });
+    expect(await engine.metadata.artifacts.read(assetId, "provider-refusal")).toMatchObject({
+      ok: true, value: { providerMessage: `${detail} token=[redacted]`, categories },
+    });
+  }, testBudget(30_000));
+
+  it.each([
+    { status: 503, message: "No available Flow token" },
+    { status: 502, message: "Flow 上游拒绝视频生成：PUBLIC_ERROR_UPSTREAM_TIMEOUT，请重试" },
+  ])("preserves the Flow2API service error $message", async ({ status, message }) => {
+    nextFailure = { status, message };
     const gen = parseTool(await client.callTool({
       name: "generate_image",
       arguments: { book_id: bookId, model: "flow2api:nano-banana-3", prompt: "a red fox" },
     }));
-    await expect(waitForJob(String(gen.job_id), testBudget(30_000))).rejects.toThrow("No available Flow token");
-    const failure = engine.jobs.failures.read(String(gen.asset_id));
-    expect(failure.ok).toBe(true);
-    if (failure.ok && failure.value) {
-      expect(failure.value.message).toContain("No available Flow token");
-      expect(failure.value.message).not.toContain("sk-flow-stub-secret-key");
-    }
+    const technical = `Flow2API nano-banana-3 failed (${status}): ${message}`;
+    await expect(waitForJob(String(gen.job_id), testBudget(30_000))).rejects.toThrow(technical);
+    expect(engine.jobs.failures.read(String(gen.asset_id))).toMatchObject({ ok: true, value: { message: technical } });
   }, testBudget(30_000));
 });
