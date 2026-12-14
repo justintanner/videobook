@@ -58,9 +58,6 @@ const derivedStepByOperation: Readonly<Record<string, string>> = {
   render_captions: 'Subtitles',
   video_graphics: 'Graphics',
   render_graphics: 'Graphics',
-  auto_edit: 'Edit',
-  edit_video: 'Edit',
-  render_auto_edit: 'Edit',
   remove_video_graphics: 'Clean OSG',
   duplicate_asset: 'Copy',
 }
@@ -68,7 +65,6 @@ const derivedStepByOperation: Readonly<Record<string, string>> = {
 const derivedStepByTargetInput: Readonly<Record<string, string>> = {
   subtitles: 'Subtitles',
   graphics: 'Graphics',
-  edit: 'Edit',
   cleanup: 'Clean OSG',
   copy: 'Copy',
 }

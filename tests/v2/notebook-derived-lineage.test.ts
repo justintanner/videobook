@@ -10,12 +10,6 @@ import { ReactFlowProvider, type NodeProps } from '@xyflow/react'
 import type { Engine, NotebookDocument } from 'videobook-engine'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  AUTO_EDIT_RENDER_JOB,
-  AUTO_EDIT_SOURCE_OPERATION,
-  autoEditDestination,
-} from '../../server/src/auto-edit/drafts.js'
-import type { SegmentPlan } from '../../server/src/auto-edit/plan.js'
-import {
   CAPTION_RENDER_JOB,
   CAPTION_SOURCE_OPERATION,
   captionRenderDestination,
@@ -33,7 +27,6 @@ import { registerMediaProbe } from '../../server/src/notebook-media-ops.js'
 import { queue, setEngineRoot, waitForBookQueuesIdleForTests } from '../../server/src/queue.js'
 import { renderDestination } from '../../server/src/render-requests.js'
 import { testBudget } from '../../server/src/test-budget.js'
-import { autoEditDef } from '../../server/src/tools/auto-edit.js'
 import { duplicateAssetDef } from '../../server/src/tools/duplicate-asset.js'
 import { removeVideoGraphicsDef } from '../../server/src/tools/remove-video-graphics.js'
 import type { ToolResult } from '../../server/src/tools/tool-def.js'
@@ -170,7 +163,7 @@ describe('derived cell lineage persistence and presentation', () => {
     return { artifactId: created.artifactId, sourceHash }
   }
 
-  it('records sourceCellId and typed edges idempotently for subtitles, graphics, edit, cleanup, and copy', async () => {
+  it('records sourceCellId and typed edges idempotently for subtitles, graphics, cleanup, and copy', async () => {
     const sourceA1Art = await createVideoArtifact('Source clip')
     const takeB4Art = await createVideoArtifact('Take b4')
     const takeB6Art = await createVideoArtifact('Take b6')
@@ -178,7 +171,6 @@ describe('derived cell lineage persistence and presentation', () => {
     const subtitlesArtV1 = await createVideoArtifact('Take b6 — Subtitles')
     const subtitlesArtV2 = await createVideoArtifact('Take b6 — Subtitles v2')
     const graphicsArt = await createVideoArtifact('Take b6 — Graphics')
-    const editArt = await createVideoArtifact('Take b4 — Edit')
     const cleanupArt = await createVideoArtifact('Source clip — Cleaned')
 
     const createdNotebook = unwrap(await engine.notebooks.create('Lineage'))
@@ -270,17 +262,6 @@ describe('derived cell lineage persistence and presentation', () => {
     expect(graphicsPlacement.cell_id).toBeTruthy()
     expect(graphicsPlacement.address).toBe('@b8')
 
-    const editPlacement = await placeRenderedCell(engine, {
-      notebookId: createdNotebook.id,
-      operation: AUTO_EDIT_RENDER_JOB,
-      sourceArtifactId: takeB4Art,
-      outputArtifactId: editArt,
-      fallbackLabel: 'Edit',
-      destination: (notebook) => autoEditDestination(notebook, takeB4Art),
-      inputs: { sourceOperation: AUTO_EDIT_SOURCE_OPERATION, sourceArtifactId: takeB4Art },
-    })
-    expect(editPlacement.cell_id).toBeTruthy()
-
     const cleanupPlacement = await placeRenderedCell(engine, {
       notebookId: createdNotebook.id,
       operation: 'remove_video_graphics',
@@ -313,7 +294,6 @@ describe('derived cell lineage persistence and presentation', () => {
 
     expect(cellById.get(subtitlesPlacement.cell_id!)?.inputs?.sourceCellId).toBe(takeB6.id)
     expect(cellById.get(graphicsPlacement.cell_id!)?.inputs?.sourceCellId).toBe(subtitlesPlacement.cell_id)
-    expect(cellById.get(editPlacement.cell_id!)?.inputs?.sourceCellId).toBe(takeB4.id)
     expect(cellById.get(cleanupPlacement.cell_id!)?.inputs?.sourceCellId).toBe(sourceA1.id)
     expect(cellById.get(copyResult.cell_id)?.inputs?.sourceCellId).toBe(takeC5.id)
 
@@ -324,7 +304,6 @@ describe('derived cell lineage persistence and presentation', () => {
     }))).toEqual([
       { source: takeB6.id, target: subtitlesPlacement.cell_id!, targetInput: 'subtitles' },
       { source: subtitlesPlacement.cell_id!, target: graphicsPlacement.cell_id!, targetInput: 'graphics' },
-      { source: takeB4.id, target: editPlacement.cell_id!, targetInput: 'edit' },
       { source: sourceA1.id, target: cleanupPlacement.cell_id!, targetInput: 'cleanup' },
       { source: takeC5.id, target: copyResult.cell_id, targetInput: 'copy' },
     ])
@@ -349,7 +328,6 @@ describe('derived cell lineage persistence and presentation', () => {
     verifyTileHtml(newNodes, subtitlesPlacement.cell_id!, 'b6', 'Subtitles')
     verifyTileHtml(newNodes, graphicsPlacement.cell_id!, 'b7', 'Graphics')
     verifyTileHtml(newNodes, copyResult.cell_id, 'c5', 'Copy')
-    verifyTileHtml(newNodes, editPlacement.cell_id!, 'b4', 'Edit')
     verifyTileHtml(newNodes, cleanupPlacement.cell_id!, 'a1', 'Clean OSG')
 
     expect(newNodes.get(takeB6.id)?.outgoingRoutes?.map((route) => route.address)).toContain('@b7')
@@ -367,7 +345,6 @@ describe('derived cell lineage persistence and presentation', () => {
     verifyTileHtml(legacyNodes, subtitlesPlacement.cell_id!, 'b6', 'Subtitles')
     verifyTileHtml(legacyNodes, graphicsPlacement.cell_id!, 'b7', 'Graphics')
     verifyTileHtml(legacyNodes, copyResult.cell_id, 'c5', 'Copy')
-    verifyTileHtml(legacyNodes, editPlacement.cell_id!, 'b4', 'Edit')
     verifyTileHtml(legacyNodes, cleanupPlacement.cell_id!, 'a1', 'Clean OSG')
 
     expect(legacyNodes.get(takeB6.id)?.outgoingRoutes?.map((route) => route.address)).toContain('@b7')
@@ -432,7 +409,7 @@ describe('derived cell lineage persistence and presentation', () => {
     })
   })
 
-  it('persists edit and cleanup edges through real edit_video and remove_video_graphics renders', async () => {
+  it('persists the cleanup edge through a real remove_video_graphics render', async () => {
     const { artifactId, sourceHash } = await createRealClipArtifact('Real clip')
     const createdNotebook = unwrap(await engine.notebooks.create('Real renders'))
     const sourceCell = engine.notebooks.createCell({
@@ -445,27 +422,6 @@ describe('derived cell lineage persistence and presentation', () => {
       cells: [sourceCell],
       edges: [],
     }))
-
-    const plan: SegmentPlan = {
-      version: 1,
-      source: { artifactId, sourceHash, fps: 12, frames: 24, width: 320, height: 180, hasAudio: false },
-      segments: [
-        { id: 'seg-1', role: 'cold_open', startFrame: 0, endFrame: 12, speed: 1, motion: 'repeat', audio: 'mute', look: 'none' },
-      ],
-    }
-    const editQueued = parseToolResult<{ job_id: number; output_asset_id: string }>(
-      await autoEditDef(engine).handler({
-        book_id: bookId,
-        asset_id: artifactId,
-        notebook_id: createdNotebook.id,
-        op: 'render',
-        source_hash: sourceHash,
-        request_id: randomUUID(),
-        plan,
-      }),
-    )
-    await expect.poll(() => engine.jobs.queue.get(editQueued.job_id)?.state, { timeout: testBudget(60_000) })
-      .toBe('done')
 
     const cleanupReqId = randomUUID()
     const cleanupQueued = parseToolResult<{ job_id: number; output_asset_id: string }>(
@@ -485,12 +441,9 @@ describe('derived cell lineage persistence and presentation', () => {
     await waitForBookQueuesIdleForTests({ budgetMs: testBudget(60_000) })
 
     const updated = unwrap(engine.notebooks.read(createdNotebook.id))
-    const editCell = updated.cells.find((cell) => cell.outputArtifactId === editQueued.output_asset_id)
     const cleanupCell = updated.cells.find((cell) => cell.outputArtifactId === cleanupQueued.output_asset_id)
-    expect(editCell?.inputs?.sourceCellId).toBe(sourceCell.id)
     expect(cleanupCell?.inputs?.sourceCellId).toBe(sourceCell.id)
     expect(updated.edges).toEqual(expect.arrayContaining([
-      expect.objectContaining({ source: sourceCell.id, target: editCell!.id, targetInput: 'edit' }),
       expect.objectContaining({ source: sourceCell.id, target: cleanupCell!.id, targetInput: 'cleanup' }),
     ]))
   }, testBudget(90_000))

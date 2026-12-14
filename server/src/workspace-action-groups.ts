@@ -27,7 +27,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "list_media_streams",
   ],
   Video: [
-    "edit_video", "trim_video", "split_video",
+    "trim_video", "split_video",
     "pad_video", "animate_keywords", "caption_video", "video_graphics",
     "detect_scenes", "suggest_cuts", "analyze_jokes",
     "change_video_speed", "zoom_video", "remove_video_graphics", "reverse_video", "inject_first_frame",

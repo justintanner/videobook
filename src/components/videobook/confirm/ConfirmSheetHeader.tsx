@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   Captions,
-  Clapperboard,
   Eraser,
   Image as ImageIcon,
   Mic,
@@ -19,7 +18,6 @@ import type { DockTone } from '@/videobook/dock-chrome'
 import { DockClose, DockHeader, type DockEffect } from '../dock/DockHeader'
 
 const ICON_BY_KIND: Readonly<Record<string, LucideIcon>> = {
-  'auto-edit': Clapperboard,
   frame: ImageIcon,
   generation: Sparkles,
   graphics: Type,

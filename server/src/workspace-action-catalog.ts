@@ -31,7 +31,6 @@ const applicationCommands = new Set<string>(APPLICATION_COMMAND_IDS);
 export const WORKFLOW_TOOLS: Readonly<Record<string, { actionId: string; reason: string }>> = {
   book_archive: { actionId: "command.upload", reason: "Coordinates portable book archives through the local export-book/import-book CLI; bytes and temporary paths stay on the same machine." },
   draft_post_copy: { actionId: "command.post", reason: "Drafts the caption and tags in the post sheet from the clip analysis, and rewrites them with an Astra prompt." },
-  edit_video: { actionId: "command.edit", reason: "Previews the preset's segment plan, finds the moment and renders in the Edit sheet." },
   list_workspace_actions: {
     actionId: "command.actions",
     reason: "Loads the Actions launcher and its typed forms.",
@@ -84,7 +83,7 @@ function uiGroup(action: UiActionId): ActionGroup {
   if (/timeline|slot_player/u.test(action)) return "Sequence";
   if (/notebook/u.test(action)) return "Notebook";
   if (/speak|audio/u.test(action)) return "Audio";
-  if (/viewer|settings|watermark|^open_edit$|crop|osg|skeleton/u.test(action)) return "Video";
+  if (/viewer|settings|watermark|crop|osg|skeleton/u.test(action)) return "Video";
   if (/asset|clipboard|upload|rename/u.test(action)) return "Media";
   return "Workspace";
 }
@@ -120,7 +119,6 @@ function scopeForSchema(schema: ActionInputSchema): WorkspaceAction["scope"] {
 }
 
 export const DESTRUCTIVE_TOOL_OPERATIONS: Readonly<Record<string, readonly Readonly<Record<string, string>>[]>> = {
-  edit_video: [],
   caption_video: [{ op: "update", resolve: "discard" }, { op: "render", output: "replace" }],
   video_graphics: [{ op: "delete_template" }, { op: "render", output: "replace" }],
   relayout_notebook: [],

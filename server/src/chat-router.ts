@@ -139,7 +139,7 @@ function constraintsForTool(definition: RoutableDefinition): string[] {
   });
 }
 
-const EDITOR_ONLY_TOOL_NAMES = new Set(["caption_video", "video_graphics", "remove_video_graphics", "edit_video"]);
+const EDITOR_ONLY_TOOL_NAMES = new Set(["caption_video", "video_graphics", "remove_video_graphics"]);
 
 function buildRoutableTools(definitions: ToolDef[]): RoutableToolInfo[] {
   const tools = definitions
@@ -724,7 +724,6 @@ function buildChatRoutingPrompt(
   bookName: string,
   tools: RoutableToolInfo[],
   historyContext?: string,
-  editPresets: readonly string[] = [],
 ): string {
   const toolLines = tools.map(routingToolLine).join("\n");
   const chainTools = tools.filter((tool) => CHAIN_TOOL_CATALOG[tool.name])
@@ -741,7 +740,7 @@ Available tools (arguments in parentheses; * marks a required argument and name=
 ${toolLines}
 
 Current book: ${bookName}
-${editPresets.length > 0 ? `Edit presets in this book (show_edit preset): ${editPresets.map((name) => JSON.stringify(name)).join(", ")}\n` : ""}${historyBlock}
+${historyBlock}
 Given a user query (possibly with @asset references), determine:
 1. tool: Which tool to use
 2. params: Parameters to pass
@@ -790,7 +789,6 @@ Parameter guidelines:
 - Subtitles and captions are not dubbing: to translate a video's subtitles use translate_subtitles, and to add or style captions in another language use show_subtitles. Never use dub_video for a subtitle, caption or transcript request
 - For show_graphics: use when the user asks to add, edit, style or move on-screen graphics (osg) on one video: a headline or title, a second line, a source credit, a logo or text drawn over the picture. It opens the graphics editor, where the user reviews and renders. Pass that video's resolved asset ID as asset_id; put the words the user gives for the title in headline, for a line under it in secondary and for a source credit in credit, exactly as given, and omit any the user did not give
 - For show_video_cleanup: use when the user asks to remove or erase burned-in titles, subtitles, OSG, text or logos from a video. It opens local detection and region review before making a cleaned copy.
-- For show_edit: to edit a clip, add a cold open or an exciting highlight before the full clip, or add instant replays, a push-in, slow motion or a crash or glitch beat on its best moment, use show_edit. Pass preset only when the user names one or asks for an edit like one, with a name copied exactly from the edit presets listed above; omit it otherwise. Never generate a new video for it
 - Timeline audio positions (start_frame, duration_frames) are in frames at 30 fps — convert seconds to frames (e.g., "at 5 seconds" → start_frame: 150)
 - Do NOT include book_id in params — it is injected automatically
 - Asset @tags are opaque artifact ids; the asset context lists each tag's media type ("image", "video", "audio", "script"). Use that type — never the tag text — to decide which parameter an asset belongs in

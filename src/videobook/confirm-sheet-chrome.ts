@@ -31,7 +31,6 @@ export function confirmSheetEffectInHeader(chrome: ConfirmSheetChrome): boolean 
 }
 
 const TONE_BY_KIND: Readonly<Record<string, DockTone>> = {
-  'auto-edit': 'video',
   frame: 'image',
   generation: 'video',
   graphics: 'video',

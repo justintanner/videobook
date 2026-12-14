@@ -1139,24 +1139,5 @@ describe("slash command parse/normalize/dispatch", () => {
     });
   });
 
-  describe("/edit", () => {
-    it("parses an optional asset_ref, answers to the retired names and dispatches open_edit", () => {
-      const cmd = findCommand("/edit", "@a1");
-      expect(cmd.uiAction).toBe("open_edit");
-      expect(cmd.exposure).toBe("composite");
-      expect(cmd.interaction).toBe("preview");
-      expect(parseCommandArgs("@a1", cmd.params)).toEqual({ asset_ref: "a1" });
-      expect(parseCommandArgs("", cmd.params)).toEqual({});
-      expect(findCommand("/auto-edit", "@a1").command).toBe("/edit");
-      expect(findCommand("/edit-cold-open", "@a1").command).toBe("/edit");
-
-      let captured: string | undefined;
-      const dispatched = executeUiAction("open_edit", {
-        open_edit: (assetRef) => { captured = assetRef; },
-      }, { raw: "@a1", args: { asset_ref: "@a1" } });
-      expect(dispatched).toBe(true);
-      expect(captured).toBe("@a1");
-    });
-  });
 
 });

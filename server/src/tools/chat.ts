@@ -33,7 +33,6 @@ import {
 } from "../chain-plan.js";
 import { withoutUnrequestedSettings } from "../chat-generation-settings.js";
 import { resolveChatViewAction } from "../chat-view-actions.js";
-import { autoEditStyleSummaries } from "../auto-edit/styles.js";
 import { rewriteChatGenerationPrompt } from "../chat-prompt-rewrite.js";
 import type { ChatRoutingNotebookContext } from "../chat-router.js";
 import { parseTime } from "../time-parse.js";
@@ -763,7 +762,6 @@ async function handleChatRequest(
     book.name,
     routableTools,
     historyContext || undefined,
-    autoEditStyleSummaries(engine).map((style) => style.name),
   );
   const userMessage = buildChatRoutingUserMessage({
     query: expandedPrompt,

@@ -122,7 +122,6 @@ describe('notebook route tags', () => {
     const sourceVideo = cell('018f7cf5-0d31-7d96-8c0f-8000000001a1', 'video', 0, 0, { sourceOperation: 'download_video' }, 'art-a1')
     const cleaned = cell('018f7cf5-0d31-7d96-8c0f-8000000001a2', 'video', 0, 1, { sourceOperation: 'remove_video_graphics', sourceArtifactId: 'art-a1' }, 'art-a2')
     const takeB4 = cell('018f7cf5-0d31-7d96-8c0f-8000000001b4', 'video', 1, 3, { mediaRole: 'generate-video-output' }, 'art-b4')
-    const edited = cell('018f7cf5-0d31-7d96-8c0f-8000000001b5', 'video', 1, 4, { sourceOperation: 'auto_edit', sourceArtifactId: 'art-b4' }, 'art-b5')
     const takeB6 = cell('018f7cf5-0d31-7d96-8c0f-8000000001b6', 'video', 1, 5, { mediaRole: 'generate-video-output' }, 'art-b6')
     const publishedB6 = cell('018f7cf5-0d31-7d96-8c0f-8000000001e6', 'video', 4, 5, { sourceOperation: 'post_to_x', tweetId: 'T1', tweetUrl: 'https://x.com/u/status/1', postedAt: '2026-12-01T00:00:00Z', status: 'posted' }, 'art-b6')
     const subtitles = cell('018f7cf5-0d31-7d96-8c0f-8000000001b7', 'video', 1, 6, { sourceOperation: 'caption_video', sourceArtifactId: 'art-b6' }, 'art-b7')
@@ -132,7 +131,7 @@ describe('notebook route tags', () => {
     const legacyDoc: NotebookDocument = {
       id: '018f7cf5-0d31-7d96-8c0f-800000000100',
       name: 'tiktok-th-2026-12-01',
-      cells: [publishedB6, sourceVideo, cleaned, takeB4, edited, takeB6, subtitles, graphics, takeC5, copied],
+      cells: [publishedB6, sourceVideo, cleaned, takeB4, takeB6, subtitles, graphics, takeC5, copied],
       edges: [],
       createdAt: '2026-12-01T00:00:00.000Z',
     }
@@ -159,13 +158,6 @@ describe('notebook route tags', () => {
       label: 'Fed by @c5 · Copy',
       step: 'Copy',
     })
-    expect(notebookIncomingRouteBadge(tags.get(edited.id)?.incoming ?? [])).toEqual({
-      segments: [{ address: 'b4', slots: [], family: 'video' }],
-      hidden: 0,
-      tone: 'video',
-      label: 'Fed by @b4 · Edit',
-      step: 'Edit',
-    })
     expect(notebookIncomingRouteBadge(tags.get(cleaned.id)?.incoming ?? [])).toEqual({
       segments: [{ address: 'a1', slots: [], family: 'video' }],
       hidden: 0,
@@ -189,7 +181,6 @@ describe('notebook route tags', () => {
     expect(nodes.get(subtitles.id)?.derivedStep).toBe('Subtitles')
     expect(nodes.get(graphics.id)?.derivedStep).toBe('Graphics')
     expect(nodes.get(copied.id)?.derivedStep).toBe('Copy')
-    expect(nodes.get(edited.id)?.derivedStep).toBe('Edit')
     expect(nodes.get(cleaned.id)?.derivedStep).toBe('Clean OSG')
     expect([...notebookLineageCellIds(legacyDoc.edges, graphics.id, legacyDoc.cells) ?? []].sort())
       .toEqual([takeB6.id, subtitles.id, graphics.id].sort())

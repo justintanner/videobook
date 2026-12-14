@@ -95,13 +95,7 @@ describe("slash_commands tool", () => {
     expect(commandNames).not.toContain("/edit-cold-open");
     expect(commandNames).not.toContain("/auto-edit");
     expect(commandNames).not.toContain("/timewarp");
-    const editCmd = commands.find((c) => c.command === "/edit");
-    expect(editCmd).toMatchObject({
-      uiAction: "open_edit",
-      exposure: "composite",
-      params: [{ name: "asset_ref", type: "string", required: false }],
-      aliases: ["/auto-edit", "/edit-cold-open"],
-    });
+    expect(commandNames).not.toContain("/edit");
     expect(commandNames).toContain("/vocals");
     expect(commandNames).toContain("/original");
     expect(commandNames).toContain("/landscape");

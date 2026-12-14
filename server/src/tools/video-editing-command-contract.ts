@@ -183,7 +183,6 @@ export const VIDEO_EDITING_COMMANDS: Command[] = [
 
 export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
   { tool: "remove_video_graphics", exposure: "ui", command: "/remove-graphics", purpose: "Detect, review and locally remove burned-in text and graphics" },
-  { tool: "edit_video", exposure: "composite", command: "/edit", purpose: "Edit a video with a preset and render the segment plan into a new cell" },
   { tool: "trim_video", exposure: "direct", command: "/trim", purpose: "Keep a range, remove ranges or shave the ends, in place or into a new cell" },
   { tool: "trim_audio", exposure: "direct", command: "/trim-audio", purpose: "Keep or remove a time range from audio" },
   { tool: "split_video", exposure: "composite", command: "/split", purpose: "Split a video at times, durations or scenes into new cells" },

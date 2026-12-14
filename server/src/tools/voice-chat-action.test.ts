@@ -295,45 +295,4 @@ describe("voice chat action policy", () => {
     }));
   });
 
-  it("plans an edit for a video with a named preset and refuses a still, while discovering show_edit in voice", async () => {
-    const video = await engine.artifacts.create("video", "leap clip");
-    const still = await engine.artifacts.create("image", "still frame");
-    if (!video.ok || !still.ok) throw new Error("Could not create edit fixtures");
-    const videoCell = engine.notebooks.createCell({ type: "video", slot: { row: 6, column: 4 }, outputArtifactId: video.value.artifactId });
-    const stillCell = engine.notebooks.createCell({ type: "image", slot: { row: 7, column: 4 }, outputArtifactId: still.value.artifactId });
-    for (const cell of [videoCell, stillCell]) {
-      const inserted = await engine.notebooks.insertCell(notebookId, cell);
-      if (!inserted.ok) throw new Error(inserted.error.message);
-    }
-    const spoken = "add a cold open and a slow-mo replay to @g5";
-    const plan = chatActionPlanSchema.parse(value(await prepare(spoken, {
-      tool: "show_edit",
-      params: { asset_id: "g5" },
-      message: spoken,
-    })));
-    expect(plan).toMatchObject({
-      tool: "show_edit",
-      routedTool: "show_edit",
-      effect: "view",
-      params: { asset_id: video.value.artifactId, cell_id: videoCell.id },
-      confirmation: { required: false },
-    });
-    expect(plan.params).not.toHaveProperty("style_id");
-    const withPreset = chatActionPlanSchema.parse(value(await prepare(spoken, {
-      tool: "show_edit",
-      params: { asset_id: "g5", preset: "crash REPLAY" },
-      message: spoken,
-    })));
-    expect(withPreset.params).toMatchObject({ asset_id: video.value.artifactId, style_id: "crash_replay" });
-    expect((await prepare(spoken, { tool: "show_edit", params: { asset_id: "g5", preset: "Smart Local" }, message: spoken })).content[0]?.text)
-      .toBe("No edit preset named Smart Local. Presets: Crash replay");
-    expect((await prepare(spoken, { tool: "show_edit", params: { asset_id: still.value.artifactId }, message: spoken })).content[0]?.text)
-      .toBe("@h5 holds image; edit needs a video");
-    expect(discoverVoiceActions(engine, "show edit")).toContainEqual(expect.objectContaining({
-      name: "show_edit",
-      effect: "view",
-      requiresReview: false,
-      parameters: expect.objectContaining({ required: ["asset_id"] }),
-    }));
-  });
 });

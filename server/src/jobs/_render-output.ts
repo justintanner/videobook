@@ -35,9 +35,6 @@ const DERIVED_TARGET_INPUT_BY_OPERATION: Readonly<Record<string, string>> = {
   render_captions: "subtitles",
   video_graphics: "graphics",
   render_graphics: "graphics",
-  auto_edit: "edit",
-  edit_video: "edit",
-  render_auto_edit: "edit",
   remove_video_graphics: "cleanup",
 };
 

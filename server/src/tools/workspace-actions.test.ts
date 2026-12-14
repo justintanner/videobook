@@ -72,14 +72,6 @@ describe("workspace action exposure contract", () => {
   it("reviews tools billed per operation by the chosen operation, as the chain bills them", () => {
     const catalog = buildWorkspaceActionCatalog(tools, commands);
     const action = (tool: string) => catalog.actions.find((entry) => entry.id === `tool.${tool}`)!;
-    expect(catalog.tools.find((entry) => entry.tool === "edit_video")).toMatchObject({
-      actionId: "command.edit",
-      exposure: "workflow",
-    });
-    expect(catalog.actions.find((entry) => entry.id === "command.edit")?.target.mediaKinds).toEqual(["video", "final"]);
-    expect(toolSpendsMoney("edit_video", { op: "get" })).toBe(false);
-    expect(toolSpendsMoney("edit_video", { op: "render" })).toBe(false);
-    expect(toolSpendsMoney("edit_video", { op: "analyze" })).toBe(true);
     expect(action("video_graphics")).toMatchObject({
       confirmation: "none",
       confirmationRules: [

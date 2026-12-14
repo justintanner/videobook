@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (206)
+## MCP endpoints (205)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -68,7 +68,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `duplicate_asset` — Duplicate a media asset and place its notebook cell at an optional destination or directly below the source
 - `edit_asset_tag` — Add, remove or restore one tag on an asset. add makes a manual tag that survives re-analysis; removing an automatic tag records a dismissal so re-analysis cannot bring it back; restore clears that dismissal.
 - `edit_image_subjects` — Remove, semantically edit, or replace selected cached image subjects and user-drawn regions into a new connected notebook image
-- `edit_video` — Edit a video with a preset (Crash replay: cold open, replays, push-in and slow-motion crash; or a preset learned in this book): read the draft and presets, find the hook and best moment with AI analysis (paid), render the edit locally into a new copy for free, or learn a preset from a reference edit and its raw source locally. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.
 - `enqueue_notebook_run` — Revalidate and enqueue a persisted aggregate workbook plan
 - `enqueue_sequence_export` — Queue a confirmed canonical sequence export after revalidating its exact revision
 - `ensure_notebook_workflow_scaffold` — Ensure the seven-stage VIDEO→CONCAT workflow scaffold exists
@@ -217,7 +216,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (248; 97 dedicated command routes)
+## Slash actions (247; 96 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -279,7 +278,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/download` — Download an asset in the browser on a hosted page, or copy it to Downloads locally; MCP: `export_asset_file`
 - `/dub` (aliases: `/translate-video`) — Dub a video into up to 5 other languages with HeyGen Translate: each language becomes a new video beside the source, which stays unchanged. End with precision for better lip sync, or voice-only to leave the lips as they are; MCP: `dub_video`
 - `/duplicate` (aliases: `/export-to`) — Duplicate an asset into an optional notebook destination, or into another project with --project; MCP: `duplicate_asset`
-- `/edit` (aliases: `/auto-edit`, `/edit-cold-open`) — Edit a video with a preset: preview the cold open, replays, push-in and slow-motion crash (or a preset learned in this book) on the source, adjust any section, then render a new copy; UI: `open_edit`
 - `/edit-asset-tag` — Add, remove or restore one tag on an asset. add makes a manual tag that survives re-analysis; removing an automatic tag records a dismissal so re-analysis cannot bring it back; restore clears that dismissal.; MCP: `edit_asset_tag`
 - `/edit-image-subjects` — Remove, semantically edit, or replace selected cached image subjects and user-drawn regions into a new connected notebook image; MCP: `edit_image_subjects`
 - `/enqueue-notebook-run` — Revalidate and enqueue a persisted aggregate workbook plan; MCP: `enqueue_notebook_run`

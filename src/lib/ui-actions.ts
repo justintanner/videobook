@@ -20,7 +20,6 @@ type UiActionCallbacks = {
   settings_subs: (field: string, value: string) => void
   settings_audio: (field: string, value: string) => void
   settings_bg: (mode: string) => void
-  open_edit: (assetId: string) => void
   open_watermark: (assetId: string) => void
   open_post_composer: (assetId: string, text: string) => void
   open_notebook: (name?: string) => void
@@ -91,9 +90,6 @@ export function executeUiAction(
       break
     case 'settings_bg':
       (callback as UiActionCallbacks['settings_bg'])(args.mode ?? '')
-      break
-    case 'open_edit':
-      (callback as UiActionCallbacks['open_edit'])(args.asset_ref ?? raw)
       break
     case 'open_watermark':
       (callback as UiActionCallbacks['open_watermark'])(args.asset_ref ?? raw)
