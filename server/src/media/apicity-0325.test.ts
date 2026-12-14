@@ -25,8 +25,8 @@ const NANO_BANANA_3: Readonly<Record<string, { schema: ZodType; wire: "request" 
   "kie:nano-banana-3": { schema: NanoBanana3RequestSchema, wire: "request", size: ["input.resolution", "2K"], usd: 0.03 },
   "fal:google/nano-banana-3": { schema: FAL_ENDPOINT_REQUEST_SCHEMAS["google/nano-banana-3"] as ZodType, wire: "input", size: ["resolution", "2K"], usd: null },
   "fal:google/nano-banana-3/edit": { schema: FAL_ENDPOINT_REQUEST_SCHEMAS["google/nano-banana-3/edit"] as ZodType, wire: "input", size: ["resolution", "2K"], usd: null },
-  "wavespeed:google/nano-banana-3/text-to-image": { schema: WaveSpeedGoogleNanoBanana3TextToImageRequestSchema, wire: "request", size: ["resolution", "2k"], usd: 0.07 },
-  "wavespeed:google/nano-banana-3/edit": { schema: WaveSpeedGoogleNanoBanana3EditRequestSchema, wire: "request", size: ["resolution", "2k"], usd: 0.075 },
+  "wavespeed:google/nano-banana-3/text-to-image": { schema: WaveSpeedGoogleNanoBanana3TextToImageRequestSchema, wire: "request", size: ["resolution", "2k"], usd: 0.06 },
+  "wavespeed:google/nano-banana-3/edit": { schema: WaveSpeedGoogleNanoBanana3EditRequestSchema, wire: "request", size: ["resolution", "2k"], usd: 0.062 },
   "nunchux:gemini-nano-banana-3": { schema: NunchuxGoogleV2InteractionsRequestSchema, wire: "request", size: ["response_format.image_size", "2K"], usd: 0.0504 },
   "google:gemini-nano-banana-3": { schema: GoogleGenerateContentRequestSchema, wire: "request", size: ["generationConfig.imageConfig.imageSize", "8K"], usd: null },
 };
@@ -165,8 +165,8 @@ describe("apicity 0.32.5", () => {
     }
   });
 
-  it("reads the 2026-12-12 boards, ranks Nano Banana 3 on every provider and records the fal MAGI-2 gap", () => {
-    for (const type of ["t2i", "i2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-12");
+  it("reads the 2026-12-13 boards, ranks Nano Banana 3 on every provider and records the fal MAGI-2 gap", () => {
+    for (const type of ["t2i", "i2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-13");
     for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 5], ["i2i", 5]]);
     for (const id of ["fal:google/nano-banana-3", "wavespeed:google/nano-banana-3/text-to-image"]) expect(boards(id), id).toEqual([["t2i", 5]]);
     for (const id of ["fal:google/nano-banana-3/edit", "wavespeed:google/nano-banana-3/edit"]) expect(boards(id), id).toEqual([["i2i", 5]]);

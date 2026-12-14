@@ -1,4 +1,4 @@
-import type { GoogleGenerateContentRequest, GoogleGenerateContentResponse, GoogleThinkingConfig } from "@apicity/google";
+import type { GoogleGenerateContentRequest, GoogleGenerateContentResponse, GoogleThinkingConfig, GoogleThinkingLevel } from "@apicity/google";
 import type { KieResponsesResponse } from "@apicity/kie";
 import { requireApiKey } from "./api-key.js";
 import type { ChatModelOption, ChatReasoning, ChatRouteApi } from "./chat-models.js";
@@ -100,8 +100,15 @@ function googleText(route: ChatModelOption, response: GoogleGenerateContentRespo
   return text;
 }
 
+const GOOGLE_THINKING_LEVELS: Record<ChatReasoning, GoogleThinkingLevel> = {
+  medium: "MEDIUM",
+  high: "HIGH",
+  xhigh: "XHIGH",
+  adaptive: "HIGH",
+};
+
 function googleThinking(route: ChatModelOption): GoogleThinkingConfig {
-  return { thinkingLevel: route.reasoning.toUpperCase() } as unknown as GoogleThinkingConfig;
+  return { thinkingLevel: GOOGLE_THINKING_LEVELS[route.reasoning] };
 }
 
 function openAiEffort(reasoning: ChatReasoning): IntelligenceReasoningEffort {

@@ -100,6 +100,13 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.murekaAi.murekaV9.generateBgm": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
   "api.v3.murekaAi.murekaV9p5.generateSong": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
   "api.v3.murekaAi.murekaV9p5.promptToSong": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
+  "api.v3.elevenlabs.music": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.elevenlabs.musicV2": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.elevenlabs.scribeV2": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.google.gemini3p8Flash.textToSpeech": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.google.lyria3Pro.music": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.google.lyria3p5.music": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.murekaAi.murekaV9.generateSong": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
 };
 
 describe("WaveSpeed catalog", () => {

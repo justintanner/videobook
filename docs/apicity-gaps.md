@@ -2330,21 +2330,33 @@ routes bill per token. Usage rows record each route as `chat`; Anthropic and
 Kie chat calls are now billable paths, and Kie chat rows complete on the
 response instead of waiting for a task.
 
-Gaps, worked around:
+Gaps, worked around in 0.33.1, and where Api City 0.33.2 left them
+(section 71):
 
 - `@apicity/google` types `thinkingLevel` as `MINIMAL`, `LOW`, `MEDIUM` or
   `HIGH`. Gemini 4 Neon's `XHIGH` is sent through a cast, so the express
-  request is not checked against the zod schema for that field.
+  request is not checked against the zod schema for that field. Closed in
+  0.33.2 (`ac-e9n98q`): `GoogleThinkingLevel` includes `XHIGH`, and the cast is
+  gone.
 - The `@apicity/openai` Responses type allows `low`, `medium` and `high`
-  efforts only; no OpenAI route asks for `xhigh`.
+  efforts only; no OpenAI route asks for `xhigh`. 0.33.2 widens
+  `reasoning.effort` (`ac-r1mtqc`); the OpenAI routes still ask for `medium`.
 - `@apicity/cost` has no rate for `gpt-6.3-astra`, `claude-fable-5-2` or
   `gemini-4-neon`, so their usage rows record tokens with no price, and
-  `estimate_cost` keeps forecasting the chat step with `gpt-6-astra`.
+  `estimate_cost` keeps forecasting the chat step with `gpt-6-astra`. Closed in
+  0.33.2 (`ac-r1mtqc`, `ac-e9n98q`): all three usage rows carry a price, and
+  `estimate_cost` forecasts the chosen route where Api City can.
 - Kie serves `claude-opus-5-5` and `gpt-6-astra` (both priced), but Api City
   lists neither `claude-fable-5-2` nor `gpt-6.3-astra` nor `gemini-4-neon` on
-  Kie, so those have no Kie route.
+  Kie, so those have no Kie route. 0.33.2 adds Kie `gpt-6-3-astra` on
+  `codex/v1/responses` (`ac-3dl51i`), now the `kie:gpt-6-3-astra` route, and Kie
+  `gemini-4-neon` on two paths that fit no Astra route call (`ac-hdwswi`,
+  `ac-p4z5uy`); Kie still has no `claude-fable-5-2`.
 - `@apicity/anthropic` exposes no `output_config.effort`; Anthropic routes use
-  adaptive thinking alone.
+  adaptive thinking alone. 0.33.2 adds `output_config` to `v1.messages`
+  (`ac-u0yigu`) and to Kie `post.anthropic.v1.messages` (`ac-y6evl8`).
+  Videobook has no effort setting for Astra, so the Anthropic routes still send
+  adaptive thinking alone and leave the effort at the API default.
 
 ### Frontier boards
 
@@ -2383,3 +2395,87 @@ id, the catalog and its fallback), `server/src/chat-models.test.ts`,
 `tests/v2/command-composer-controls.test.ts`, the 0.18.1-0.33.0 media suites
 moved to the 2026-12-12 ranks, `tests/v2/generation-frontier.test.ts` and the
 regenerated command docs. No provider was called.
+
+## 71. Api City 0.33.2: Astra rates, Kie GPT-6.3 Astra and the 2026-12-13 boards (2026-12-14)
+
+Every `@apicity/*` floor is raised to `^0.33.2` in `package.json` and
+`server/package.json` (`vb-2muyf`); only the `@apicity/*` packages move in
+`package-lock.json`.
+
+### Astra
+
+- `kie:gpt-6-3-astra` is a new route: `@apicity/kie`
+  `post.codex.v1.responses` with model `gpt-6-3-astra` and
+  `reasoning.effort: "medium"`, on `KIE_API_KEY`. Kie answers with the dotted
+  `gpt-6.3-astra`; the usage row keeps the request id and is priced at Kie's
+  2.40 and 12.00 USD per million input and output tokens.
+- The usage rows of `openai:gpt-6.3-astra` (8 and 40 USD per million input and
+  output tokens), `anthropic:claude-fable-5-2` (8 and 40) and
+  `google:gemini-4-neon` (3 and 15 on the Vertex AI express host) now carry a
+  price.
+- The Gemini 4 Neon request sets `thinkingLevel: "XHIGH"` through the typed
+  `GoogleThinkingLevel`.
+- `estimate_cost` forecasts a `chat` call on the route its `model` names:
+  OpenAI routes through `v1.responses`, Anthropic routes through
+  `v1.messages`, and the Kimi Coding plan as free. Api City has no reviewed
+  billing record for the Kie chat endpoints and declines a chars/4 forecast for
+  Gemini 4 Neon, so the Kie and Google routes keep the `gpt-6-astra` forecast,
+  with a note that names the route.
+
+Gaps:
+
+- Kie serves `gemini-4-neon` only on the streamed
+  `gemini/v1/models/gemini-4-neon:streamGenerateContent` and on the OpenAI chat
+  completions path `gemini-4-neon-openai/v1/chat/completions`. Neither matches
+  a route call Videobook makes (Responses or Messages), so there is no Kie
+  Gemini 4 Neon route.
+- Kie has no `claude-fable-5-2`.
+- Both Anthropic paths accept `output_config.effort`, but Videobook has no
+  effort setting for Astra, so the Anthropic routes keep adaptive thinking
+  alone.
+
+### Frontier boards
+
+All six image and video boards are captured 2026-12-13. Seedance 2.5 rises to
+`i2v` #2 and `r2v` #3; MAGI-2 (WaveSpeed) returns to `t2v` #10 and drops to
+`i2v` #3 and `r2v` #4; Gemini Omni Flash 1.2 leaves `t2v` and `r2v` and keeps
+`v2v` #2; Seedance 2.5 Flash returns to `r2v` #10; Seedance 2.0 rises to `r2v`
+#7; Kling 4.0 reference-to-video rises to `r2v` #8; MiniMax H3 Max and H3 Max
+Turbo on fal rise to `t2v` #9 and `r2v` #6; HeyGen Video 1 rises to `r2v` #9;
+GPT Image 2.5 Flare's Elo moves from 1213 to 1212. No hidden flag changes. fal
+MAGI-2 text-to-video is back on `t2v`, so its `FRONTIER_CATALOG_GAPS` entry
+returns.
+
+### Moved estimates
+
+- WaveSpeed Nano Banana 3 (`ac-gy7avo`): text-to-image and edit cost 0.04,
+  0.06, 0.12 and 0.35 USD at 1k, 2k, 4k and 8k (were 0.05, 0.07, 0.14 and
+  0.40); an edit adds 0.002 USD per input image (was 0.005) and search adds
+  0.015 USD (was 0.014). The default 2k text-to-image quote moves from 0.07 to
+  0.06 USD and a one-image edit from 0.075 to 0.062 USD. The upscale, layer
+  and vector rates moved too; Videobook offers none of those endpoints.
+- Every other catalog entry and mode quotes the same price as with 0.33.1.
+- The `chat` forecast for `openai:gpt-6.3-astra` moves from 0 to its own rate
+  (above).
+
+### Not adopted
+
+- Vertex `gemini-4-argon` now bills at its standard 4 and 20 USD per million
+  tokens (`ac-5sbh2r`), and Carbon and Hydrogen are priced; Videobook calls
+  none of them.
+- Google `generateContent` AUDIO usage in `extractActual` (`ac-qpj9qd`): no
+  Videobook Google call asks for audio output.
+- The new audio endpoints: fal ElevenLabs Music v1 and v2, Google Lyria 3 Pro
+  and MiniMax Music 2.5+; WaveSpeed ElevenLabs Music v1 and v2, ElevenLabs
+  Scribe v2, Gemini 3.8 Flash TTS, Google Lyria 3 Pro and 3.5 and Mureka V9
+  songs (listed in `NOT_OFFERED` in `server/src/media/wavespeed.test.ts`);
+  Vertex Gemini 3.8 Flash TTS, `gemini-transcribe-1`, regional
+  `generateContent` and the Gemini 3.8 Live API; ElevenLabs `music_v2_5` and Eleven Realtime v1; OpenAI GPT-Live; Alibaba
+  `qwen-audio-3.0-realtime-plus`.
+
+Offline checks: `server/src/tools/chat-routes.test.ts` (the Kie GPT-6.3 Astra
+request, the new usage prices, and Gemini 4 Neon on the express host),
+`server/src/chat-models.test.ts`, `server/src/tools/estimate-cost.test.ts` (the
+route forecasts), the media suites moved to the 2026-12-13 ranks and the
+WaveSpeed Nano Banana 3 rates, `tests/v2/generation-frontier.test.ts` and the
+regenerated `docs/generation-models.md`. No provider was called.

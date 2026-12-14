@@ -23,6 +23,7 @@ export type ChatReasoning = "medium" | "high" | "xhigh" | "adaptive";
 const CHAT_MODEL_IDS = [
   "openai:gpt-6.3-astra",
   "openai:gpt-6-astra",
+  "kie:gpt-6-3-astra",
   "kie:gpt-6-astra",
   "anthropic:claude-opus-5-5",
   "anthropic:claude-fable-5-2",
@@ -86,6 +87,18 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     billing: "paid",
     credential: "OPENAI_API_KEY",
     api: "openai-responses",
+  },
+  {
+    id: "kie:gpt-6-3-astra",
+    provider: "kie",
+    providerLabel: CHAT_PROVIDER_LABELS.kie,
+    model: "gpt-6-3-astra",
+    label: "Astra 6.3",
+    description: "OpenAI's newest Astra through Kie, billed in Kie credits",
+    reasoning: "medium",
+    billing: "paid",
+    credential: "KIE_API_KEY",
+    api: "kie-codex-responses",
   },
   {
     id: "kie:gpt-6-astra",

@@ -20,6 +20,7 @@ describe("chat models", () => {
     expect(CHAT_MODEL_OPTIONS.map(({ id, provider, model, reasoning, billing, credential }) => [id, provider, model, reasoning, billing, credential])).toEqual([
       ["openai:gpt-6.3-astra", "openai", "gpt-6.3-astra", "medium", "paid", "OPENAI_API_KEY"],
       ["openai:gpt-6-astra", "openai", "gpt-6-astra", "medium", "paid", "OPENAI_API_KEY"],
+      ["kie:gpt-6-3-astra", "kie", "gpt-6-3-astra", "medium", "paid", "KIE_API_KEY"],
       ["kie:gpt-6-astra", "kie", "gpt-6-astra", "medium", "paid", "KIE_API_KEY"],
       ["anthropic:claude-opus-5-5", "anthropic", "claude-opus-5-5", "adaptive", "paid", "ANTHROPIC_API_KEY"],
       ["anthropic:claude-fable-5-2", "anthropic", "claude-fable-5-2", "adaptive", "paid", "ANTHROPIC_API_KEY"],

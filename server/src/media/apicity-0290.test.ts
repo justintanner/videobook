@@ -192,7 +192,7 @@ describe("MachGen 0.29.0 catalog", () => {
     expect(MachGenGenerateRequestSchema.safeParse(request).success).toBe(true);
     expect(request).toMatchObject({ task_type: "R2V", src_video_urls: [VIDEO], reference_video_operation: "edit" });
     expect((await estimate(id, { prompt: "a boat", options: { resolution: "720p", duration: 5 } })).usd).toBeCloseTo(5 * 0.069504, 9);
-    expect(boards(id)).toEqual([["t2v", 9], ["v2v", 2], ["r2v", 6]]);
+    expect(boards(id)).toEqual([["v2v", 2]]);
   });
 
   it("sizes Seedream 5.5 within MachGen's pixel range and prices the tier and each source", async () => {

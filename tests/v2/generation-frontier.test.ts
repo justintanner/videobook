@@ -29,18 +29,18 @@ describe('frontier model picker', () => {
     expect(initialGenerationSelection({ type: 'generate_image', model: flare.model }, actions)?.model).toBe(flare.model)
   })
 
-  it('ranks HeyGen video on the 2026-12-12 image and reference boards, leaves it off text-to-video and keeps Kling 4 only on the reference board it holds', () => {
+  it('ranks HeyGen video on the 2026-12-13 image and reference boards, leaves it off text-to-video and keeps Kling 4 only on the reference board it holds', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
-    for (const [type, suffix, rank] of [['i2v', 'image-to-video', 9], ['r2v', 'reference-to-video', 10]] as const) {
+    for (const [type, suffix, rank] of [['i2v', 'image-to-video', 9], ['r2v', 'reference-to-video', 9]] as const) {
       const groups = frontierPickerGroups(videoActions, type)
       expect(groups[0]!.rows.find(row => row.action.model === `fal:heygen/heygen-video/${suffix}`)?.ranking, type).toMatchObject({ type, rank })
     }
     expect(frontierPickerGroups(videoActions, 't2v')[1]!.rows.some(row => row.action.model === 'fal:heygen/heygen-video/text-to-video')).toBe(true)
     expect(frontierPickerGroups(videoActions, 't2v')[1]!.rows.some(row => row.action.model === 'fal:kling/v4/text-to-video')).toBe(true)
     expect(frontierPickerGroups(videoActions, 'r2v')[0]!.rows.find(row => row.action.model === 'fal:kling/v4/reference-to-video')?.ranking)
-      .toMatchObject({ type: 'r2v', rank: 9 })
+      .toMatchObject({ type: 'r2v', rank: 8 })
   })
 
   it('ranks Kie MiniMax H3 and Kling 4 keyframes on the image-to-video board and keeps the Grok 1.5 preview and the other apicity 0.18.1 Kie video models in the other group', () => {
@@ -116,7 +116,7 @@ describe('frontier model picker', () => {
     expect(html).toContain('optgroup label="Frontier models"')
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain('Unavailable · provider not configured')
-    expect(html).toContain('Elo 1213')
+    expect(html).toContain('Elo 1212')
     expect(html).toContain(`<option value="${kling.id}" selected="">#10 · Kling 4.0 Image · Elo 1177</option>`)
     expect(html).toContain('<select aria-label="Generation provider"><option value="alibaba">Alibaba</option><option value="kie" selected="">Kie</option></select>')
     expect(html).toContain(`value="${sunburst.id}" disabled=""`)

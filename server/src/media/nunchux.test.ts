@@ -310,13 +310,13 @@ describe("Nunchux catalog", () => {
     expect(boards("MiniMax-H3")).toEqual([["t2v", 5], ["i2v", 8], ["r2v", 2]]);
     expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 6]]);
     expect(boards("wan2.7-videoedit")).toEqual([["v2v", 8]]);
-    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 10]]);
+    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 10], ["r2v", 10]]);
     expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 5], ["i2v", 8]]);
     expect(boards("nunchux-minimax-h3-fast-ref2va")).toEqual([["r2v", 2]]);
     expect(boards("klingai/image-to-video/kling-4.0")).toEqual([["i2v", 7]]);
-    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 9]]);
+    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 8]]);
     expect(boards("klingai/image-to-video/kling-4.0-flash")).toEqual([["i2v", 7]]);
-    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 9]]);
+    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 8]]);
     expect(boards("klingai/text-to-video/kling-4.0")).toEqual([]);
     const preview = previewGeneration({ model: "nunchux:MiniMax-H3", prompt: "a boat", options: { aspect_ratio: "16:9" } });
     expect(preview.ok && preview.preview.providerPath).toBe("nunchux.v1.minimax.v2.videoGeneration(request)");

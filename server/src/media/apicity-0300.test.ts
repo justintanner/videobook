@@ -225,7 +225,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
     expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "4k" }] });
-    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["t2v", 9], ["v2v", 2], ["r2v", 6]]);
+    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["v2v", 2]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);

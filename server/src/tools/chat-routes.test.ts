@@ -78,7 +78,7 @@ describe("Astra provider and model routes", () => {
       res.writeHead(200, { "content-type": "application/json" });
       if (path.endsWith("/messages")) return res.end(JSON.stringify(messagesBody(body.model, mode)));
       if (path.endsWith(":generateContent")) return res.end(JSON.stringify(googleBody(mode)));
-      return res.end(JSON.stringify(responsesBody(body.model)));
+      return res.end(JSON.stringify(responsesBody(body.model === "gpt-6-3-astra" ? "gpt-6.3-astra" : body.model)));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -126,6 +126,7 @@ describe("Astra provider and model routes", () => {
   it.each([
     ["openai:gpt-6.3-astra", "/responses", { model: "gpt-6.3-astra", reasoning: { effort: "medium" }, text: { format: { type: "json_object" } }, max_output_tokens: 2048, store: false }],
     ["openai:gpt-6-astra", "/responses", { model: "gpt-6-astra", reasoning: { effort: "medium" } }],
+    ["kie:gpt-6-3-astra", "/codex/v1/responses", { model: "gpt-6-3-astra", reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
     ["kie:gpt-6-astra", "/codex/v1/responses", { model: "gpt-6-astra", reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
     ["anthropic:claude-opus-5-5", "/v1/messages", { model: "claude-opus-5-5", max_tokens: 16000, thinking: { type: "adaptive" }, messages: [{ role: "user" }] }],
     ["anthropic:claude-fable-5-2", "/v1/messages", { model: "claude-fable-5-2", thinking: { type: "adaptive" } }],
@@ -172,14 +173,38 @@ describe("Astra provider and model routes", () => {
     expect(usage.some((entry) => entry.provider === "kimicoding")).toBe(false);
   });
 
-  it("records the routes Api City has no rate for without a price", async () => {
-    for (const model of ["openai:gpt-6.3-astra", "anthropic:claude-fable-5-2", "google:gemini-4-neon"]) await chat(model);
+  it("prices GPT-6.3 Astra and Fable 5.2 usage at their Api City rates", async () => {
+    for (const model of ["openai:gpt-6.3-astra", "kie:gpt-6-3-astra", "anthropic:claude-fable-5-2"]) await chat(model);
     const usage = engine.usage.recent(20).map(({ provider, model, activity, status, costUsd }) => ({ provider, model, activity, status, costUsd }));
     expect(usage).toEqual(expect.arrayContaining([
-      { provider: "openai", model: "gpt-6.3-astra", activity: "chat", status: "completed", costUsd: null },
-      { provider: "anthropic", model: "claude-fable-5-2", activity: "chat", status: "completed", costUsd: null },
-      { provider: "google", model: "gemini-4-neon", activity: "chat", status: "completed", costUsd: null },
+      { provider: "openai", model: "gpt-6.3-astra", activity: "chat", status: "completed", costUsd: expect.closeTo(1000 * 8 / 1e6 + 200 * 40 / 1e6, 9) },
+      { provider: "kie", model: "gpt-6-3-astra", activity: "chat", status: "completed", costUsd: expect.closeTo(1000 * 2.4 / 1e6 + 200 * 12 / 1e6, 9) },
+      { provider: "anthropic", model: "claude-fable-5-2", activity: "chat", status: "completed", costUsd: expect.closeTo(1000 * 8 / 1e6 + 200 * 40 / 1e6, 9) },
     ]));
+  });
+
+  it("prices Gemini 4 Neon usage on the Vertex AI express host", async () => {
+    const restoreGoogle = configureProviderEndpoints({ openaiBaseURL: baseURL });
+    const realFetch = globalThis.fetch;
+    const sent: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname !== "aiplatform.googleapis.com") return realFetch(input, init);
+      sent.push(url.pathname);
+      return Response.json(googleBody("ok"));
+    }) as typeof fetch;
+    try {
+      const result = await chat("google:gemini-4-neon");
+      expect(result.isError, result.text).toBe(false);
+    } finally {
+      globalThis.fetch = realFetch;
+      restoreGoogle();
+    }
+    expect(sent).toEqual(["/v1/publishers/google/models/gemini-4-neon:generateContent"]);
+    expect(engine.usage.recent(20).find((entry) => entry.provider === "google")).toMatchObject({
+      model: "gemini-4-neon", activity: "chat", status: "completed", inputTokens: 1000, outputTokens: 200,
+      costUsd: expect.closeTo(1000 * 3 / 1e6 + 200 * 15 / 1e6, 9),
+    });
   });
 
   it.each(["anthropic:claude-opus-5-5", "google:gemini-4-neon"])("returns a %s refusal without a second attempt", async (model) => {
@@ -212,6 +237,7 @@ describe("Astra provider and model routes", () => {
     expect(catalog.models.map(({ id, billing, available }) => [id, billing, available])).toEqual([
       ["openai:gpt-6.3-astra", "paid", true],
       ["openai:gpt-6-astra", "paid", true],
+      ["kie:gpt-6-3-astra", "paid", true],
       ["kie:gpt-6-astra", "paid", true],
       ["anthropic:claude-opus-5-5", "paid", true],
       ["anthropic:claude-fable-5-2", "paid", true],

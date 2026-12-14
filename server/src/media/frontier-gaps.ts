@@ -16,6 +16,7 @@ export const FRONTIER_CATALOG_GAPS: Readonly<Record<string, string>> = {
   "fal:sandAi.magi2.imageToVideo": "Not adopted in Api City 0.32.5 (MAGI-2 image-to-video is catalogued on WaveSpeed).",
   "googleflow:omni-flash-1.2": "Google Flow (useapi.net) is not a catalog provider.",
   "googleflow:nano-banana-3": "Google Flow (useapi.net) is not a catalog provider.",
+  "fal:sandAi.magi2.textToVideo": "Not adopted in Api City 0.33.0 (MAGI-2 text-to-video is catalogued on WaveSpeed).",
   "fal:sandAi.magi2.referenceToVideo": "Not adopted in Api City 0.33.0 (MAGI-2 reference-to-video is catalogued on WaveSpeed).",
   "agnes:agnes-video-3.0-preview": "Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it.",
 };

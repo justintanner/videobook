@@ -25,6 +25,7 @@ Astra is the model that routes every composer request (the `chat` tool). Setting
 |-------|------------------|----------|---------|
 | `openai:gpt-6.3-astra` | OpenAI Responses, `OPENAI_API_KEY` | medium | Paid |
 | `openai:gpt-6-astra` (default) | OpenAI Responses, `OPENAI_API_KEY` | medium | Paid |
+| `kie:gpt-6-3-astra` | Kie `codex/v1/responses`, `KIE_API_KEY` | medium | Paid (Kie credits) |
 | `kie:gpt-6-astra` | Kie `codex/v1/responses`, `KIE_API_KEY` | medium | Paid (Kie credits) |
 | `anthropic:claude-opus-5-5` | Anthropic Messages, `ANTHROPIC_API_KEY` | adaptive | Paid |
 | `anthropic:claude-fable-5-2` | Anthropic Messages, `ANTHROPIC_API_KEY` | adaptive | Paid |
@@ -32,7 +33,7 @@ Astra is the model that routes every composer request (the `chat` tool). Setting
 | `google:gemini-4-neon` | Vertex AI express `generateContent`, `GOOGLE_API_KEY` | XHIGH | Paid |
 | `kimicoding:k3` | Kimi Coding `coding/v1/messages`, `KIMI_CODING_API_KEY` | high (provider default) | Usage plan |
 
-When the default route's key is missing, the first route whose key is set becomes the default. The legacy `model: "gpt-6-astra"` still selects `openai:gpt-6-astra`. In Settings, every AI provider key also carries its billing: Kimi Coding and Flow2API are usage plans, the rest are paid. GPT-6.3 Astra, Fable 5.2 and Gemini 4 Neon have no `@apicity/cost` rates yet, so their usage rows record tokens without a price (see section 70 of [apicity-gaps.md](apicity-gaps.md)).
+When the default route's key is missing, the first route whose key is set becomes the default. The legacy `model: "gpt-6-astra"` still selects `openai:gpt-6-astra`. In Settings, every AI provider key also carries its billing: Kimi Coding and Flow2API are usage plans, the rest are paid. Every paid route's usage row carries its `@apicity/cost` token price. `estimate_cost` forecasts a `chat` call on the route named by its `model`: OpenAI and Anthropic routes at their own rates, Kimi Coding as free, and the Kie and Google routes, which Api City cannot forecast, at the `gpt-6-astra` rate (see sections 70 and 71 of [apicity-gaps.md](apicity-gaps.md)).
 
 ## Media binaries
 
