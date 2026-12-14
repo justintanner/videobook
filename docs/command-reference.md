@@ -8,12 +8,11 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (205)
+## MCP endpoints (204)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
-- `analyze_jokes` — Find and classify the jokes in a clip from its ElevenLabs transcript (verbatim text, start and end times, why each works) in a background job. Run transcribe first when there is no transcript. Returns status cached with the earlier jokes when the current transcript was already analysed; pass force to analyse again.
 - `analyze_video` — Analyze a video with vision and its transcript in a background job: summary, scenes, tags, subjects, and burned-in subtitles or watermarks. The analysis appears on the asset when the job finishes. Returns status cached when the current video and transcript were already analysed; a repeated or concurrent request joins the running job.
 - `animate_keywords` — Turn transcript-timed keyword titles on or off for a video's renders, placed by vision away from faces, subtitles and on-screen text. Pass keywords for exact transcript words, or omit them for automatic picks.
 - `apply_builtin_sfx` — Mix local, free sound effects into a video: zoom_in, zoom_out, whoosh, swish, pop, click, ding, impact, riser, glitch, shutdown, error, boing, cartoon_laugh, fart, clown_horn, slide_whistle, sparkle, bonk, cinematic_whoosh, boom, record_scratch, sad_trombone, rimshot, wtf, bruh, gasp, airhorn, bleep, cartoon_footsteps, slip, camera_shutter, cash_register. For other sounds, use apply_sfx to generate them.
@@ -216,14 +215,13 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (247; 96 dedicated command routes)
+## Slash actions (246; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
 - `/add-sequence-track` — Append a canonical video, audio, or caption track; MCP: `add_sequence_track`
 - `/analyze-editing-moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.; MCP: `analyze_editing_moments`
 - `/analyze-image-subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits; MCP: `analyze_image_subjects`
-- `/analyze-jokes` — Identify the jokes in a clip's transcript, classified by type; MCP: `analyze_jokes`
 - `/analyze-video` — Analyze a video with vision and its transcript in a background job: summary, scenes, tags, subjects, and burned-in subtitles or watermarks. The analysis appears on the asset when the job finishes. Returns status cached when the current video and transcript were already analysed; a repeated or concurrent request joins the running job.; MCP: `analyze_video`
 - `/apply-builtin-sfx` — Mix local, free sound effects into a video: zoom_in, zoom_out, whoosh, swish, pop, click, ding, impact, riser, glitch, shutdown, error, boing, cartoon_laugh, fart, clown_horn, slide_whistle, sparkle, bonk, cinematic_whoosh, boom, record_scratch, sad_trombone, rimshot, wtf, bruh, gasp, airhorn, bleep, cartoon_footsteps, slip, camera_shutter, cash_register. For other sounds, use apply_sfx to generate them.; MCP: `apply_builtin_sfx`
 - `/apply-graphics-template` — Apply a saved or built-in look to selected videos. Replaces layers while keeping typed text by slot and each video's frame. Render creates a new video cell for each successful video.; MCP: `video_graphics`

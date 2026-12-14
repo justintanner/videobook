@@ -29,7 +29,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   Video: [
     "trim_video", "split_video",
     "pad_video", "animate_keywords", "caption_video", "video_graphics",
-    "detect_scenes", "suggest_cuts", "analyze_jokes",
+    "detect_scenes", "suggest_cuts",
     "change_video_speed", "zoom_video", "remove_video_graphics", "reverse_video", "inject_first_frame",
     "extract_frame",
     "extract_notebook_frame", "splice_video", "preview_splice", "smooth_scene_concat",

@@ -61,7 +61,6 @@ import { registerOsgPlacementJob } from "./osg-placement.js";
 import { registerBurnWatermarkJob } from "./burn-watermark.js";
 import { registerSuggestCutsJob } from "./suggest-cuts.js";
 import { registerSuggestSfxJob } from "./suggest-sfx.js";
-import { registerAnalyzeJokesJob } from "./analyze-jokes.js";
 import { registerDetectScenesJob } from "./detect-scenes.js";
 import { registerDescribeImageJob } from "./describe-image.js";
 
@@ -148,7 +147,6 @@ export function registerAllJobHandlers(
   registerBurnWatermarkJob(engine);
   registerSuggestCutsJob(engine);
   registerSuggestSfxJob(engine);
-  registerAnalyzeJokesJob(engine);
   registerDetectScenesJob(engine);
   registerDescribeImageJob(engine);
 

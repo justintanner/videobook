@@ -8,7 +8,7 @@ import type { SidecarAnalysisSpec, SidecarInput } from "../analysis-sidecars.js"
 import { recordSidecarAnalysis } from "../analysis-sidecars.js";
 import { createEngineForTest } from "../engine.js";
 import { pauseBookQueueForTests, queue, resumeBookQueueForTests, waitForBookJob, waitForBookQueuesIdleForTests } from "../queue.js";
-import { JOKES, jokesRecord, SUGGESTED_CUTS, SUGGESTED_SFX, suggestionRecord } from "../suggestion-components.js";
+import { SUGGESTED_CUTS, SUGGESTED_SFX, suggestionRecord } from "../suggestion-components.js";
 import { createTestClient } from "../test-client.js";
 import { testBudget } from "../test-budget.js";
 
@@ -20,7 +20,6 @@ interface ToolStatus {
   summary?: string;
   trims?: unknown[];
   sfx?: unknown[];
-  jokes?: unknown[];
 }
 
 const TRANSCRIPT = {
@@ -33,7 +32,7 @@ const TRANSCRIPT = {
   ],
 };
 
-describe("suggestion and joke components", () => {
+describe("suggestion components", () => {
   let client: Client;
   let engine: Engine;
   let bookId: string;
@@ -134,16 +133,4 @@ describe("suggestion and joke components", () => {
     expect(await call("suggest_sfx", { asset_id: assetId })).toMatchObject({ status: "cached", summary: "One whoosh." });
   });
 
-  it("keys jokes by the timed transcript and finishes automatic repeats without the provider", async () => {
-    const assetId = await video("jokes source");
-    await stored(JOKES, await jokesRecord(engine, assetId), { jokes: [{ text: "Why did the chicken" }], summary: "One joke." });
-
-    expect(await call("analyze_jokes", { asset_id: assetId })).toMatchObject({ status: "cached", jokes: [{ text: "Why did the chicken" }] });
-    const job = await queue.enqueue(`analyze-jokes-${assetId}-repeat`, { type: "analyze_jokes", assetId, assetDir: "", bookId });
-    await waitForBookJob(bookId, job.id, testBudget(20_000)).catch(() => undefined);
-    expect(engine.jobs.queue.get(job.id)).toMatchObject({ state: "done", result: { success: true, cached: true } });
-
-    await write(assetId, "elevenlabs.json", JSON.stringify({ ...TRANSCRIPT, text: "A different take" }));
-    expect(await paused(() => call("analyze_jokes", { asset_id: assetId }))).toMatchObject({ status: "queued" });
-  });
 });

@@ -11,8 +11,6 @@ export const SUGGESTED_CUTS: SidecarAnalysisSpec = { component: "suggested-cuts"
 
 export const SUGGESTED_SFX: SidecarAnalysisSpec = { component: "suggested-sfx", version: 1, jobType: "suggest_sfx", sidecar: ".suggest-sfx.json" };
 
-export const JOKES: SidecarAnalysisSpec = { component: "jokes", version: 1, jobType: "analyze_jokes", sidecar: ".analyze-jokes.json" };
-
 export async function suggestionRecord(
   engine: Engine,
   spec: SidecarAnalysisSpec,
@@ -32,18 +30,6 @@ export async function suggestionRecord(
       options: { ...options, model: INTELLIGENCE_MODEL },
     }),
     sourceHash: video.objectHash,
-  };
-}
-
-export async function jokesRecord(engine: Engine, artifactId: string): Promise<SidecarInput> {
-  const manifest = await engine.files.manifest(artifactId);
-  if (!manifest.ok) throw new Error(manifest.error.message);
-  const transcript = manifest.value.files.find((file) => file.name === TIMED_TRANSCRIPT_FILE);
-  if (!transcript) throw new Error(`No ElevenLabs transcript found for ${artifactId} — run /transcribe @${artifactId} first.`);
-  return {
-    artifactId,
-    key: analysisComponentKey(JOKES, { sourceHash: transcript.objectHash, options: { model: INTELLIGENCE_MODEL } }),
-    sourceHash: transcript.objectHash,
   };
 }
 

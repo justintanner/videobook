@@ -124,7 +124,6 @@ describe("enqueue status (no red-flash window)", () => {
   it.each([
     "suggest_cuts",
     "suggest_sfx",
-    "analyze_jokes",
     "detect_scenes",
   ])("%s: status is 'analyzing' immediately after enqueue", async (type) => {
     const asset = await fs.artifacts.create("vid", `an-${type}`);

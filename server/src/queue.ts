@@ -386,7 +386,6 @@ function jobTypeToAssetWorkKind(
     case "analyze_alive_captions":
     case "suggest_cuts":
     case "suggest_sfx":
-    case "analyze_jokes":
     case "detect_scenes":
       return { kind: "analyze" };
     case "transcribe":

@@ -248,20 +248,6 @@ const CANONICAL_COMMANDS: Command[] = [
     aliases: ["/recover", "/clear-failed"],
   },
   {
-    command: "/analyze-jokes",
-    description: "Identify the jokes in a clip's transcript, classified by type",
-    example: "/analyze-jokes @a1",
-    category: "context_menu",
-    icon: "Laugh",
-    size: "default",
-    variant: "default",
-    chevron: "right",
-    params: [
-      { name: "asset_id", type: "string", required: true, description: "Video asset with an ElevenLabs transcript to analyze" },
-    ],
-    mcpTool: { tool: "analyze_jokes", autoInject: ["book_id"] },
-  },
-  {
     command: "/sfx",
     description: "Sound effects: add a free built-in sound (/sfx @a1 2.5 zoom-in), generate a custom sound with a type and description (/sfx @a1 2.5 whoosh fast transition), or suggest placements (/sfx @a1)",
     example: "/sfx @a1 2.5 zoom-in",

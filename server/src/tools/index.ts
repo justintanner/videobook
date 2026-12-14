@@ -108,7 +108,6 @@ import { imageSubjectDefs } from "./image-subjects.js";
 import { detectScenesDef } from "./detect-scenes.js";
 import { suggestCutsDef } from "./suggest-cuts.js";
 import { suggestSfxDef } from "./suggest-sfx.js";
-import { analyzeJokesDef } from "./analyze-jokes.js";
 import { applyBuiltinSfxDef } from "./apply-builtin-sfx.js";
 import { applySfxDef } from "./apply-sfx.js";
 
@@ -143,7 +142,6 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     detectScenesDef(engine),
     suggestCutsDef(engine),
     suggestSfxDef(engine),
-    analyzeJokesDef(engine),
     applySfxDef(engine),
     applyBuiltinSfxDef(engine),
     changeVideoSpeedDef(engine),

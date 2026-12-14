@@ -194,7 +194,6 @@ export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
   { tool: "video_graphics", exposure: "ui", command: "/overlay", purpose: "Read, save, render and suggest text for a video's on-screen graphics layers" },
   { tool: "detect_scenes", exposure: "direct", command: "/detect-scenes", purpose: "Detect visual scene boundaries" },
   { tool: "suggest_cuts", exposure: "direct", command: "/suggest-cuts", purpose: "Suggest removable video ranges" },
-  { tool: "analyze_jokes", exposure: "direct", command: "/analyze-jokes", purpose: "Analyze edit points around jokes" },
   { tool: "suggest_sfx", exposure: "direct", command: "/sfx", purpose: "Suggest sound-effect placements" },
   { tool: "apply_builtin_sfx", exposure: "internal", purpose: "Mix local built-in sound effects" },
   { tool: "apply_sfx", exposure: "internal", purpose: "Generate and mix sound effects" },

@@ -3,7 +3,7 @@
  * tagging, and the notebook run entry points that dispatch paid cells.
  */
 export const BILLABLE_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "analyze_video", "analyze_jokes", "suggest_cuts", "suggest_sfx", "apply_sfx",
+  "analyze_video", "suggest_cuts", "suggest_sfx", "apply_sfx",
   "transcribe", "translate_subtitles", "isolate_vocals", "clean_video_audio",
   "make_cover_song", "extend_audio_asset", "rewrite_prompt", "rewrite_script",
   "describe_image", "analyze_image_subjects", "edit_image_subjects", "rename_all",

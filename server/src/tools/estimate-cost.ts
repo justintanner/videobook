@@ -31,7 +31,7 @@ import {
 import { resolveVideoAssetReference } from "./video-source-reference.js";
 
 const GENERATION_TOOLS = new Set(["generate_image", "generate_video", "generate_audio"]);
-const ANALYSIS_TOOLS = new Set(["analyze_video", "analyze_jokes", "describe_image", "suggest_cuts", "tag_assets", OPENAI_ANALYSIS_TOOL]);
+const ANALYSIS_TOOLS = new Set(["analyze_video", "describe_image", "suggest_cuts", "tag_assets", OPENAI_ANALYSIS_TOOL]);
 
 const callItem = z.object({
   tool_name: z.string().describe("Tool whose cost to estimate: generate_image, generate_video, generate_audio, dub_video, edit_image_subjects, rewrite_prompt, chat or analysis"),
