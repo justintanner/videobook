@@ -10,7 +10,7 @@ import { scopedBookEngine, withBookContext } from '../../server/src/book-context
 import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { registerExtractNotebookAudioJob } from '../../server/src/jobs/extract-notebook-audio.js'
 import { registerRunNotebookJob } from '../../server/src/jobs/run-notebook.js'
-import { extractNotebookAudioDef } from '../../server/src/tools/extract-notebook-audio.js'
+import { extractAudioDef } from '../../server/src/tools/extract-audio.js'
 import {
   queue,
   setEngineRoot,
@@ -88,7 +88,7 @@ describe('notebook audio commands', () => {
     const defs = new Map(
       [
         ...videobookDomainDefs(scopedBookEngine, books),
-        extractNotebookAudioDef(engine),
+        extractAudioDef(engine),
       ].map((def) => [def.name, def]),
     )
     const calledTools: string[] = []
@@ -174,7 +174,7 @@ describe('notebook audio commands', () => {
       actionAddress: '@a3',
       outputCellId: firstRun.actionCellId,
     })
-    expect(calledTools.at(-1)).toBe('extract_notebook_audio')
+    expect(calledTools.at(-1)).toBe('extract_audio')
     await waitForJob(firstRun.jobId)
 
     const completed = readNotebook(notebookId)

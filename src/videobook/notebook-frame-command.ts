@@ -70,14 +70,13 @@ export async function enqueueNotebookFrameCommand(input: {
     input.document,
     input.command.sourceReference,
   )
-  const accepted = recordValue(await input.callTool('extract_notebook_frame', {
+  const accepted = recordValue(await input.callTool('extract_frame', {
     book_id: input.bookId,
     notebook_id: input.document.id,
-    source_cell_id: source.id,
-    frame_mode: input.command.frameMode,
-    ...(timestampSeconds === null
-      ? {}
-      : { timestamp_seconds: timestampSeconds }),
+    cell_id: source.id,
+    ...(input.command.frameMode === 'time'
+      ? { timestamp: timestampSeconds }
+      : { frame: input.command.frameMode }),
     ...(input.expectedRevision
       ? { expected_revision: input.expectedRevision }
       : {}),

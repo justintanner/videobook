@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { queue } from "../queue.js";
 import { findVideoFile } from "videobook-engine";
 import { probeVideo, type ProbeResult } from "../ffmpeg.js";
-import type { ToolDef } from "./tool-def.js";
+import type { ToolDef, ToolResult } from "./tool-def.js";
+import { toolError } from "./_shared.js";
+import { extractNotebookFrame, resolveExtractionTarget } from "../notebook-extraction.js";
 
 async function extractFrame(
   videoAssetId: string,
@@ -101,31 +103,54 @@ async function extractFrame(
   };
 }
 
+type ExtractFrameArgs = {
+  asset_id?: string;
+  book_id: string;
+  notebook_id?: string;
+  cell_id?: string;
+  frame?: "first" | "last";
+  timestamp?: number;
+  label?: string;
+  expected_revision?: string;
+};
+
+function extractCellFrame(engine: Engine, args: ExtractFrameArgs, notebookId: string, cellId: string): Promise<ToolResult> {
+  return extractNotebookFrame(engine, {
+    bookId: args.book_id,
+    notebookId,
+    cellId,
+    frameMode: args.frame ?? "time",
+    ...(args.frame ? {} : { timestampSeconds: args.timestamp }),
+    ...(args.label === undefined ? {} : { label: args.label }),
+    ...(args.expected_revision === undefined ? {} : { expectedRevision: args.expected_revision }),
+  });
+}
+
 export function extractFrameDef(engine: Engine): ToolDef {
   return {
     name: "extract_frame",
-    description: "Save one video frame as a new image asset (JPEG): the first frame, the last frame, or the frame at timestamp seconds.",
+    description: "Save one video frame as a JPEG image: the first frame, the last frame, or the frame at timestamp seconds. Pass asset_id for a new image asset, or notebook_id with cell_id for a new image cell wired to that video cell.",
     schema: {
       book_id: z.string().describe("Book UUID"),
-      asset_id: z.string().describe("Video artifact id"),
+      asset_id: z.string().optional().describe("Video artifact id; omit when passing cell_id"),
+      notebook_id: z.string().uuid().optional().describe("Notebook holding cell_id"),
+      cell_id: z.string().uuid().optional().describe("Video-producing notebook cell to extract from, instead of asset_id"),
       frame: z.enum(["first", "last"]).optional().describe("Take the first or last frame instead of the frame at timestamp"),
       timestamp: z.number().min(0).optional().describe("Seconds into the video; required unless frame is set"),
+      label: z.string().optional().describe("Label for the new image cell; cell_id only"),
+      expected_revision: z.string().min(1).optional()
+        .describe("Reject the extraction when the notebook has moved past this revision; cell_id only"),
     },
-    handler: async (args) => {
-      const { asset_id, book_id, frame, timestamp } = args as {
-        asset_id: string;
-        book_id: string;
-        frame?: "first" | "last";
-        timestamp?: number;
-      };
-      if (frame) return extractFrame(asset_id, book_id, frame, engine);
-      if (typeof timestamp !== "number") {
-        return {
-          isError: true,
-          content: [{ type: "text", text: "timestamp is required unless frame is first or last" }],
-        };
+    handler: async (rawArgs) => {
+      const args = rawArgs as ExtractFrameArgs;
+      const target = resolveExtractionTarget(args);
+      if (typeof target === "string") return toolError(target);
+      if (!args.frame && typeof args.timestamp !== "number") {
+        return toolError("timestamp is required unless frame is first or last");
       }
-      return extractFrame(asset_id, book_id, "custom", engine, timestamp);
+      if (target.kind === "cell") return extractCellFrame(engine, args, target.notebookId, target.cellId);
+      if (args.frame) return extractFrame(target.assetId, args.book_id, args.frame, engine);
+      return extractFrame(target.assetId, args.book_id, "custom", engine, args.timestamp);
     },
   };
 }

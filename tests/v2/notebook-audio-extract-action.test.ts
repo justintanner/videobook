@@ -77,19 +77,17 @@ describe("extract_audio action", () => {
     });
     expect(written.ok).toBe(true);
 
-    for (const name of ["extract_audio", "extract_notebook_audio"]) {
-      expect(discoverVoiceActions(engine, name.replaceAll("_", " "))).toContainEqual(
-        expect.objectContaining({ name, requiresReview: false }),
-      );
-    }
+    expect(discoverVoiceActions(engine, "extract audio")).toContainEqual(
+      expect.objectContaining({ name: "extract_audio", requiresReview: false }),
+    );
     const context = { bookId, engine };
     const routed = await withBookContext(context, () => prepareVoiceChatAction(context.engine, {
       book_id: context.bookId,
       notebook_id: notebook.value.id,
       prompt: "Extract audio from @a1 starting at 0.2 seconds for 0.8 seconds",
     }, {
-      tool: "extract_notebook_audio",
-      params: { source_cell_id: source.id, start_seconds: 0.2, duration_seconds: 0.8 },
+      tool: "extract_audio",
+      params: { notebook_id: notebook.value.id, cell_id: source.id, range: { start_s: 0.2, duration_s: 0.8 } },
       message: "Extracting audio.",
     }));
     const plan = chatActionPlanSchema.parse(resultJson(routed));

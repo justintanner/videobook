@@ -3765,12 +3765,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     session: MediaFullscreenSession,
     timestampSeconds: number,
   ): Promise<string> => {
-    const accepted = recordValue(await call('extract_notebook_frame', {
+    const accepted = recordValue(await call('extract_frame', {
       book_id: session.bookId,
       notebook_id: session.notebookId,
-      source_cell_id: session.cellId,
-      frame_mode: 'time',
-      timestamp_seconds: Math.round(timestampSeconds * 1_000) / 1_000,
+      cell_id: session.cellId,
+      timestamp: Math.round(timestampSeconds * 1_000) / 1_000,
     }))
     const cellId = asString(accepted?.cell_id)
     const addressTag = asString(accepted?.address)
@@ -7165,6 +7164,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         commandMentionAssets,
       ))[0] ?? null
     }
+    const routedExtractionSource = (): string | null => {
+      const cellId = asString(plan.params.cell_id)
+      const cell = cellId ? notebook?.cells.find((candidate) => candidate.id === cellId) : undefined
+      return cell ? normalizeNotebookReference(notebookGridTag(cell.slot)) : routedAssetReference(plan.params.asset_id)
+    }
     if (plan.tool === 'post' && ['icloud', 'download', 'draft'].includes(String(plan.params.to))) {
       const reference = asString(plan.params.post_cell_id) ?? asString(plan.params.source_cell_id) ?? asString(plan.params.asset_id) ?? undefined
       return openSourceDeliveryReview(reference, plan.params.to === 'download' ? 'download' : 'icloud', chat, asString(plan.params.text) ?? undefined)
@@ -7201,14 +7205,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       })
     }
     if (plan.tool === 'extract_audio') {
-      const sourceReference = routedAssetReference(plan.params.asset_id)
+      const sourceReference = routedExtractionSource()
       if (!sourceReference) {
         return { ok: false, message: 'The chat model did not select a video source.' }
       }
       return await runNotebookAudioCommandNow({ sourceReference }, isCurrent, chat)
     }
     if (plan.tool === 'extract_frame' && (plan.params.frame === 'first' || plan.params.frame === 'last')) {
-      const sourceReference = routedAssetReference(plan.params.asset_id)
+      const sourceReference = routedExtractionSource()
       if (!sourceReference) {
         return { ok: false, message: 'The chat model did not select a video source.' }
       }
@@ -7222,7 +7226,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       return await previewNotebookFrameCommand(command, isCurrent, chat)
     }
     if (plan.tool === 'extract_frame') {
-      const sourceReference = routedAssetReference(plan.params.asset_id)
+      const sourceReference = routedExtractionSource()
       const timestampSeconds = asNumber(plan.params.timestamp)
       if (!sourceReference || timestampSeconds === null || timestampSeconds < 0) {
         return {

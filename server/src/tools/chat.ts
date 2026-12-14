@@ -501,7 +501,7 @@ function autoApplyReason(tool: string, chainPausesPerStep = false): string {
     ? "Downloads start immediately and keep the whole source clip"
     : tool === "duplicate_asset"
     ? "Duplication is reversible and only adds a copied asset and cell"
-    : tool === "extract_audio" || tool === "extract_notebook_audio"
+    : tool === "extract_audio"
     ? "Audio extraction is free, local, and only adds derived media"
     : tool === "chain"
     ? chainPausesPerStep

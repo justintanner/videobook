@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (196)
+## MCP endpoints (194)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
@@ -73,10 +73,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `export_asset_to_project` — Export an asset from one project to a different project
 - `export_transcript_srt` — Render an asset's word-timed ElevenLabs transcript as SubRip (.srt) and save it to the user's Downloads folder. Errors when the asset has no elevenlabs.json timings.
 - `extend_audio_asset` — Extend an audio asset to a total duration with a matching ElevenLabs continuation that keeps the source at the start, as a new audio asset.
-- `extract_audio` — Extract a video's audio as MP3 into a new audio asset, or as a file inside an existing asset with destination. range limits it to a time window.
-- `extract_frame` — Save one video frame as a new image asset (JPEG): the first frame, the last frame, or the frame at timestamp seconds.
-- `extract_notebook_audio` — Extract audio from a video cell into a new audio cell wired to its source, recording the source cell and optional time range
-- `extract_notebook_frame` — Extract a frame from a video cell into a new image cell wired to its source, recording the source cell and timestamp
+- `extract_audio` — Extract a video's audio as MP3 into a new audio asset, or as a file inside an existing asset with destination. Pass notebook_id with cell_id instead of asset_id to extract from a video cell into a new audio cell wired to it. range limits it to a time window.
+- `extract_frame` — Save one video frame as a JPEG image: the first frame, the last frame, or the frame at timestamp seconds. Pass asset_id for a new image asset, or notebook_id with cell_id for a new image cell wired to that video cell.
 - `generate_audio` — Generate audio (speech, dialogue, music, sound effects) with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.
 - `generate_image` — Generate an image with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.
 - `generate_video` — Generate a video with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.
@@ -207,7 +205,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (238; 95 dedicated command routes)
+## Slash actions (236; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -282,8 +280,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/extract-first-frame` — Extract first frame from video as image asset; MCP: `extract_frame`
 - `/extract-frame` — Extract a frame at a specific timestamp from a video as an image asset; MCP: `extract_frame`
 - `/extract-last-frame` — Extract last frame from video as image asset; MCP: `extract_frame`
-- `/extract-notebook-audio` — Extract audio from a video cell into a new audio cell wired to its source, recording the source cell and optional time range; MCP: `extract_notebook_audio`
-- `/extract-notebook-frame` — Extract a frame from a video cell into a new image cell wired to its source, recording the source cell and timestamp; MCP: `extract_notebook_frame`
 - `/files` — Focus file by position; UI: `viewer_focus_file`
 - `/folder` — Show asset folder; MCP: `export_asset_file`
 - `/generate-audio` — Generate audio (speech, dialogue, music, sound effects) with any catalog model. Pick a model id from list_generation_models; options are validated against that model's apicity schema and omitted options use apicity defaults.; MCP: `generate_audio`

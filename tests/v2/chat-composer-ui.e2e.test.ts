@@ -852,10 +852,9 @@ describe('chat composer browser flow', () => {
       })
       const frameIds: string[] = []
       for (const [seconds, column] of [3, 4].entries()) {
-        const result = await call<{ cell_id: string }>('extract_notebook_frame', {
-          source_cell_id: outputId,
-          frame_mode: 'time',
-          timestamp_seconds: seconds,
+        const result = await call<{ cell_id: string }>('extract_frame', {
+          cell_id: outputId,
+          timestamp: seconds,
         })
         created.push(result.cell_id)
         frameIds.push(result.cell_id)
@@ -974,8 +973,8 @@ describe('chat composer browser flow', () => {
     })) as T
     const created: string[] = []
     try {
-      const frame = await call<{ cell_id: string }>('extract_notebook_frame', {
-        source_cell_id: videoCellId, frame_mode: 'time', timestamp_seconds: 1,
+      const frame = await call<{ cell_id: string }>('extract_frame', {
+        cell_id: videoCellId, timestamp: 1,
       })
       created.push(frame.cell_id)
       await call('update_notebook_cell', { cell_id: frame.cell_id, cell: { slot: { row: 0, column: 3 } } })

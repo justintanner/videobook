@@ -22,6 +22,15 @@ describe('slash command interaction dispatch', () => {
     expect(fillDirectTarget(action('/invert'), { asset_id: 'artifact-2' }, 'artifact-1')).toEqual({ ok: true, args: { asset_id: 'artifact-2' } })
     expect(fillDirectTarget(action('/invert'), {}, undefined)).toEqual({ ok: false, message: '/invert: Select a cell or name one, such as @a1.' })
   })
+
+  it('extracts from the selected media when a cell-or-asset command names neither', () => {
+    expect(fillDirectTarget(action('/extract-first-frame'), { frame: 'first' }, 'artifact-1'))
+      .toEqual({ ok: true, args: { frame: 'first', asset_id: 'artifact-1' } })
+    expect(fillDirectTarget(action('/extract-first-frame'), { frame: 'first', asset_id: 'artifact-2' }, 'artifact-1'))
+      .toEqual({ ok: true, args: { frame: 'first', asset_id: 'artifact-2' } })
+    expect(fillDirectTarget(action('/extract-first-frame'), { frame: 'first', cell_id: 'cell-1' }, 'artifact-1'))
+      .toEqual({ ok: true, args: { frame: 'first', cell_id: 'cell-1' } })
+  })
 })
 
 describe('read-only actions load on open', () => {

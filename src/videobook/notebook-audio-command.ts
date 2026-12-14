@@ -113,10 +113,10 @@ export async function enqueueNotebookAudioCommand(input: {
     return { ...reused, ...rerun }
   }
 
-  const accepted = recordValue(await input.callTool('extract_notebook_audio', {
+  const accepted = recordValue(await input.callTool('extract_audio', {
     book_id: input.bookId,
     notebook_id: input.document.id,
-    source_cell_id: source.id,
+    cell_id: source.id,
     label: 'Extract audio',
     ...revision,
   }))

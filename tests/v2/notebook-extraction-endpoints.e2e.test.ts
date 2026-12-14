@@ -81,13 +81,13 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
   }
 
   it.each([
-    { start_seconds: 1, duration_seconds: 0.8, expected: 0.8 },
-    { duration_seconds: 0.5, expected: 0.5 },
-    { start_seconds: 2, expected: 1 },
-  ])('retains selected audio range $expected seconds when rerun', async ({ expected, ...range }) => {
+    { range: { start_s: 1, duration_s: 0.8 }, expected: 0.8 },
+    { range: { duration_s: 0.5 }, expected: 0.5 },
+    { range: { start_s: 2 }, expected: 1 },
+  ])('retains selected audio range $expected seconds when rerun', async ({ expected, range }) => {
     const input = await source()
     const sourceBytes = await bytes(input.assetId, 'original.mp4')
-    const extracted = await call<Extraction>('extract_notebook_audio', { notebook_id: notebookId, source_cell_id: input.cellId, ...range })
+    const extracted = await call<Extraction>('extract_audio', { notebook_id: notebookId, cell_id: input.cellId, range })
     const first = await output(extracted.cell_id)
     expect(await duration(first.output_artifact_id!)).toBeCloseTo(expected, 1)
     expect((await notebook()).edges).toEqual(expect.arrayContaining([expect.objectContaining({ source: input.cellId, target: first.id })]))
@@ -101,18 +101,18 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
   })
 
   it.each([
-    { frame_mode: 'first', channel: 0 },
-    { frame_mode: 'time', timestamp_seconds: 2, channel: 2 },
-    { frame_mode: 'last', channel: 2 },
-    { frame_mode: 'time', timestamp_seconds: 99, channel: 2 },
-  ])('captures $frame_mode at $timestamp_seconds and repeats the same frame', async ({ channel, ...frame }) => {
+    { frame: 'first', channel: 0 },
+    { timestamp: 2, channel: 2 },
+    { frame: 'last', channel: 2 },
+    { timestamp: 99, channel: 2 },
+  ])('captures $frame at $timestamp and repeats the same frame', async ({ channel, ...frame }) => {
     const input = await source()
-    const extracted = await call<Extraction>('extract_notebook_frame', { notebook_id: notebookId, source_cell_id: input.cellId, ...frame })
+    const extracted = await call<Extraction>('extract_frame', { notebook_id: notebookId, cell_id: input.cellId, ...frame })
     const first = await output(extracted.cell_id)
     const image = await bytes(first.output_artifact_id!, 'original.jpg')
     expect((await sharp(image).stats()).channels[channel]!.mean).toBeGreaterThan(240)
     expect(Number(first.inputs?.atSeconds)).toBeLessThan(3)
-    const repeated = await call<Extraction>('extract_notebook_frame', { notebook_id: notebookId, source_cell_id: input.cellId, ...frame })
+    const repeated = await call<Extraction>('extract_frame', { notebook_id: notebookId, cell_id: input.cellId, ...frame })
     const rerun = await output(repeated.cell_id)
     expect(rerun.slot).not.toEqual(first.slot)
     expect(await bytes(rerun.output_artifact_id!, 'original.jpg')).toEqual(image)
@@ -123,8 +123,8 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
     const input = await source(hasAudio)
     const before = await notebook()
     const beforeJobs = await jobs()
-    const result = await client.callTool({ name: 'extract_notebook_audio', arguments: {
-      book_id: bookId, notebook_id: notebookId, source_cell_id: input.cellId, ...(hasAudio ? { start_seconds: 10 } : {}),
+    const result = await client.callTool({ name: 'extract_audio', arguments: {
+      book_id: bookId, notebook_id: notebookId, cell_id: input.cellId, ...(hasAudio ? { range: { start_s: 10 } } : {}),
     } })
     expect(result.isError).toBe(true)
     expect(await notebook()).toEqual(before)
@@ -135,11 +135,11 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
     const input = await source()
     const before = await notebook()
     for (const request of [
-      { name: 'extract_notebook_frame', arguments: { frame_mode: 'time' } },
-      { name: 'extract_notebook_frame', arguments: { frame_mode: 'first', expected_revision: 'stale' } },
-      { name: 'extract_notebook_audio', arguments: { expected_revision: 'stale' } },
+      { name: 'extract_frame', arguments: {} },
+      { name: 'extract_frame', arguments: { frame: 'first', expected_revision: 'stale' } },
+      { name: 'extract_audio', arguments: { expected_revision: 'stale' } },
     ]) {
-      const result = await client.callTool({ name: request.name, arguments: { book_id: bookId, notebook_id: notebookId, source_cell_id: input.cellId, ...request.arguments } })
+      const result = await client.callTool({ name: request.name, arguments: { book_id: bookId, notebook_id: notebookId, cell_id: input.cellId, ...request.arguments } })
       expect(result.isError).toBe(true)
       expect(await notebook()).toEqual(before)
     }
@@ -148,8 +148,8 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
   it('accepts only one extraction when concurrent requests share an expected revision', async () => {
     const input = await source()
     const before = await notebook()
-    const results = await Promise.allSettled([0, 1].map(() => call<Extraction>('extract_notebook_audio', {
-      notebook_id: notebookId, source_cell_id: input.cellId, duration_seconds: 0.5, expected_revision: before.revision,
+    const results = await Promise.allSettled([0, 1].map(() => call<Extraction>('extract_audio', {
+      notebook_id: notebookId, cell_id: input.cellId, range: { duration_s: 0.5 }, expected_revision: before.revision,
     })))
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
@@ -159,9 +159,9 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
 
   it.each([undefined, 3])('keeps the requested audio range when the source grows, duration=%s', async (durationSeconds) => {
     const input = await source()
-    const extracted = await call<Extraction>('extract_notebook_audio', {
-      notebook_id: notebookId, source_cell_id: input.cellId, start_seconds: 2,
-      ...(durationSeconds === undefined ? {} : { duration_seconds: durationSeconds }),
+    const extracted = await call<Extraction>('extract_audio', {
+      notebook_id: notebookId, cell_id: input.cellId,
+      range: { start_s: 2, ...(durationSeconds === undefined ? {} : { duration_s: durationSeconds }) },
     })
     const first = await output(extracted.cell_id)
     expect(await duration(first.output_artifact_id!)).toBeCloseTo(1, 1)
@@ -175,8 +175,8 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
 
   it('recovers a legacy extraction range from the prior output provenance', async () => {
     const input = await source()
-    const extracted = await call<Extraction>('extract_notebook_audio', {
-      notebook_id: notebookId, source_cell_id: input.cellId, start_seconds: 1, duration_seconds: 0.8,
+    const extracted = await call<Extraction>('extract_audio', {
+      notebook_id: notebookId, cell_id: input.cellId, range: { start_s: 1, duration_s: 0.8 },
     })
     const first = await output(extracted.cell_id)
     const legacyInputs = { ...first.inputs }

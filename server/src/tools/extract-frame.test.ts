@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtemp, rm, stat, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -156,6 +157,36 @@ describe("extract_frame first and last frames", () => {
 
     expect(result.isError).toBe(true);
     expect((result.content as TextContent)[0].text).toBe("timestamp is required unless frame is first or last");
+  });
+
+  it("extracts from asset_id when chat or chain context adds a notebook_id", async () => {
+    const result = await client.callTool({
+      name: "extract_frame",
+      arguments: { frame: "first", asset_id: sharedUpload.assetId, book_id: "frame-proj", notebook_id: randomUUID() },
+    });
+
+    expect(result.isError).toBeFalsy();
+    const parsed = JSON.parse((result.content as TextContent)[0].text);
+    expect(parsed.source_video).toBe(sharedUpload.assetId);
+    await waitForJob(parsed.job_id);
+    const imageArtifact = fs.artifacts.get(parsed.image_asset_id);
+    expect(imageArtifact.ok && imageArtifact.value.kind).toBe("image");
+  });
+
+  it.each([
+    { args: { cell_id: randomUUID(), notebook_id: randomUUID(), useAsset: true }, error: "Pass asset_id or cell_id, not both" },
+    { args: { cell_id: randomUUID() }, error: "cell_id requires notebook_id" },
+    { args: {}, error: "Pass asset_id, or notebook_id with cell_id" },
+    { args: { useAsset: true, label: "Opening" }, error: "label and expected_revision require notebook_id with cell_id" },
+    { args: { useAsset: true, expected_revision: "head" }, error: "label and expected_revision require notebook_id with cell_id" },
+  ])("refuses an unclear source: $error", async ({ args: { useAsset, ...args }, error }) => {
+    const result = await client.callTool({
+      name: "extract_frame",
+      arguments: { frame: "first", book_id: "frame-proj", ...(useAsset ? { asset_id: sharedUpload.assetId } : {}), ...args },
+    });
+
+    expect(result.isError).toBe(true);
+    expect((result.content as TextContent)[0].text).toBe(error);
   });
 
   it("returns error for nonexistent asset", async () => {

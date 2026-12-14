@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, beforeAll, afterAll } from "vitest";
 import { cp, mkdtemp, rm, stat, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import type { Engine } from "videobook-engine";
 import { createEngineForTest } from "../engine.js";
@@ -79,6 +80,40 @@ describe("extract_audio tool", () => {
     if (waveform.ok) expect(waveform.value.peaks.length).toBeGreaterThan(0);
     const streams = fs.streams.list(parsed.audio_asset_id);
     expect(streams.ok && streams.value.some((stream) => stream.kind === "audio")).toBe(true);
+  });
+
+  it("extracts from asset_id when chat or chain context adds a notebook_id", async () => {
+    const result = await client.callTool({
+      name: "extract_audio",
+      arguments: { asset_id: assetId, book_id: bookId, notebook_id: randomUUID() },
+    });
+
+    expect(result.isError).toBeFalsy();
+    const parsed = JSON.parse((result.content as TextContent)[0].text);
+    expect(parsed.source_video).toBe(assetId);
+    await waitForJob(parsed.job_id);
+    const audioArtifact = fs.artifacts.get(parsed.audio_asset_id);
+    expect(audioArtifact.ok && audioArtifact.value.kind).toBe("audio");
+  });
+
+  it.each([
+    { args: { cell_id: randomUUID(), notebook_id: randomUUID(), useAsset: true }, error: "Pass asset_id or cell_id, not both" },
+    { args: { cell_id: randomUUID() }, error: "cell_id requires notebook_id" },
+    { args: {}, error: "Pass asset_id, or notebook_id with cell_id" },
+    { args: { useAsset: true, label: "Soundtrack" }, error: "label and expected_revision require notebook_id with cell_id" },
+    { args: { useAsset: true, expected_revision: "head" }, error: "label and expected_revision require notebook_id with cell_id" },
+    {
+      args: { cell_id: randomUUID(), notebook_id: randomUUID(), destination: { asset_id: "vid-any", filename: "s1.mp3" } },
+      error: "destination applies only to asset_id, not cell_id",
+    },
+  ])("refuses an unclear source: $error", async ({ args: { useAsset, ...args }, error }) => {
+    const result = await client.callTool({
+      name: "extract_audio",
+      arguments: { book_id: bookId, ...(useAsset ? { asset_id: assetId } : {}), ...args },
+    });
+
+    expect(result.isError).toBe(true);
+    expect((result.content as TextContent)[0].text).toBe(error);
   });
 
   it("returns error for nonexistent asset", async () => {
@@ -267,6 +302,28 @@ describe("extract_audio tool", () => {
       const duration = (await probeVideo(mp3Path)).duration;
       // mp3 framing slop adds a hair; the range is 0.5s, full source is 2s.
       // Anything under 0.9s confirms the range clip took effect.
+      expect(duration).toBeLessThan(0.9);
+      expect(duration).toBeGreaterThan(0.3);
+    });
+
+    it("runs the range to the end of the source when duration_s is omitted", async () => {
+      const result = await client.callTool({
+        name: "extract_audio",
+        arguments: {
+          asset_id: assetId,
+          book_id: bookId,
+          destination: { asset_id: assetId, filename: "s1-tail.mp3" },
+          range: { start_s: 1.5 },
+        },
+      });
+
+      expect(result.isError).toBeFalsy();
+      const manifest = await client.callTool({
+        name: "asset_manifest",
+        arguments: { asset_id: assetId, book_id: bookId },
+      });
+      const manifestData = JSON.parse((manifest.content as TextContent)[0].text);
+      const duration = (await probeVideo(join(manifestData.path, "s1-tail.mp3"))).duration;
       expect(duration).toBeLessThan(0.9);
       expect(duration).toBeGreaterThan(0.3);
     });

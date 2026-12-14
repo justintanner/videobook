@@ -15,7 +15,7 @@ import {
   setEngineRoot,
   stopBookQueue,
 } from '../../server/src/queue.js'
-import { extractNotebookFrameDef } from '../../server/src/tools/extract-notebook-frame.js'
+import { extractFrameDef } from '../../server/src/tools/extract-frame.js'
 import { videobookDomainDefs } from '../../server/src/tools/videobook-domain.js'
 import type { ToolDef } from '../../server/src/tools/tool-def.js'
 import {
@@ -97,7 +97,7 @@ describe('notebook frame commands', () => {
     const defs = new Map(
       videobookDomainDefs(scopedBookEngine, books).map((def) => [def.name, def]),
     )
-    defs.set('extract_notebook_frame', extractNotebookFrameDef(engine))
+    defs.set('extract_frame', extractFrameDef(engine))
     const callTool = async (
       name: string,
       args: Record<string, unknown>,
@@ -360,18 +360,17 @@ describe('notebook frame commands', () => {
     expect(lastCell?.label).toBe('Last frame')
     expect(Number(lastCell?.inputs?.atSeconds)).toBeGreaterThan(1.9)
 
-    const tool = defs.get('extract_notebook_frame')!
+    const tool = defs.get('extract_frame')!
     const missingTimestamp = await withBookContext(
       { bookId: harness.bookId, engine },
       async () => tool.handler({
         book_id: harness.bookId,
         notebook_id: notebookId,
-        source_cell_id: sourceCellId,
-        frame_mode: 'time',
+        cell_id: sourceCellId,
       }),
     )
     expect(missingTimestamp.isError).toBe(true)
-    expect(missingTimestamp.content[0]?.text).toContain('timestamp_seconds')
+    expect(missingTimestamp.content[0]?.text).toContain('timestamp')
 
     const promptCell = await callTool('create_notebook_cell', {
       book_id: harness.bookId,
@@ -387,8 +386,8 @@ describe('notebook frame commands', () => {
       async () => tool.handler({
         book_id: harness.bookId,
         notebook_id: notebookId,
-        source_cell_id: promptCell.id,
-        frame_mode: 'first',
+        cell_id: promptCell.id,
+        frame: 'first',
       }),
     )
     expect(wrongSource.isError).toBe(true)

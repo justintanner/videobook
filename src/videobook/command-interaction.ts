@@ -30,13 +30,20 @@ function usageHint(action: WorkspaceAction, missing: readonly string[]): string 
   return `${action.command}: ${target}.`
 }
 
+function selectedAssetArgument(action: WorkspaceAction, args: DirectArgs): string | undefined {
+  const { kind, argument } = action.target
+  if (kind === 'asset') return argument
+  const cellOrAsset = kind === 'cell' && argument && args[argument] === undefined && action.inputSchema.properties?.asset_id
+  return cellOrAsset ? 'asset_id' : undefined
+}
+
 export function fillDirectTarget(
   action: WorkspaceAction,
   args: DirectArgs,
   selectedAssetId: string | undefined,
 ): DirectTargetResult {
-  const argument = action.target.argument
-  const filled = argument && action.target.kind === 'asset' && selectedAssetId && args[argument] === undefined
+  const argument = selectedAssetArgument(action, args)
+  const filled = argument && selectedAssetId && args[argument] === undefined
     ? { ...args, [argument]: action.target.multiple ? [selectedAssetId] : selectedAssetId }
     : args
   const missing = missingRequired(action, filled)
