@@ -81,7 +81,7 @@ function imageInput(options: { allowThinking?: boolean } = {}): AnyObject {
     prompt: PROMPT,
     images: z.array(z.string().min(1)).max(14).optional().describe("Reference or edit images, up to 14"),
     aspect_ratio: z.enum(IMAGE_ASPECT_RATIOS).default("9:16").describe("Output aspect ratio"),
-    image_size: z.enum(IMAGE_SIZES).default("2K").describe("Output image size (1K/2K: Free+; 4K: Plus+; 8K: Ultra)"),
+    image_size: z.enum(IMAGE_SIZES).default("2K").describe("Output image size (1K/2K: Free+; 4K: Ult or Ultra; 8K: Ultra)"),
   };
   if (options.allowThinking) {
     shape.thinking_level = z.enum(THINKING_LEVELS).optional().describe("Model thinking effort");
