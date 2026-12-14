@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-14
+
 ### Added
 
 - Nano Banana 3 for text-to-image and image editing on Kie, fal, WaveSpeed, Nunchux and Google (Vertex), and in the image editor as Nano Banana 3 Edit on all five. It starts at 2K and goes up to 8K (4K on Nunchux), takes up to 14 images, and on Kie offers a Background setting (auto, transparent or opaque). Kie, WaveSpeed and Nunchux show its price before a run ($0.03, $0.06 and $0.0504 at 2K); fal and Google bill by tokens and are priced after the call.
