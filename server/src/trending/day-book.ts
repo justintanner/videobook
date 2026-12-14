@@ -9,10 +9,8 @@ import type { BookManager } from "../book-manager.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { placeLooseCell } from "../notebook-rounds-placement.js";
 import { dayBookSlug } from "./ledger.js";
-import { formatEventContextSummary } from "./thai-events.js";
 import type {
   RankedVideo,
-  TrendingEventContext,
   TrendingFunnel,
   TrendingRemakeClipRecord,
   TrendingRemakeRecord,
@@ -31,7 +29,6 @@ export interface DayBookOptions {
   cutAt: string;
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
-  eventContext?: TrendingEventContext;
   createVideoArtifact: (rank: number, video: RankedVideo, engine: Engine) => Promise<string>;
 }
 
@@ -39,7 +36,6 @@ interface SummaryContext {
   cutAt: string;
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
-  eventContext?: TrendingEventContext;
   substitutions?: readonly TrendingSubstitution[];
   remake?: TrendingRemakeRecord;
 }
@@ -67,23 +63,16 @@ function formatRate(count: number | undefined, views: number): string | undefine
   return `${((count / views) * 100).toFixed(2)}%`;
 }
 
-function formatFunnel(funnel: TrendingFunnel | undefined, rankedOnNumbers: boolean): string | undefined {
-  if (!funnel && !rankedOnNumbers) return undefined;
-  const parts: string[] = [];
-  if (funnel) {
-    const droppedEntries = Object.entries(funnel.screened)
-      .filter(([, count]) => count > 0)
-      .sort(([left], [right]) => left.localeCompare(right));
-    const droppedTotal = droppedEntries.reduce((sum, [, count]) => sum + count, 0);
-    const droppedText = droppedEntries.length > 0
-      ? `${droppedTotal} dropped (${droppedEntries.map(([reason, count]) => `${text(reason)}: ${count}`).join(", ")})`
-      : "0 dropped";
-    parts.push(`${funnel.seen} seen; ${droppedText}; ${funnel.checked} checked; ${funnel.fit} fit the brief.`);
-  }
-  if (rankedOnNumbers) {
-    parts.push("AI check did not run; ranked on numbers.");
-  }
-  return `Funnel: ${parts.join(" ")}`;
+function formatFunnel(funnel: TrendingFunnel | undefined): string | undefined {
+  if (!funnel) return undefined;
+  const droppedEntries = Object.entries(funnel.screened)
+    .filter(([, count]) => count > 0)
+    .sort(([left], [right]) => left.localeCompare(right));
+  const droppedTotal = droppedEntries.reduce((sum, [, count]) => sum + count, 0);
+  const droppedText = droppedEntries.length > 0
+    ? `${droppedTotal} dropped (${droppedEntries.map(([reason, count]) => `${text(reason)}: ${count}`).join(", ")})`
+    : "0 dropped";
+  return `Funnel: ${funnel.seen} seen; ${droppedText}; ${funnel.candidates} ranked on earned engagement.`;
 }
 
 function substitutionMarks(videos: readonly RankedVideo[], substitutions: readonly TrendingSubstitution[]): Map<string, string[]> {
@@ -159,19 +148,16 @@ function summary(
   const sources = [...new Set(videos.flatMap((video) => video.sources))];
   const method = context.ranking ?? schedule.ranking;
   const hasAuthentic = videos.some((video) => video.authentic !== undefined);
-  const hasVerdict = videos.some((video) => video.authentic?.verdict !== undefined);
-  const funnelLine = formatFunnel(context.funnel, hasAuthentic && !hasVerdict);
-  const eventLine = formatEventContextSummary(context.eventContext);
+  const funnelLine = formatFunnel(context.funnel);
   const substitutions = context.substitutions ?? [];
   const marks = substitutionMarks(videos, substitutions);
-  const hasWhy = hasAuthentic || marks.size > 0;
+  const hasWhy = marks.size > 0;
   const columns = ["Rank", "Handle", "Views", "Likes", "Posted", "Sources", "Download status", "Fallback",
     ...(hasAuthentic ? ["Score", "Shares"] : []), ...(hasWhy ? ["Why"] : [])];
   return [
     `# Top ${schedule.topN} research`,
     `Method: ${method}; ${schedule.window} window: ${schedule.windowHours} hours; cutoff: ${context.cutAt} (${schedule.timezone}, ${schedule.cutoffLocalTime}).`,
     `Contributing sources: ${sources.join(", ") || "none"}.`,
-    ...(eventLine ? [eventLine] : []),
     ...(funnelLine ? [funnelLine] : []),
     ...substitutionLines(videos, substitutions),
     ...remakeLines(context.remake),
@@ -181,11 +167,11 @@ function summary(
     ...videos.map((video) => {
       const cell = cells.find((candidate) => candidate.inputs?.workflowRole === `trending-video-${video.rank}`);
       const base = `| ${video.rank} | ${text(video.author.handle)} | ${video.metrics.views} | ${video.metrics.likes} | ${video.createdAt} | ${text(video.sources.join(", "))} | ${text(String(cell?.inputs?.state ?? "pending"))} | ${video.fallback ? "yes" : "no"} |`;
-      const why = [...(marks.get(video.videoId) ?? []), ...(video.authentic?.verdict ? [text(video.authentic.verdict.why)] : [])].join(" ");
-      if (!hasAuthentic) return hasWhy ? `${base} ${why} |` : base;
+      const why = hasWhy ? ` ${(marks.get(video.videoId) ?? []).join(" ")} |` : "";
+      if (!hasAuthentic) return `${base}${why}`;
       const score = video.authentic ? formatScore(video.authentic.score) : "";
       const shares = formatRate(video.metrics.shares, video.metrics.views) ?? "";
-      return `${base} ${score} | ${shares} | ${why} |`;
+      return `${base} ${score} | ${shares} |${why}`;
     }),
   ].join("\n");
 }
@@ -203,12 +189,7 @@ function notes(video: RankedVideo, replaced?: RankedVideo): string {
     `Music: ${JSON.stringify(video.music ?? null)}`,
   ];
   if (video.authentic) {
-    const { score, organic, verdict } = video.authentic;
-    if (verdict) {
-      lines.push(`Verdict: ${verdict.kind}, fit ${verdict.fit}/10, cover ${verdict.cover ? "seen" : "not seen"} — ${verdict.why}`);
-    } else {
-      lines.push("Verdict: none (AI check did not run)");
-    }
+    const { score, organic } = video.authentic;
     lines.push(`Score: ${formatScore(score)} (organic: ${formatScore(organic)})`);
     lines.push(
       `Rates: likes ${formatRate(video.metrics.likes, video.metrics.views) ?? "unknown"}, shares ${formatRate(video.metrics.shares, video.metrics.views) ?? "unknown"}, comments ${formatRate(video.metrics.comments, video.metrics.views) ?? "unknown"}, saves ${formatRate(video.metrics.saves, video.metrics.views) ?? "unknown"}`,
@@ -351,7 +332,7 @@ async function build(
     const method = options.ranking ?? schedule.ranking;
     upsert("trending-summary", {
       type: "prompt", label: "Trending summary", slot: layout.summary,
-      prompt: summary(videos, schedule, { cutAt: options.cutAt, ranking: options.ranking, funnel: options.funnel, eventContext: options.eventContext }, cells),
+      prompt: summary(videos, schedule, { cutAt: options.cutAt, ranking: options.ranking, funnel: options.funnel }, cells),
       inputs: { trendingScheduleId: schedule.scheduleId, workflowRole: "trending-summary" },
     });
     const ids = new Set(cells.map((cell) => cell.id));
@@ -393,7 +374,7 @@ export async function syncDayBookDownloads(engine: Engine, schedule: TrendingSch
       ...notebook,
       cells: cells.map((cell) => owned(cell, schedule.scheduleId) && cell.inputs?.workflowRole === "trending-summary"
         ? { ...cell, prompt: summary(run.videos, schedule, {
-          cutAt: run.cutAt, ranking: run.ranking, funnel: run.funnel, eventContext: run.eventContext, substitutions: run.substitutions, remake: run.remake,
+          cutAt: run.cutAt, ranking: run.ranking, funnel: run.funnel, substitutions: run.substitutions, remake: run.remake,
         }, cells) }
         : cell),
     };

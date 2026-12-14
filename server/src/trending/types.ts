@@ -1,67 +1,15 @@
 import type { TikTokPostScan } from "../posts/tiktok-post-scan.js";
 
-export type TrendingVerdictKind =
-  | "candid"
-  | "staged"
-  | "ad"
-  | "news"
-  | "show"
-  | "performance"
-  | "edit"
-  | "animation"
-  | "other";
-
-export interface TrendingVerdict {
-  kind: TrendingVerdictKind;
-  fit: number;
-  why: string;
-  cover: boolean;
-}
-
-export interface TrendingVerdictEntry {
-  key: string;
-  at: string;
-  attempts: number;
-  verdict?: TrendingVerdict;
-}
-
-export type TrendingVerdictStore = Record<string, TrendingVerdictEntry>;
-
 export interface TrendingCriteria {
-  brief?: string;
-  eventFocus?: string;
   minViews: number;
   maxAgeDays: number;
   maxDurationSeconds: number;
-  judgeLimit: number;
-}
-
-export type TrendingEventStatus = "current" | "recent" | "approaching";
-
-export interface TrendingCalendarEvent {
-  id: string;
-  name: string;
-  thaiName: string;
-  startDate: string;
-  endDate: string;
-  status: TrendingEventStatus;
-  daysUntil: number;
-  cues: string;
-}
-
-export interface TrendingEventContext {
-  localDate: string;
-  calendarEvents: TrendingCalendarEvent[];
-  liveSignals: string[];
-  manualFocus?: string;
 }
 
 export interface TrendingFunnel {
   seen: number;
   screened: Record<string, number>;
   candidates: number;
-  checked: number;
-  fit: number;
 }
 
 export interface TrendingRemakeCharacterRef {
@@ -196,10 +144,8 @@ export interface TrendingSchedule {
   ranking: "views" | "consensus" | "authentic";
   criteria?: Partial<TrendingCriteria>;
   sources: { id: string; options?: Record<string, unknown> }[];
-  downstream: { transcribe: boolean; translateTo: string[]; analyze: boolean };
   substituteFailures: boolean;
   retentionDays: number;
-  archiveTopClips?: boolean;
   remake?: TrendingRemakeConfig;
   enabled: boolean;
   createdAt: string;
@@ -243,7 +189,6 @@ export interface RankedVideo extends Sighting {
   authentic?: {
     score: number;
     organic: number;
-    verdict?: TrendingVerdict;
   };
 }
 
@@ -283,7 +228,6 @@ export interface TrendingRunRecord {
   cutAt: string;
   ranking?: TrendingSchedule["ranking"];
   funnel?: TrendingFunnel;
-  eventContext?: TrendingEventContext;
   dayBookId: string;
   videos: RankedVideo[];
   runnersUp?: RankedVideo[];
@@ -302,7 +246,6 @@ export interface TrendingRunRecord {
     error?: string;
     via?: TrendingDownloadVia;
     exit?: TrendingDownloadExit;
-    archivedAt?: string;
   }[];
   spend: number;
   errors: string[];

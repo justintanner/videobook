@@ -11,26 +11,16 @@ import type {
   Sighting,
   TrendingFunnel,
   TrendingSchedule,
-  TrendingVerdict,
 } from "./types.js";
 
 const MAX_RANK = 63;
 const RUNNERS_UP_PER_PICK = 4;
-
-const AUTHENTIC_RANK_CONSTANTS = {
-  minFit: 6,
-  fitScale: 10,
-  fitBaseWeight: 0.6,
-  fitOrganicWeight: 0.4,
-} as const;
 
 export interface RankingOptions {
   cutAt: string;
   fallback?: readonly Sighting[];
   organicVideoIds?: ReadonlySet<string>;
   exclude?: ReadonlySet<string>;
-  verdicts?: ReadonlyMap<string, TrendingVerdict>;
-  checked?: number;
 }
 
 export interface ScoredCandidate extends TrendingCandidate {
@@ -182,62 +172,29 @@ export function prepareAuthenticCandidates(
   return { seen: collected.length, screened, candidates };
 }
 
+function rankedCandidate(candidate: ScoredCandidate, index: number): RankedVideo {
+  const { coverUrl: _coverUrl, organic, ...rest } = candidate;
+  return { ...rest, rank: index + 1, fallback: false, authentic: { score: organic, organic } };
+}
+
 export function rankAuthentic(
   candidates: readonly ScoredCandidate[],
   schedule: Pick<TrendingSchedule, "topN" | "windowHours" | "ranking">,
-  verdicts: ReadonlyMap<string, TrendingVerdict> = new Map(),
-  funnelInput: { seen?: number; screened?: Record<string, number>; checked?: number } = {},
+  funnelInput: { seen?: number; screened?: Record<string, number> } = {},
   runnersUp = 0,
 ): AuthenticRankingResult {
   validateScheduleBounds(schedule);
-  const hasVerdicts = candidates.some((candidate) => verdicts.has(candidate.videoId));
-  let fitCount = 0;
-  const qualified: { candidate: ScoredCandidate; score: number; verdict?: TrendingVerdict }[] = [];
-  for (const candidate of candidates) {
-    const verdict = verdicts.get(candidate.videoId);
-    if (verdict && verdict.fit >= AUTHENTIC_RANK_CONSTANTS.minFit) fitCount += 1;
-    if (hasVerdicts) {
-      if (!verdict || verdict.fit < AUTHENTIC_RANK_CONSTANTS.minFit) continue;
-      const score = (verdict.fit / AUTHENTIC_RANK_CONSTANTS.fitScale)
-        * (AUTHENTIC_RANK_CONSTANTS.fitBaseWeight + AUTHENTIC_RANK_CONSTANTS.fitOrganicWeight * candidate.organic);
-      qualified.push({ candidate, score, verdict });
-    } else {
-      qualified.push({ candidate, score: candidate.organic });
-    }
-  }
-  qualified.sort((left, right) => right.score - left.score
-    || right.candidate.organic - left.candidate.organic
-    || right.candidate.metrics.views - left.candidate.metrics.views
-    || left.candidate.videoId.localeCompare(right.candidate.videoId));
-  const runnerUpCount = hasVerdicts ? runnersUp : 0;
-  const poolLimit = hasVerdicts ? qualified.length : Math.max(schedule.topN, MAX_RANK);
-  const ranked: RankedVideo[] = qualified.slice(0, poolLimit)
-    .map(({ candidate, score, verdict }, index) => {
-      const { coverUrl: _coverUrl, organic, ...rest } = candidate;
-      return {
-        ...rest,
-        rank: index + 1,
-        fallback: false,
-        authentic: {
-          score,
-          organic,
-          ...(verdict ? { verdict: { ...verdict } } : {}),
-        },
-      };
-    });
-  const funnel: TrendingFunnel = {
-    seen: funnelInput.seen ?? candidates.length,
-    screened: { ...(funnelInput.screened ?? {}) },
-    candidates: candidates.length,
-    checked: funnelInput.checked ?? 0,
-    fit: fitCount,
-  };
-  const runnerUpEnd = schedule.topN + runnerUpCount;
+  const runnerUpEnd = schedule.topN + runnersUp;
+  const ranked = [...candidates].sort(compareOrganic).slice(0, Math.max(runnerUpEnd, MAX_RANK)).map(rankedCandidate);
   return {
     videos: ranked.slice(0, schedule.topN),
     runnersUp: ranked.slice(schedule.topN, runnerUpEnd),
     remakePool: ranked.slice(runnerUpEnd),
-    funnel,
+    funnel: {
+      seen: funnelInput.seen ?? candidates.length,
+      screened: { ...(funnelInput.screened ?? {}) },
+      candidates: candidates.length,
+    },
   };
 }
 
@@ -253,10 +210,9 @@ export function rankVideos(
         cutAt: options.cutAt,
         exclude: options.exclude,
       });
-      return rankAuthentic(prepared.candidates, schedule, options.verdicts, {
+      return rankAuthentic(prepared.candidates, schedule, {
         seen: prepared.seen,
         screened: prepared.screened,
-        checked: options.checked,
       }).videos;
     }
     case "views":

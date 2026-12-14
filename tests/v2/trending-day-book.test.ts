@@ -122,7 +122,7 @@ describe("trending persistence", () => {
     expect(reducedRead.value.cells.find((cell) => cell.id === first.ranks[0].notesCellId)?.prompt).toContain("Updated caption");
   }, testBudget(90_000));
 
-  it("renders authentic summary columns, escaped why, funnel line, notes and provenance", async () => {
+  it("renders authentic summary columns, funnel line, notes and provenance", async () => {
     root = await mkdtemp(join(tmpdir(), "trending-day-authentic-"));
     books = new BookManager({ libraryDir: root });
     const authenticSchedule: TrendingSchedule = { ...schedule, ranking: "authentic" };
@@ -130,8 +130,6 @@ describe("trending persistence", () => {
       seen: 30,
       screened: { "paid-reach": 5, duration: 10, stale: 4, photo: 1 },
       candidates: 10,
-      checked: 10,
-      fit: 2,
     };
     const videos: RankedVideo[] = [
       {
@@ -144,16 +142,7 @@ describe("trending persistence", () => {
         rank: 1,
         sources: ["endless"],
         fallback: false,
-        authentic: {
-          score: 0.85,
-          organic: 0.86,
-          verdict: {
-            kind: "candid",
-            fit: 9,
-            why: "Street vendor | flips roti\nin night market",
-            cover: true,
-          },
-        },
+        authentic: { score: 0.85, organic: 0.86 },
       },
       {
         ...sighting("clip-2", {
@@ -164,16 +153,7 @@ describe("trending persistence", () => {
         rank: 2,
         sources: ["endless", "omkar"],
         fallback: false,
-        authentic: {
-          score: 0.56,
-          organic: 0.5,
-          verdict: {
-            kind: "candid",
-            fit: 7,
-            why: "Dog rides scooter calmly",
-            cover: false,
-          },
-        },
+        authentic: { score: 0.56, organic: 0.5 },
       },
     ];
     const result = await buildDayBook(books, authenticSchedule, "2026-10-28", videos, {
@@ -194,34 +174,30 @@ describe("trending persistence", () => {
     const summaryPrompt = read.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")!.prompt!;
     const summaryLines = summaryPrompt.split("\n");
     expect(summaryLines[1]).toContain("Method: authentic;");
-    expect(summaryLines[3]).toBe("Funnel: 30 seen; 20 dropped (duration: 10, paid-reach: 5, photo: 1, stale: 4); 10 checked; 2 fit the brief.");
-    expect(summaryPrompt).not.toContain("AI check did not run");
-    expect(summaryLines[5]).toBe("| Rank | Handle | Views | Likes | Posted | Sources | Download status | Fallback | Score | Shares | Why |");
+    expect(summaryLines[3]).toBe("Funnel: 30 seen; 20 dropped (duration: 10, paid-reach: 5, photo: 1, stale: 4); 10 ranked on earned engagement.");
+    expect(summaryLines[5]).toBe("| Rank | Handle | Views | Likes | Posted | Sources | Download status | Fallback | Score | Shares |");
     const rows = summaryLines.filter((line) => /^\| \d/.test(line));
     expect(rows).toHaveLength(2);
     const row1Cols = rows[0].split(" | ");
-    expect(row1Cols).toHaveLength(11);
+    expect(row1Cols).toHaveLength(10);
     expect(row1Cols[6]).toBe("pending");
     expect(row1Cols[8]).toBe("0.85");
-    expect(row1Cols[9]).toBe("2.00%");
-    expect(row1Cols[10]).toBe("Street vendor \\| flips roti in night market |");
+    expect(row1Cols[9]).toBe("2.00% |");
     const row2Cols = rows[1].split(" | ");
-    expect(row2Cols).toHaveLength(11);
+    expect(row2Cols).toHaveLength(10);
     expect(row2Cols[6]).toBe("pending");
     expect(row2Cols[8]).toBe("0.56");
-    expect(row2Cols[9]).toBe("");
-    expect(row2Cols[10]).toBe("Dog rides scooter calmly |");
+    expect(row2Cols[9]).toBe(" |");
 
     const firstVideoCell = read.value.cells.find((cell) => cell.id === result.ranks[0].videoCellId)!;
     const firstNotesCell = read.value.cells.find((cell) => cell.id === result.ranks[0].notesCellId)!;
     const secondNotesCell = read.value.cells.find((cell) => cell.id === result.ranks[1].notesCellId)!;
     expect(firstVideoCell.inputs?.research).toMatchObject({ authentic: videos[0].authentic });
     expect(firstNotesCell.inputs?.research).toEqual(firstVideoCell.inputs?.research);
-    expect(firstNotesCell.prompt).toContain("Verdict: candid, fit 9/10, cover seen — Street vendor | flips roti\nin night market");
     expect(firstNotesCell.prompt).toContain("Score: 0.85 (organic: 0.86)");
     expect(firstNotesCell.prompt).toContain("Rates: likes 10.00%, shares 2.00%, comments 0.05%, saves 0.40%");
     expect(firstNotesCell.prompt).toContain("Duration: 22s");
-    expect(secondNotesCell.prompt).toContain("Verdict: candid, fit 7/10, cover not seen — Dog rides scooter calmly");
+    expect(secondNotesCell.prompt).not.toContain("Verdict");
     expect(secondNotesCell.prompt).toContain("Score: 0.56 (organic: 0.50)");
     expect(secondNotesCell.prompt).toContain("Rates: likes 6.00%, shares unknown, comments unknown, saves unknown");
     expect(secondNotesCell.prompt).toContain("Duration: unknown");
@@ -247,11 +223,10 @@ describe("trending persistence", () => {
     const syncedSummary = synced.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")!.prompt!;
     const syncedRows = syncedSummary.split("\n").filter((line) => /^\| \d/.test(line));
     expect(syncedRows.map((line) => line.split(" | ")[6])).toEqual(["completed", "failed"]);
-    expect(syncedRows[0].split(" | ")[10]).toBe("Street vendor \\| flips roti in night market |");
-    expect(syncedSummary).toContain("Funnel: 30 seen; 20 dropped (duration: 10, paid-reach: 5, photo: 1, stale: 4); 10 checked; 2 fit the brief.");
+    expect(syncedSummary).toContain("Funnel: 30 seen; 20 dropped (duration: 10, paid-reach: 5, photo: 1, stale: 4); 10 ranked on earned engagement.");
   }, testBudget(60_000));
 
-  it("notes when the AI check did not run and renders funnel-only empty authentic runs", async () => {
+  it("renders the engagement-only notes and funnel-only empty authentic runs", async () => {
     root = await mkdtemp(join(tmpdir(), "trending-day-no-verdict-"));
     books = new BookManager({ libraryDir: root });
     const authenticSchedule: TrendingSchedule = { ...schedule, ranking: "authentic" };
@@ -270,7 +245,7 @@ describe("trending persistence", () => {
     const numbersOnly = await buildDayBook(books, authenticSchedule, "2026-10-28", numbersOnlyVideos, {
       cutAt,
       ranking: "authentic",
-      funnel: { seen: 4, screened: { "paid-reach": 1, stale: 1 }, candidates: 2, checked: 0, fit: 0 },
+      funnel: { seen: 4, screened: { "paid-reach": 1, stale: 1 }, candidates: 2 },
       createVideoArtifact: async (rank, _video, engine) => {
         const created = await engine.artifacts.create({ kind: "video", label: `Rank ${rank}` });
         if (!created.ok) throw new Error(created.error.message);
@@ -282,21 +257,20 @@ describe("trending persistence", () => {
     const nb1 = day1.value.engine.notebooks.read(numbersOnly.notebookId);
     if (!nb1.ok) throw new Error(nb1.error.message);
     const summary1 = nb1.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")!.prompt!;
-    expect(summary1).toContain("Funnel: 4 seen; 2 dropped (paid-reach: 1, stale: 1); 0 checked; 0 fit the brief. AI check did not run; ranked on numbers.");
+    expect(summary1).toContain("Funnel: 4 seen; 2 dropped (paid-reach: 1, stale: 1); 2 ranked on earned engagement.");
     const row1Cols = summary1.split("\n").find((line) => /^\| 1 \|/.test(line))!.split(" | ");
-    expect(row1Cols).toHaveLength(11);
+    expect(row1Cols).toHaveLength(10);
     expect(row1Cols[6]).toBe("pending");
     expect(row1Cols[8]).toBe("0.72");
-    expect(row1Cols[9]).toBe("2.00%");
-    expect(row1Cols[10]).toBe(" |");
+    expect(row1Cols[9]).toBe("2.00% |");
     const notes1 = nb1.value.cells.find((cell) => cell.id === numbersOnly.ranks[0].notesCellId)!.prompt!;
-    expect(notes1).toContain("Verdict: none (AI check did not run)");
+    expect(notes1).not.toContain("Verdict");
     expect(notes1).toContain("Score: 0.72 (organic: 0.72)");
 
     const empty = await buildDayBook(books, authenticSchedule, "2026-10-29", [], {
       cutAt: "2026-10-29T00:00:00.000Z",
       ranking: "authentic",
-      funnel: { seen: 2, screened: { promoted: 1, photo: 1 }, candidates: 0, checked: 0, fit: 0 },
+      funnel: { seen: 2, screened: { promoted: 1, photo: 1 }, candidates: 0 },
       createVideoArtifact: async () => {
         throw new Error("Should not create artifacts");
       },
@@ -306,8 +280,7 @@ describe("trending persistence", () => {
     const nb2 = day2.value.engine.notebooks.read(empty.notebookId);
     if (!nb2.ok) throw new Error(nb2.error.message);
     const summary2 = nb2.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")!.prompt!;
-    expect(summary2).toContain("Funnel: 2 seen; 2 dropped (photo: 1, promoted: 1); 0 checked; 0 fit the brief.");
-    expect(summary2).not.toContain("AI check did not run");
+    expect(summary2).toContain("Funnel: 2 seen; 2 dropped (photo: 1, promoted: 1); 0 ranked on earned engagement.");
     expect(summary2).toContain("| Rank | Handle | Views | Likes | Posted | Sources | Download status | Fallback |");
     expect(summary2).not.toContain("| Score |");
   }, testBudget(60_000));

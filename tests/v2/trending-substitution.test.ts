@@ -1,5 +1,4 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +7,6 @@ import { BookManager } from "../../server/src/book-manager.js";
 import { classifyDownloadFailure } from "../../server/src/jobs/download-video.js";
 import { cutTrending } from "../../server/src/jobs/trending-cut.js";
 import { retryTrending } from "../../server/src/jobs/trending-retry.js";
-import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
 import { arrangeNotebookRounds } from "../../server/src/notebook-rounds-arrange.js";
 import { enqueueOptions } from "../../server/src/queue.js";
 import { writeResearchRoute } from "../../server/src/research-exit.js";
@@ -20,7 +18,6 @@ import { rankAuthentic, rankLegacyCut, type ScoredCandidate } from "../../server
 import { createTrendingScheduler } from "../../server/src/trending/scheduler.js";
 import type { Sighting, TrendingDownloadRoute, TrendingRunRecord, TrendingSchedule } from "../../server/src/trending/types.js";
 import { candidate, cutAt, schedule, sighting } from "./trending-fixtures.js";
-import { closeServer, completedResponse, postTextOf, startServer, type CapturedRequest } from "./trending-judge-fixtures.js";
 
 const GONE = "unavailable: [TikTok] 7710502131408686357: Video not available, status code 10231";
 const homeRegionOnly = (videoId: string): string => classifyDownloadFailure(
@@ -31,16 +28,10 @@ const nextDay = new Date(Date.parse(cutAt) + 86_400_000);
 
 let root: string | undefined;
 let books: BookManager | undefined;
-let server: Server | undefined;
-let restoreEndpoints: (() => void) | undefined;
 
 afterEach(async () => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
-  restoreEndpoints?.();
-  restoreEndpoints = undefined;
-  await closeServer(server);
-  server = undefined;
   await books?.close();
   if (root) await rm(root, { recursive: true, force: true });
 });
@@ -420,58 +411,29 @@ describe("research substitutes for failed downloads", () => {
     expect(downloadJobs(day, "b")).toHaveLength(1);
   }, testBudget(90_000));
 
-  it("substitutes only checked runners-up that fit the brief in an authentic run", async () => {
-    vi.stubEnv("OPENAI_API_KEY", "offline-openai-key");
-    const fits = new Map([["c-best", 10], ["a-good", 7], ["b-low", 5]]);
-    const local = await startServer(async (request, response) => {
-      if (request.url === "/cover.png") {
-        response.writeHead(200, { "content-type": "image/png" }).end(Buffer.from([137, 80, 78, 71]));
-        return;
-      }
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const post: CapturedRequest = JSON.parse(Buffer.concat(chunks).toString());
-      const id = /^caption: (.+)$/m.exec(postTextOf(post))?.[1] ?? "";
-      const fit = fits.get(id);
-      const text = fit === undefined ? "invalid JSON" : JSON.stringify({ kind: "candid", fit, why: `${id} in one take` });
-      response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(completedResponse(text)));
-    });
-    server = local.server;
-    restoreEndpoints = configureProviderEndpoints({ openaiBaseURL: `${local.baseURL}/v1` });
-    const control = await setup({ ranking: "authentic", topN: 1, substituteFailures: true, criteria: { judgeLimit: 4 } });
+  it("substitutes runners-up in earned-engagement order in an authentic run", async () => {
+    const control = await setup({ ranking: "authentic", topN: 1, substituteFailures: true });
+    const likes = new Map([["c-best", 12_500], ["a-good", 9_000], ["b-low", 5_000]]);
     await updateLedger(control.engine, "2026-10-27", (ledger) => ({
       ...ledger,
-      sightings: ["a-good", "b-low", "c-best", "d-fails", "e-unchecked"].map((id): Sighting => sighting(id, {
+      sightings: [...likes].map(([id, count]): Sighting => sighting(id, {
         caption: id, author: { handle: `${id}-handle` }, originRegion: "TH", durationSeconds: 18, kind: "video",
-        aiGenerated: false, isAd: false, coverUrl: `${local.baseURL}/cover.png`,
-        metrics: { views: 500_000, likes: 50_000, shares: 10_000, saves: 2_000, comments: 250 },
+        aiGenerated: false, isAd: false, metrics: { views: 500_000, likes: count, shares: 10_000, saves: 2_000, comments: 250 },
       })),
     }));
-    const options = { enqueue, coverPolicy: { allowHttp: true, allowPrivateHosts: true } };
-    const run = (await cutTrending(control.engine, books!, date, cutAt, options))!;
-    expect(run.funnel).toMatchObject({ candidates: 5, checked: 4, fit: 2 });
+    const run = (await cutTrending(control.engine, books!, date, cutAt, enqueue))!;
+    expect(run.funnel).toEqual({ seen: 3, screened: {}, candidates: 3 });
     expect(run.videos.map((video) => video.videoId)).toEqual(["c-best"]);
-    expect(run.runnersUp?.map((video) => [video.videoId, video.rank, video.authentic?.verdict?.fit])).toEqual([["a-good", 2, 7]]);
+    expect(run.runnersUp?.map((video) => [video.videoId, video.rank])).toEqual([["a-good", 2], ["b-low", 3]]);
     const day = dayEngine(run);
 
     await failOnce(control.engine, day, "c-best", GONE);
-    expect(downloadJobs(day, "c-best")).toHaveLength(1);
     expect(runOf(control.engine).substitutions).toEqual([{ videoId: "c-best", substituteId: "a-good", at: expect.any(String) }]);
-
-    await failThreeTimes(control.engine, day, "a-good");
+    expect(downloadJobs(day, "b-low")).toHaveLength(0);
     const final = runOf(control.engine);
     expect(final.videos.map((video) => video.videoId)).toEqual(["c-best", "a-good"]);
-    expect(final.substitutions?.map(({ videoId, substituteId }) => [videoId, substituteId])).toEqual([["c-best", "a-good"], ["a-good", undefined]]);
-    for (const unchecked of ["b-low", "d-fails", "e-unchecked"]) expect(downloadJobs(day, unchecked)).toHaveLength(0);
-    const summary = summaryOf(day, final);
-    expect(summary).toContain("Substitute: #2 a-good-handle replaces #1 c-best-handle, whose download failed.");
-    expect(summary).toContain("No eligible runner-up left to replace #2 a-good-handle, whose download failed.");
-    expect(tableRows(day, final).map((row) => [row[6], row[10]])).toEqual([
-      ["failed", "Replaced by #2. c-best in one take"],
-      ["failed", "Substitute for #1. No runner-up left. a-good in one take"],
-    ]);
-    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-notes-1")).toBeUndefined();
-    expect(notebookCells(day, final).find((cell) => cell.inputs?.workflowRole === "trending-notes-2")?.slot).toEqual({ row: 1, column: 1 });
+    expect(summaryOf(day, final)).toContain("Substitute: #2 a-good-handle replaces #1 c-best-handle, whose download failed.");
+    expect(tableRows(day, final).map((row) => row.at(-1))).toEqual(["Replaced by #2.", "Substitute for #1."]);
     assertCleanMatch(day, final);
   }, testBudget(90_000));
 
@@ -612,18 +574,13 @@ describe("runner-up ranking", () => {
     expect(rankLegacyCut(sightings, { ...schedule, topN: 1 }, { cutAt, fallback }, 0).runnersUp).toEqual([]);
   });
 
-  it("keeps only checked candidates as authentic runners-up", () => {
+  it("keeps engagement-ranked runners-up in authentic cuts", () => {
     const scored = (videoId: string, organic: number): ScoredCandidate => ({ ...candidate(videoId), organic });
-    const candidates = [scored("unchecked", 0.9), scored("fit", 0.5), scored("pick", 0.4), scored("low", 0.8)];
+    const candidates = [scored("top", 0.9), scored("third", 0.5), scored("fourth", 0.4), scored("second", 0.8)];
     const authentic = { ...schedule, ranking: "authentic" as const, topN: 1 };
-    const verdicts = new Map([
-      ["pick", { kind: "candid" as const, fit: 9, why: "pick", cover: true }],
-      ["fit", { kind: "candid" as const, fit: 6, why: "fit", cover: true }],
-      ["low", { kind: "staged" as const, fit: 5, why: "low", cover: true }],
-    ]);
-    const ranked = rankAuthentic(candidates, authentic, verdicts, {}, 2);
-    expect(ranked.videos.map((video) => video.videoId)).toEqual(["pick"]);
-    expect(ranked.runnersUp.map(({ videoId, rank }) => [videoId, rank])).toEqual([["fit", 2]]);
-    expect(rankAuthentic(candidates, authentic, new Map(), {}, 2).runnersUp).toEqual([]);
+    const ranked = rankAuthentic(candidates, authentic, {}, 2);
+    expect(ranked.videos.map((video) => video.videoId)).toEqual(["top"]);
+    expect(ranked.runnersUp.map(({ videoId, rank }) => [videoId, rank])).toEqual([["second", 2], ["third", 3]]);
+    expect(ranked.remakePool.map(({ videoId, rank }) => [videoId, rank])).toEqual([["fourth", 4]]);
   });
 });

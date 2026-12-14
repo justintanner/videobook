@@ -244,7 +244,7 @@ const defaultDownloadRunnerUp: RunnerUpDownloader = async ({ day, dayBookId, sch
       date: run.date,
       cutAt: run.cutAt,
       fallback: video.fallback,
-      downstream: { transcribe: false, translateTo: [], analyze: false },
+      downstream: { transcribe: false },
       ...(video.authentic ? { authentic: video.authentic } : {}),
     },
   }, DOWNLOAD_TIMEOUT_MS);
@@ -267,7 +267,7 @@ async function downloadCandidate(session: RemakeSession, candidate: RemakeCandid
       videoId: candidate.video.videoId,
       date: run.date,
       scheduleId: schedule.scheduleId,
-      downstream: { transcribe: false, translateTo: [], analyze: false },
+      downstream: { transcribe: false },
     },
   });
   if (!meta.ok) throw new Error(meta.error.message);

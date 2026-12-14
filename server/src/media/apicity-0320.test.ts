@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FRONTIER, PRICING, computeEstimate, type CostHints } from "@apicity/cost";
 import {
@@ -32,7 +30,6 @@ const IMAGE_REF = "22222222-2222-4222-8222-222222222222";
 const KEYFRAME_REF = "33333333-3333-4333-8333-333333333333";
 const LAST_REF = "44444444-4444-4444-8444-444444444444";
 const VIDEO_REF = "55555555-5555-4555-8555-555555555555";
-const root = resolve(import.meta.dirname, "../../..");
 function withPrompt(id: string, call: WireRequestInput): WireRequestInput {
   return resolveModel(id).promptField ? { prompt, ...call } : call;
 }
@@ -305,7 +302,7 @@ describe("apicity 0.32.0", () => {
     expect((await quote("wavespeed:alibaba/wan-3.0/text-to-video", { options: { duration: 5 } })).estimate.usd).toBeCloseTo(5 * 0.2, 9);
   });
 
-  it("prices GPT-5.6 Sol at the Standard rates and states the research judge's Standard-rate cost", () => {
+  it("prices GPT-5.6 Sol at the Standard rates", () => {
     expect(INTELLIGENCE_MODEL).toBe("gpt-5.6-sol");
     const sol = (tokens: CostHints) => computeEstimate({ provider: "openai", payload: { model: "gpt-5.6-sol" }, costHints: { cacheReadInputTokens: 0, cacheWriteInputTokens: 0, ...tokens } });
     expect(PRICING.openai["gpt-5.6-sol"]).toMatchObject({
@@ -316,14 +313,6 @@ describe("apicity 0.32.0", () => {
     expect(check.warnings).toEqual([]);
     expect(check.usd).toBeCloseTo(720 * 5 / 1e6 + 120 * 30 / 1e6, 12);
     expect(sol({ inputTokens: 300_000, outputTokens: 1000 }).usd).toBeCloseTo(300_000 * 10 / 1e6 + 1000 * 45 / 1e6, 12);
-    const perCheck = `$${check.usd.toFixed(4)}`;
-    const researchGuide = readFileSync(resolve(root, "docs/research-books.md"), "utf8");
-    const reference = readFileSync(resolve(root, "docs/command-reference.md"), "utf8");
-    expect(researchGuide).toContain(`that is about ${perCheck} per check, so 40 checks a day cost about $8.60 over a 30-day month and 120 about $26`);
-    expect(reference).toContain(`costs about ${perCheck} at the Standard rates in force since 2026-12-01, using the token counts measured in Thailand research on 2026-11-27`);
-    expect(check.usd * 40 * 30).toBeCloseTo(8.64, 9);
-    expect(check.usd * 120 * 30).toBeCloseTo(25.92, 9);
-    for (const text of [researchGuide, reference]) expect(text).not.toContain("0.0053");
   });
 
   it("reads the 2026-12-13 video boards, ranks Kling 4.0, MAGI-2 and Nunchux Wan 3.0 Prime and leaves no Nunchux gap", () => {

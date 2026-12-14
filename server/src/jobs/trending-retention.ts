@@ -1,57 +1,18 @@
 import { isRemakeResumable } from "../trending/remake-config.js";
-import { randomUUID } from "node:crypto";
 import type { Engine } from "videobook-engine";
-import { getApiKey } from "../api-key.js";
-import type { BookManager, ManagedBook } from "../book-manager.js";
+import type { BookManager } from "../book-manager.js";
 import { activeBookEngine } from "../book-context.js";
 import { appendDiagnostic } from "../diagnostics.js";
-import { queue, registerJobHandler, stopBookQueue } from "../queue.js";
+import { registerJobHandler, stopBookQueue } from "../queue.js";
 import {
   cutLedgerDates, dayBookSlug, pruneLedgers, readHistory, readRuns, readSchedule, removeRun, retentionStart, writeHistory,
-  writeRetention, writeRun,
+  writeRetention,
 } from "../trending/ledger.js";
 import { trendingCutTime } from "../trending/scheduler.js";
 import type { TrendingRetentionState, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
 import { recordDownloadOutcome } from "./trending-cut.js";
 
-export type ArchiveResearchClip = (input: {
-  day: ManagedBook;
-  schedule: TrendingSchedule;
-  run: TrendingRunRecord;
-  download: TrendingRunRecord["downloads"][number];
-}) => Promise<void>;
-
-const ARCHIVE_TIMEOUT_MS = 30 * 60_000;
 const pending = new WeakMap<Engine, Promise<unknown>>();
-
-const archiveResearchClip: ArchiveResearchClip = async ({ day, schedule, run, download }) => {
-  if (!getApiKey("ELEVENLABS_API_KEY")) throw new Error("Archiving research clips needs ELEVENLABS_API_KEY");
-  const video = run.videos.find((entry) => entry.videoId === download.videoId)!;
-  await queue.enqueueAndWait(`trending-archive:${schedule.scheduleId}:${run.date}:${video.videoId}`, {
-    type: "archive_clip", bookId: day.bookId, assetId: download.artifactId,
-    title: `TikTok ${schedule.country} ${run.date} #${video.rank} ${video.author.handle}`,
-    topics: [`tiktok-${schedule.country.toLowerCase()}-trending`], people: [],
-    tagAudioEvents: true, diarize: true, ingestId: randomUUID(),
-  }, ARCHIVE_TIMEOUT_MS);
-};
-
-function keepArchiveUsage(control: Engine, day: ManagedBook): number {
-  let spendNanos = 0;
-  for (const entry of day.engine.usage.recent(200)) {
-    if (entry.operation !== "archive_clip") continue;
-    const kept = control.usage.record({
-      ...entry,
-      artifactId: null,
-      notebookId: null,
-      cellId: null,
-      jobId: null,
-      runId: null,
-    });
-    if (!kept.ok) throw new Error(`Kept book ${day.name}: its archive usage could not be copied: ${kept.error.message}`);
-    if (kept.value.status === "completed") spendNanos += Math.round((kept.value.costUsd ?? 0) * 1e9);
-  }
-  return spendNanos / 1e9;
-}
 
 function refreshOutcomes(day: Engine, run: TrendingRunRecord): void {
   for (const download of run.downloads) {
@@ -61,7 +22,7 @@ function refreshOutcomes(day: Engine, run: TrendingRunRecord): void {
 }
 
 async function retire(
-  control: Engine, books: BookManager, schedule: TrendingSchedule, run: TrendingRunRecord, archive: ArchiveResearchClip,
+  control: Engine, books: BookManager, schedule: TrendingSchedule, run: TrendingRunRecord,
 ): Promise<TrendingRetentionState["deleted"][number] | undefined> {
   const slug = dayBookSlug(schedule.country, run.date);
   const previous = readHistory(control).find((entry) => entry.date === run.date && entry.dayBookId === run.dayBookId);
@@ -79,15 +40,6 @@ async function retire(
   const retainedAt = previous?.retainedAt ?? new Date().toISOString();
   run.dayBookId = day.bookId;
   refreshOutcomes(day.engine, run);
-  if (schedule.archiveTopClips) {
-    for (const download of run.downloads) {
-      if (download.status !== "completed" || !download.artifactId || download.archivedAt) continue;
-      await archive({ day, schedule, run, download });
-      download.archivedAt = new Date().toISOString();
-      await writeRun(control, run);
-    }
-  }
-  run.spend = keepArchiveUsage(control, day);
   await writeHistory(control, { ...run, dayBookName: day.name, retainedAt });
   const deleted = await books.delete(day.bookId, {
     confirmName: day.name,
@@ -100,7 +52,7 @@ async function retire(
 }
 
 export async function retainTrending(
-  control: Engine, books: BookManager, date: string, archive: ArchiveResearchClip = archiveResearchClip,
+  control: Engine, books: BookManager, date: string,
 ): Promise<TrendingRetentionState | undefined> {
   const next = (pending.get(control) ?? Promise.resolve()).then(async () => {
     const schedule = readSchedule(control);
@@ -114,7 +66,7 @@ export async function retainTrending(
     for (const run of keepFrom ? readRuns(control).filter((entry) => entry.date < keepFrom) : []) {
       if (isRemakeResumable(run.remake)) continue;
       try {
-        const deleted = await retire(control, books, schedule, run, archive);
+        const deleted = await retire(control, books, schedule, run);
         if (deleted) state.deleted.push(deleted);
       } catch (error) {
         state.errors.push(`${run.date}: ${error instanceof Error ? error.message : String(error)}`);

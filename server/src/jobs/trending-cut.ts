@@ -1,26 +1,20 @@
 import type { Engine, Job } from "videobook-engine";
-import { getApiKey } from "../api-key.js";
 import type { BookManager } from "../book-manager.js";
 import { activeBookEngine } from "../book-context.js";
 import { appendDiagnostic } from "../diagnostics.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import { queue, registerJobHandler } from "../queue.js";
 import { readResearchRoute } from "../research-exit.js";
-import { resolveCriteria } from "../trending/authenticity.js";
-import type { CoverFetchPolicy } from "../trending/cover.js";
 import { buildDayBook, syncDayBookDownloads } from "../trending/day-book.js";
-import { judgeCandidates } from "../trending/judge.js";
 import { cutLedgerDates, readHistory, readLedger, readRuns, readSchedule, remadeVideoIds, writeRemakePool, writeRun } from "../trending/ledger.js";
 import { prepareAuthenticCandidates, rankAuthentic, rankLegacyCut, runnerUpCapacity, validateRanking } from "../trending/ranking.js";
 import { substitutedVideo } from "../trending/substitution.js";
-import { resolveEventContext } from "../trending/thai-events.js";
-import type { RankedVideo, TrendingEventContext, TrendingFunnel, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
+import type { RankedVideo, TrendingFunnel, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
 
 const cuts = new WeakMap<Engine, Promise<unknown>>();
 
 interface CutOptions {
   enqueue?: typeof queue.enqueue;
-  coverPolicy?: CoverFetchPolicy;
 }
 
 function researchProvenance(schedule: TrendingSchedule, run: TrendingRunRecord, video: RankedVideo) {
@@ -29,7 +23,7 @@ function researchProvenance(schedule: TrendingSchedule, run: TrendingRunRecord, 
     rank: video.rank, videoId: video.videoId, metrics: video.metrics, sources: video.sources,
     window: schedule.window, windowHours: schedule.windowHours, country: schedule.country,
     scheduleId: schedule.scheduleId, date: run.date, cutAt: run.cutAt, fallback: video.fallback,
-    downstream: schedule.downstream,
+    downstream: { transcribe: false },
     ...(video.authentic ? { authentic: video.authentic } : {}),
     ...(replaced ? { substituteFor: { videoId: replaced.videoId, rank: replaced.rank } } : {}),
   };
@@ -88,7 +82,7 @@ export async function enqueueResearchDownload(
     type: "download_video", bookId: run.dayBookId, assetId: download.artifactId,
     assetDir: artifact.value.path, url: video.url, exportVideos: false, full: true,
     sourcePrefix: "tiktok", research, researchAttempt: attempt,
-    ...(schedule.remake?.enabled ? { remakeCandidate: true } : {}),
+    remakeCandidate: true,
   });
   download.jobId = jobId;
   download.queueJobId = job.id;
@@ -125,17 +119,7 @@ async function cut(
   if (run?.completed) return run;
   if (!run) {
     validateRanking(schedule, cutAt);
-    const ledgers = cutLedgerDates(schedule, cutAt).map((day) => readLedger(engine, day));
-    const sightings = ledgers.flatMap((ledger) => ledger.sightings);
-    const sourceDetails = ledgers.map((ledger) => ledger.sourceDetails);
-    const eventContext: TrendingEventContext | undefined = resolveEventContext({
-      country: schedule.country,
-      at: cutAt,
-      timezone: schedule.timezone,
-      sightings,
-      sourceDetails,
-      manualFocus: schedule.criteria?.eventFocus,
-    });
+    const sightings = cutLedgerDates(schedule, cutAt).flatMap((day) => readLedger(engine, day).sightings);
     let videos: RankedVideo[];
     let runnersUp: RankedVideo[];
     let remakePool: RankedVideo[];
@@ -147,15 +131,7 @@ async function cut(
         cutAt,
         exclude: excludedVideoIds(engine, date),
       });
-      const judge = getApiKey("OPENAI_API_KEY") && resolveCriteria(schedule, { eventContext }).judgeLimit > 0
-        ? await judgeCandidates(engine, schedule, prepared.candidates, { cutAt, signal, coverPolicy: options.coverPolicy, eventContext })
-        : undefined;
-      signal?.throwIfAborted();
-      const ranked = rankAuthentic(prepared.candidates, schedule, judge?.verdicts, {
-        seen: prepared.seen,
-        screened: prepared.screened,
-        checked: judge?.checked ?? 0,
-      }, spare);
+      const ranked = rankAuthentic(prepared.candidates, schedule, { seen: prepared.seen, screened: prepared.screened }, spare);
       videos = ranked.videos;
       runnersUp = ranked.runnersUp;
       remakePool = ranked.remakePool;
@@ -170,7 +146,6 @@ async function cut(
       cutAt,
       ranking: schedule.ranking,
       ...(funnel ? { funnel } : {}),
-      ...(eventContext ? { eventContext } : {}),
       dayBookId: "",
       videos,
       ...(schedule.substituteFailures ? { runnersUp } : {}),
@@ -186,7 +161,6 @@ async function cut(
     cutAt: record.cutAt,
     ranking: record.ranking,
     funnel: record.funnel,
-    eventContext: record.eventContext,
     createVideoArtifact: (_rank, video, dayEngine) => ensureResearchArtifact(engine, dayEngine, schedule, record, video),
   });
   record.dayBookId = result.bookId;

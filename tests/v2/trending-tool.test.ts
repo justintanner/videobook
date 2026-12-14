@@ -41,20 +41,21 @@ function control() {
 }
 
 describe("trending_research", () => {
-  it("reports a usable judge key independently of the effective check budget", async () => {
+  it("refuses the removed judge criteria, ignores the removed paid options and shows no judge or event context in status", async () => {
     const tool = await setup();
     await tool.handler({ op: "schedule" });
-    const judge = async () => JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0].judge;
-    expect(await judge()).toEqual({ available: false, limit: 40 });
-    try {
-      vi.stubEnv("OPENAI_API_KEY", "test-placeholder");
-      expect(await judge()).toEqual({ available: false, limit: 40 });
-      vi.stubEnv("OPENAI_API_KEY", "offline-openai-key");
-      await tool.handler({ op: "schedule", criteria: { judgeLimit: 0 } });
-      expect(await judge()).toEqual({ available: true, limit: 0 });
-    } finally {
-      vi.unstubAllEnvs();
+    const before = readSchedule(control().engine);
+    for (const criteria of [{ judgeLimit: 0 }, { brief: "Street scenes" }, { eventFocus: "Songkran" }]) {
+      expect((await tool.handler({ op: "schedule", criteria })).isError).toBe(true);
     }
+    expect(readSchedule(control().engine)).toEqual(before);
+    expect((await tool.handler({ op: "schedule", downstream: { transcribe: true }, archive_top_clips: true })).isError).toBeUndefined();
+    expect(readSchedule(control().engine)).not.toHaveProperty("downstream");
+    expect(readSchedule(control().engine)).not.toHaveProperty("archiveTopClips");
+    const status = JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0];
+    expect(status).not.toHaveProperty("judge");
+    expect(status).not.toHaveProperty("eventContext");
+    expect(status.criteria).toEqual({ minViews: 100_000, maxAgeDays: 30, maxDurationSeconds: 60 });
   });
 
   it("shows whether a research proxy is configured, the last exit check and each download's route", async () => {
@@ -107,12 +108,13 @@ describe("trending_research", () => {
     expect(first).toMatchObject({
       platform: "tiktok", country: "TH", timezone: "Asia/Bangkok", cutoffLocalTime: "00:30",
       topN: 10, samplesPerDay: 4, window: "trending", windowHours: 24, excludePromoted: true, ranking: "views",
-      sources: [{ id: "endless" }, { id: "tiktok-creative-center" }],
-      downstream: { transcribe: false, translateTo: [], analyze: false }, retentionDays: 30, enabled: true,
+      sources: [{ id: "endless" }, { id: "tiktok-creative-center" }], retentionDays: 30, enabled: true,
     });
+    expect(first).not.toHaveProperty("downstream");
+    expect(first).not.toHaveProperty("archiveTopClips");
     expect(first).not.toHaveProperty("criteria");
-    await tool.handler({ op: "schedule", country: "TH", top_n: 5, downstream: { analyze: true } });
-    expect(readSchedule(control().engine)).toMatchObject({ scheduleId: first.scheduleId, createdAt: first.createdAt, topN: 5, ranking: "views", downstream: { transcribe: false, analyze: true, translateTo: [] } });
+    await tool.handler({ op: "schedule", country: "TH", top_n: 5 });
+    expect(readSchedule(control().engine)).toMatchObject({ scheduleId: first.scheduleId, createdAt: first.createdAt, topN: 5, ranking: "views" });
     const listed = JSON.parse((await tool.handler({ op: "list", country: "TH" })).content[0].text);
     expect(listed.schedules).toHaveLength(1);
     await tool.handler({ op: "unschedule", country: "TH" });
@@ -125,13 +127,13 @@ describe("trending_research", () => {
 
   it("merges only explicit criteria and preserves the authentic ranking across updates", async () => {
     const tool = await setup();
-    const initial = { brief: "Everyday street scenes", minViews: 75_000, maxDurationSeconds: 90 };
+    const initial = { minViews: 75_000, maxDurationSeconds: 90 };
     await tool.handler({ op: "schedule", ranking: "authentic", criteria: initial });
     const { engine } = control();
     expect(readSchedule(engine)).toMatchObject({ ranking: "authentic", criteria: initial });
-    await tool.handler({ op: "schedule", criteria: { minViews: 0, judgeLimit: 0 } });
+    await tool.handler({ op: "schedule", criteria: { minViews: 0 } });
     await tool.handler({ op: "schedule", top_n: 3 });
-    const overrides = { ...initial, minViews: 0, judgeLimit: 0 };
+    const overrides = { ...initial, minViews: 0 };
     expect(readSchedule(engine)?.criteria).toEqual(overrides);
     const result = JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0];
     expect(result.schedule.ranking).toBe("authentic");
@@ -145,11 +147,10 @@ describe("trending_research", () => {
     const before = readSchedule(engine);
     expect(before).not.toHaveProperty("criteria");
     for (const criteria of [
-      { brief: "" }, { brief: "x".repeat(2001) }, { brief: 123 },
       { minViews: -1 }, { minViews: 0.5 }, { minViews: "1000" },
       { maxAgeDays: 0 }, { maxAgeDays: 366 }, { maxAgeDays: true },
       { maxDurationSeconds: 4 }, { maxDurationSeconds: 601 }, { maxDurationSeconds: null },
-      { judgeLimit: -1 }, { judgeLimit: 501 }, { judgeLimit: 1.5 }, "invalid",
+      { judgeLimit: 0 }, { brief: "Street scenes" }, "invalid",
     ]) {
       const rejected = await tool.handler({ op: "schedule", ranking: "views", criteria });
       expect(rejected.isError).toBe(true);
@@ -222,7 +223,7 @@ describe("trending_research", () => {
   it("defaults an omitted schedule to Thailand and keeps list, run, and status on that schedule when another country exists", async () => {
     const tool = await setup();
     const created = JSON.parse((await tool.handler({ op: "schedule" })).content[0].text);
-    expect(created.schedule).toMatchObject({ country: "TH", timezone: "Asia/Bangkok", ranking: "authentic", downstream: { transcribe: false } });
+    expect(created.schedule).toMatchObject({ country: "TH", timezone: "Asia/Bangkok", ranking: "authentic" });
     expect(JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0].schedule.country).toBe("TH");
     await tool.handler({ op: "schedule", country: "US", timezone: "America/New_York" });
     const listed = JSON.parse((await tool.handler({ op: "list" })).content[0].text).schedules;
@@ -265,29 +266,12 @@ describe("trending_research", () => {
     expect(omkarSourceAvailability()).toBe("not configured");
   });
 
-  it("saves criteria.eventFocus and exposes active Thai eventContext and the Flow2API remake models in status", async () => {
-    const tool = trendingResearchDef(books, {
-      now: () => new Date("2026-04-10T03:00:00.000Z"),
-    });
-    const scheduled = await tool.handler({
-      op: "schedule",
-      country: "TH",
-      criteria: { eventFocus: "Songkran Bangkok water fights" },
-    });
-    expect(scheduled.isError).toBeUndefined();
-
-    const statusRes = await tool.handler({ op: "status", country: "TH" });
-    const [row] = JSON.parse(statusRes.content[0].text).schedules as Array<{
-      criteria: { brief: string; eventFocus?: string };
-      eventContext?: { localDate: string; manualFocus?: string; calendarEvents: Array<{ id: string; status: string }> };
+  it("shows the Flow2API remake models in status", async () => {
+    const tool = trendingResearchDef(books, { now: () => new Date("2026-04-10T03:00:00.000Z") });
+    expect((await tool.handler({ op: "schedule", country: "TH" })).isError).toBeUndefined();
+    const [row] = JSON.parse((await tool.handler({ op: "status", country: "TH" })).content[0].text).schedules as Array<{
       remake: { flow: { imageModel: string; videoModel: string } };
     }>;
-    expect(row.criteria.eventFocus).toBe("Songkran Bangkok water fights");
-    expect(row.criteria.brief).toContain("Songkran");
-    expect(row.criteria.brief).toContain("Songkran Bangkok water fights");
-    expect(row.eventContext?.localDate).toBe("2026-04-10");
-    expect(row.eventContext?.manualFocus).toBe("Songkran Bangkok water fights");
-    expect(row.eventContext?.calendarEvents.some((event) => event.id === "songkran" && event.status === "approaching")).toBe(true);
     expect(row.remake.flow).toMatchObject({ imageModel: "flow2api:nano-banana-3", videoModel: "flow2api:omni-1.2-flash" });
   });
 });

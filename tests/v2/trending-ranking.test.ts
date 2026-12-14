@@ -7,7 +7,7 @@ import {
   runnerUpCapacity,
   type ScoredCandidate,
 } from "../../server/src/trending/ranking.js";
-import type { Sighting, TrendingSchedule, TrendingVerdict } from "../../server/src/trending/types.js";
+import type { Sighting, TrendingSchedule } from "../../server/src/trending/types.js";
 import { candidate, cutAt, schedule, sighting } from "./trending-fixtures.js";
 
 const ids = (rows: ReturnType<typeof rankVideos>): string[] => rows.map((row) => row.videoId);
@@ -24,16 +24,6 @@ function scored(
       ...patch,
     }),
     organic,
-  };
-}
-
-function verdict(fit: number, patch: Partial<TrendingVerdict> = {}): TrendingVerdict {
-  return {
-    kind: fit >= 6 ? "candid" : "ad",
-    fit,
-    why: `Fit ${fit} verdict.`,
-    cover: true,
-    ...patch,
   };
 }
 
@@ -130,69 +120,25 @@ describe("authentic ranking", () => {
       scored("low", 0.2, { metrics: { views: 900_000, likes: 90_000 } }),
     ];
 
-    const full = rankAuthentic(pool, { ...authenticSchedule, topN: 10 }, new Map());
+    const full = rankAuthentic(pool, { ...authenticSchedule, topN: 10 });
     expect(full.videos.map((row) => row.videoId)).toEqual(["top", "tie-high-views", "tie-a", "tie-b", "low"]);
     expect(full.videos.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5]);
     expect(full.videos.every((row) => row.fallback === false)).toBe(true);
     expect(full.videos.every((row) => !("coverUrl" in row))).toBe(true);
     expect(full.videos[0].authentic).toEqual({ score: 0.9, organic: 0.9 });
-    expect(full.funnel).toEqual({ seen: 5, screened: {}, candidates: 5, checked: 0, fit: 0 });
+    expect(full.funnel).toEqual({ seen: 5, screened: {}, candidates: 5 });
 
-    const capped = rankAuthentic(pool, { ...authenticSchedule, topN: 3 }, new Map());
+    const capped = rankAuthentic(pool, { ...authenticSchedule, topN: 3 });
     expect(capped.videos.map((row) => row.videoId)).toEqual(["top", "tie-high-views", "tie-a"]);
     expect(capped.videos.map((row) => row.rank)).toEqual([1, 2, 3]);
 
-    const short = rankAuthentic([scored("only", 0.5)], { ...authenticSchedule, topN: 5 }, new Map());
+    const short = rankAuthentic([scored("only", 0.5)], { ...authenticSchedule, topN: 5 });
     expect(short.videos).toHaveLength(1);
     expect(short.videos[0].rank).toBe(1);
 
-    const empty = rankAuthentic([], authenticSchedule, new Map());
+    const empty = rankAuthentic([], authenticSchedule);
     expect(empty.videos).toEqual([]);
-    expect(empty.funnel).toEqual({ seen: 0, screened: {}, candidates: 0, checked: 0, fit: 0 });
-  });
-
-  it("ranks fit-led when any verdict exists, requiring fit >= 6 and excluding unjudged clips", () => {
-    const pool = [
-      scored("fit9-mid", 0.45),
-      scored("fit6-high", 0.9),
-      scored("fit6-mid", 0.5),
-      scored("fit5-rejected", 0.95),
-      scored("unjudged", 1.0),
-    ];
-    const verdicts = new Map<string, TrendingVerdict>([
-      ["fit9-mid", verdict(9, { why: "Candid street moment." })],
-      ["fit6-high", verdict(6, { why: "Partly fits." })],
-      ["fit6-mid", verdict(6, { why: "Also partly fits." })],
-      ["fit5-rejected", verdict(5, { kind: "staged", why: "Scripted skit." })],
-    ]);
-
-    const result = rankAuthentic(pool, authenticSchedule, verdicts, {
-      seen: 9,
-      screened: { "paid-reach": 2, stale: 2 },
-      checked: 4,
-    });
-    expect(result.videos.map((row) => row.videoId)).toEqual(["fit9-mid", "fit6-high", "fit6-mid"]);
-    expect(result.videos.map((row) => row.rank)).toEqual([1, 2, 3]);
-    expect(result.videos[0].authentic?.score).toBeCloseTo(0.9 * (0.6 + 0.4 * 0.45), 10);
-    expect(result.videos[1].authentic?.score).toBeCloseTo(0.6 * (0.6 + 0.4 * 0.9), 10);
-    expect(result.videos[0].authentic?.score).toBeGreaterThan(result.videos[1].authentic!.score);
-    expect(result.videos[0].authentic?.verdict).toEqual(verdicts.get("fit9-mid"));
-    expect(result.videos.every((row) => row.fallback === false && !("coverUrl" in row))).toBe(true);
-    expect(result.funnel).toEqual({
-      seen: 9,
-      screened: { "paid-reach": 2, stale: 2 },
-      candidates: 5,
-      checked: 4,
-      fit: 3,
-    });
-
-    const allRejected = rankAuthentic(
-      [scored("a", 0.9), scored("unjudged", 0.95)],
-      authenticSchedule,
-      new Map([["a", verdict(4)]]),
-    );
-    expect(allRejected.videos).toEqual([]);
-    expect(allRejected.funnel.fit).toBe(0);
+    expect(empty.funnel).toEqual({ seen: 0, screened: {}, candidates: 0 });
   });
 
   it("ignores Creative Center fallback and never cross-check merges fallback rows", () => {
@@ -229,7 +175,7 @@ describe("authentic ranking", () => {
     expect("coverUrl" in ranked[0]).toBe(false);
   });
 
-  it("counts seen clips, every screen reason, surviving candidates, and fit >= 6 in the funnel", () => {
+  it("counts seen clips, every screen reason and surviving candidates in the funnel", () => {
     const rows: Sighting[] = [
       authenticSighting("keep-1", { source: "endless", observedAt: "2026-10-27T10:00:00.000Z" }),
       authenticSighting("keep-1", { source: "omkar", observedAt: "2026-10-27T18:00:00.000Z" }),
@@ -264,15 +210,9 @@ describe("authentic ranking", () => {
     });
     expect(prepared.candidates).toHaveLength(3);
 
-    const verdicts = new Map<string, TrendingVerdict>([
-      ["keep-1", verdict(8)],
-      ["keep-2", verdict(6)],
-      ["keep-3", verdict(5)],
-    ]);
-    const ranked = rankAuthentic(prepared.candidates, { ...authenticSchedule, topN: 1 }, verdicts, {
+    const ranked = rankAuthentic(prepared.candidates, { ...authenticSchedule, topN: 1 }, {
       seen: prepared.seen,
       screened: prepared.screened,
-      checked: 3,
     });
     expect(ranked.videos).toHaveLength(1);
     expect(ranked.funnel).toEqual({
@@ -288,8 +228,6 @@ describe("authentic ranking", () => {
         elsewhere: 1,
       },
       candidates: 3,
-      checked: 3,
-      fit: 2,
     });
   });
 
@@ -324,38 +262,26 @@ describe("authentic ranking", () => {
     expect(() => rankAuthentic([], { ...authenticSchedule, windowHours: 0 })).toThrow("Invalid ranking window");
   });
 
-  it("carries every remaining ranked fit clip past topN and runnersUp in remakePool without changing delivery or substitution", () => {
+  it("keeps engagement-ranked runners-up past topN and every remaining ranked clip in remakePool", () => {
     const pool = Array.from({ length: 32 }, (_, index) => scored(
-      `fit-${String(index + 1).padStart(2, "0")}`,
+      `clip-${String(index + 1).padStart(2, "0")}`,
       Number((0.95 - index * 0.02).toFixed(4)),
     ));
-    const verdicts = new Map<string, TrendingVerdict>(
-      pool.map((item) => [item.videoId, verdict(7)]),
-    );
-    const withRunners = rankAuthentic(pool, { ...authenticSchedule, topN: 2 }, verdicts, {
-      seen: 359,
-      checked: 30,
-    }, runnerUpCapacity(2));
-    expect(withRunners.videos.map((row) => [row.videoId, row.rank])).toEqual([["fit-01", 1], ["fit-02", 2]]);
-    expect(withRunners.runnersUp).toHaveLength(8);
+    const withRunners = rankAuthentic(pool, { ...authenticSchedule, topN: 2 }, { seen: 359 }, runnerUpCapacity(2));
+    expect(withRunners.videos.map((row) => [row.videoId, row.rank])).toEqual([["clip-01", 1], ["clip-02", 2]]);
     expect(withRunners.runnersUp.map((row) => row.rank)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
     expect(withRunners.remakePool).toHaveLength(22);
-    expect(withRunners.remakePool[0]).toMatchObject({ videoId: "fit-11", rank: 11 });
-    expect(withRunners.remakePool[21]).toMatchObject({ videoId: "fit-32", rank: 32 });
-    expect(withRunners.funnel.fit).toBe(32);
+    expect(withRunners.remakePool[0]).toMatchObject({ videoId: "clip-11", rank: 11 });
+    expect(withRunners.remakePool[21]).toMatchObject({ videoId: "clip-32", rank: 32 });
 
-    const withoutRunners = rankAuthentic(pool, { ...authenticSchedule, topN: 2 }, verdicts, {}, 0);
+    const withoutRunners = rankAuthentic(pool, { ...authenticSchedule, topN: 2 }, {}, 0);
     expect(withoutRunners.videos).toHaveLength(2);
     expect(withoutRunners.runnersUp).toEqual([]);
     expect(withoutRunners.remakePool).toHaveLength(30);
-    expect(withoutRunners.remakePool[0]).toMatchObject({ videoId: "fit-03", rank: 3 });
-    expect(withoutRunners.remakePool[29]).toMatchObject({ videoId: "fit-32", rank: 32 });
+    expect(withoutRunners.remakePool[0]).toMatchObject({ videoId: "clip-03", rank: 3 });
 
-    const unjudged = rankAuthentic(pool, { ...authenticSchedule, topN: 2 }, new Map(), {}, runnerUpCapacity(2));
-    expect(unjudged.videos).toHaveLength(2);
-    expect(unjudged.runnersUp).toEqual([]);
-    expect(unjudged.remakePool).toHaveLength(30);
-    expect(unjudged.remakePool[0]).toMatchObject({ videoId: "fit-03", rank: 3 });
+    const many = Array.from({ length: 80 }, (_, index) => scored(`many-${index}`, 1 - index / 100));
+    expect(rankAuthentic(many, { ...authenticSchedule, topN: 2 }, {}, runnerUpCapacity(2)).remakePool.at(-1)?.rank).toBe(63);
 
     const legacySightings = Array.from({ length: 15 }, (_, index) => sighting(`v-${index + 1}`, {
       metrics: { views: 20_000 - index * 500, likes: 100 },

@@ -1,22 +1,11 @@
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { UsageInput } from "videobook-engine";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { chunkKey, indexKey, transcriptJsonKey, transcriptTextKey, type ArchiveIndex } from "../../server/src/archive-b2.js";
-import { getArchiveStore } from "../../server/src/archive-store.js";
-import { scopedBookEngine } from "../../server/src/book-context.js";
+import { afterEach, describe, expect, it } from "vitest";
 import { BookManager, type ManagedBook } from "../../server/src/book-manager.js";
-import { runFfmpeg } from "../../server/src/ffmpeg.js";
-import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
-import { enqueueOptions, setEngineRoot } from "../../server/src/queue.js";
-import { registerArchiveClipJob } from "../../server/src/jobs/archive-clip.js";
+import { enqueueOptions } from "../../server/src/queue.js";
 import { cutTrending } from "../../server/src/jobs/trending-cut.js";
-import { retainTrending, type ArchiveResearchClip } from "../../server/src/jobs/trending-retention.js";
-import { bookUsageDef } from "../../server/src/tools/book-usage.js";
+import { retainTrending } from "../../server/src/jobs/trending-retention.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { ensureControlBook } from "../../server/src/trending/control-book.js";
 import {
@@ -195,81 +184,6 @@ describe("trending day-book retention", () => {
     expect(await pruneLedgers(control.engine, "2026-09-28")).toEqual([]);
   }, testBudget(60_000));
 
-  it("archives completed ranked clips before deleting and keeps the book when archiving fails", async () => {
-    const control = await setup({ archiveTopClips: true });
-    const { run, day } = await cutDay(control, "2026-09-26", ["clip-a", "clip-b"]);
-    const finished = day.engine.jobs.queue.dequeue(process.pid, testBudget(60_000))!;
-    await day.engine.jobs.queue.complete(finished.id);
-    const completed = run.downloads.find((download) => download.queueJobId === finished.id)!;
-    const calls: string[] = [];
-    let offline = true;
-    const archive: ArchiveResearchClip = async ({ day: book, download }) => {
-      calls.push(`${book.bookId}:${download.artifactId}`);
-      if (offline) throw new Error("archive offline");
-    };
-
-    const failedRun = await retainTrending(control.engine, books, "2026-10-28", archive);
-    expect(failedRun?.errors).toEqual(["2026-09-26: archive offline"]);
-    expect(books.get(day.bookId).ok).toBe(true);
-    expect(readRuns(control.engine)[0].downloads.every((download) => !download.archivedAt)).toBe(true);
-
-    offline = false;
-    const archivedRun = await retainTrending(control.engine, books, "2026-10-28", archive);
-    expect(archivedRun).toMatchObject({ errors: [], deleted: [{ date: "2026-09-26", name: "tiktok-th-2026-09-26" }] });
-    expect(calls).toEqual([`${day.bookId}:${completed.artifactId}`, `${day.bookId}:${completed.artifactId}`]);
-    expect(books.get(day.bookId).ok).toBe(false);
-    const [entry] = readHistory(control.engine);
-    expect(entry.downloads.find((download) => download.queueJobId === finished.id)?.archivedAt).toEqual(expect.any(String));
-    expect(entry.downloads.find((download) => download.queueJobId !== finished.id)).toMatchObject({ status: "pending" });
-    expect(entry.downloads.find((download) => download.queueJobId !== finished.id)?.archivedAt).toBeUndefined();
-
-    await retainTrending(control.engine, books, "2026-10-28", archive);
-    expect(calls).toHaveLength(2);
-  }, testBudget(90_000));
-
-  it("copies the day book's archive usage into the control book and counts only completed cost as history spend", async () => {
-    const control = await setup({ archiveTopClips: true });
-    const { run, day } = await cutDay(control, "2026-09-26", ["clip"]);
-    const finished = day.engine.jobs.queue.dequeue(process.pid, testBudget(60_000))!;
-    await day.engine.jobs.queue.complete(finished.id);
-    const request = {
-      provider: "elevenlabs", model: "scribe_v2", activity: "analysis", operation: "archive_clip",
-      artifactId: run.downloads[0].artifactId!, notebookId: "day-notebook", cellId: "day-cell", jobId: "day-job", runId: "day-run",
-    } as const;
-    const rows: UsageInput[] = [
-      { ...request, id: "archive-completed", status: "completed", basis: "estimated", costUsd: 0.0123, units: 41, unit: "second" },
-      { ...request, id: "archive-pending", status: "pending", basis: "estimated", costUsd: 0.5 },
-      { ...request, id: "archive-failed", status: "failed", basis: "unknown" },
-      { ...request, id: "other-operation", operation: "tag_asset", status: "completed", basis: "estimated", costUsd: 0.2 },
-    ];
-    const archive: ArchiveResearchClip = async ({ day: book }) => {
-      for (const row of rows) {
-        const recorded = book.engine.usage.record(row);
-        if (!recorded.ok) throw new Error(recorded.error.message);
-      }
-    };
-
-    expect(await retainTrending(control.engine, books, "2026-10-28", archive)).toMatchObject({
-      errors: [], deleted: [{ date: "2026-09-26", bookId: day.bookId }],
-    });
-
-    expect(books.get(day.bookId).ok).toBe(false);
-    const kept = control.engine.usage.recent().sort((left, right) => left.id.localeCompare(right.id));
-    expect(kept).toEqual([
-      expect.objectContaining({ id: "archive-completed", status: "completed", basis: "estimated", costUsd: 0.0123, units: 41, unit: "second" }),
-      expect.objectContaining({ id: "archive-failed", status: "failed", basis: "unknown", costUsd: null }),
-      expect.objectContaining({ id: "archive-pending", status: "pending", basis: "estimated", costUsd: 0.5 }),
-    ]);
-    expect(kept.every((row) => row.provider === "elevenlabs" && row.model === "scribe_v2" && row.activity === "analysis"
-      && row.operation === "archive_clip" && row.artifactId === null && row.notebookId === null
-      && row.cellId === null && row.jobId === null && row.runId === null)).toBe(true);
-    const usage = JSON.parse((await bookUsageDef(control.engine).handler({ book_id: control.bookId })).content[0]!.text);
-    expect(usage.totals).toMatchObject({ count: 3, estimatedUsd: 0.0123, reportedUsd: 0, pendingCount: 1, pendingUsd: 0.5, unpriced: 1 });
-    const [entry] = readHistory(control.engine);
-    expect(entry).toMatchObject({ date: "2026-09-26", dayBookId: day.bookId, deletedAt: expect.any(String), spend: 0.0123 });
-    expect(entry.spend).toBe(usage.totals.estimatedUsd + usage.totals.reportedUsd);
-  }, testBudget(60_000));
-
   it("schedules retention once per cutoff date and stops retrying expired runs", async () => {
     const control = await setup({ createdAt: "2026-10-27T23:00:00.000Z" });
     const recent = await books.create("tiktok-th-2026-10-27");
@@ -313,25 +227,25 @@ describe("trending day-book retention", () => {
     await scheduler.stop();
   }, testBudget(60_000));
 
-  it("reports retention through trending_research status and stores archive_top_clips", async () => {
+  it("reports retention through trending_research status", async () => {
     root = await mkdtemp(join(tmpdir(), "trending-retention-tool-"));
     books = new BookManager({ libraryDir: root });
     const tool = trendingResearchDef(books, { now: () => new Date("2026-10-28T03:00:00.000Z"), enqueue });
-    expect((await tool.handler({ op: "schedule", country: "TH", ranking: "views", retention_days: 7, archive_top_clips: true })).isError).toBeUndefined();
+    expect((await tool.handler({ op: "schedule", country: "TH", ranking: "views", retention_days: 7 })).isError).toBeUndefined();
     const selected = books.getByName("tiktok-th-research");
     if (!selected.ok) throw new Error(selected.error.message);
     const control = selected.value;
-    expect(readSchedule(control.engine)).toMatchObject({ retentionDays: 7, archiveTopClips: true });
+    expect(readSchedule(control.engine)).toMatchObject({ retentionDays: 7 });
     const status = async () => JSON.parse((await tool.handler({ op: "status", country: "TH" })).content[0].text).schedules[0];
     expect((await status()).retention).toEqual({
-      days: 7, archiveTopClips: true, nextRun: "2026-10-28T17:30:00.000Z", lastRun: null, recentDeletions: [],
+      days: 7, nextRun: "2026-10-28T17:30:00.000Z", lastRun: null, recentDeletions: [],
     });
 
     const { day } = await cutDay(control, "2026-10-01", ["listed"]);
-    await retainTrending(control.engine, books, "2026-10-28", async () => {});
+    await retainTrending(control.engine, books, "2026-10-28");
 
     expect((await status()).retention).toEqual({
-      days: 7, archiveTopClips: true, nextRun: "2026-10-28T17:30:00.000Z",
+      days: 7, nextRun: "2026-10-28T17:30:00.000Z",
       lastRun: {
         lastDate: "2026-10-28", lastRunAt: expect.any(String), errors: [],
         deleted: [{ date: "2026-10-01", bookId: day.bookId, name: "tiktok-th-2026-10-01" }], prunedLedgers: ["2026-09-30"],
@@ -339,132 +253,4 @@ describe("trending day-book retention", () => {
       recentDeletions: [{ date: "2026-10-01", dayBookId: day.bookId, dayBookName: "tiktok-th-2026-10-01", deletedAt: expect.any(String), spend: 0 }],
     });
   }, testBudget(60_000));
-
-  describe("through the real archive_clip job", () => {
-    const speech = {
-      language_code: "eng", language_probability: 0.98, text: "Hello there (laughter)", channel_index: 0,
-      transcription_id: "stub-transcription", audio_duration_secs: 1,
-      words: [
-        { text: "Hello", start: 0.1, end: 0.4, type: "word", speaker_id: "speaker_0" },
-        { text: " ", start: 0.4, end: 0.45, type: "spacing", speaker_id: "speaker_0" },
-        { text: "there", start: 0.45, end: 0.7, type: "word", speaker_id: "speaker_0" },
-        { text: " ", start: 0.7, end: 0.75, type: "spacing", speaker_id: "speaker_1" },
-        { text: "(laughter)", start: 0.75, end: 1, type: "audio_event", speaker_id: "speaker_1" },
-      ],
-    };
-    let requests: { method: string; url: string; contentType: string; body: Buffer }[];
-    let scratch: string;
-    let restoreEndpoints: () => void;
-    const stub = createServer((request, response) => {
-      const chunks: Buffer[] = [];
-      request.on("data", (chunk: Buffer) => chunks.push(chunk));
-      request.on("end", () => {
-        requests.push({
-          method: request.method ?? "", url: request.url ?? "", contentType: String(request.headers["content-type"] ?? ""),
-          body: Buffer.concat(chunks),
-        });
-        if (request.url !== "/v1/speech-to-text") {
-          response.statusCode = 404;
-          response.end();
-          return;
-        }
-        response.setHeader("Content-Type", "application/json");
-        response.end(JSON.stringify(speech));
-      });
-    });
-
-    beforeAll(() => new Promise<void>((resolve) => stub.listen(0, "127.0.0.1", resolve)));
-    afterAll(() => new Promise<void>((resolve) => stub.close(() => resolve())));
-    beforeEach(async () => {
-      requests = [];
-      scratch = await mkdtemp(join(tmpdir(), "trending-archive-"));
-      vi.stubEnv("ELEVENLABS_API_KEY", "offline-elevenlabs-key");
-      vi.stubEnv("VIDEOBOOK_ARCHIVE_DIR", join(scratch, "archive"));
-      restoreEndpoints = configureProviderEndpoints({
-        elevenlabsBaseURL: `http://127.0.0.1:${(stub.address() as AddressInfo).port}`,
-      });
-    });
-    afterEach(async () => {
-      restoreEndpoints();
-      vi.unstubAllEnvs();
-      await rm(scratch, { recursive: true, force: true });
-    });
-
-    async function archiveClip(input: string[]) {
-      const control = await setup({ archiveTopClips: true });
-      const { run, day } = await cutDay(control, "2026-09-26", ["clip"]);
-      const [download] = run.downloads;
-      const media = join(scratch, "clip.mp4");
-      await runFfmpeg(["-y", ...input, media]);
-      const saved = await day.engine.files.writeFromPath(download.artifactId!, "original.mp4", media);
-      if (!saved.ok) throw new Error(saved.error.message);
-      const job = day.engine.jobs.queue.dequeue(process.pid, testBudget(60_000))!;
-      await day.engine.jobs.queue.complete(job.id);
-      await setEngineRoot(day.rootDir, day.engine);
-      registerArchiveClipJob(scopedBookEngine);
-
-      expect(await retainTrending(control.engine, books, "2026-10-28")).toMatchObject({
-        errors: [], deleted: [{ date: "2026-09-26", bookId: day.bookId, name: "tiktok-th-2026-09-26" }],
-      });
-      expect(books.get(day.bookId).ok).toBe(false);
-      expect(await exists(day.rootDir)).toBe(false);
-      expect(readHistory(control.engine)[0].downloads[0]).toMatchObject({ status: "completed", archivedAt: expect.any(String) });
-      const store = getArchiveStore();
-      const bytes = await readFile(media);
-      const sha256 = createHash("sha256").update(bytes).digest("hex");
-      const index = (await store.getJson<ArchiveIndex>(indexKey(store, sha256)))!;
-      expect(store.kind).toBe("local");
-      expect(index).toMatchObject({
-        title: "TikTok TH 2026-09-26 #1 author", people: [], ingests: [expect.any(String)],
-        topics: [{ label: "tiktok-th-trending", source: "manual" }],
-        sources: [{ kind: "asset", book_id: day.bookId, asset_id: download.artifactId }],
-      });
-      expect(Buffer.from((await store.getBytes(index.media.key))!)).toEqual(bytes);
-      return { control, store, sha256, index };
-    }
-
-    it("archives a completed silent clip into the local archive without transcribing it, then deletes the day book", async () => {
-      const { index } = await archiveClip(["-f", "lavfi", "-i", "color=c=blue:s=64x64:d=0.1", "-c:v", "libx264"]);
-      expect(index.transcript).toMatchObject({ chunk_count: 0 });
-      expect(requests).toEqual([]);
-    }, testBudget(90_000));
-
-    it("transcribes a clip with audio through the ElevenLabs endpoint override with the archiver's settings", async () => {
-      const { control, store, sha256, index } = await archiveClip([
-        "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=1", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
-        "-c:v", "libx264", "-c:a", "aac", "-shortest",
-      ]);
-
-      expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual(["POST /v1/speech-to-text"]);
-      const form = await new Response(new Uint8Array(requests[0].body), { headers: { "content-type": requests[0].contentType } }).formData();
-      expect(Object.fromEntries([...form].filter(([, value]) => typeof value === "string"))).toEqual({
-        model_id: "scribe_v2", tag_audio_events: "true", diarize: "true",
-      });
-      const file = form.get("file") as File;
-      expect(file.type).toBe("audio/mpeg");
-      expect(file.size).toBeGreaterThan(0);
-      expect(index.transcript).toEqual({
-        json_key: transcriptJsonKey(store, sha256), text_key: transcriptTextKey(store, sha256), chunk_count: 1, provider: "elevenlabs",
-      });
-      expect(index.duration).toBeGreaterThan(0);
-      if (index.duration === null) throw new Error("archived clip has no duration");
-      const duration = index.duration;
-      expect(await store.getJson(chunkKey(store, sha256, 0))).toEqual(speech);
-      expect(await store.getJson(transcriptJsonKey(store, sha256))).toEqual({
-        ...speech, transcription_id: null, audio_duration_secs: index.duration,
-      });
-      expect(await store.getText(transcriptTextKey(store, sha256))).toBe(speech.text);
-
-      const usage = JSON.parse((await bookUsageDef(control.engine).handler({ book_id: control.bookId })).content[0]!.text);
-      expect(usage.recent).toEqual([expect.objectContaining({
-        provider: "elevenlabs", model: "scribe_v2", activity: "analysis", status: "completed", operation: "archive_clip", artifactId: null,
-        basis: "estimated", unit: "seconds", warnings: [],
-      })]);
-      expect(usage.recent[0].units).toBeCloseTo(duration, 5);
-      expect(usage.recent[0].costUsd).toBeCloseTo(duration * 0.20 / 3600, 6);
-      expect(usage.totals.unpriced).toBe(0);
-      expect(usage.groups).toEqual([expect.objectContaining({ activity: "analysis", provider: "elevenlabs", model: "scribe_v2", count: 1 })]);
-      expect(readHistory(control.engine)[0].spend).toBe(usage.totals.estimatedUsd + usage.totals.reportedUsd);
-    }, testBudget(90_000));
-  });
 });

@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import {
   collectCandidates,
-  defaultBrief,
   organicScore,
   resolveCriteria,
   screenCandidate,
@@ -15,37 +14,14 @@ import { candidate, cutAt, schedule, sighting } from "./trending-fixtures.js";
 const fixtures = new URL("./fixtures/trending/", import.meta.url);
 
 describe("trending authenticity", () => {
-  describe("criteria and default brief", () => {
-    it("returns default criteria and resolves the default brief for the schedule country", () => {
-      const resolved = resolveCriteria(schedule);
-      expect(resolved).toEqual({
-        brief: defaultBrief("TH"),
-        minViews: 100_000,
-        maxAgeDays: 30,
-        maxDurationSeconds: 60,
-        judgeLimit: 40,
-      });
-      expect(defaultBrief("TH")).toContain("in Thailand where");
-      expect(defaultBrief("TH")).toContain("filmed outside Thailand.");
-      expect(defaultBrief("jp")).toContain("in Japan where");
+  describe("criteria", () => {
+    it("returns the default view, age and length limits", () => {
+      expect(resolveCriteria(schedule)).toEqual({ minViews: 100_000, maxAgeDays: 30, maxDurationSeconds: 60 });
     });
 
     it("applies partial overrides without clobbering untouched defaults", () => {
-      const custom = resolveCriteria({
-        ...schedule,
-        criteria: {
-          brief: "Only street food carts in Bangkok.",
-          minViews: 250_000,
-          judgeLimit: 25,
-        },
-      });
-      expect(custom).toEqual({
-        brief: "Only street food carts in Bangkok.",
-        minViews: 250_000,
-        maxAgeDays: 30,
-        maxDurationSeconds: 60,
-        judgeLimit: 25,
-      });
+      expect(resolveCriteria({ ...schedule, criteria: { minViews: 250_000 } }))
+        .toEqual({ minViews: 250_000, maxAgeDays: 30, maxDurationSeconds: 60 });
     });
   });
 

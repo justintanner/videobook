@@ -421,11 +421,11 @@ describe("trending research jobs", () => {
     if (!authenticNotebook.ok) throw new Error(authenticNotebook.error.message);
     const summaryPrompt = authenticNotebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")!.prompt!;
     expect(summaryPrompt).toContain("Method: authentic;");
-    expect(summaryPrompt).toContain("Funnel: 3 seen; 1 dropped (paid-reach: 1); 0 checked; 0 fit the brief. AI check did not run; ranked on numbers.");
-    expect(summaryPrompt).toContain("| Rank | Handle | Views | Likes | Posted | Sources | Download status | Fallback | Score | Shares | Why |");
+    expect(summaryPrompt).toContain("Funnel: 3 seen; 1 dropped (paid-reach: 1); 2 ranked on earned engagement.");
+    expect(summaryPrompt).toContain("| Rank | Handle | Views | Likes | Posted | Sources | Download status | Fallback | Score | Shares |");
     const summaryRows = summaryPrompt.split("\n").filter((line) => /^\| \d/.test(line));
-    expect(summaryRows.every((line) => line.split(" | ").length === 11)).toBe(true);
-    expect(summaryRows[0].split(" | ")[9]).toBe("4.00%");
+    expect(summaryRows.every((line) => line.split(" | ").length === 10)).toBe(true);
+    expect(summaryRows[0].split(" | ")[9]).toBe("4.00% |");
 
     for (const video of authenticRun.videos) {
       const download = authenticRun.downloads.find((entry) => entry.videoId === video.videoId)!;
@@ -437,7 +437,7 @@ describe("trending research jobs", () => {
       const notesCell = authenticNotebook.value.cells.find((cell) => cell.inputs?.workflowRole === `trending-notes-${video.rank}`)!;
       expect(videoCell.inputs?.research).toMatchObject({ authentic: video.authentic });
       expect(notesCell.inputs?.research).toMatchObject({ authentic: video.authentic });
-      expect(notesCell.prompt).toContain("Verdict: none (AI check did not run)");
+      expect(notesCell.prompt).not.toContain("Verdict");
       expect(notesCell.prompt).toContain("Duration: 18s");
     }
 
@@ -450,35 +450,5 @@ describe("trending research jobs", () => {
     const authenticRevisions = authenticDay.history.revisions(1000).length;
     await retryTrending(control.engine, authenticDay, authenticRun.date, new Date(day2CutAt), enqueue);
     expect(authenticDay.history.revisions(1000).length).toBe(authenticRevisions);
-
-    const storedAuthentic = readRuns(control.engine).find((entry) => entry.date === "2026-10-29")!;
-    await writeRun(control.engine, {
-      ...storedAuthentic,
-      funnel: { ...storedAuthentic.funnel!, checked: 2, fit: 2 },
-      videos: storedAuthentic.videos.map((video, index) => ({
-        ...video,
-        authentic: {
-          ...video.authentic!,
-          verdict: {
-            kind: "candid",
-            fit: index === 0 ? 9 : 7,
-            why: index === 0 ? "Market vendor | flips roti\nin one take" : "Street dog naps in doorway",
-            cover: index === 0,
-          },
-        },
-      })),
-    });
-    await retryTrending(control.engine, authenticDay, authenticRun.date, new Date(day2CutAt), enqueue);
-    const verdictNotebook = authenticDay.notebooks.read(authenticRun.notebookId!);
-    if (!verdictNotebook.ok) throw new Error(verdictNotebook.error.message);
-    const verdictSummary = verdictNotebook.value.cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")!.prompt!;
-    expect(verdictSummary).toContain("Funnel: 3 seen; 1 dropped (paid-reach: 1); 2 checked; 2 fit the brief.");
-    expect(verdictSummary).not.toContain("AI check did not run");
-    const verdictRows = verdictSummary.split("\n").filter((line) => /^\| \d/.test(line));
-    expect(verdictRows.map((line) => line.split(" | ")[6])).toEqual(["completed", "completed"]);
-    expect(verdictRows[0].split(" | ")[10]).toBe("Market vendor \\| flips roti in one take |");
-    const verdictRevisions = authenticDay.history.revisions(1000).length;
-    await retryTrending(control.engine, authenticDay, authenticRun.date, new Date(day2CutAt), enqueue);
-    expect(authenticDay.history.revisions(1000).length).toBe(verdictRevisions);
   }, testBudget(90_000));
 });

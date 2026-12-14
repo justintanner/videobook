@@ -572,7 +572,7 @@ describe("nightly Flow2API remake", () => {
 
   it("validates the Flow-only remake setting, shows it in status and enqueues on-demand remakes behind the usual guards", async () => {
     const tool = makeTool();
-    const created = await tool.handler({ op: "schedule", country: "TH", top_n: 2, criteria: { judgeLimit: 12 } });
+    const created = await tool.handler({ op: "schedule", country: "TH", top_n: 2, criteria: { minViews: 50_000 } });
     expect(created.isError).toBeUndefined();
     const control = books.getByName("tiktok-th-research");
     if (!control.ok) throw new Error(control.error.message);
@@ -594,10 +594,9 @@ describe("nightly Flow2API remake", () => {
 
     const enabled = await tool.handler({ op: "schedule", country: "TH", remake: { enabled: true, character, ownHandle: "@jtbkk" } });
     expect(enabled.isError).toBeUndefined();
-    const { remake, criteria, ...rest } = readSchedule(control.value.engine)!;
-    const { remake: _none, criteria: beforeCriteria, ...beforeRest } = before;
+    const { remake, ...rest } = readSchedule(control.value.engine)!;
+    const { remake: _none, ...beforeRest } = before;
     expect(rest).toEqual(beforeRest);
-    expect(criteria).toEqual({ ...beforeCriteria, judgeLimit: 0 });
     expect(remake).toEqual({ enabledAt: "2026-12-03T01:00:00.000Z", enabled: true, character, ownHandle: "jtbkk" });
     const status = JSON.parse((await tool.handler({ op: "status" })).content[0].text).schedules[0];
     expect(status.remake).toEqual({

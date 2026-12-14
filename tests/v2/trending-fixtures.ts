@@ -7,7 +7,6 @@ export const schedule: TrendingSchedule = {
   cutoffLocalTime: "07:00", samplesPerDay: 4, windowHours: 24, topN: 10,
   window: "trending", excludePromoted: true, ranking: "views",
   sources: [{ id: "endless" }, { id: "tiktok-creative-center" }],
-  downstream: { transcribe: false, translateTo: [], analyze: false },
   substituteFailures: false, retentionDays: 30, enabled: true, createdAt: cutAt,
 };
 

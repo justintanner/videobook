@@ -1,5 +1,4 @@
-import { formatEventContextBriefAddendum } from "./thai-events.js";
-import type { Sighting, TrendingCriteria, TrendingEventContext, TrendingSchedule } from "./types.js";
+import type { Sighting, TrendingCriteria, TrendingSchedule } from "./types.js";
 
 export interface TrendingCandidate extends Sighting {
   sources: string[];
@@ -30,7 +29,6 @@ const DEFAULT_CRITERIA = {
   minViews: 100_000,
   maxAgeDays: 30,
   maxDurationSeconds: 60,
-  judgeLimit: 40,
 } as const;
 
 const SCREEN_CONSTANTS = {
@@ -55,8 +53,6 @@ const ORGANIC_SCORE_CONSTANTS = {
   buzzWeight: 0.5,
 } as const;
 
-const regionDisplayNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
-
 function sat(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
   if (value >= 1) return 1;
@@ -77,54 +73,12 @@ function firstDefined<T, R>(items: readonly T[], pick: (item: T) => R | undefine
   return undefined;
 }
 
-function countryName(country: string): string {
-  const normalized = country.trim().toUpperCase();
-  if (ISO_REGION_CODE_PATTERN.test(normalized)) {
-    try {
-      return regionDisplayNames.of(normalized) ?? normalized;
-    } catch {
-      return normalized;
-    }
-  }
-  return country.trim() || normalized;
-}
-
-export function defaultBrief(country: string, eventContext?: TrendingEventContext): string {
-  const normalized = country.trim().toUpperCase();
-  const name = countryName(country);
-  if (normalized === "TH") {
-    const base = `Real, realistic phone-filmed footage of ordinary people, crowds, animals or everyday scenes in Thailand where something connects to a current or approaching Thai holiday, cultural festival, or major live event in Thailand (such as Songkran, Loy Krathong, temple festivals, royal/public holidays, national countdowns, seasonal weather/floods, or big local gatherings). Strongly prioritize clips clearly tied to the active/approaching holiday or big Thai event (score 8-10 for strong realistic ties). When few event clips appear on quiet weeks, strong realistic everyday street, market, worker, vehicle, pet or community moments in Thailand still qualify as a fallback (score 6-7). Ideally one continuous shot with a clear real-life subject. Not wanted: ads, brand or shop accounts, sponsored posts, celebrities, news reports, TV or drama clips, scripted skits, dance or lip-sync, fan edits, compilations, animation, games, AI-generated video, product demos, or clips filmed outside Thailand.`;
-    const addendum = formatEventContextBriefAddendum(eventContext);
-    return addendum ? `${base} ${addendum}` : base;
-  }
-  const base = `Real footage of ordinary people, animals or everyday scenes in ${name} where something funny, odd, surprising or heart-warming happens: street and market moments, workers, vehicles, weather and floods, festivals, pets and wildlife. Filmed on a phone, ideally one continuous shot with a clear subject. Not wanted: ads, brand or shop accounts, sponsored posts, celebrities, news reports, TV or drama clips, scripted skits, dance or lip-sync, fan edits, compilations, animation, games, AI-generated video, product demos, or clips filmed outside ${name}.`;
-  const addendum = formatEventContextBriefAddendum(eventContext);
-  return addendum ? `${base} ${addendum}` : base;
-}
-
-export function resolveCriteria(
-  schedule: TrendingSchedule,
-  options: { eventContext?: TrendingEventContext } = {},
-): TrendingCriteria & { brief: string } {
+export function resolveCriteria(schedule: Pick<TrendingSchedule, "criteria">): TrendingCriteria {
   const custom = schedule.criteria;
-  const eventFocus = custom?.eventFocus?.trim() || undefined;
-  let brief: string;
-  if (custom?.brief && custom.brief.trim().length > 0) {
-    brief = eventFocus
-      ? `${custom.brief.trim()} Priority event focus: ${eventFocus}.`
-      : custom.brief;
-  } else {
-    const context = options.eventContext
-      ?? (eventFocus ? { localDate: "", calendarEvents: [], liveSignals: [], manualFocus: eventFocus } : undefined);
-    brief = defaultBrief(schedule.country, context);
-  }
   return {
-    brief,
-    ...(eventFocus ? { eventFocus } : {}),
     minViews: custom?.minViews ?? DEFAULT_CRITERIA.minViews,
     maxAgeDays: custom?.maxAgeDays ?? DEFAULT_CRITERIA.maxAgeDays,
     maxDurationSeconds: custom?.maxDurationSeconds ?? DEFAULT_CRITERIA.maxDurationSeconds,
-    judgeLimit: custom?.judgeLimit ?? DEFAULT_CRITERIA.judgeLimit,
   };
 }
 
