@@ -1,6 +1,46 @@
-import type { Engine } from "videobook-engine";
+import { join } from "node:path";
+import {
+  findAudioFile,
+  findPrimaryMediaFile,
+  findVideoFile,
+  type ArtifactKind,
+  type ArtifactManifestFile,
+  type Engine,
+} from "videobook-engine";
 import { z } from "zod";
+import { currentStreams } from "../current-media-streams.js";
+import { probeVideo } from "../ffmpeg.js";
+import { registerMediaStreams } from "../jobs/process-video.js";
 import type { ToolDef } from "./tool-def.js";
+
+function streamSourceFile(kind: ArtifactKind, files: ArtifactManifestFile[]): ArtifactManifestFile | null {
+  if (kind === "video") return findVideoFile(files);
+  if (kind === "final") return findPrimaryMediaFile(files, kind);
+  if (kind === "audio") return findAudioFile(files, kind);
+  return null;
+}
+
+async function registerRestoredStreams(engine: Engine, artifactId: string): Promise<void> {
+  const artifact = engine.artifacts.get(artifactId);
+  if (!artifact.ok) throw new Error(artifact.error.message);
+  const manifest = await engine.files.manifest(artifactId);
+  if (!manifest.ok) throw new Error(manifest.error.message);
+  const file = streamSourceFile(artifact.value.kind, manifest.value.files);
+  if (!file) return;
+  if (currentStreams(engine, artifactId, [file]).length > 0) return;
+  const probe = await probeVideo(join(manifest.value.path, file.name));
+  await registerMediaStreams(engine, artifactId, file.name, probe);
+}
+
+async function streamRegistrationWarning(engine: Engine, artifactId: string): Promise<string | undefined> {
+  try {
+    await registerRestoredStreams(engine, artifactId);
+    return undefined;
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    return `Its media streams could not be registered, so the timeline cannot use it yet: ${message}`;
+  }
+}
 
 export function restoreAssetVersionDef(engine: Engine): ToolDef {
   return {
@@ -27,6 +67,7 @@ export function restoreAssetVersionDef(engine: Engine): ToolDef {
           content: [{ type: "text" as const, text: restored.error.message }],
         };
       }
+      const warning = await streamRegistrationWarning(engine, artifactId);
 
       return {
         content: [{
@@ -36,6 +77,7 @@ export function restoreAssetVersionDef(engine: Engine): ToolDef {
             asset_id: artifactId,
             from_commit: commit_hash,
             new_commit: restored.value.hash,
+            ...(warning ? { warning } : {}),
           }),
         }],
       };

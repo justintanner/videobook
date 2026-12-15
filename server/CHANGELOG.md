@@ -26,6 +26,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `restore_asset_version` on a deleted video or audio asset registers its media streams again. Before, `plan_sequence_edit` refused the restored asset with "Wait for the current source media to finish processing" for good.
 - A Flow2API generation that took more than 5 minutes failed with "fetch failed" even when Google Flow finished it, because Node's `fetch` stops waiting for response headers after 300 seconds and Flow2API answers only when the media is ready. Flow2API calls now wait until Videobook's own limit (25 minutes for a video, 5 for an image).
 
 ## [0.11.2] - 2026-12-14

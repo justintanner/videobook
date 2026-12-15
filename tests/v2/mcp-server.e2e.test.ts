@@ -384,6 +384,7 @@ describe('v2 MCP server', () => {
       await callTool(client, 'delete_asset', { book_id: book.bookId, asset_id: assetId })
       expect((await fetch(`${base}${filePath}`)).status).toBe(404)
       await callTool(client, 'restore_asset_version', { book_id: book.bookId, asset_id: assetId, commit_hash: revision })
+      await verifyTimeline(90, etag.slice(1, -1))
       await client.close()
       client = undefined
       await stopServer(server)
