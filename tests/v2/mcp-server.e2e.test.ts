@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
+import { CHAT_MODEL_OPTIONS } from '../../server/src/chat-models.js'
 import { EXTENSION_ORIGIN } from '../../server/src/http-access.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -57,7 +58,12 @@ interface HistoryPayload {
 
 interface ChatModelsPayload {
   defaultModel: string
-  models: Array<{ id: string; label: string; description: string }>
+  models: Array<{ id: string; label: string; description: string; available: boolean }>
+}
+
+function expectedDefaultChatModel(models: ChatModelsPayload['models']): string {
+  if (models.find((model) => model.id === 'openai:gpt-6-astra')?.available) return 'openai:gpt-6-astra'
+  return models.find((model) => model.available)?.id ?? 'openai:gpt-6-astra'
 }
 
 describe('v2 MCP server', () => {
@@ -709,12 +715,11 @@ describe('v2 MCP server', () => {
     if (!client || !server) throw new Error('MCP client was not initialized')
 
     const chatModels = await callTool<ChatModelsPayload>(client, 'list_chat_models', {})
-    expect(chatModels).toEqual({
-      defaultModel: 'gpt-6-astra',
-      models: [
-        expect.objectContaining({ id: 'gpt-6-astra', label: 'Astra' }),
-      ],
-    })
+    expect(chatModels.models.map((model) => model.id)).toEqual(CHAT_MODEL_OPTIONS.map((option) => option.id))
+    expect(chatModels.models).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'openai:gpt-6-astra', label: 'Astra', available: expect.any(Boolean) }),
+    ]))
+    expect(chatModels.defaultModel).toBe(expectedDefaultChatModel(chatModels.models))
 
     const book = await callTool<BookPayload>(client, 'create_book', { name: 'mcp-story' })
     expect(book).toMatchObject({ name: 'mcp-story', bookId: expect.any(String) })
