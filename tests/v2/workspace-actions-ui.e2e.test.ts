@@ -16,6 +16,7 @@ import type { WorkspaceActionCatalog } from '../../server/src/workspace-action-c
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { browserPreviewArgs } from './browser-preview.js'
+import { seedLegacyCharacterFolder } from './legacy-character-folder.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -32,6 +33,7 @@ describe('workspace action launcher with real endpoints', () => {
   let notebookId = ''
   let videoId = ''
   let imageId = ''
+  let legacyCharacterId = ''
   let origin = ''
   let browserErrors: string[] = []
   let commandResponses: unknown[] = []
@@ -110,14 +112,15 @@ describe('workspace action launcher with real endpoints', () => {
       VIDEOBOOK_DOWNLOADS_DIR: join(rootDir, 'downloads'), X_CLIENT_ID: '', X_CLIENT_SECRET: '', XAI_API_KEY: '',
     }
     await mkdir(join(rootDir, 'downloads'))
+    const seeded = await seedLegacyCharacterFolder(join(rootDir, 'books'), 'action-ui-project', 'Historical notes')
+    legacyCharacterId = seeded.characterId
     server = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)
     await waitForHttp(`${origin}/healthz`, server, 200)
     client = new Client({ name: 'workspace-action-ui-e2e', version: '1.0.0' }, {
       capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
     })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`)))
-    const book = record(await call('create_book', { name: 'action-ui-project' }))
-    bookId = String(book?.bookId ?? '')
+    bookId = seeded.bookId
     const notebooks = await call('list_notebooks')
     notebookId = String(record(Array.isArray(notebooks) ? notebooks[0] : null)?.id ?? '')
     const videoPath = join(rootDir, 'video.mp4')
@@ -693,7 +696,7 @@ describe('workspace action launcher with real endpoints', () => {
     const scriptId = String(script.assetId)
     const initialHistory = await call('asset_history', { asset_id: scriptId }) as Record<string, unknown>[]
     const originalHash = String(initialHistory[0]!.hash)
-    await call('update_script', { asset_id: scriptId, content: nextContent })
+    await call('rewrite_script', { asset_id: scriptId, content: nextContent })
     const history = await call('asset_history', { asset_id: scriptId }) as Record<string, unknown>[]
     const revisionIndex = history.findIndex(revision => revision.hash === originalHash)
     expect(revisionIndex).toBeGreaterThan(0)
@@ -745,8 +748,7 @@ describe('workspace action launcher with real endpoints', () => {
   })
 
   it('previews a historical file that is absent from the current version', async () => {
-    const character = record(await call('create_character', { args: ['Historical notes'] }))!
-    const characterId = String(character.asset_id)
+    const characterId = legacyCharacterId
     const originalHistory = await call('asset_history', { asset_id: characterId }) as Record<string, unknown>[]
     const content = 'Notes preserved only in the older revision.'
     const upload = await fetch(`${origin}/api/books/${bookId}/upload?${new URLSearchParams({ filename: 'notes.txt', targetAssetId: characterId })}`, { method: 'POST', body: content })

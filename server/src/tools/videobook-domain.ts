@@ -74,6 +74,7 @@ import { notBilledCallsByJob } from "./book-usage.js";
 import { pairForCell } from "./list-cell-generations.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 import { advertisedAs } from "./tool-json-schema.js";
+import { resolveCharacterImageIds } from "./entity-images.js";
 import {
   listNotebookActions,
   markDescendantsStale,
@@ -801,7 +802,7 @@ function entityDefs(engine: Engine): ToolDef[] {
   return [
     {
       name: "create_entity",
-      description: "Create a reusable prompt, scene or character",
+      description: "Create a reusable prompt, scene or character. A character can take reference images with image_asset_ids, kept in that order in data.images; edit or reorder them later with update_entity",
       scope: "book",
       schema: {
         ...bookSchema,
@@ -810,12 +811,16 @@ function entityDefs(engine: Engine): ToolDef[] {
         description: z.string().optional(),
         prompt: z.string().optional(),
         data: z.record(z.string(), z.unknown()).optional(),
+        image_asset_ids: z.array(z.string().min(1)).optional()
+          .describe("Character only: image asset ids or grid addresses such as @a1, stored in this order in data.images"),
       },
       handler: async (args) => {
+        const data = characterEntityData(engine, args);
+        if (!data.ok) return failure(data.message);
         const result = await engine.entities.create(args.kind as EntityType, String(args.name), {
           ...(typeof args.description === "string" ? { description: args.description } : {}),
           ...(typeof args.prompt === "string" ? { prompt: args.prompt } : {}),
-          data: args.data as Record<string, unknown> | undefined,
+          data: data.data,
         });
         return result.ok ? json(result.value) : failure(result.error.message);
       },
@@ -858,6 +863,20 @@ function entityDefs(engine: Engine): ToolDef[] {
       },
     },
   ];
+}
+
+type EntityDataResult =
+  | { ok: true; data: Record<string, unknown> | undefined }
+  | { ok: false; message: string };
+
+function characterEntityData(engine: Engine, args: Record<string, unknown>): EntityDataResult {
+  const data = args.data as Record<string, unknown> | undefined;
+  const references = args.image_asset_ids as string[] | undefined;
+  if (references === undefined || references.length === 0) return { ok: true, data };
+  if (args.kind !== "character") return { ok: false, message: "image_asset_ids is only valid for kind character" };
+  const images = resolveCharacterImageIds(engine, references);
+  if (!images.ok) return images;
+  return { ok: true, data: { ...data, images: images.imageIds } };
 }
 
 function refreshGenerationInputPrompt(

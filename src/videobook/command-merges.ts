@@ -33,6 +33,11 @@ const REWRITE_SCRIPT_PARAMS: Params = [
   { name: 'custom_prompt', type: 'string', required: false, description: 'Optional transformation instruction' },
 ]
 
+const CHARACTER_PARAMS: Params = [
+  { name: 'name', type: 'string', required: true, description: 'Character name' },
+  { name: 'prompt', type: 'string', required: false, description: 'Reusable character prompt' },
+]
+
 const ORIENTATIONS = new Set(['landscape', 'portrait', 'square'])
 const AUDIO_FIELDS = new Set(['volume', 'fade-in', 'fade-out'])
 
@@ -85,8 +90,11 @@ function toolRoute(tool: string, args: CommandToolArgs, preview: boolean): Merge
 }
 
 function characterRoute(parts: readonly string[]): MergedCommandRoute | null {
-  if (!parts[0]?.startsWith('@')) return null
-  return toolRoute('create_character', { args: parts.map((part) => part.replace(/^@/u, '')) }, false)
+  const images = parts.filter((part) => part.startsWith('@')).map((part) => part.replace(/^@/u, ''))
+  if (images.length === 0) return null
+  const words = parts.filter((part) => !part.startsWith('@')).join(' ')
+  const { name, ...rest } = parseCommandArgs(words, CHARACTER_PARAMS)
+  return toolRoute('create_entity', { kind: 'character', name: typeof name === 'string' ? name : 'character', ...rest, image_asset_ids: images }, false)
 }
 
 function sfxRoute(parts: readonly string[]): MergedCommandRoute | null {

@@ -11,16 +11,12 @@ import type { ToolAudience } from "../mcp-server-info.js";
 import { videobookDomainDefs } from "./videobook-domain.js";
 import { semanticSearchDefs } from "./semantic-search.js";
 import { commandPlanDefs } from "./command-plan.js";
-import { editingMomentsDefs } from "./editing-moments.js";
 import { exportSequenceDefs } from "./export-sequence.js";
 import { apiStatusDef } from "./api-status.js";
 import { providerKeyStatusDef } from "./provider-key-status.js";
 import { setEnvSecretDef } from "./set-env-secret.js";
 import { mediaLibraryDefs } from "./media-library.js";
 import { listElevenLabsVoicesDef } from "./list-elevenlabs-voices.js";
-import { createCharacterDef } from "./create-character.js";
-import { setCharacterMetadataDef } from "./set-character-metadata.js";
-import { reorderCharacterImagesDef } from "./reorder-character-images.js";
 import { uploadFileDef } from "./upload-file.js";
 import { assetManifestDef } from "./asset-manifest.js";
 import { deleteAssetDef } from "./delete-asset.js";
@@ -94,7 +90,6 @@ import { commandsDef, getCanonicalCommands } from "./commands.js";
 import { buildWorkspaceActionCatalog } from "../workspace-action-catalog.js";
 import { workspaceActionsDef } from "./workspace-actions.js";
 import { getRenderSettingsDef } from "./render-settings.js";
-import { updateScriptDef } from "./update-script.js";
 
 
 
@@ -274,9 +269,6 @@ export function getAllToolDefs(
     listElevenLabsVoicesDef(),
     estimateCostDef(engine, books),
     bookUsageDef(engine),
-    createCharacterDef(engine),
-    setCharacterMetadataDef(engine),
-    reorderCharacterImagesDef(engine),
     uploadFileDef(engine),
     assetManifestDef(engine),
     deleteAssetDef(engine),
@@ -315,7 +307,6 @@ export function getAllToolDefs(
     describeImageDef(engine),
     rewriteScriptDef(engine),
     commandsDef(books, () => buildWorkspaceActionCatalog(rawDefs, getCanonicalCommands()).actions.flatMap((action) => [action.command, ...action.aliases])),
-    updateScriptDef(engine),
 
 
 
@@ -333,7 +324,6 @@ export function getAllToolDefs(
     getWatermarkConfigDef(engine),
     ...commandPlanDefs(engine),
     ...exportSequenceDefs(engine),
-    ...editingMomentsDefs(engine),
     ...semanticSearchDefs(engine, books),
     ...mediaLibraryDefs(books),
     ...videobookDomainDefs(engine, books),

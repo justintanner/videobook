@@ -45,15 +45,15 @@ const CANONICAL_COMMANDS: Command[] = [
 
   {
     command: "/character",
-    description: "Create a reusable character entity from a name and prompt, or a character folder from one or more images",
-    example: "/character luna calm lunar gardener   ·   /character @a1 @a2",
+    description: "Create a reusable character entity from a name and prompt, optionally with reference images such as @a1",
+    example: "/character luna calm lunar gardener   ·   /character @a1 @a2 luna",
     category: "action",
     icon: "User",
     size: "default",
     variant: "pink",
     chevron: "right",
     params: [
-      { name: "name", type: "string", required: true, description: "Character name, or image cells such as @a1" },
+      { name: "name", type: "string", required: true, description: "Character name; add image cells such as @a1 as reference images" },
       { name: "prompt", type: "string", required: false, description: "Reusable character prompt" },
     ],
     mcpTool: { tool: "create_entity", autoInject: ["book_id"], injectParams: { kind: "character" } },

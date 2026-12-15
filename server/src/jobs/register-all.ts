@@ -36,7 +36,6 @@ import { registerExtractFrameJob } from "./extract-frame.js";
 import { registerExtractNotebookFrameJob } from "./extract-notebook-frame.js";
 import { registerExtractNotebookAudioJob } from "./extract-notebook-audio.js";
 import { registerExtractAudioJob } from "./extract-audio.js";
-import { registerEditingMomentsJob } from "./analyze-editing-moments.js";
 import { registerExtractWaveformJob } from "./extract-waveform.js";
 import { registerExtractVideoPosterJob } from "./extract-video-poster.js";
 import { registerAssessMediaProbeJobs } from "./assess-media-probes.js";
@@ -125,7 +124,6 @@ export function registerAllJobHandlers(
   registerExtractWaveformJob(engine);
   registerExtractVideoPosterJob(engine);
   registerAssessMediaProbeJobs(engine);
-  registerEditingMomentsJob(engine);
   registerReplaceVideoAudioJob(engine);
   registerSpliceVideoJob(engine);
   registerSmoothSceneConcatJob(engine);

@@ -8,10 +8,9 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (194)
+## MCP endpoints (188)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
-- `analyze_editing_moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
 - `analyze_video` — Analyze a video with vision and its transcript in a background job: summary, scenes, tags, subjects, and burned-in subtitles or watermarks. The analysis appears on the asset when the job finishes. Returns status cached when the current video and transcript were already analysed; a repeated or concurrent request joins the running job.
 - `animate_keywords` — Turn transcript-timed keyword titles on or off for a video's renders, placed by vision away from faces, subtitles and on-screen text. Pass keywords for exact transcript words, or omit them for automatic picks.
@@ -41,8 +40,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `connect_service` — Start connecting an X account and return the authorize_url to open; poll service_status until connected. Credentials stay in application state, outside books.
 - `continue_notebook_generation` — Create a reviewable insertion plan for a completed generation or report a stale destination
 - `create_book` — Create a book with a Main notebook. Project names are normalized to lowercase slugs with hyphens.
-- `create_character` — Create a new character artifact, optionally seeded from existing image artifacts
-- `create_entity` — Create a reusable prompt, scene or character
+- `create_entity` — Create a reusable prompt, scene or character. A character can take reference images with image_asset_ids, kept in that order in data.images; edit or reorder them later with update_entity
 - `create_notebook` — Create an empty notebook
 - `create_notebook_cell` — Create a UUIDv7 notebook cell; make_room first moves the slot's row and the rows below it down one when that row is in use
 - `create_qart` — Create scan-safe color and monochrome QR mosaics from a source image artifact. The image is sampled per QR module with protected QR structures and white quiet zones.
@@ -81,7 +79,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `get_book` — Read the identity record of the book named by book_id
 - `get_book_usage` — Read recorded provider tokens and USD cost for this book, with estimated and unavailable prices, activity/model breakdowns, the latest 20 requests, and totals that set quoted estimates against actuals. Pass scope.cell_id or scope.run_id to add that notebook cell's or run's totals and its calls among the latest 200; a cell scope also lists its totals per run. Tracking starts when usage recording is enabled for this book.
 - `get_edit_action` — Read the immutable audit record for a committed CommandPlan edit stage
-- `get_editing_moments` — Read cached editing moments (shot boundaries, motion, ranked source moments) for the current video source
 - `get_entity` — Read a reusable prompt, scene or character
 - `get_generation_har` — Return the scrubbed provider HAR capture of one generation attempt, by attempt id or asset id. Several captured calls are combined into one HAR with a page per call. Needs provider capture (set_har_capture).
 - `get_history_action` — Read one authored semantic revision
@@ -149,7 +146,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `rename_notebook` — Rename a notebook
 - `render_video` — Render a video artifact into landscape.mp4, portrait.mp4, or square.mp4. Renders all 3 orientations when orientation is omitted.
 - `reopen_books` — Rescan the library and retry books that could not open, for example after moving a catalog back to its own book directory. Returns the books opened and those still unavailable, each with its directory and cause.
-- `reorder_character_images` — Reorder images in a character folder by renaming them sequentially (source-01, source-02, etc).
 - `repair_library_search_indexes` — Index ready visual media that is missing Similar-search coverage across books
 - `replace_sequence_clip_with_search_moment` — Preview, then confirm, replacing one explicit sequence clip with a search moment
 - `replace_video_audio` — Replace a video's audio track in place with an audio asset, or with one file of another asset given as <artifactId>/<filename>. Existing renders become stale.
@@ -162,7 +158,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `reverse_video` — Reverse video playback (play backwards). Toggle operation — reversing twice restores original. Max 300s due to memory buffering.
 - `revise_notebook_generation_plan` — Retry, switch the allowed generation model, or omit a preserved notebook generation plan
 - `rewrite_prompt` — Rewrite a generation prompt using model-specific best practices. Supports standard mode (rewrite any prompt) and scene mode (rewrite a specific scene in a Kling 3.0 multi-shot asset).
-- `rewrite_script` — Rewrite a script asset's markdown in place without re-reading the source image: variant full (reproduction prompt and breakdown) or tldr (one or two sentences), with an optional platform preset and custom_prompt instruction. Asynchronous; earlier versions stay in history.
+- `rewrite_script` — Rewrite a script asset's markdown in place. Pass content to replace original.md with your own markdown (immediate, no model call), or variant for a model rewrite that does not re-read the source image: full (reproduction prompt and breakdown) or tldr (one or two sentences), with an optional platform preset and custom_prompt instruction; a variant rewrite is asynchronous. Earlier versions stay in history.
 - `run_notebook` — Run missing, stale, or explicitly selected notebook cells topologically
 - `run_notebook_cell` — Run one selected notebook cell using saved upstream media. retry_failed_cell_id replaces an output that failed only because provider credits ran out.
 - `search_archive` — Search the global clip archive (B2 if configured, otherwise the local archive folder) by topics, named people, or text query.
@@ -171,7 +167,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `send_search_moment_to_sequence` — Append one search moment to the primary sequence as a reversible edit
 - `service_status` — Read X or iCloud Drive status without exposing credentials. X adds the account, its subscription tier and post_max_characters; iCloud adds the Videobook root folder and whether it is shared with the phones, or, with book_id and post_cell_id, whether that Post's clip and caption.txt finished uploading.
 - `set_book_automation` — Pause or explicitly resume a book's automatic publishing, research and metrics schedules. Imported books start paused; schedule configuration and history are preserved.
-- `set_character_metadata` — Write free-form native metadata for a character. Accepts a JSON object, a JSON-stringified object, or plain-text notes (stored as { notes: "..." }).
 - `set_env_secret` — Write a secret into the server's .env file and live environment. Rejects keys managed by 1Password (edit those in the vault). Never returns the secret value.
 - `set_har_capture` — Read or change opt-in local provider HAR diagnostics. Captures retain prompts, media URLs, parameters, responses and errors; secrets, cookies and oversized media bytes are scrubbed. Omit mode to read settings. Environment override wins.
 - `set_notebook_cell_input` — Atomically replace or clear one named notebook cell input
@@ -197,7 +192,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `update_entity` — Replace a reusable prompt, scene or character with an edited copy from get_entity
 - `update_notebook_cell` — Update one notebook cell
 - `update_post` — Edit a Post's draft or notes, attach the real link after posting it by hand (url with posted_at), or cancel its scheduled X post (cancel_schedule). Delivered media, caption and source versions are immutable; post the clip again for a repost.
-- `update_script` — Update a script asset's markdown content (original.md).
 - `upload_file` — Upload a media or markdown file into a Videobook project as an asset
 - `validate_sequence_export` — Validate a revision-pinned canonical sequence export and resolve immutable inputs
 - `verify_x_mentions` — Verify that @-mentions in post text are real X (Twitter) accounts using OpenAI web search. Returns per-handle verdicts (exists true/false/null) with display names and one-line summaries.
@@ -205,12 +199,11 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode in place, with history.
 
-## Slash actions (236; 95 dedicated command routes)
+## Slash actions (230; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
 - `/add-sequence-track` — Append a canonical video, audio, or caption track; MCP: `add_sequence_track`
-- `/analyze-editing-moments` — Analyze footage for editing in a background job: shot boundaries, per-shot motion, subject changes, usable ranges and ranked source moments, reused for unchanged sources. Read the results with get_editing_moments.; MCP: `analyze_editing_moments`
 - `/analyze-image-subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits; MCP: `analyze_image_subjects`
 - `/analyze-video` — Analyze a video with vision and its transcript in a background job: summary, scenes, tags, subjects, and burned-in subtitles or watermarks. The analysis appears on the asset when the job finishes. Returns status cached when the current video and transcript were already analysed; a repeated or concurrent request joins the running job.; MCP: `analyze_video`
 - `/apply-builtin-sfx` — Mix local, free sound effects into a video: zoom_in, zoom_out, whoosh, swish, pop, click, ding, impact, riser, glitch, shutdown, error, boing, cartoon_laugh, fart, clown_horn, slide_whistle, sparkle, bonk, cinematic_whoosh, boom, record_scratch, sad_trombone, rimshot, wtf, bruh, gasp, airhorn, bleep, cartoon_footsteps, slip, camera_shutter, cash_register. For other sounds, use apply_sfx to generate them.; MCP: `apply_builtin_sfx`
@@ -231,7 +224,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/cancel-job` — Cancel a queued or running persistent job by job_id. For a leftover provider task after local jobs have finished, pass asset_id and its expected_task_id to cancel local tracking and retain media; this does not cancel the request at the provider.; MCP: `cancel_job`
 - `/caption-video` — Subtitles for a video in the TikTok style: read the editable draft and its preparation status, prepare word-timed transcription with vocal timing and face/text placement, save word, timing, phrase, position and style edits against the draft revision, or render the reviewed revision in the background into a new subtitled copy or into the source video in place. Up to two translated lines can sit under each phrase without highlighting (set_translations, e.g. Thai karaoke with English below); prepare translates them, translations in get lists missing lines, and set_phrase_translation writes one by hand. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.; MCP: `caption_video`
 - `/chain` — Run several existing book actions in order, passing earlier outputs to later steps with {$ref:{step_id,output}}. Steps are {id, tool, params}; ids are unique and start with a letter. Paid steps pause for review. action: run, status, cancel, or approve with chain_id and step_id to let a paused step continue.; MCP: `chain`
-- `/character` (aliases: `/character-new`) — Create a reusable character entity from a name and prompt, or a character folder from one or more images; MCP: `create_entity`
+- `/character` (aliases: `/character-new`) — Create a reusable character entity from a name and prompt, optionally with reference images such as @a1; MCP: `create_entity`
 - `/chat` — Route one composer request through the app's chat model: runs reads, starts full-clip URL downloads and audio extraction without approval, and returns reviewable plans for edits and generation. Agents should call the specific tools directly instead.; MCP: `chat`
 - `/check-kimi-coding-api` — Check whether the Kimi Coding API is reachable and its configured API key is valid; MCP: `check_kimi_coding_api`
 - `/clean-audio` — Clean a video's audio in place with ElevenLabs while preserving vocals and key sound effects; MCP: `clean_video_audio`
@@ -245,7 +238,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/copy` (aliases: `/copy-media`, `/copy-video`) — Copy an asset's primary media file to the clipboard; MCP: `export_asset_file`
 - `/copy-name` — Copy an asset's name to the clipboard; UI: `copy_clipboard`
 - `/create-book` — Create a book with a Main notebook. Project names are normalized to lowercase slugs with hyphens.; MCP: `create_book`
-- `/create-character` — Create a new character artifact, optionally seeded from existing image artifacts; MCP: `create_character`
 - `/create-notebook` — Create an empty notebook; MCP: `create_notebook`
 - `/create-notebook-cell` — Create a UUIDv7 notebook cell; make_room first moves the slot's row and the rows below it down one when that row is in use; MCP: `create_notebook_cell`
 - `/create-watermark-card` — Make a transparent QR plus X or TikTok handle badge as an image asset, with optional platform icon, border, padding and rounding. Burn it in with apply_watermark.; MCP: `create_watermark_card`
@@ -288,7 +280,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/get-book` — Read the identity record of the book named by book_id; MCP: `get_book`
 - `/get-book-usage` — Read recorded provider tokens and USD cost for this book, with estimated and unavailable prices, activity/model breakdowns, the latest 20 requests, and totals that set quoted estimates against actuals. Pass scope.cell_id or scope.run_id to add that notebook cell's or run's totals and its calls among the latest 200; a cell scope also lists its totals per run. Tracking starts when usage recording is enabled for this book.; MCP: `get_book_usage`
 - `/get-edit-action` — Read the immutable audit record for a committed CommandPlan edit stage; MCP: `get_edit_action`
-- `/get-editing-moments` — Read cached editing moments (shot boundaries, motion, ranked source moments) for the current video source; MCP: `get_editing_moments`
 - `/get-entity` — Read a reusable prompt, scene or character; MCP: `get_entity`
 - `/get-generation-har` — Return the scrubbed provider HAR capture of one generation attempt, by attempt id or asset id. Several captured calls are combined into one HAR with a page per call. Needs provider capture (set_har_capture).; MCP: `get_generation_har`
 - `/get-history-action` — Read one authored semantic revision; MCP: `get_history_action`
@@ -372,7 +363,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/rename-notebook` — Rename a notebook; MCP: `rename_notebook`
 - `/render-video` (aliases: `/render`) — Render a video asset; MCP: `render_video`
 - `/reopen-books` — Rescan the library and retry books that could not open, for example after moving a catalog back to its own book directory. Returns the books opened and those still unavailable, each with its directory and cause.; MCP: `reopen_books`
-- `/reorder-character-images` — Reorder images in a character folder by renaming them sequentially (source-01, source-02, etc).; MCP: `reorder_character_images`
 - `/repair-library-search-indexes` — Index ready visual media that is missing Similar-search coverage across books; MCP: `repair_library_search_indexes`
 - `/replace-audio` — Replace the audio track of a video asset with an audio asset's audio; MCP: `replace_video_audio`
 - `/replace-first-frame` (aliases: `/inject-first-frame`) — Replace frame zero of a video or final output with an image while preserving audio and timing; MCP: `inject_first_frame`
@@ -397,7 +387,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/send-search-moment-to-sequence` — Append one search moment to the primary sequence as a reversible edit; MCP: `send_search_moment_to_sequence`
 - `/service-status` — Read X or iCloud Drive status without exposing credentials. X adds the account, its subscription tier and post_max_characters; iCloud adds the Videobook root folder and whether it is shared with the phones, or, with book_id and post_cell_id, whether that Post's clip and caption.txt finished uploading.; MCP: `service_status`
 - `/set-book-automation` — Pause or explicitly resume a book's automatic publishing, research and metrics schedules. Imported books start paused; schedule configuration and history are preserved.; MCP: `set_book_automation`
-- `/set-character-metadata` — Write free-form native metadata for a character. Accepts a JSON object, a JSON-stringified object, or plain-text notes (stored as { notes: "..." }).; MCP: `set_character_metadata`
 - `/set-env-secret` — Write a secret into the server's .env file and live environment. Rejects keys managed by 1Password (edit those in the vault). Never returns the secret value.; MCP: `set_env_secret`
 - `/set-har-capture` — Read or change opt-in local provider HAR diagnostics. Captures retain prompts, media URLs, parameters, responses and errors; secrets, cookies and oversized media bytes are scrubbed. Omit mode to read settings. Environment override wins.; MCP: `set_har_capture`
 - `/set-notebook-cell-input` — Atomically replace or clear one named notebook cell input; MCP: `set_notebook_cell_input`
@@ -423,7 +412,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/tool-apply-sfx` — Generate ElevenLabs sound effects and mix them into a video's audio in place, one cue per entry at its timestamp and duration. Get entries from suggest_sfx; use apply_builtin_sfx for free built-in sounds.; MCP: `apply_sfx`
 - `/tool-post` — Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.; MCP: `post`
 - `/tool-rename-all` — Relabel video and image assets in bulk. A dry_run without renames asks OpenAI for descriptive labels from their analysis, transcript and prompts, which spends OpenAI tokens; pass edited renames with dry_run false to apply them for free. Labels are display-only.; MCP: `rename_all`
-- `/tool-rewrite-script` — Rewrite a script asset's markdown in place without re-reading the source image: variant full (reproduction prompt and breakdown) or tldr (one or two sentences), with an optional platform preset and custom_prompt instruction. Asynchronous; earlier versions stay in history.; MCP: `rewrite_script`
+- `/tool-rewrite-script` — Rewrite a script asset's markdown in place. Pass content to replace original.md with your own markdown (immediate, no model call), or variant for a model rewrite that does not re-read the source image: full (reproduction prompt and breakdown) or tldr (one or two sentences), with an optional platform preset and custom_prompt instruction; a variant rewrite is asynchronous. Earlier versions stay in history.; MCP: `rewrite_script`
 - `/track-add` — Add a video, audio or caption track; preview or workspace operation
 - `/track-remove` — Remove an empty sequence track; preview or workspace operation
 - `/transcribe` (aliases: `/transcript`) — Show a clip's transcript, or open a chat review to transcribe it when it has none; add 'again' to transcribe anew; MCP: `transcribe`
@@ -434,7 +423,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/update-entity` — Replace a reusable prompt, scene or character with an edited copy from get_entity; MCP: `update_entity`
 - `/update-notebook-cell` — Update one notebook cell; MCP: `update_notebook_cell`
 - `/update-post` — Edit a Post's draft or notes, attach the real link after posting it by hand (url with posted_at), or cancel its scheduled X post (cancel_schedule). Delivered media, caption and source versions are immutable; post the clip again for a repost.; MCP: `update_post`
-- `/update-script` — Update a script asset's markdown content (original.md).; MCP: `update_script`
 - `/upload` — Upload a file; UI: `open_upload`
 - `/validate-sequence-export` — Validate a revision-pinned canonical sequence export and resolve immutable inputs; MCP: `validate_sequence_export`
 - `/verify-x-mentions` — Verify that @-mentions in post text are real X (Twitter) accounts using OpenAI web search. Returns per-handle verdicts (exists true/false/null) with display names and one-line summaries.; MCP: `verify_x_mentions`

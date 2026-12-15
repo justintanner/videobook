@@ -52,7 +52,14 @@ describe('merged slash commands', () => {
     })
     expect(route('/tldr @a1').route).toMatchObject({ kind: 'tool', tool: 'rewrite_script', args: { asset_id: 'a1', variant: 'tldr' } })
     expect(route('/rewrite make it cinematic').route).toBeNull()
-    expect(route('/character @a1 @a2').route).toEqual({ kind: 'tool', tool: 'create_character', preview: false, args: { args: ['a1', 'a2'] } })
+    expect(route('/character @a1 @a2').route).toEqual({
+      kind: 'tool', tool: 'create_entity', preview: false,
+      args: { kind: 'character', name: 'character', image_asset_ids: ['a1', 'a2'] },
+    })
+    expect(route('/character luna @a2 calm lunar gardener @a1').route).toEqual({
+      kind: 'tool', tool: 'create_entity', preview: false,
+      args: { kind: 'character', name: 'luna', prompt: 'calm lunar gardener', image_asset_ids: ['a2', 'a1'] },
+    })
     expect(route('/character-new luna calm').route).toBeNull()
     expect(route('/settings-portrait').route).toEqual({ kind: 'settings', uiAction: 'settings_portrait', values: {} })
     expect(route('/audio-settings volume 80').route).toEqual({ kind: 'settings', uiAction: 'settings_audio', values: { field: 'volume', value: '80' } })

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { callTool } from './mcp-http-test-server.js'
+import { testBudget } from '../../server/src/test-budget.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -67,6 +68,12 @@ describe('media endpoints over HTTP MCP', () => {
     await expect.poll(async () => (await jobs()).every((job) => ['done', 'failed', 'aborted'].includes(job.state)), { timeout: 60_000 }).toBe(true)
     return { assetId: uploaded.assetId, bytes }
   }
+  const uploadImage = async (name: string) => {
+    const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: { r: 0, g: 0, b: 0 } } }).png().toBuffer()
+    const uploaded = await call<{ assetId: string }>('upload_file', { filename: `${name}.png`, data: png.toString('base64') })
+    await expect.poll(async () => (await jobs()).every((job) => ['done', 'failed', 'aborted'].includes(job.state)), { timeout: testBudget(60_000) }).toBe(true)
+    return uploaded.assetId
+  }
   const probeFile = async (assetId: string, filename: string) => {
     const target = join(rootDir, `${assetId}-${filename.replaceAll('/', '-')}`)
     await writeFile(target, await file(assetId, filename))
@@ -119,28 +126,31 @@ describe('media endpoints over HTTP MCP', () => {
 
   it('validates audio destinations before queuing and preserves existing files', async () => {
     const source = await uploadVideo()
-    const character = await call<{ asset_id: string }>('create_character', { args: ['Audio destination'] })
-    const upload = await fetch(`${base}/api/books/${bookId}/upload?${new URLSearchParams({
-      filename: 'Voice.MP3', targetAssetId: character.asset_id,
-    })}`, { method: 'POST', body: 'Preserved destination bytes' })
-    expect(upload.status).toBe(200)
+    const destination = await uploadImage('audio-destination')
+    const seeded = await call<{ destination: { filename: string } }>('extract_audio', {
+      asset_id: source.assetId,
+      destination: { asset_id: destination, filename: 'Voice.MP3' },
+      range: { start_s: 0, duration_s: 1 },
+    })
+    expect(seeded.destination.filename).toBe('Voice.MP3')
+    const preserved = await file(destination, 'Voice.MP3')
     const beforeJobs = await jobs()
     for (const filename of ['voice.mp3', './Voice.MP3', '../escape.mp3', '/absolute.mp3', 'wrong.wav']) {
       const result = await client.callTool({ name: 'extract_audio', arguments: {
         book_id: bookId, asset_id: source.assetId,
-        destination: { asset_id: character.asset_id, filename },
+        destination: { asset_id: destination, filename },
       } })
       expect(result.isError, filename).toBe(true)
       expect(await jobs(), filename).toEqual(beforeJobs)
-      expect((await file(character.asset_id, 'Voice.MP3')).toString()).toBe('Preserved destination bytes')
+      expect(await file(destination, 'Voice.MP3')).toEqual(preserved)
     }
     const extracted = await call<{ destination: { filename: string } }>('extract_audio', {
       asset_id: source.assetId,
-      destination: { asset_id: character.asset_id, filename: 'scenes/voice.mp3' },
+      destination: { asset_id: destination, filename: 'scenes/voice.mp3' },
       range: { start_s: 1, duration_s: 1 },
     })
     expect(extracted.destination.filename).toBe('scenes/voice.mp3')
-    expect((await probeFile(character.asset_id, 'scenes/voice.mp3')).duration).toBeLessThan(1.15)
+    expect((await probeFile(destination, 'scenes/voice.mp3')).duration).toBeLessThan(1.15)
   })
 
   it('extracts and splits clips, concatenates them and plays a queued sequence export', async () => {
@@ -189,7 +199,7 @@ describe('media endpoints over HTTP MCP', () => {
 
   it('prevents concurrent audio extractions from overwriting the same destination', async () => {
     const source = await uploadVideo()
-    const destination = await call<{ asset_id: string }>('create_character', { args: ['Concurrent destination'] })
+    const destination = { asset_id: await uploadImage('concurrent-destination') }
     const args = {
       book_id: bookId, asset_id: source.assetId,
       destination: { asset_id: destination.asset_id, filename: 'shared.mp3' },

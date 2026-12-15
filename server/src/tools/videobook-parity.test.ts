@@ -30,8 +30,8 @@ describe("Videobook MCP parity", () => {
     expect(acceptsCell("image")).toBe(true);
     expect(acceptsCell("goal")).toBe(false);
     expect(names).not.toContain("video_goal");
-    expect(names).toHaveLength(194);
-    expect(new Set(names).size).toBe(194);
+    expect(names).toHaveLength(188);
+    expect(new Set(names).size).toBe(188);
     expect(names).toEqual(
       expect.arrayContaining([
         "dub_video",
