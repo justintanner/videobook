@@ -155,9 +155,9 @@ describe("chat routing catalog", () => {
     expect(prompt).toMatch(/- crop_asset: [^\n]*ratio\*="16:9"\|"9:16"\|"1:1"/u);
     expect(prompt).toContain("Omit optional parameters");
     const mediaSlot = getRoutableTool(tools, "set_notebook_media_slot");
-    expect(mediaSlot?.requiredParams).toContain("artifact_ref");
-    expect(mediaSlot?.params).toContain("artifact_ref");
-    expect(prompt).toMatch(/set_notebook_media_slot[^\n]*artifact_ref\*/);
+    expect(mediaSlot?.requiredParams).toContain("asset_id");
+    expect(mediaSlot?.params).toContain("asset_id");
+    expect(prompt).toMatch(/set_notebook_media_slot[^\n]*asset_id\*/);
   });
 
   it("routes generation through the generic media tools", () => {

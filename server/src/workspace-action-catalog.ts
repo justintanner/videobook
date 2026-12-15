@@ -96,7 +96,7 @@ function targetForSchema(schema: ActionInputSchema, group: ActionGroup): ActionT
   if (fields.source_cell_id) return { kind: "cell", argument: "source_cell_id" };
   if (fields.clip_id) return { kind: "clip", argument: "clip_id" };
   if (fields.track_id) return { kind: "track", argument: "track_id" };
-  const asset = ["asset_id", "asset_ref", "artifact_id", "artifact_ref", "audio_ref", "video_ref", "image_ref", "artifact_ids", "image_refs", "video_refs", "audio_refs", "qr_image_refs"]
+  const asset = ["asset_id", "asset_ref", "audio_ref", "video_ref", "image_ref", "image_refs", "video_refs", "audio_refs", "qr_image_refs"]
     .find((name) => name in fields);
   if (asset) {
     const mediaKinds: ActionTarget["mediaKinds"] = /image/u.test(asset) ? ["image"] : /audio/u.test(asset) ? ["audio"] : /video/u.test(asset) ? ["video", "final"] : group === "Video"

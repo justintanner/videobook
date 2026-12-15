@@ -87,7 +87,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `get_notebook_cell_details` — Return selected-cell details including raw Dolt row, edges, and action validation
 - `get_primary_sequence` — Read the canonical primary sequence
 - `get_render_settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations)
-- `get_search_coverage` — Read progressive semantic-index coverage for a book or artifact
+- `get_search_coverage` — Read progressive semantic-index coverage for a book or asset
 - `get_search_index_status` — Read temporal search manifests, providers, and index statistics
 - `get_watermark_config` — Read the effective watermark profile for TikTok or X, including alias preferences and appearance. A fresh book returns the TikTok profile. The authenticated handle is available only for X.
 - `inject_first_frame` — Replace the first frame of a video, or of the final render, with an image asset in place, keeping runtime and audio; for final, orientation defaults to the timeline's.
@@ -105,7 +105,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `list_image_edit_models` — List the image-edit models available to edit_image_subjects, with per-model capabilities, input caps, key availability and the book's last-used model
 - `list_ingest_status` — List independent ingest and search-index phase states
 - `list_jobs` — List persistent jobs for a book, each with its usage cost totals (quoted estimate against actual) once it has made a provider call, and notBilledCalls: its recent provider calls that failed without a charge, with the provider's reason. Filter by numeric job_ids, or by job_keys, the job_id strings other tools return while the server that queued them is running.
-- `list_media_streams` — List typed media streams for a source artifact
+- `list_media_streams` — List typed media streams for a source asset
 - `list_notebook_actions` — List the deterministic notebook action catalog for runnable cells
 - `list_notebook_generation_plans` — List durable generation plans and their retryable lifecycle state
 - `list_notebook_run_plans` — List durable aggregate workbook run plans and their lifecycle state
@@ -286,7 +286,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/get-notebook-cell-details` — Return selected-cell details including raw Dolt row, edges, and action validation; MCP: `get_notebook_cell_details`
 - `/get-primary-sequence` — Read the canonical primary sequence; MCP: `get_primary_sequence`
 - `/get-render-settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations); MCP: `get_render_settings`
-- `/get-search-coverage` — Read progressive semantic-index coverage for a book or artifact; MCP: `get_search_coverage`
+- `/get-search-coverage` — Read progressive semantic-index coverage for a book or asset; MCP: `get_search_coverage`
 - `/get-search-index-status` — Read temporal search manifests, providers, and index statistics; MCP: `get_search_index_status`
 - `/get-watermark-config` — Read the effective watermark profile for TikTok or X, including alias preferences and appearance. A fresh book returns the TikTok profile. The authenticated handle is available only for X.; MCP: `get_watermark_config`
 - `/group-images` — Gather all image cells into horizontal lines starting at the selected cell, wrapping onto the next row at the grid edge; cells in the way move to free slots; preview or workspace operation
@@ -311,7 +311,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/list-image-edit-models` — List the image-edit models available to edit_image_subjects, with per-model capabilities, input caps, key availability and the book's last-used model; MCP: `list_image_edit_models`
 - `/list-ingest-status` — List independent ingest and search-index phase states; MCP: `list_ingest_status`
 - `/list-jobs` — List persistent jobs for a book, each with its usage cost totals (quoted estimate against actual) once it has made a provider call, and notBilledCalls: its recent provider calls that failed without a charge, with the provider's reason. Filter by numeric job_ids, or by job_keys, the job_id strings other tools return while the server that queued them is running.; MCP: `list_jobs`
-- `/list-media-streams` — List typed media streams for a source artifact; MCP: `list_media_streams`
+- `/list-media-streams` — List typed media streams for a source asset; MCP: `list_media_streams`
 - `/list-notebook-actions` — List the deterministic notebook action catalog for runnable cells; MCP: `list_notebook_actions`
 - `/list-notebook-generation-plans` — List durable generation plans and their retryable lifecycle state; MCP: `list_notebook_generation_plans`
 - `/list-notebook-run-plans` — List durable aggregate workbook run plans and their lifecycle state; MCP: `list_notebook_run_plans`

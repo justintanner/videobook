@@ -69,8 +69,8 @@ describe('library endpoints over HTTP MCP', () => {
     return Buffer.from(await response.arrayBuffer())
   }
   const attachment = (assetId: string, cellId: string, expected: string | null = null) => ({
-    source_book_id: sourceBook, source_artifact_id: assetId, target_book_id: targetBook,
-    notebook_id: graph.id, cell_id: cellId, expected_output_artifact_id: expected,
+    source_book_id: sourceBook, source_asset_id: assetId, target_book_id: targetBook,
+    notebook_id: graph.id, cell_id: cellId, expected_output_asset_id: expected,
   })
 
   it.each(['video', 'audio'] as const)('copies a trimmed %s using its current media streams', async (kind) => {
@@ -105,14 +105,14 @@ describe('library endpoints over HTTP MCP', () => {
     const cellId = await cell('audio')
     const original = await bytes(targetBook, source, 'original.wav')
     const before = await notebook()
-    const attached = await call<{ revision: string }>(targetBook, 'set_notebook_media_slot', { notebook_id: graph.id, cell_id: cellId, artifact_ref: source, expected_revision: before.revision })
+    const attached = await call<{ revision: string }>(targetBook, 'set_notebook_media_slot', { notebook_id: graph.id, cell_id: cellId, asset_id: source, expected_revision: before.revision })
     expect((await notebook()).cells[0]!.output_artifact_id).toBe(source)
     const rejected = await client.callTool({ name: 'set_notebook_media_slot', arguments: {
-      book_id: targetBook, notebook_id: graph.id, cell_id: cellId, artifact_ref: null, expected_revision: before.revision,
+      book_id: targetBook, notebook_id: graph.id, cell_id: cellId, asset_id: null, expected_revision: before.revision,
     } })
     expect(rejected.isError).toBe(true)
     expect((await notebook()).cells[0]!.output_artifact_id).toBe(source)
-    await call(targetBook, 'set_notebook_media_slot', { notebook_id: graph.id, cell_id: cellId, artifact_ref: null, expected_revision: attached.revision })
+    await call(targetBook, 'set_notebook_media_slot', { notebook_id: graph.id, cell_id: cellId, asset_id: null, expected_revision: attached.revision })
     expect((await notebook()).cells[0]!.output_artifact_id).toBeUndefined()
     expect(await bytes(targetBook, source, 'original.wav')).toEqual(original)
   })
@@ -132,7 +132,7 @@ describe('library endpoints over HTTP MCP', () => {
     const foreign = await upload('audio')
     const local = await upload('audio', targetBook)
     const cellId = await cell('audio')
-    await call(targetBook, 'set_notebook_media_slot', { notebook_id: graph.id, cell_id: cellId, artifact_ref: local })
+    await call(targetBook, 'set_notebook_media_slot', { notebook_id: graph.id, cell_id: cellId, asset_id: local })
     const before = await notebook()
     const beforeAssets = await assets()
     const rejected = await client.callTool({ name: 'attach_library_asset', arguments: attachment(foreign, cellId) })
@@ -244,7 +244,7 @@ describe('library browse status over HTTP MCP', () => {
     const id = thisCatalog.error[0]!
     const sourceUrl = () => `${server!.url.replace('/mcp', '')}/files/${thisBook}/${id}/original.png`
     const original = Buffer.from(await (await fetch(sourceUrl())).arrayBuffer())
-    const queued = await call<{ jobId: number }>(thisBook, 'retry_ingest', { artifact_id: id })
+    const queued = await call<{ jobId: number }>(thisBook, 'retry_ingest', { asset_id: id })
     await expect.poll(async () => {
       const jobs = await call<Array<{ id: number; state: string }>>(thisBook, 'list_jobs')
       return jobs.find((job) => job.id === queued.jobId)?.state
@@ -265,9 +265,9 @@ describe('library browse status over HTTP MCP', () => {
   })
 
   it('keeps active work and missing-source failures intact when retry is unavailable', async () => {
-    await expect(call(thisBook, 'retry_ingest', { artifact_id: thisCatalog.processing[0] }))
+    await expect(call(thisBook, 'retry_ingest', { asset_id: thisCatalog.processing[0] }))
       .rejects.toThrow('already has work in progress')
-    await expect(call(thisBook, 'retry_ingest', { artifact_id: thisCatalog.error[1] }))
+    await expect(call(thisBook, 'retry_ingest', { asset_id: thisCatalog.error[1] }))
       .rejects.toThrow('No source file is available')
     const assets = await call<{ assets: Array<{ artifact_id: string; status: string }> }>(thisBook,
       'list_assets', { browse_status: 'all', limit: 500 })

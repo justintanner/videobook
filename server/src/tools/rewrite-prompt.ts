@@ -335,8 +335,8 @@ export function rewritePromptDef(engine: Engine): ToolDef {
         .optional()
         .describe("Optional image artifact ids for visual context"),
       book_id: z.string().describe("Book id"),
-      asset_ref: z.string().optional().describe("Artifact id for scene-context rewrite (requires scene_index)"),
-      scene_index: z.number().int().optional().describe("0-based scene index to rewrite (requires asset_ref)"),
+      asset_id: z.string().optional().describe("Asset id for scene-context rewrite (requires scene_index)"),
+      scene_index: z.number().int().optional().describe("0-based scene index to rewrite (requires asset_id)"),
       platform: z
         .enum(["ig", "tiktok", "youtube"])
         .optional()
@@ -359,13 +359,13 @@ export function rewritePromptDef(engine: Engine): ToolDef {
     handler: async (args) => {
       const {
         prompt, model, image_refs,
-        asset_ref, scene_index, platform, custom_prompt, previous_error,
+        asset_id, scene_index, platform, custom_prompt, previous_error,
       } = args as {
         prompt?: string;
         model: string;
         image_refs?: string[];
         book_id: string;
-        asset_ref?: string;
+        asset_id?: string;
         scene_index?: number;
         platform?: Platform;
         custom_prompt?: string;
@@ -381,8 +381,8 @@ export function rewritePromptDef(engine: Engine): ToolDef {
       }
 
       // Scene rewrite mode
-      if (asset_ref !== undefined && scene_index !== undefined) {
-        return handleSceneRewrite(engine, apiKey, asset_ref, scene_index, prompt);
+      if (asset_id !== undefined && scene_index !== undefined) {
+        return handleSceneRewrite(engine, apiKey, asset_id, scene_index, prompt);
       }
 
       // Standard rewrite mode — require prompt OR reference images

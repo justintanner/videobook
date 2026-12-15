@@ -430,14 +430,14 @@ export function listNotebookActions(options: {
         : ["whole-image", "subject-edit", "region-edit", "region-remove", "region-replace"]
       ).map((id) => ({
         id,
-        slots: [{ field: "artifact_id", kind: "image", targets: ["image"], min: 1, max: 1 }],
+        slots: [{ field: "asset_id", kind: "image", targets: ["image"], min: 1, max: 1 }],
         requiredGroups: [],
         label: id,
         inputs: [{
           target: "image",
           kind: "image",
           label: "Source image",
-          fields: [{ path: "artifact_id", label: "Source image", max: 1 }],
+          fields: [{ path: "asset_id", label: "Source image", max: 1 }],
           min: 1,
           max: 1,
           token: null,

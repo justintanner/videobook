@@ -166,7 +166,7 @@ describe('video boundary endpoints over HTTP MCP', () => {
     expect(await frameCount(final)).toBe(frames)
     expect(await audioHash(final)).toBe(sound)
     expect((await sharp(await bytes(final, 'original.jpg')).stats()).channels[0]!.mean).toBeGreaterThan(240)
-    const streams = await call<Array<{ objectHash: string; kind: string }>>('list_media_streams', { artifact_id: final })
+    const streams = await call<Array<{ objectHash: string; kind: string }>>('list_media_streams', { asset_id: final })
     expect(streams).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'video', objectHash: createHash('sha256').update(await bytes(final, 'original.mp4')).digest('hex') })]))
   })
 })

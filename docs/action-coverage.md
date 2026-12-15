@@ -70,7 +70,7 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `command.upload` | `/upload` |  | book | none | `open_upload` | slash, launcher | dialog | none |
 | `command.watermark` | `/watermark` |  | book | asset: asset_ref | `open_watermark` | slash, launcher | dialog | none |
 | `tool.add_sequence_track` | `/add-sequence-track` |  | book | none | `add_sequence_track` | slash, launcher | dialog | none |
-| `tool.analyze_image_subjects` | `/analyze-image-subjects` |  | book | asset: artifact_id | `analyze_image_subjects` | slash, launcher, cell-menu | dialog | generation |
+| `tool.analyze_image_subjects` | `/analyze-image-subjects` |  | book | asset: asset_id | `analyze_image_subjects` | slash, launcher, cell-menu | dialog | generation |
 | `tool.analyze_video` | `/analyze-video` |  | book | asset: asset_id | `analyze_video` | slash, launcher, cell-menu | dialog | generation |
 | `tool.animate_keywords` | `/keywords` |  | book | asset: asset_id | `animate_keywords` | slash, launcher, cell-menu | dialog | none |
 | `tool.apply_builtin_sfx` | `/apply-builtin-sfx` |  | book | asset: asset_id | `apply_builtin_sfx` | slash, launcher, cell-menu | dialog | none |
@@ -111,7 +111,7 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `tool.delete_notebook` | `/delete-notebook` |  | notebook | notebook: notebook_id | `delete_notebook` | slash, launcher | dialog | destructive |
 | `tool.delete_notebook_cell` | `/delete-notebook-cell` |  | notebook | cell: cell_id | `delete_notebook_cell` | slash, launcher, cell-menu | dialog | destructive |
 | `tool.describe_image` | `/describe` |  | book | asset: asset_id | `describe_image` | slash, launcher, cell-menu | dialog | generation |
-| `tool.detect_scenes` | `/detect-scenes` |  | book | notebook: notebook_id | `detect_scenes` | slash, launcher | dialog | none |
+| `tool.detect_scenes` | `/detect-scenes` |  | book | asset: asset_id | `detect_scenes` | slash, launcher, cell-menu | dialog | none |
 | `tool.disconnect_notebook_cells` | `/disconnect-notebook-cells` |  | notebook | notebook: notebook_id | `disconnect_notebook_cells` | slash, launcher | dialog | none |
 | `tool.doctor` | `/doctor` | /recover, /clear-failed | book | asset: asset_id | `doctor` | slash, launcher, cell-menu | dialog | none |
 | `tool.download_video` | `/import` |  | book | none | `download_video` | slash, launcher | dialog | none |
@@ -138,12 +138,12 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `tool.get_entity` | `/get-entity` |  | book | none | `get_entity` | slash, launcher | dialog | none |
 | `tool.get_generation_har` | `/get-generation-har` |  | book | none | `get_generation_har` | slash, launcher | dialog | none |
 | `tool.get_history_action` | `/get-history-action` |  | book | none | `get_history_action` | slash, launcher | dialog | none |
-| `tool.get_image_subject_map` | `/get-image-subject-map` |  | book | asset: artifact_id | `get_image_subject_map` | slash, launcher, cell-menu | dialog | none |
+| `tool.get_image_subject_map` | `/get-image-subject-map` |  | book | asset: asset_id | `get_image_subject_map` | slash, launcher, cell-menu | dialog | none |
 | `tool.get_notebook` | `/get-notebook` |  | notebook | notebook: notebook_id | `get_notebook` | slash, launcher | dialog | none |
 | `tool.get_notebook_cell_details` | `/get-notebook-cell-details` |  | notebook | cell: cell_id | `get_notebook_cell_details` | slash, launcher, cell-menu | dialog | none |
 | `tool.get_primary_sequence` | `/get-primary-sequence` |  | book | none | `get_primary_sequence` | slash, launcher | dialog | none |
 | `tool.get_render_settings` | `/get-render-settings` |  | book | asset: asset_id | `get_render_settings` | slash, launcher, cell-menu | dialog | none |
-| `tool.get_search_coverage` | `/get-search-coverage` |  | book | asset: artifact_id | `get_search_coverage` | slash, launcher, cell-menu | dialog | none |
+| `tool.get_search_coverage` | `/get-search-coverage` |  | book | asset: asset_id | `get_search_coverage` | slash, launcher, cell-menu | dialog | none |
 | `tool.get_search_index_status` | `/get-search-index-status` |  | book | none | `get_search_index_status` | slash, launcher | dialog | none |
 | `tool.get_watermark_config` | `/get-watermark-config` |  | book | none | `get_watermark_config` | slash, launcher | dialog | none |
 | `tool.inject_first_frame` | `/replace-first-frame` | /inject-first-frame | book | none | `inject_first_frame` | slash, launcher | dialog | none |
@@ -161,7 +161,7 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `tool.list_image_edit_models` | `/list-image-edit-models` |  | book | none | `list_image_edit_models` | slash, launcher | dialog | none |
 | `tool.list_ingest_status` | `/list-ingest-status` |  | book | none | `list_ingest_status` | slash, launcher | dialog | none |
 | `tool.list_jobs` | `/list-jobs` |  | book | none | `list_jobs` | slash, launcher | dialog | none |
-| `tool.list_media_streams` | `/list-media-streams` |  | book | asset: artifact_id | `list_media_streams` | slash, launcher, cell-menu | dialog | none |
+| `tool.list_media_streams` | `/list-media-streams` |  | book | asset: asset_id | `list_media_streams` | slash, launcher, cell-menu | dialog | none |
 | `tool.list_notebook_actions` | `/list-notebook-actions` |  | book | none | `list_notebook_actions` | slash, launcher | dialog | none |
 | `tool.list_notebook_generation_plans` | `/list-notebook-generation-plans` |  | notebook | notebook: notebook_id | `list_notebook_generation_plans` | slash, launcher | dialog | none |
 | `tool.list_notebook_run_plans` | `/list-notebook-run-plans` |  | notebook | notebook: notebook_id | `list_notebook_run_plans` | slash, launcher | dialog | none |
@@ -205,11 +205,11 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `tool.restore_asset_version` | `/restore-asset-version` |  | book | asset: asset_id | `restore_asset_version` | slash, launcher, cell-menu | dialog | destructive |
 | `tool.restore_edit_action` | `/restore-edit-action` |  | book | none | `restore_edit_action` | slash, launcher | dialog | destructive |
 | `tool.retag_asset` | `/retag-asset` |  | book | asset: asset_id | `retag_asset` | slash, launcher, cell-menu | dialog | generation |
-| `tool.retry_ingest` | `/retry-ingest` |  | book | asset: artifact_id | `retry_ingest` | slash, launcher, cell-menu | dialog | none |
+| `tool.retry_ingest` | `/retry-ingest` |  | book | asset: asset_id | `retry_ingest` | slash, launcher, cell-menu | dialog | none |
 | `tool.retry_job` | `/retry-job` |  | book | asset: asset_id | `retry_job` | slash, launcher, cell-menu | dialog | generation |
 | `tool.reverse_video` | `/reverse` |  | book | asset: asset_id | `reverse_video` | slash, launcher, cell-menu | dialog | none |
 | `tool.revise_notebook_generation_plan` | `/revise-notebook-generation-plan` |  | notebook | notebook: notebook_id | `revise_notebook_generation_plan` | slash, launcher | dialog | none |
-| `tool.rewrite_prompt` | `/rewrite` | /rewrite-script, /tldr | book | asset: asset_ref | `rewrite_prompt` | slash, launcher, cell-menu | dialog | generation |
+| `tool.rewrite_prompt` | `/rewrite` | /rewrite-script, /tldr | book | asset: asset_id | `rewrite_prompt` | slash, launcher, cell-menu | dialog | generation |
 | `tool.rewrite_script` | `/tool-rewrite-script` |  | book | asset: asset_id | `rewrite_script` | slash, launcher, cell-menu | dialog | generation |
 | `tool.run_notebook` | `/run-notebook` |  | notebook | cell selection: cell_ids | `run_notebook` | slash, launcher, cell-menu | dialog | generation |
 | `tool.run_notebook_cell` | `/run-notebook-cell` |  | notebook | cell: cell_id | `run_notebook_cell` | slash, launcher, cell-menu | dialog | generation |

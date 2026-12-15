@@ -288,9 +288,9 @@ export function semanticSearchDefs(
       name: "retry_ingest",
       description: "Retry derivation jobs without uploading source bytes again",
       scope: "book",
-      schema: { ...bookSchema, artifact_id: z.string().uuid() },
+      schema: { ...bookSchema, asset_id: z.string().uuid() },
       handler: async (args) => {
-        const artifact = engine.artifacts.get(String(args.artifact_id));
+        const artifact = engine.artifacts.get(String(args.asset_id));
         if (!artifact.ok) return failure(artifact.error.message);
         const manifest = await engine.withLocalMedia(() => engine.files.manifest(artifact.value.artifactId));
         if (!manifest.ok) return failure(manifest.error.message);
@@ -405,14 +405,14 @@ export function semanticSearchDefs(
         text: z.string().min(1),
         timeline_start_frame: z.number().int().nonnegative(),
         duration_frames: z.number().int().positive(),
-        exclude_artifact_ids: z.array(z.string().uuid()).optional(),
+        exclude_asset_ids: z.array(z.string().uuid()).optional(),
         limit: z.number().int().positive().max(20).optional(),
       },
       handler: async (args) => {
         registerLocalClipSearchProvider(engine);
         const excluded = new Set(
-          Array.isArray(args.exclude_artifact_ids)
-            ? args.exclude_artifact_ids.map(String)
+          Array.isArray(args.exclude_asset_ids)
+            ? args.exclude_asset_ids.map(String)
             : [],
         );
         const result = await engine.temporalSearch.query({
@@ -447,12 +447,12 @@ export function semanticSearchDefs(
     },
     {
       name: "get_search_coverage",
-      description: "Read progressive semantic-index coverage for a book or artifact",
+      description: "Read progressive semantic-index coverage for a book or asset",
       scope: "book",
-      schema: { ...bookSchema, artifact_id: z.string().uuid().optional() },
+      schema: { ...bookSchema, asset_id: z.string().uuid().optional() },
       handler: async (args) => {
-        const artifact = typeof args.artifact_id === "string"
-          ? args.artifact_id
+        const artifact = typeof args.asset_id === "string"
+          ? args.asset_id
           : undefined;
         const result = engine.temporalSearch.coverage(artifact);
         return result.ok ? json(result.value) : failure(result.error.message);
@@ -471,11 +471,11 @@ export function semanticSearchDefs(
     },
     {
       name: "list_media_streams",
-      description: "List typed media streams for a source artifact",
+      description: "List typed media streams for a source asset",
       scope: "book",
-      schema: { ...bookSchema, artifact_id: z.string().uuid() },
+      schema: { ...bookSchema, asset_id: z.string().uuid() },
       handler: async (args) => {
-        const result = engine.streams.list(String(args.artifact_id));
+        const result = engine.streams.list(String(args.asset_id));
         return result.ok ? json(result.value) : failure(result.error.message);
       },
     },

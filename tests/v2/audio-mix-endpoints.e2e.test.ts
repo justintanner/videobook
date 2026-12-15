@@ -96,7 +96,7 @@ describe('audio mix endpoints over HTTP MCP', () => {
     expect(after.assetWork?.status).toBe('ready')
     expect(after.media_url).not.toBe(before.media_url)
     const mixedHash = createHash('sha256').update(await bytes(target, filename)).digest('hex')
-    const streams = await call<Array<{ objectHash: string; kind: string }>>('list_media_streams', { artifact_id: target })
+    const streams = await call<Array<{ objectHash: string; kind: string }>>('list_media_streams', { asset_id: target })
     expect(streams).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'audio', objectHash: mixedHash })]))
     const clip = await insertIntoSequence(client, bookId, target)
     expect(clip.source.range.objectHash).toBe(mixedHash)

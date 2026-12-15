@@ -86,22 +86,22 @@ export function detectScenesDef(engine: Engine): ToolDef {
     description:
       "Find natural visual breaks in a video in a background job: camera cuts (frame-accurate) and motion-settle moments inside steady shots, each with a time and score. Read-only. Returns status cached with the counts when the current video was already scanned; detail full also returns every cut, settle and a filmstrip sprite URL.",
     schema: {
-      source_asset_id: z.string().describe("Video asset id or notebook cell reference such as @a1"),
+      asset_id: z.string().describe("Video asset id or notebook cell reference such as @a1"),
       book_id: z.string().describe("Book id"),
-      notebook_id: z.string().uuid().optional().describe("Notebook UUID when source_asset_id is a grid reference and the book has multiple matching notebooks"),
+      notebook_id: z.string().uuid().optional().describe("Notebook UUID when asset_id is a grid reference and the book has multiple matching notebooks"),
       force: z.boolean().optional().default(false).describe("Scan again even when the current video was already scanned"),
       detail: z.enum(["summary", "full"]).optional().default("summary").describe("summary returns counts; full also returns cuts, settles, duration, fps and the filmstrip"),
     },
     handler: async (args): Promise<ToolResult> => {
-      const { source_asset_id, book_id, notebook_id, force, detail } = args as {
-        source_asset_id: string;
+      const { asset_id, book_id, notebook_id, force, detail } = args as {
+        asset_id: string;
         book_id: string;
         notebook_id?: string;
         force: boolean;
         detail: "summary" | "full";
       };
       const result = await requestScenes(engine, {
-        reference: source_asset_id,
+        reference: asset_id,
         bookId: book_id,
         notebookId: notebook_id,
         force,

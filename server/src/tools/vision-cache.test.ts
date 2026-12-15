@@ -184,15 +184,15 @@ describe("vision analysis components", () => {
     ]);
     const assetId = await artifact("video", "original.mp4", await readFile(output));
 
-    const first = await call("detect_scenes", { source_asset_id: assetId });
+    const first = await call("detect_scenes", { asset_id: assetId });
     expect(first).toMatchObject({ status: "queued" });
     expect((await settled(first.job_id as number)).state).toBe("done");
 
-    const cached = await call("detect_scenes", { source_asset_id: assetId });
+    const cached = await call("detect_scenes", { asset_id: assetId });
     expect(cached).toMatchObject({ status: "cached", job_id: null });
     expect(cached.count).toEqual(expect.any(Number));
     expect(jobsFor("detect_scenes", "assetId", assetId)).toHaveLength(1);
-    expect(await paused(() => call("detect_scenes", { source_asset_id: assetId, force: true }))).toMatchObject({ status: "queued" });
+    expect(await paused(() => call("detect_scenes", { asset_id: assetId, force: true }))).toMatchObject({ status: "queued" });
   }, testBudget(60_000));
 
   it("reuses one image description and one script asset across repeated requests", async () => {

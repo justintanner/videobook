@@ -69,7 +69,7 @@ describe('notebook extraction endpoints over HTTP MCP', () => {
     expect(uploaded.processingError).toBeUndefined()
     await idle()
     const cell = await call<Cell>('create_notebook_cell', { notebook_id: notebookId, cell: { type: 'video', slot: { row: 0, column: 0 } } })
-    await call('set_notebook_media_slot', { notebook_id: notebookId, cell_id: cell.id, artifact_ref: uploaded.assetId })
+    await call('set_notebook_media_slot', { notebook_id: notebookId, cell_id: cell.id, asset_id: uploaded.assetId })
     return { cellId: cell.id, assetId: uploaded.assetId }
   }
   const output = async (cellId: string) => {

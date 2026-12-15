@@ -58,7 +58,7 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
       scope: "global",
       schema: {
         source_book_id: z.string().uuid(),
-        source_artifact_id: z.string().uuid(),
+        source_asset_id: z.string().uuid(),
         kind: z.enum(["image", "video"]),
         source_start_seconds: z.number().nonnegative().optional(),
         source_duration_seconds: z.number().positive().optional(),
@@ -69,7 +69,7 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
           const source = await books.ensure(sourceBookId);
           if (!source.ok) throw new Error(source.error.message);
           const artifact = source.value.engine.artifacts.get(
-            String(args.source_artifact_id),
+            String(args.source_asset_id),
           );
           if (!artifact.ok) throw new Error(artifact.error.message);
           const result = await queue.enqueueAndWait(
@@ -103,7 +103,7 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
         book_id: z.string().uuid(),
         notebook_id: z.string().uuid(),
         cell_id: z.string().uuid(),
-        artifact_ref: z.string().min(1).nullable(),
+        asset_id: z.string().min(1).nullable(),
         expected_revision: z.string().min(1).optional(),
       },
       handler: async (args) => {
@@ -113,8 +113,8 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
           const result = await setNotebookMediaSlot(book.value.engine, {
             notebookId: String(args.notebook_id),
             cellId: String(args.cell_id),
-            artifactRef: typeof args.artifact_ref === "string"
-              ? args.artifact_ref
+            artifactRef: typeof args.asset_id === "string"
+              ? args.asset_id
               : null,
             ...(typeof args.expected_revision === "string"
               ? { expectedRevision: args.expected_revision }
@@ -186,11 +186,11 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
       scope: "global",
       schema: {
         source_book_id: z.string().uuid(),
-        source_artifact_id: z.string().uuid(),
+        source_asset_id: z.string().uuid(),
         target_book_id: z.string().uuid(),
         notebook_id: z.string().uuid(),
         cell_id: z.string().uuid(),
-        expected_output_artifact_id: z.string().uuid().nullable(),
+        expected_output_asset_id: z.string().uuid().nullable(),
         new_name: z.string().min(1).optional(),
       },
       handler: async (args) => {
@@ -210,13 +210,13 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
               type: "copy_library_asset",
               bookId: String(args.target_book_id),
               sourceBookId: String(args.source_book_id),
-              sourceArtifactId: String(args.source_artifact_id),
+              sourceArtifactId: String(args.source_asset_id),
               targetBookId: String(args.target_book_id),
               notebookId: String(args.notebook_id),
               cellId: String(args.cell_id),
               expectedOutputArtifactId:
-                typeof args.expected_output_artifact_id === "string"
-                  ? args.expected_output_artifact_id
+                typeof args.expected_output_asset_id === "string"
+                  ? args.expected_output_asset_id
                   : null,
               ...(typeof args.new_name === "string"
                 ? { newName: args.new_name }

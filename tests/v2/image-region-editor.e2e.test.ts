@@ -700,7 +700,7 @@ describe('drawn region image editor through real MCP', () => {
     process.env.FAL_API_KEY = 'test-key'
     try {
       const edited = record(await call('edit_image_subjects', {
-        source_cell_id: sourceCellId, artifact_id: source.artifactId,
+        source_cell_id: sourceCellId, asset_id: source.artifactId,
         object_hash: source.objectHash, operation: 'whole_image',
         prompt: 'A portal behind the person', model: 'fal-ai/nano-banana-pro/edit',
       }))!

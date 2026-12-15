@@ -185,7 +185,7 @@ describe('search reference lifecycle', () => {
       tool: 'prepare_search_reference',
       args: {
         source_book_id: 'book-a',
-        source_artifact_id: 'artifact-a',
+        source_asset_id: 'artifact-a',
         kind: 'video',
         source_start_seconds: 2,
         source_duration_seconds: 3,

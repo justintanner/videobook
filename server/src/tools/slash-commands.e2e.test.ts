@@ -1829,7 +1829,7 @@ describe("slash commands e2e", () => {
   // 36. /rewrite — scene mode validation
   // -----------------------------------------------------------------------
   describe("/rewrite scene mode", () => {
-    it("errors when asset_ref has no generation request", async () => {
+    it("errors when asset_id has no generation request", async () => {
       const origKey = process.env.OPENAI_API_KEY;
       process.env.OPENAI_API_KEY = "test-key";
       try {
@@ -1841,7 +1841,7 @@ describe("slash commands e2e", () => {
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: asset.value.artifactId,
+            asset_id: asset.value.artifactId,
             scene_index: 0,
           },
         });
@@ -1872,7 +1872,7 @@ describe("slash commands e2e", () => {
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: asset.value.artifactId,
+            asset_id: asset.value.artifactId,
             scene_index: 5,
           },
         });
@@ -1902,7 +1902,7 @@ describe("slash commands e2e", () => {
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: asset.value.artifactId,
+            asset_id: asset.value.artifactId,
             scene_index: 0,
           },
         });
@@ -2631,16 +2631,16 @@ describe("slash commands e2e", () => {
   // 50. /rewrite — additional validation paths
   // -----------------------------------------------------------------------
   describe("/rewrite additional validation", () => {
-    it("errors when asset_ref provided without scene_index", async () => {
+    it("errors when asset_id provided without scene_index", async () => {
       const origKey = process.env.OPENAI_API_KEY;
       process.env.OPENAI_API_KEY = "test-key";
       try {
-        // asset_ref but no scene_index — should fall to standard mode (prompt required)
+        // asset_id but no scene_index — should fall to standard mode (prompt required)
         const result = await client.callTool({
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: "vid-test",
+            asset_id: "vid-test",
             // no scene_index, no prompt
           },
         });
@@ -2670,7 +2670,7 @@ describe("slash commands e2e", () => {
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: asset.value.artifactId,
+            asset_id: asset.value.artifactId,
             scene_index: -1,
           },
         });
@@ -2705,7 +2705,7 @@ describe("slash commands e2e", () => {
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: asset.value.artifactId,
+            asset_id: asset.value.artifactId,
             scene_index: 2, // only 0 and 1 are valid
           },
         });
@@ -2725,7 +2725,7 @@ describe("slash commands e2e", () => {
           name: "rewrite_prompt",
           arguments: {
             book_id: "test-proj",
-            asset_ref: "vid-does-not-exist",
+            asset_id: "vid-does-not-exist",
             scene_index: 0,
           },
         });

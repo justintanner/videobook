@@ -511,7 +511,7 @@ describe("rewrite_prompt tool", () => {
       arguments: {
         model: "kling30",
         book_id: "test-proj",
-        asset_ref: uploaded.assetId,
+        asset_id: uploaded.assetId,
         scene_index: 0,
       },
     });

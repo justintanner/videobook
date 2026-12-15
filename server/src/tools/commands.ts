@@ -416,7 +416,7 @@ const CANONICAL_COMMANDS: Command[] = [
     variant: "default",
     chevron: "right",
     params: [
-      { name: "source_asset_id", type: "string", required: true, description: "Video artifact id inside the project" },
+      { name: "asset_id", type: "string", required: true, description: "Video asset id inside the project" },
     ],
     mcpTool: { tool: "detect_scenes", autoInject: ["book_id"] },
   },

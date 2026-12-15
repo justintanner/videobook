@@ -2472,7 +2472,7 @@ describe('chat composer browser flow', () => {
       book_id: bookId,
       notebook_id: notebookId,
       source_cell_id: fullscreenImageCellId,
-      artifact_id: fullscreenImageArtifactId,
+      asset_id: fullscreenImageArtifactId,
       object_hash: fullscreenImageObjectHash,
       subject_ids: ['person-foreground'],
       operation: 'edit',
@@ -2761,7 +2761,7 @@ describe('chat composer browser flow', () => {
 
         const cleared = await client.callTool({
           name: 'set_notebook_media_slot',
-          arguments: { book_id: bookId, notebook_id: notebookId, cell_id: imageCellId, artifact_ref: null },
+          arguments: { book_id: bookId, notebook_id: notebookId, cell_id: imageCellId, asset_id: null },
         })
         resultValue(cleared)
         notebookDirty = true
@@ -2779,7 +2779,7 @@ describe('chat composer browser flow', () => {
       if (filename.endsWith('.HEIC')) {
         resultValue(await client.callTool({
           name: 'set_notebook_media_slot',
-          arguments: { book_id: bookId, notebook_id: notebookId, cell_id: imageCellId, artifact_ref: null },
+          arguments: { book_id: bookId, notebook_id: notebookId, cell_id: imageCellId, asset_id: null },
         }))
       }
       if (droppedCellId) {

@@ -503,8 +503,8 @@ describe('workspace action drafts', () => {
       .toMatchObject({ ratio: '1:1', x: 0.21875, y: 0, w: 0.5625, h: 1 })
     const subjects = catalogAction('tool.analyze_image_subjects')
     const subjectDraft = seedWorkspaceActionDraft(subjects, context)
-    expect(patchWorkspaceActionDraft(subjects, context, subjectDraft, 'artifact_id', 'image-1'))
-      .toMatchObject({ artifact_id: 'image-1', object_hash: 'hash-image-1' })
+    expect(patchWorkspaceActionDraft(subjects, context, subjectDraft, 'asset_id', 'image-1'))
+      .toMatchObject({ asset_id: 'image-1', object_hash: 'hash-image-1' })
   })
 
   it('forces adaptive Seedance edits and keeps generation variants to one operation', () => {

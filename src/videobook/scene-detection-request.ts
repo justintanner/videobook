@@ -26,7 +26,7 @@ export async function loadSceneData(input: {
   callTool: SceneToolCall
   isCurrent?: () => boolean
 }): Promise<SceneData> {
-  const args = { book_id: input.bookId, source_asset_id: input.artifactId, detail: 'full' }
+  const args = { book_id: input.bookId, asset_id: input.artifactId, detail: 'full' }
   const deadline = Date.now() + DETECTION_TIMEOUT_MS
   let scenes = scenesFrom(await input.callTool('detect_scenes', args))
   while (!scenes) {

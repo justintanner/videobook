@@ -117,8 +117,8 @@ async function estimateMedia(engine: Engine, input: Record<string, unknown>): Pr
 }
 
 async function estimateSubjectAnalysis(engine: Engine, input: Record<string, unknown>): Promise<CostEstimate> {
-  const artifactId = text(input.artifact_id);
-  if (!artifactId) return unavailable("Subject analysis requires an image artifact_id.");
+  const artifactId = text(input.asset_id);
+  if (!artifactId) return unavailable("Subject analysis requires an image asset_id.");
   const source = await resolveImageSubjectSource(engine, artifactId);
   if (source.objectHash !== input.object_hash) return unavailable("The requested image version is stale.");
   const existing = await readImageSubjectMapRecord(engine, artifactId);

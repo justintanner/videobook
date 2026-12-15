@@ -1521,7 +1521,7 @@ export function videobookDomainDefs(
       schema: {
         ...bookSchema,
         notebook_id: z.string().uuid(),
-        source_artifact_id: z.string().uuid().optional(),
+        source_asset_id: z.string().uuid().optional(),
       },
       handler: async (args) => {
         const result = await mutateNotebook(
@@ -1531,8 +1531,8 @@ export function videobookDomainDefs(
           (notebook) => buildSevenStageScaffold(
             engine,
             notebook,
-            typeof args.source_artifact_id === "string"
-              ? args.source_artifact_id
+            typeof args.source_asset_id === "string"
+              ? args.source_asset_id
               : undefined,
           ),
         );

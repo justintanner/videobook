@@ -105,7 +105,7 @@ describe('archive endpoints over HTTP MCP', () => {
     const id = result.restored[0]!.asset_id
     expect(await bytes(`/files/${bookId}/${id}/original.${extension}`)).toEqual(fixture.data)
     expect((await assets()).find((asset) => asset.artifact_id === id)?.duration).toBeCloseTo(3, 1)
-    const streams = await call<Array<{ kind: string; objectHash: string }>>('list_media_streams', { artifact_id: id })
+    const streams = await call<Array<{ kind: string; objectHash: string }>>('list_media_streams', { asset_id: id })
     expect(streams).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'audio', objectHash: fixture.hash })]))
     const frames = (await appendAudioClip(client, bookId, id)).durationFrames
     expect(frames).toBeGreaterThanOrEqual(90)

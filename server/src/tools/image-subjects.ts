@@ -354,21 +354,21 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
       },
       schema: {
         book_id: z.string().min(1),
-        artifact_id: z.string().min(1),
+        asset_id: z.string().min(1),
         object_hash: z.string().min(1),
       },
       handler: async (args) => {
-        const { book_id, artifact_id, object_hash } = args as {
+        const { book_id, asset_id, object_hash } = args as {
           book_id: string;
-          artifact_id: string;
+          asset_id: string;
           object_hash: string;
         };
         try {
-          const source = await resolveImageSubjectSource(engine, artifact_id);
+          const source = await resolveImageSubjectSource(engine, asset_id);
           if (source.objectHash !== object_hash) {
             return failure("The requested image version is stale; refresh the asset before editing");
           }
-          const record = await readImageSubjectMapRecord(engine, artifact_id);
+          const record = await readImageSubjectMapRecord(engine, asset_id);
           const projected = projectImageSubjectAnalysisRecord(engine, record);
           return json(imageSubjectMapResponse(book_id, source, projected));
         } catch (cause) {
@@ -387,23 +387,23 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
       },
       schema: {
         book_id: z.string().min(1),
-        artifact_id: z.string().min(1),
+        asset_id: z.string().min(1),
         object_hash: z.string().min(1),
         force: z.boolean().optional(),
       },
       handler: async (args) => {
-        const { book_id, artifact_id, object_hash, force } = args as {
+        const { book_id, asset_id, object_hash, force } = args as {
           book_id: string;
-          artifact_id: string;
+          asset_id: string;
           object_hash: string;
           force?: boolean;
         };
         try {
-          const source = await resolveImageSubjectSource(engine, artifact_id);
+          const source = await resolveImageSubjectSource(engine, asset_id);
           if (source.objectHash !== object_hash) {
             return failure("The requested image version is stale; refresh the asset before analyzing");
           }
-          const existing = await readImageSubjectMapRecord(engine, artifact_id);
+          const existing = await readImageSubjectMapRecord(engine, asset_id);
           const active = existing?.status === "analyzing"
             && imageSubjectAnalysisJobIsActive(engine, existing.jobId);
           if (reuseImageSubjectAnalysis(existing, object_hash, force === true, active)) {
@@ -413,7 +413,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
             return failure("KIE_API_KEY environment variable is not set");
           }
           const jobId = imageSubjectAnalysisJobId(
-            artifact_id,
+            asset_id,
             object_hash,
             existing?.jobId ?? null,
             force === true,
@@ -426,7 +426,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           const analyzing = {
             version: 1 as const,
             status: "analyzing" as const,
-            artifactId: artifact_id,
+            artifactId: asset_id,
             objectHash: object_hash,
             width: source.width,
             height: source.height,
@@ -440,7 +440,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           try {
             await queue.enqueue(jobId, {
               type: "analyze_image_subjects",
-              sourceArtifactId: artifact_id,
+              sourceArtifactId: asset_id,
               sourceObjectHash: object_hash,
               bookId: book_id,
               jobId,
@@ -451,7 +451,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
             await writeCurrentImageSubjectAnalysisRecord(engine, {
               version: 1,
               status: "failed",
-              artifactId: artifact_id,
+              artifactId: asset_id,
               objectHash: object_hash,
               width: source.width,
               height: source.height,
@@ -461,7 +461,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
             }).catch(() => undefined);
             throw cause;
           }
-          const afterEnqueue = await readImageSubjectMapRecord(engine, artifact_id);
+          const afterEnqueue = await readImageSubjectMapRecord(engine, asset_id);
           const projected = projectImageSubjectAnalysisRecord(engine, afterEnqueue);
           return json(imageSubjectMapResponse(book_id, source, projected));
         } catch (cause) {
@@ -482,7 +482,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
         book_id: z.string().min(1),
         notebook_id: z.string().uuid(),
         source_cell_id: z.string().uuid(),
-        artifact_id: z.string().min(1),
+        asset_id: z.string().min(1),
         object_hash: z.string().min(1),
         subject_ids: z.array(z.string().min(1)).optional(),
         operation: z.enum(["remove", "edit", "replace", "whole_image"]),
@@ -496,7 +496,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           book_id,
           notebook_id,
           source_cell_id,
-          artifact_id,
+          asset_id,
           object_hash,
           subject_ids,
           operation,
@@ -508,7 +508,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           book_id: string;
           notebook_id: string;
           source_cell_id: string;
-          artifact_id: string;
+          asset_id: string;
           object_hash: string;
           subject_ids?: string[];
           operation: "remove" | "edit" | "replace" | "whole_image";
@@ -533,11 +533,11 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           return failure(`${editModel.label} cannot perform ${editOperationLabel(operation)}`);
         }
         try {
-          const source = await resolveImageSubjectSource(engine, artifact_id);
+          const source = await resolveImageSubjectSource(engine, asset_id);
           if (source.objectHash !== object_hash) {
             return failure("The requested image version is stale; refresh the asset before editing");
           }
-          const map = await readImageSubjectMapRecord(engine, artifact_id);
+          const map = await readImageSubjectMapRecord(engine, asset_id);
           const readyMap = map?.status === "ready" && map.objectHash === object_hash
             ? map
             : null;
@@ -603,7 +603,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           const notebook = engine.notebooks.read(notebook_id);
           if (!notebook.ok) return failure(notebook.error.message);
           const sourceCell = notebook.value.cells.find((cell) => cell.id === source_cell_id);
-          if (!sourceCell || !sourceCellAcceptsArtifact(sourceCell, artifact_id)) {
+          if (!sourceCell || !sourceCellAcceptsArtifact(sourceCell, asset_id)) {
             return failure("The pinned source cell does not contain the requested image version");
           }
           const replacementRefs: Array<{ assetId: string; filename: string }> = [];
@@ -641,7 +641,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
           const cellModel = localRemoval
             ? "sharp/layer-composite"
             : editModel.id;
-          const sourceArtifact = engine.artifacts.get(artifact_id);
+          const sourceArtifact = engine.artifacts.get(asset_id);
           const output = await engine.artifacts.create({
             kind: "image",
             label: sourceArtifact.ok && sourceArtifact.value.label
@@ -665,7 +665,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
               "enqueue_image_subject_edit",
               (current) => {
                 const currentSource = current.cells.find((cell) => cell.id === source_cell_id);
-                if (!currentSource || !sourceCellAcceptsArtifact(currentSource, artifact_id)) {
+                if (!currentSource || !sourceCellAcceptsArtifact(currentSource, asset_id)) {
                   throw new Error("The pinned source cell changed before placement");
                 }
                 const occupied = notebookOccupiedSlots(current.cells);
@@ -686,7 +686,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
                         : operation === "whole_image"
                           ? "whole-image"
                           : "subject-edit",
-                    sourceArtifactId: artifact_id,
+                    sourceArtifactId: asset_id,
                     sourceObjectHash: object_hash,
                     subjectIds: selectedIds,
                     subjectMapVersion: IMAGE_SUBJECT_MAP_VERSION,
@@ -754,7 +754,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
               },
               {
                 sourceCellId: source_cell_id,
-                sourceArtifactId: artifact_id,
+                sourceArtifactId: asset_id,
                 outputArtifactId: imageAssetId,
                 subjectIds: selectedIds,
               },
@@ -786,7 +786,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
                 "original",
                 {
                   origin: "image_subject_replace",
-                  source_asset: artifact_id,
+                  source_asset: asset_id,
                   source_object_hash: object_hash,
                   replacement_artifact_ids: replacementRefs.map((ref) => ref.assetId),
                   model: editModel.id,
@@ -800,7 +800,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
             await queue.enqueue(jobId, {
               type: "generate_image_subject_edit",
               imageAssetId,
-              sourceArtifactId: artifact_id,
+              sourceArtifactId: asset_id,
               sourceObjectHash: object_hash,
               subjectIds: selectedIds,
               operation,
@@ -811,7 +811,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
                     regions: resolvedRegions,
                     replacementRefs,
                     orderedImageRefs: [
-                      { role: "base", artifactId: artifact_id },
+                      { role: "base", artifactId: asset_id },
                       ...replacementRefs.map((ref) => ({
                         role: "replacement" as const,
                         artifactId: ref.assetId,
@@ -834,7 +834,7 @@ export function imageSubjectDefs(engine: Engine): ToolDef[] {
               status: "enqueued",
               operation,
               job_id: jobId,
-              source_artifact_id: artifact_id,
+              source_artifact_id: asset_id,
               output_artifact_id: imageAssetId,
               producer_cell_id: producer.id,
               output_cell_id: outputCell.id,

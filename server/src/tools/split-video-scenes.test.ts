@@ -101,10 +101,10 @@ describe("split_video scenes", () => {
   }
 
   async function detectFull(h: Harness): Promise<Record<string, unknown>> {
-    const first = await h.call("detect_scenes", { book_id: h.bookId, source_asset_id: "@a1", detail: "full" });
+    const first = await h.call("detect_scenes", { book_id: h.bookId, asset_id: "@a1", detail: "full" });
     if (first.status !== "cached") {
       for (let attempt = 0; attempt < testBudget(1200); attempt += 1) {
-        const next = await h.call("detect_scenes", { book_id: h.bookId, source_asset_id: "@a1", detail: "full" });
+        const next = await h.call("detect_scenes", { book_id: h.bookId, asset_id: "@a1", detail: "full" });
         if (next.status === "cached") return next;
         await new Promise<void>((resolve) => setTimeout(resolve, 50));
       }
@@ -168,7 +168,7 @@ describe("split_video scenes", () => {
     expect(result.pieces).toEqual([{ startSeconds: 0, endSeconds: 3 }, { startSeconds: 3, endSeconds: FIXTURE_DURATION }]);
     expect(result.cells).toHaveLength(2);
     await waitForQueueJob(String(result.job_id));
-    const detection = await h.call("detect_scenes", { book_id: h.bookId, source_asset_id: "@a1" });
+    const detection = await h.call("detect_scenes", { book_id: h.bookId, asset_id: "@a1" });
     expect(detection.status).toBe("queued");
   }, testBudget(180_000));
 });

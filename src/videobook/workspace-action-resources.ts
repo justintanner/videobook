@@ -104,7 +104,7 @@ export async function loadWorkspaceActionResources(
   if (fields.archive_ids) requests.push((async () => {
     result.choices.archive_ids = choices(rows(await call('search_archive', { limit: 100, presign_media: false }), 'results'), ['archive_id'], ['title', 'filename'])
   })())
-  const reference = values.asset_id ?? values.artifact_id ?? (Array.isArray(values.asset_ids) ? values.asset_ids[0] : undefined)
+  const reference = values.asset_id ?? (Array.isArray(values.asset_ids) ? values.asset_ids[0] : undefined)
   const assetId = typeof reference === 'string' ? reference : undefined
   if (action.id === 'tool.video_graphics.apply_template' && assetId) requests.push((async () => {
     const read = parseGraphicsRead(await call('video_graphics', { op: 'get', asset_id: assetId, notebook_id: values.notebook_id }))
@@ -152,7 +152,7 @@ export async function loadWorkspaceActionResources(
     result.choices.voice_id = choices(rows(await call('list_elevenlabs_voices', {}), 'voices'), ['voice_id', 'id'], ['name'])
   })())
   if ((fields.subject_ids || fields.subject_id) && assetId && typeof values.object_hash === 'string') requests.push((async () => {
-    const subjects = rows(await call('get_image_subject_map', { artifact_id: assetId, object_hash: values.object_hash }), 'subjects')
+    const subjects = rows(await call('get_image_subject_map', { asset_id: assetId, object_hash: values.object_hash }), 'subjects')
     result.choices.subject_id = choices(subjects, ['id', 'subjectId'], ['label', 'name'])
     result.choices.subject_ids = result.choices.subject_id
   })())

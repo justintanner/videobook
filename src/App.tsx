@@ -3667,7 +3667,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         session,
         await call('get_image_subject_map', {
           book_id: session.bookId,
-          artifact_id: session.asset.artifactId,
+          asset_id: session.asset.artifactId,
           object_hash: session.asset.objectHash,
         }, { background: true }),
       ),
@@ -3731,7 +3731,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (asset.type !== 'image' || !asset.objectHash) return
     void call('get_image_subject_map', {
       book_id: bookId,
-      artifact_id: asset.artifactId,
+      asset_id: asset.artifactId,
       object_hash: asset.objectHash,
     }, { background: true })
       .then((value) => {
@@ -3851,7 +3851,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     try {
       const value = await call('analyze_image_subjects', {
         book_id: session.bookId,
-        artifact_id: session.asset.artifactId,
+        asset_id: session.asset.artifactId,
         object_hash: session.asset.objectHash,
         ...(force ? { force: true } : {}),
       })
@@ -3913,7 +3913,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         book_id: session.bookId,
         notebook_id: session.notebookId,
         source_cell_id: session.cellId,
-        artifact_id: session.asset.artifactId,
+        asset_id: session.asset.artifactId,
         object_hash: session.asset.objectHash,
         ...(input.subjectIds.length > 0 ? { subject_ids: input.subjectIds } : {}),
         operation: input.operation,
@@ -4185,7 +4185,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       setWorkspaceActions(catalog.actions)
       const action = catalog.actions.find((entry) => entry.id === actionId)
       if (action) {
-        const reference = values?.asset_id ?? values?.artifact_id
+        const reference = values?.asset_id
         const seededValues = { ...initialActionValues(action, { ...workspaceActionContext, assetId: typeof reference === 'string' ? reference : workspaceActionContext.assetId }), ...values }
         if (action.handler.kind === 'tool' && action.handler.tool === 'create_notebook_cell' && values?.slot) {
           seededValues.cell = { ...recordValue(seededValues.cell), slot: values.slot }
@@ -5051,7 +5051,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         book_id: bookId,
         notebook_id: notebook.id,
         cell_id: cellId,
-        artifact_ref: artifactRef,
+        asset_id: artifactRef,
       })
       await refreshBookData(bookId, notebook.id)
       setMediaSlotOperation(cellId, null)
@@ -5097,7 +5097,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         book_id: target.bookId,
         notebook_id: target.notebookId,
         cell_id: cellId,
-        artifact_ref: artifactRef,
+        asset_id: artifactRef,
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -5256,16 +5256,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           book_id: bookId,
           notebook_id: notebook.id,
           cell_id: cellId,
-          artifact_ref: asset.artifactId,
+          asset_id: asset.artifactId,
         })
       } else {
         await call('attach_library_asset', {
           source_book_id: asset.owningBookId,
-          source_artifact_id: asset.artifactId,
+          source_asset_id: asset.artifactId,
           target_book_id: bookId,
           notebook_id: notebook.id,
           cell_id: cellId,
-          expected_output_artifact_id: cell?.outputArtifactId ?? null,
+          expected_output_asset_id: cell?.outputArtifactId ?? null,
         })
       }
       attached = true
@@ -8116,7 +8116,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       navigate(route.screen)
       return { ok: true, message: `${route.screen === 'jobs' ? 'Jobs' : 'Settings'} opened` }
     }
-    const reference = asString(values.asset_id ?? values.asset_ref ?? values.artifact_id)
+    const reference = asString(values.asset_id ?? values.asset_ref)
       ?? workspacePreview?.media?.assetId ?? mediaFullscreen?.asset.artifactId ?? selectedNotebookCell?.outputArtifactId
     const asset = assets.find((entry) => entry.artifactId === reference)
       ?? assets.find((entry) => commandMentionAssets.some((mention) => mention.artifactId === entry.artifactId && mention.cellAddress.toLowerCase() === reference?.replace(/^@/u, '').toLowerCase()))
@@ -10168,18 +10168,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       cell_id: cellChoices, cell: cellChoices, source_cell_id: cellChoices, target_cell_id: cellChoices,
       clip_id: clipChoices, clip_ids: clipChoices, narration_clip_id: clipChoices,
       track_id: trackChoices, track_ids: trackChoices, audio_track_id: trackChoices,
-      artifact_id: mediaChoices, artifact_ids: mediaChoices, artifact_ref: mediaChoices,
-      asset_id: mediaChoices, asset_ref: mediaChoices, source_artifact_id: mediaChoices,
+      asset_id: mediaChoices, asset_ref: mediaChoices,
     }
     for (const kind of ['image', 'audio', 'video'] as const) {
       const selected = mediaChoices.filter((choice) => choice.detail === kind || (kind === 'video' && choice.detail === 'final'))
       choices[`${kind}_ref`] = selected
       choices[`${kind}_refs`] = selected
-      choices[`${kind}_artifact_id`] = selected
       choices[`${kind}_asset_id`] = selected
       choices[`${kind}_asset_ids`] = selected
     }
-    for (const name of ['source_asset_id', 'target_asset_id', 'first_asset_id', 'second_asset_id', 'additional_asset_ids', 'output_artifact_id', 'replacement_artifact_id', 'expected_output_artifact_id', 'exclude_artifact_ids']) choices[name] = mediaChoices
+    for (const name of ['source_asset_id', 'target_asset_id', 'first_asset_id', 'second_asset_id', 'additional_asset_ids', 'output_artifact_id', 'replacement_artifact_id', 'expected_output_asset_id', 'exclude_asset_ids']) choices[name] = mediaChoices
     for (const name of ['card_asset_id', 'qr_image_refs', 'character_image_refs', 'first_frame_ref', 'last_frame_ref', 'end_frame_ref']) choices[name] = choices.image_ref!
     choices.motion_video_refs = choices.video_ref!
     choices.layer_asset_id = choices.audio_ref!

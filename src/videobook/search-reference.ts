@@ -40,7 +40,7 @@ export async function prepareExistingSearchReference(
 ): Promise<SearchReferenceDescriptor> {
   const value = await call('prepare_search_reference', {
     source_book_id: sourceBookId,
-    source_artifact_id: sourceArtifactId,
+    source_asset_id: sourceArtifactId,
     kind: referenceKind(mode),
     ...(sourceRange
       ? {

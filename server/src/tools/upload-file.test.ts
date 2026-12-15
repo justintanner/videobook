@@ -141,7 +141,7 @@ describe("upload_file tool", () => {
     expect(written.ok).toBe(true);
     const retry = await client.callTool({
       name: "retry_ingest",
-      arguments: { book_id: "test-proj", artifact_id: uploaded.assetId },
+      arguments: { book_id: "test-proj", asset_id: uploaded.assetId },
     });
     expect(retry.isError).not.toBe(true);
     const retryContent = retry.content as Array<{ type: string; text: string }>;
@@ -155,7 +155,7 @@ describe("upload_file tool", () => {
     expect((await fs.files.write(uploaded.assetId, "original.png", edited)).ok).toBe(true);
     const retried = await client.callTool({
       name: "retry_ingest",
-      arguments: { book_id: "test-proj", artifact_id: uploaded.assetId },
+      arguments: { book_id: "test-proj", asset_id: uploaded.assetId },
     });
     expect(retried.isError).not.toBe(true);
     const retriedContent = retried.content as Array<{ type: string; text: string }>;
