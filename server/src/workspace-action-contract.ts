@@ -77,7 +77,7 @@ export type ActionTarget = {
   kind: "none" | "asset" | "cell" | "clip" | "track" | "notebook";
   argument?: string;
   multiple?: boolean;
-  mediaKinds?: Array<"video" | "audio" | "image" | "script" | "final" | "character">;
+  mediaKinds?: Array<"video" | "audio" | "image" | "script" | "final">;
 };
 
 export type ActionConfirmation = "none" | "destructive" | "generation" | "external";

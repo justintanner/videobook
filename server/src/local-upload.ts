@@ -1,5 +1,4 @@
 import type { Engine, EngineError } from "videobook-engine";
-import { normalizeFilePath } from "videobook-engine";
 import { createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,7 +53,11 @@ interface UploadLocalBytesArgs {
   data: Buffer;
   origin?: string;
   waitForProcessing?: boolean;
-  targetAssetId?: string;
+}
+
+export interface DownloadRecovery {
+  assetId: string;
+  jobId: number;
 }
 
 interface UploadLocalStreamArgs {
@@ -63,8 +66,7 @@ interface UploadLocalStreamArgs {
   stream: Readable;
   origin?: string;
   waitForProcessing?: boolean;
-  targetAssetId?: string;
-  failedDownloadJobId?: number;
+  recovery?: DownloadRecovery;
 }
 
 function statusCodeForFsError(error: EngineError): number {
@@ -72,32 +74,6 @@ function statusCodeForFsError(error: EngineError): number {
   if (error.code === "INVALID_INPUT" || error.code === "ALREADY_EXISTS") return 400;
   if (error.code === "LOCKED") return 423;
   return 500;
-}
-
-function availableUploadFilename(filename: string, existing: string[]): string {
-  const files = new Set(existing.map((name) => name.normalize("NFC").toLowerCase()));
-  const directories = new Set<string>();
-  for (const file of files) {
-    const parts = file.split("/");
-    for (let index = 1; index < parts.length; index += 1) {
-      directories.add(parts.slice(0, index).join("/"));
-    }
-  }
-  const parts = filename.split("/");
-  const selected: string[] = [];
-  for (const [index, part] of parts.entries()) {
-    const { name, ext } = path.posix.parse(part);
-    let candidate = part;
-    let counter = 1;
-    while (true) {
-      const candidatePath = [...selected, candidate].join("/").normalize("NFC").toLowerCase();
-      if (!files.has(candidatePath) && (index < parts.length - 1 || !directories.has(candidatePath))) break;
-      candidate = `${name}-${counter}${ext}`;
-      counter += 1;
-    }
-    selected.push(candidate);
-  }
-  return selected.join("/");
 }
 
 export async function uploadLocalBytes(
@@ -109,7 +85,6 @@ export async function uploadLocalBytes(
     filename: args.filename,
     origin: args.origin,
     waitForProcessing: args.waitForProcessing,
-    targetAssetId: args.targetAssetId,
     write: async (assetId, writtenFilename) => {
       const writeResult = await engine.files.write(assetId, writtenFilename, args.data
       );
@@ -148,8 +123,8 @@ export async function uploadLocalStream(engine: Engine, args: UploadLocalStreamA
     if (written.ok) return { ok: true };
     return { ok: false, statusCode: statusCodeForFsError(written.error), message: written.error.message };
   };
-  if (args.failedDownloadJobId !== undefined) {
-    if (!args.targetAssetId || extensionToKind[path.extname(args.filename).toLowerCase()] !== "video") {
+  if (args.recovery) {
+    if (extensionToKind[path.extname(args.filename).toLowerCase()] !== "video") {
       return { ok: false, statusCode: 400, message: "Choose a video file for the failed download." };
     }
     return withUploadPath<LocalUploadOutcome>(args.stream, async (input) => {
@@ -173,8 +148,7 @@ interface UploadLocalArgs {
   filename: string;
   origin?: string;
   waitForProcessing?: boolean;
-  targetAssetId?: string;
-  failedDownloadJobId?: number;
+  recovery?: DownloadRecovery;
   write: (assetId: string, writtenFilename: string) => Promise<UploadWriteResult>;
 }
 
@@ -207,24 +181,12 @@ async function uploadLocal(
 ): Promise<LocalUploadOutcome> {
   const ext = path.extname(args.filename).toLowerCase();
   const kind = extensionToKind[ext];
-  if (!kind && !args.targetAssetId) {
+  if (!kind) {
     return {
       ok: false,
       statusCode: 400,
       message: `Unsupported file extension: ${ext}`,
     };
-  }
-  let filename = args.filename;
-  if (args.targetAssetId) {
-    try {
-      filename = normalizeFilePath(filename);
-    } catch (error) {
-      return {
-        ok: false,
-        statusCode: 400,
-        message: error instanceof Error ? error.message : String(error),
-      };
-    }
   }
 
   let assetId: string;
@@ -233,8 +195,8 @@ async function uploadLocal(
   let assetKind: string;
   let isNewAsset = false;
 
-  if (args.targetAssetId) {
-    const artifact = engine.artifacts.get(args.targetAssetId);
+  if (args.recovery) {
+    const artifact = engine.artifacts.get(args.recovery.assetId);
     if (!artifact.ok) {
       return {
         ok: false,
@@ -242,22 +204,18 @@ async function uploadLocal(
         message: artifact.error.message,
       };
     }
-    if (args.failedDownloadJobId !== undefined) {
-      if (artifact.value.kind !== "video") return { ok: false, statusCode: 400, message: "Download recovery requires a video asset." };
-    } else if (artifact.value.kind !== "character") {
-      return { ok: false, statusCode: 400, message: "Target asset must be a character folder" };
-    }
-    const resolveResult = await engine.workspaces.resolveArtifact(args.targetAssetId);
+    if (artifact.value.kind !== "video") return { ok: false, statusCode: 400, message: "Download recovery requires a video asset." };
+    const resolveResult = await engine.workspaces.resolveArtifact(args.recovery.assetId);
     if (!resolveResult.ok) {
       return { ok: false, statusCode: statusCodeForFsError(resolveResult.error), message: resolveResult.error.message };
     }
-    assetId = args.targetAssetId;
+    assetId = args.recovery.assetId;
     assetPath = resolveResult.value;
     artifactId = artifact.value.artifactId;
     assetKind = artifact.value.kind;
   } else {
     const assetName = path.basename(args.filename, ext);
-    const assetResult = await engine.artifacts.create(kind!, assetName);
+    const assetResult = await engine.artifacts.create(kind, assetName);
     if (!assetResult.ok) {
       return {
         ok: false,
@@ -292,8 +250,8 @@ async function uploadLocal(
 
   let outcome: LocalUploadOutcome;
   try {
-    let writtenFilename = isNewAsset ? `original${ext}` : filename;
-    if (!isNewAsset) {
+    const writtenFilename = `original${ext}`;
+    if (args.recovery) {
       const manifest = await engine.files.manifest(assetId);
       if (!manifest.ok) {
         return {
@@ -302,13 +260,8 @@ async function uploadLocal(
           message: manifest.error.message,
         };
       }
-      if (args.failedDownloadJobId !== undefined) {
-        if (findAssetMediaFile(manifest.value.files, { kind: "video" }) || failedDownloadForArtifact(engine, assetId)?.jobId !== args.failedDownloadJobId) {
-          return { ok: false, statusCode: 409, message: "This download has changed. Refresh the cell before retrying." };
-        }
-        writtenFilename = `original${ext}`;
-      } else {
-        writtenFilename = availableUploadFilename(filename, manifest.value.files.map((file) => file.name));
+      if (findAssetMediaFile(manifest.value.files, { kind: "video" }) || failedDownloadForArtifact(engine, assetId)?.jobId !== args.recovery.jobId) {
+        return { ok: false, statusCode: 409, message: "This download has changed. Refresh the cell before retrying." };
       }
     }
     const writeResult = await args.write(assetId, writtenFilename);
@@ -342,10 +295,10 @@ async function uploadLocal(
         try {
           processingError = await runProcessingJob(jobId, payload, args.waitForProcessing);
         } catch (error) {
-          if (args.failedDownloadJobId !== undefined) await engine.files.delete(assetId, writtenFilename);
+          if (args.recovery) await engine.files.delete(assetId, writtenFilename);
           throw error;
         }
-        if (args.failedDownloadJobId !== undefined) await clearDownloadFailure(engine, assetId);
+        if (args.recovery) await clearDownloadFailure(engine, assetId);
       } else if (assetKind === "image") {
         const jobId = `process-image-${assetId}-${Date.now()}`;
         const payload = {

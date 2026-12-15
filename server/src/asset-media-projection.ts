@@ -25,7 +25,6 @@ import {
 
 export const PARTIAL_DOWNLOAD_RE = /\.(mp4|mov)\.part$/i;
 const DURATION_PROBE_EXT_RE = /\.(mp4|mov|webm|mkv|mp3|wav|m4a|aac|ogg|flac)$/i;
-const IMAGE_FILE_RE = /\.(jpg|jpeg|png|webp|gif)$/i;
 const THUMBNAIL_RESIZABLE_RE = /\.(jpg|jpeg|png|webp|avif)$/i;
 
 export type AssetStreamProfile = {
@@ -175,17 +174,8 @@ export function assetMediaUrls(input: {
 }): AssetMediaUrls {
   const { artifact, files } = input;
   const base = `/files/${input.bookId}/${artifact.artifactId}`;
-  const characterImage = artifact.kind === "character"
-    ? files.find((file) => IMAGE_FILE_RE.test(file.name)) ?? null
-    : null;
-  const served = characterImage ?? input.proxyFile ?? input.mediaFile;
+  const served = input.proxyFile ?? input.mediaFile;
   const media_url = served ? `${base}/${served.name}${fileCacheQuery(served)}` : null;
-  if (characterImage) {
-    return {
-      media_url,
-      thumbnail_url: `${base}/${characterImage.name}${fileCacheQuery(characterImage, { thumbnail: true })}`,
-    };
-  }
   const posterFile = files.find((file) => file.name === "original.jpg") ?? null;
   const thumbnailFile = posterFile ?? (artifact.kind === "image" ? served : null);
   const thumbnail_url = thumbnailFile

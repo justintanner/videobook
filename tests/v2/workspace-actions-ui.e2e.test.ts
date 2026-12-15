@@ -16,10 +16,11 @@ import type { WorkspaceActionCatalog } from '../../server/src/workspace-action-c
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { browserPreviewArgs } from './browser-preview.js'
-import { seedLegacyCharacterFolder } from './legacy-character-folder.js'
+import { seedHistoricalFile, type HistoricalFileSeed } from './historical-file-seed.js'
 import { appendVideoClip } from './mcp-http-test-server.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
+const HISTORICAL_NOTES = { name: 'notes.txt', contents: 'Notes preserved only in the older revision.' }
 
 describe('workspace action launcher with real endpoints', () => {
   let rootDir = ''
@@ -34,7 +35,7 @@ describe('workspace action launcher with real endpoints', () => {
   let notebookId = ''
   let videoId = ''
   let imageId = ''
-  let legacyCharacterId = ''
+  let historical: HistoricalFileSeed
   let origin = ''
   let browserErrors: string[] = []
   let commandResponses: unknown[] = []
@@ -113,15 +114,14 @@ describe('workspace action launcher with real endpoints', () => {
       VIDEOBOOK_DOWNLOADS_DIR: join(rootDir, 'downloads'), X_CLIENT_ID: '', X_CLIENT_SECRET: '', XAI_API_KEY: '',
     }
     await mkdir(join(rootDir, 'downloads'))
-    const seeded = await seedLegacyCharacterFolder(join(rootDir, 'books'), 'action-ui-project', 'Historical notes')
-    legacyCharacterId = seeded.characterId
+    historical = await seedHistoricalFile(join(rootDir, 'books'), 'action-ui-project', 'Historical notes', HISTORICAL_NOTES)
     server = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)
     await waitForHttp(`${origin}/healthz`, server, 200)
     client = new Client({ name: 'workspace-action-ui-e2e', version: '1.0.0' }, {
       capabilities: {}, supportedProtocolVersions: ['2026-07-28'], versionNegotiation: { mode: { pin: '2026-07-28' } },
     })
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`)))
-    bookId = seeded.bookId
+    bookId = historical.bookId
     const notebooks = await call('list_notebooks')
     notebookId = String(record(Array.isArray(notebooks) ? notebooks[0] : null)?.id ?? '')
     const videoPath = join(rootDir, 'video.mp4')
@@ -749,19 +749,16 @@ describe('workspace action launcher with real endpoints', () => {
   })
 
   it('previews a historical file that is absent from the current version', async () => {
-    const characterId = legacyCharacterId
-    const originalHistory = await call('asset_history', { asset_id: characterId }) as Record<string, unknown>[]
-    const content = 'Notes preserved only in the older revision.'
-    const upload = await fetch(`${origin}/api/books/${bookId}/upload?${new URLSearchParams({ filename: 'notes.txt', targetAssetId: characterId })}`, { method: 'POST', body: content })
-    expect(upload.status).toBe(200)
-    const writtenHistory = await call('asset_history', { asset_id: characterId }) as Record<string, unknown>[]
-    const writtenHash = String(writtenHistory[0]!.hash)
-    await call('restore_asset_version', { asset_id: characterId, commit_hash: originalHistory[0]!.hash })
-    expect((await fetch(`${origin}/files/${bookId}/${characterId}/notes.txt`)).status).toBe(404)
-    const history = await call('asset_history', { asset_id: characterId }) as Record<string, unknown>[]
+    const { assetId, baseRevision, fileRevision: writtenHash } = historical
+    const content = HISTORICAL_NOTES.contents
+    expect(await (await fetch(`${origin}/files/${bookId}/${assetId}/notes.txt`)).text()).toBe(content)
+    await call('restore_asset_version', { asset_id: assetId, commit_hash: baseRevision })
+    expect((await fetch(`${origin}/files/${bookId}/${assetId}/notes.txt`)).status).toBe(404)
+    const history = await call('asset_history', { asset_id: assetId }) as Record<string, unknown>[]
+    expect(history.map(revision => revision.hash)).toContain(writtenHash)
     await page.reload()
     await openActions('/asset-history')
-    await page.getByRole('combobox', { name: 'Media', exact: true }).selectOption(characterId)
+    await page.getByRole('combobox', { name: 'Media', exact: true }).selectOption(assetId)
     await applySheet('Run action')
     await page.locator('.workspace-action-linked-results > li').nth(history.findIndex(revision => revision.hash === writtenHash))
       .getByRole('button', { name: 'Preview revision', exact: true }).click()
@@ -769,7 +766,7 @@ describe('workspace action launcher with real endpoints', () => {
     await page.getByRole('combobox', { name: 'Filename', exact: true }).selectOption('notes.txt', { timeout: 5000 })
     await applySheet('Run action')
     await expect.poll(() => page.getByLabel('Action result', { exact: true }).textContent(), { timeout: MCP_ROUNDTRIP_MS }).toContain(content)
-    expect((await fetch(`${origin}/files/${bookId}/${characterId}/notes.txt`)).status).toBe(404)
+    expect((await fetch(`${origin}/files/${bookId}/${assetId}/notes.txt`)).status).toBe(404)
     await page.screenshot({ path: '/tmp/videobook-e2e-hour-historical-preview.png' })
     await page.keyboard.press('Escape')
     await expect.poll(() => page.getByLabel('Videobook command input', { exact: true }).evaluate(element => element === document.activeElement)).toBe(true)

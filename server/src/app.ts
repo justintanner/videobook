@@ -15,7 +15,7 @@ import { v7 as uuidv7 } from "uuid";
 import { localArchiveDir } from "./archive-store.js";
 import { bookManager, scopedEngine } from "./engine.js";
 import { restrictHttpAccess, restrictMediaContent } from "./http-access.js";
-import { uploadLocalStream } from "./local-upload.js";
+import { uploadLocalStream, type DownloadRecovery } from "./local-upload.js";
 import { MediaFileServer } from "./media-file-server.js";
 import { queue } from "./queue.js";
 import { searchReferenceStore } from "./search-reference-store.js";
@@ -122,6 +122,14 @@ function artifactFileHandler(mediaFiles: MediaFileServer) {
   };
 }
 
+function uploadRecovery(query: Request["query"]): DownloadRecovery | null | "invalid" {
+  const assetId = typeof query.targetAssetId === "string" ? query.targetAssetId : undefined;
+  if (assetId === undefined && query.failedDownloadJobId === undefined) return null;
+  const jobId = Number(query.failedDownloadJobId);
+  if (!assetId || !Number.isSafeInteger(jobId) || jobId < 1) return "invalid";
+  return { assetId, jobId };
+}
+
 async function receiveUpload(req: Request, res: Response): Promise<void> {
   const filename = typeof req.query.filename === "string" ? req.query.filename : "";
   if (!filename) {
@@ -133,9 +141,8 @@ async function receiveUpload(req: Request, res: Response): Promise<void> {
     res.status(404).json({ error: book.error.message });
     return;
   }
-  const targetAssetId = typeof req.query.targetAssetId === "string" ? req.query.targetAssetId : undefined;
-  const recoveryJobId = req.query.failedDownloadJobId === undefined ? undefined : Number(req.query.failedDownloadJobId);
-  if (recoveryJobId !== undefined && (!targetAssetId || !Number.isSafeInteger(recoveryJobId) || recoveryJobId < 1)) {
+  const recovery = uploadRecovery(req.query);
+  if (recovery === "invalid") {
     res.status(400).json({ error: "A download recovery requires a target asset and a positive job id" });
     return;
   }
@@ -143,8 +150,7 @@ async function receiveUpload(req: Request, res: Response): Promise<void> {
     bookId: book.value.bookId,
     filename,
     stream: req,
-    targetAssetId,
-    failedDownloadJobId: recoveryJobId,
+    ...(recovery ? { recovery } : {}),
   });
   if (!result.ok) {
     res.status(result.statusCode).json({ error: result.message });

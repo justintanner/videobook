@@ -18,6 +18,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 ### Removed
 
 - Eighteen MCP tools that duplicated others, with no aliases: `get_timeline` and `set_timeline` (use `get_primary_sequence` and `plan_sequence_edit`), `retry_generation` (`retry_job`), `plan_generation_insert` and `continue_queued_insert` (`plan_notebook_generation` and `continue_notebook_generation`), `recover_asset` and `clean_failed_assets` (`doctor` with `fix` or `clean`), `create_character`, `set_character_metadata` and `reorder_character_images` (`create_entity` and `update_entity`), `update_script` (`rewrite_script` with `content`), `analyze_editing_moments` and `get_editing_moments` (`detect_scenes`), `extract_notebook_frame` and `extract_notebook_audio` (`extract_frame` and `extract_audio`), and `mark_asset_seen`, `release_search_reference` and `register_search_manifest`, which nothing called.
+- Support for character folders, the artifacts `create_character` used to make. Characters are `create_entity` entities with `image_asset_ids`. Old books keep their folders and files, but an upload to `/api/books/<book>/upload` accepts `targetAssetId` only together with `failedDownloadJobId` to recover a failed download, a folder no longer shows its first image as its thumbnail, and `search_moments`, `pin_search_moment`, `send_search_moment_to_sequence` and `replace_sequence_clip_with_search_moment` no longer accept `character` as an artifact kind.
 
 ### Fixed
 

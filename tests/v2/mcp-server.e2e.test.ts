@@ -14,7 +14,6 @@ import { isUuidV7 } from 'videobook-engine'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { appendVideoClip, callTool, clearPrimarySequence, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
-import { seedLegacyCharacterFolder, type LegacyCharacterFolder } from './legacy-character-folder.js'
 
 const SERVER_VERSION = (createRequire(import.meta.url)('../../server/package.json') as { version: string }).version
 
@@ -96,15 +95,6 @@ describe('v2 MCP server', () => {
     server = await startServer(rootDir)
     client = await connectedClient(server.url)
   })
-
-  async function restartWithLegacyCharacter(bookName: string, label: string): Promise<LegacyCharacterFolder & { base: string; activeClient: Client }> {
-    await client?.close()
-    await stopServer(server)
-    const seeded = await seedLegacyCharacterFolder(join(rootDir, 'books'), bookName, label)
-    server = await startServer(rootDir)
-    client = await connectedClient(server.url)
-    return { ...seeded, base: server.url.replace('/mcp', ''), activeClient: client }
-  }
 
   afterEach(async () => {
     await client?.close()
@@ -255,92 +245,33 @@ describe('v2 MCP server', () => {
     expect(refreshed).toMatchObject({ status: 206, etag, range: `bytes 0-9/${bytes.length}` })
   })
 
-  it('normalizes legacy character folder uploads before collision checks and rejects invalid paths without mutation', async () => {
-    const { base, bookId, characterId } = await restartWithLegacyCharacter('http-character-uploads', 'Upload fixture')
-    const upload = (filename: string, body: string, targetAssetId = characterId) => fetch(
-      `${base}/api/books/${bookId}/upload?${new URLSearchParams({ filename, targetAssetId })}`,
-      { method: 'POST', body },
-    )
-    const first = await upload('notes.txt', 'Original character notes')
-    expect(first.status).toBe(200)
-    expect(await first.json()).toMatchObject({ assetId: characterId, filename: 'notes.txt' })
-    for (const [filename, expected] of [
-      ['notes.txt', 'notes-1.txt'], ['./notes.txt', 'notes-2.txt'],
-      ['caps.TXT', 'caps.TXT'], ['caps.TXT', 'caps-1.TXT'],
-    ]) {
-      const duplicate = await upload(filename, expected)
-      expect(duplicate.status).toBe(200)
-      expect(await duplicate.json()).toMatchObject({ assetId: characterId, filename: expected })
-      expect(await (await fetch(`${base}/files/${bookId}/${characterId}/${expected}`)).text()).toBe(expected)
-    }
-    const manifestUrl = `${base}/api/books/${bookId}/artifacts/${characterId}/manifest`
+  it('accepts a target asset only for a failed download recovery and changes nothing otherwise', async () => {
+    if (!client || !server) throw new Error('MCP client was not initialized')
+    const activeClient = client
+    const base = server.url.replace('/mcp', '')
+    const book = await callTool<BookPayload>(client, 'create_book', { name: 'HTTP upload targets' })
+    const created = await fetch(`${base}/api/books/${book.bookId}/upload?filename=notes.md`, { method: 'POST', body: '# Notes' })
+    expect(created.status).toBe(200)
+    const { assetId } = await created.json() as { assetId: string }
+    const manifestUrl = `${base}/api/books/${book.bookId}/artifacts/${assetId}/manifest`
     const before = await (await fetch(manifestUrl)).json()
-    for (const filename of ['../escaped.txt', '..\\escaped.txt', '/absolute.txt', 'bad\0name.txt']) {
-      const invalid = await upload(filename, 'Rejected bytes')
-      expect(invalid.status, filename).toBe(400)
-      expect(await invalid.json()).toMatchObject({ error: expect.stringContaining('Invalid artifact file path') })
+    const assetIds = async () => (await callTool<{ assets: Array<{ id: string }> }>(
+      activeClient, 'list_assets', { book_id: book.bookId },
+    )).assets.map((asset) => asset.id)
+    const assetsBefore = await assetIds()
+    expect(assetsBefore).toContain(assetId)
+    const queries: Array<Record<string, string>> = [
+      { filename: 'extra.md', targetAssetId: assetId },
+      { filename: 'extra.md', failedDownloadJobId: '1' },
+      { filename: 'extra.mp4', targetAssetId: assetId, failedDownloadJobId: '0' },
+    ]
+    for (const query of queries) {
+      const rejected = await fetch(`${base}/api/books/${book.bookId}/upload?${new URLSearchParams(query)}`, { method: 'POST', body: 'Rejected bytes' })
+      expect(rejected.status, JSON.stringify(query)).toBe(400)
+      expect(await rejected.json()).toEqual({ error: 'A download recovery requires a target asset and a positive job id' })
     }
     expect(await (await fetch(manifestUrl)).json()).toEqual(before)
-    expect(await (await fetch(`${base}/files/${bookId}/${characterId}/notes.txt`)).text()).toBe('Original character notes')
-    const missing = await upload('notes.txt', 'Rejected bytes', 'missing-character')
-    expect(missing.status).toBe(404)
-  })
-
-  it('preserves legacy character folder files across portable filename collisions and nested uploads', async () => {
-    const { base, bookId, characterId } = await restartWithLegacyCharacter('http-portable-uploads', 'Portable files')
-    const names = [
-      ['Notes.txt', 'Notes.txt'],
-      ['notes.TXT', 'notes-1.TXT'],
-      ['café.txt', 'café.txt'],
-      ['cafe\u0301.txt', 'cafe\u0301-1.txt'],
-      ['references/source.txt', 'references/source.txt'],
-      ['references/source.txt', 'references/source-1.txt'],
-      ['references', 'references-1'],
-      ['notes.TXT/source.txt', 'notes-2.TXT/source.txt'],
-    ]
-    for (const [filename, expected] of names) {
-      const uploaded = await fetch(`${base}/api/books/${bookId}/upload?${new URLSearchParams({
-        filename, targetAssetId: characterId,
-      })}`, { method: 'POST', body: `Contents of ${expected}` })
-      expect(uploaded.status, filename).toBe(200)
-      expect(await uploaded.json()).toMatchObject({ filename: expected, assetId: characterId })
-    }
-    for (const [, filename] of names) {
-      const response = await fetch(`${base}/files/${bookId}/${characterId}/${encodeURI(filename)}`)
-      expect(response.status, filename).toBe(200)
-      expect(await response.text()).toBe(`Contents of ${filename}`)
-    }
-  })
-
-  it('releases an interrupted legacy character folder upload without changing files or blocking a retry', async () => {
-    const { base, bookId, characterId, activeClient } = await restartWithLegacyCharacter('http-interrupted-uploads', 'Interrupted upload')
-    const uploadUrl = `${base}/api/books/${bookId}/upload?${new URLSearchParams({
-      filename: 'notes.txt', targetAssetId: characterId,
-    })}`
-    expect((await fetch(uploadUrl, { method: 'POST', body: 'Original notes' })).status).toBe(200)
-    const manifestUrl = `${base}/api/books/${bookId}/artifacts/${characterId}/manifest`
-    const before = await (await fetch(manifestUrl)).json()
-    const status = async () => (await callTool<{ assets: Array<{ id: string; status: string }> }>(
-      activeClient, 'list_assets', { book_id: bookId },
-    )).assets.find((asset) => asset.id === characterId)?.status
-    const request = httpRequest(uploadUrl, { method: 'POST' })
-    request.on('error', () => {})
-    request.on('response', (response) => response.resume())
-    request.write('Unfinished replacement')
-    try {
-      await expect.poll(status, { timeout: MCP_ROUNDTRIP_MS }).toMatch(/^(loading|uploading)$/u)
-      const concurrent = await fetch(uploadUrl, { method: 'POST', body: 'Overlapping write' })
-      expect(concurrent.status).toBe(423)
-      expect(await (await fetch(manifestUrl)).json()).toEqual(before)
-      request.destroy()
-      await expect.poll(status, { timeout: MCP_ROUNDTRIP_MS }).toBe('ready')
-      expect(await (await fetch(manifestUrl)).json()).toEqual(before)
-      expect(await (await fetch(`${base}/files/${bookId}/${characterId}/notes.txt`)).text()).toBe('Original notes')
-      const retry = await fetch(uploadUrl, { method: 'POST', body: 'Completed retry' })
-      expect(retry.status).toBe(200)
-      expect(await retry.json()).toMatchObject({ filename: 'notes-1.txt' })
-      expect(await (await fetch(`${base}/files/${bookId}/${characterId}/notes-1.txt`)).text()).toBe('Completed retry')
-    } finally { request.destroy() }
+    expect(await assetIds()).toEqual(assetsBefore)
   })
 
   it('removes a newly created asset after an interrupted upload and accepts the retry', async () => {

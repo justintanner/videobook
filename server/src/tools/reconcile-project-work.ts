@@ -1613,18 +1613,9 @@ export async function reconcileProjectWork(
       const asset = assets.find(a => a.artifactId === failure.artifactId);
       if (asset) {
         const manifestResult = await engine.files.manifest(failure.artifactId);
-        if (manifestResult.ok) {
-          const files = manifestResult.value.files;
-          let hasMedia = false;
-          if (asset.kind === "character") {
-             hasMedia = files.some(f => /\\.(jpg|jpeg|png|webp|gif)$/i.test(f.name));
-          } else {
-             hasMedia = findAssetMediaFile(files, asset) !== null;
-          }
-          if (hasMedia) {
-             await engine.jobs.failures.clear(failure.artifactId);
-             continue;
-          }
+        if (manifestResult.ok && findAssetMediaFile(manifestResult.value.files, asset) !== null) {
+          await engine.jobs.failures.clear(failure.artifactId);
+          continue;
         }
       }
 
