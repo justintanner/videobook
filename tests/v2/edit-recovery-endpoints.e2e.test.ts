@@ -195,7 +195,7 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
     expect(await sequence()).toEqual(before)
   })
 
-  it('accepts the browser content revision across notebook writes and rejects later canvas changes', async () => {
+  it('accepts the browser content revision across notebook writes and rejects later track changes', async () => {
     await commit(await plan(insert()))
     const expected_revision = await sequenceContentRevision(await sequence())
     await call('create_notebook_cell', { notebook_id: notebookId, cell: { type: 'prompt', prompt: 'A cat', slot: { row: 0, column: 0 } } })
@@ -207,11 +207,11 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
     expect((await preview(refreshed.stages[0]!.intent)).valid).toBe(true)
   })
 
-  it.each(['canvas', 'transition'] as const)('invalidates a queued insertion after a %s-only change', async (change) => {
+  it.each(['track', 'transition'] as const)('invalidates a queued insertion after a %s-only change', async (change) => {
     await commit(await plan([insert(), insert(90)]))
     const planned = await queued()
     const current = await sequence()
-    if (change === 'canvas') {
+    if (change === 'track') {
       await call('add_sequence_track', { kind: 'audio' })
       expect((await sequence()).clips).toEqual(current.clips)
     } else {
