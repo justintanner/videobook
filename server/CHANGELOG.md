@@ -9,6 +9,15 @@ and the package uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - When Google Flow refuses a Flow2API generation, the failed cell explains it in English and says what to change, instead of showing Flow2API's Chinese message cut off after a "(502)". This covers the audio filter, the public-figure filter, the content filter, other `PUBLIC_ERROR_*` filters, and `PUBLIC_ERROR_SPEECH_EDIT` (Google refused to edit speech in a clip). These count as content refusals, so the cell shows no provider prefix, and the original Flow2API text is kept in the asset's `provider-refusal` record. Other Flow2API errors are shown as they are.
+- MCP agents no longer see `book_archive`, `chat`, `record_prompt`, `remember_generation_provider` or `slash_commands`, and neither do `videobook mcp`, `videobook run` and `videobook tools`. The web app and `videobook export-book` / `import-book` reach them by sending the header `X-Videobook-Client: app`.
+- Every tool names the asset it works on `asset_id`, with no aliases for the old names: `artifact_id` became `asset_id` on `get_image_subject_map`, `analyze_image_subjects`, `edit_image_subjects`, `retry_ingest`, `get_search_coverage` and `list_media_streams`; `source_asset_id` became `asset_id` on `detect_scenes`; `artifact_ref` on `set_notebook_media_slot` and `asset_ref` on `rewrite_prompt` became `asset_id`; `source_artifact_id` became `source_asset_id` on `prepare_search_reference`, `attach_library_asset` and `ensure_notebook_workflow_scaffold`; `expected_output_artifact_id` became `expected_output_asset_id` and `exclude_artifact_ids` became `exclude_asset_ids`.
+- `extract_frame` and `extract_audio` also extract from a notebook cell: pass `notebook_id` and `cell_id` instead of `asset_id` to get a new cell wired to its source. `frame` (or `timestamp`) and `range {start_s, duration_s}` work the same in both modes.
+- `retry_job` takes `job_id` or `asset_id`. With an asset it retries the asset's latest failed or aborted job, or replays its failed generation, and it clears the asset's error before running again.
+- `create_entity` takes `image_asset_ids` for a character, and `rewrite_script` takes `content` to replace a script's text without a model call.
+
+### Removed
+
+- Eighteen MCP tools that duplicated others, with no aliases: `get_timeline` and `set_timeline` (use `get_primary_sequence` and `plan_sequence_edit`), `retry_generation` (`retry_job`), `plan_generation_insert` and `continue_queued_insert` (`plan_notebook_generation` and `continue_notebook_generation`), `recover_asset` and `clean_failed_assets` (`doctor` with `fix` or `clean`), `create_character`, `set_character_metadata` and `reorder_character_images` (`create_entity` and `update_entity`), `update_script` (`rewrite_script` with `content`), `analyze_editing_moments` and `get_editing_moments` (`detect_scenes`), `extract_notebook_frame` and `extract_notebook_audio` (`extract_frame` and `extract_audio`), and `mark_asset_seen`, `release_search_reference` and `register_search_manifest`, which nothing called.
 
 ### Fixed
 
