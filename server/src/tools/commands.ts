@@ -1103,6 +1103,20 @@ const CANONICAL_COMMANDS: Command[] = [
     mcpTool: { tool: "reverse_video", autoInject: ["book_id"] },
   },
   {
+    command: "/mute",
+    description: "Make a video copy without its audio track",
+    example: "/mute @a1",
+    category: "context_menu",
+    icon: "VolumeX",
+    size: "default",
+    variant: "default",
+    chevron: "right",
+    params: [
+      { name: "asset_id", type: "string", required: true, description: "Video cell or asset to copy" },
+    ],
+    mcpTool: { tool: "trim_video", autoInject: ["book_id", "notebook_id"], injectParams: { output: "new", audio: "remove" } },
+  },
+  {
     command: "/speed",
     description: "Change video playback speed (0.25-4.0x) or exact duration (e.g. 8.32s)",
     example: "/speed @a1 8.32s",

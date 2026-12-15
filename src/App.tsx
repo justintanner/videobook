@@ -454,7 +454,7 @@ import {
   type NotebookClipOutput,
   type NotebookSplitDestination,
 } from '@/videobook/notebook-split-command'
-import { resolveNotebookVideoSourceCell } from '@/videobook/notebook-video-source'
+import { notebookVideoSourceTypes, resolveNotebookVideoSourceCell } from '@/videobook/notebook-video-source'
 import { loadSceneData } from '@/videobook/scene-detection-request'
 import { selectSceneCuts, type SceneData } from '../server/src/scene-cuts'
 import {
@@ -7244,7 +7244,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       return await previewNotebookFrameCommand(command, isCurrent, chat)
     }
-    if (plan.tool === 'split_video' || plan.tool === 'trim_video') {
+    if (plan.tool === 'split_video' || (plan.tool === 'trim_video' && plan.params.audio !== 'remove')) {
       const sourceReference = routedAssetReference(plan.params.asset_id)
       if (!sourceReference) {
         return { ok: false, message: 'The chat model did not select a video to cut.' }
@@ -8070,6 +8070,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       return { ok: true, message }
     }
+    if (tool === 'trim_video' && args.audio === 'remove') {
+      const address = asString(recordValue(result)?.address)
+      return { ok: true, message: address ? `Muted copy queued at ${address}` : 'Created muted video copy' }
+    }
     if (tool === 'dub_video') {
       return { ok: true, message: dubStartedMessage(result) ?? `${title} started` }
     }
@@ -8521,7 +8525,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       if (command.mcpTool.tool === 'download_video' && !notebook) {
         return { ok: false, message: 'Open a notebook before downloading media.' }
       }
-      const parsed = parseSlashCommandArgs(command, resolvedRest)
+      const parsed = parseSlashCommandArgs(command, commandToken === '/mute' ? rest : resolvedRest)
       const adapted = adaptCommandArgs(command.mcpTool.adapter, parsed)
       const args: CommandToolArgs = applyInjectedCommandArgs(command, adapted)
       if (command.mcpTool.autoInject?.includes('book_id')) args.book_id = bookId
@@ -9246,6 +9250,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         icon: 'media',
       })
     }
+    if (notebook && notebookVideoSourceTypes.has(contextMenuCell.type) && resolveGeneratedVideoArtifact(notebook, contextMenuCell)) {
+      contextMenuActions.push({ id: 'mute', label: 'Make muted copy', icon: 'mute', disabled: busy || mcp.state !== 'ready' })
+    }
     if (
       contextMenuVisualAsset
       && (contextMenuVisualAsset.type === 'video'
@@ -9444,6 +9451,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (actionId === 'subtitles' && contextMenuVisualAsset) {
       const result = openSubtitles(contextMenuVisualAsset.artifactId)
       if (!result.ok) setNotice(result.message, 'error')
+      return
+    }
+    if (actionId === 'mute' && mcp.state === 'ready') {
+      void executeCommand(`/mute ${notebookGridTag(contextMenuCell.slot)}`).then(outcome => setNotice(outcome.message, outcome.ok ? 'info' : 'error'))
       return
     }
     if (actionId === 'apply-graphics-template') {

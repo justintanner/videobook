@@ -134,6 +134,10 @@ describe("slash_commands tool", () => {
     expect(commandNames).toContain("/remove-sound");
     expect(commandNames).toContain("/reverse");
     expect(commandNames).toContain("/speed");
+    expect(commands.find((command) => command.command === "/mute")).toMatchObject({
+      category: "context_menu",
+      mcpTool: { tool: "trim_video", autoInject: ["book_id", "notebook_id"], injectParams: { output: "new", audio: "remove" } },
+    });
     expect(commandNames).toContain("/sync-audio");
     expect(commandNames).toContain("/split");
     expect(commandNames).toContain("/skeleton");

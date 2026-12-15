@@ -22,6 +22,7 @@ import {
   Trash2,
   Upload,
   Video,
+  VolumeX,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -48,6 +49,7 @@ type NotebookCellContextActionIcon =
   | 'library'
   | 'media'
   | 'move'
+  | 'mute'
   | 'run'
   | 'source'
   | 'split'
@@ -97,6 +99,7 @@ const actionIcons: Record<NotebookCellContextActionIcon, LucideIcon> = {
   library: Library,
   media: Maximize2,
   move: Move,
+  mute: VolumeX,
   run: Play,
   source: Braces,
   split: Scissors,

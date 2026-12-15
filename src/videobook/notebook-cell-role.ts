@@ -63,6 +63,7 @@ function roleTone(kind: NotebookCellType): NotebookCellRoleTone {
 
 function derivedRoleLabel(input: NotebookCellRoleInput): string | null {
   const mediaRole = nonBlankStringValue(input.inputs?.mediaRole)
+  if (mediaRole === 'cut-clip-output' && input.inputs?.removeAudio === true) return 'Muted'
   if (mediaRole && stepByMediaRole[mediaRole]) return stepByMediaRole[mediaRole]
   if (input.derivedStep) return input.derivedStep
   const operation = nonBlankStringValue(input.inputs?.sourceOperation)

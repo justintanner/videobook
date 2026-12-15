@@ -212,11 +212,10 @@ function rangeCutArgs(
     String(duration),
     "-map",
     "0:v:0",
-    "-map",
-    "0:a:0?",
+    ...(timing.hasAudio ? ["-map", "0:a:0"] : []),
     ...H264_MEDIUM,
     ...(timing.hasAudio ? ["-af", `atrim=end=${duration},asetpts=PTS-STARTPTS`] : []),
-    ...AUDIO_OPTS,
+    ...(timing.hasAudio ? AUDIO_OPTS : ["-an"]),
     "-movflags",
     "+faststart",
     outputPath,
@@ -240,7 +239,7 @@ function concatCutArgs(
     ...(timing.hasAudio ? ["-map", "[a]"] : []),
     ...H264_MEDIUM,
     ...(timing.fps > 0 ? ["-r", String(timing.fps)] : []),
-    ...(timing.hasAudio ? AUDIO_OPTS : []),
+    ...(timing.hasAudio ? AUDIO_OPTS : ["-an"]),
     "-movflags",
     "+faststart",
     outputPath,
@@ -252,6 +251,7 @@ export async function cutFrameAlignedRanges(
   sourcePath: string,
   ranges: readonly MediaRange[],
   outputPath: string,
+  removeAudio = false,
 ): Promise<MediaRange[]> {
   if (ranges.length === 0) throw new Error("At least one cut range is required");
   const probe = await probeVideo(sourcePath);
@@ -266,11 +266,17 @@ export async function cutFrameAlignedRanges(
       `Cannot cut artifact ${sourceArtifactId}: source video duration is unavailable`,
     );
   }
+  const [first] = ranges;
+  if (removeAudio && ranges.length === 1 && first?.startSeconds === 0 && first.endSeconds >= timing.durationSeconds) {
+    await runFfmpeg(["-y", "-i", sourcePath, "-map", "0:v:0", "-c:v", "copy", "-an", "-movflags", "+faststart", outputPath]);
+    return [{ startSeconds: 0, endSeconds: timing.durationSeconds }];
+  }
+  const outputTiming = { ...timing, hasAudio: timing.hasAudio && !removeAudio };
   const aligned = ranges.map((range) =>
     alignedSplitRange(sourceArtifactId, timing, range));
   await runFfmpeg(aligned.length === 1
-    ? rangeCutArgs(sourcePath, timing, aligned[0]!, outputPath)
-    : concatCutArgs(sourcePath, timing, aligned, outputPath));
+    ? rangeCutArgs(sourcePath, outputTiming, aligned[0]!, outputPath)
+    : concatCutArgs(sourcePath, outputTiming, aligned, outputPath));
   return aligned;
 }
 
@@ -416,11 +422,12 @@ export async function concatSourceRanges(
   sourceArtifactId: string,
   ranges: readonly MediaRange[],
   title: string,
+  removeAudio = false,
 ): Promise<{ artifactId: string; durationSeconds: number }> {
   if (ranges.length === 0) {
     throw new Error("At least one concat range is required");
   }
-  if (ranges.length === 1) {
+  if (ranges.length === 1 && !removeAudio) {
     return await splitSourceRange(
       engine,
       sourceArtifactId,
@@ -440,6 +447,7 @@ export async function concatSourceRanges(
       source.path,
       ranges,
       outPath,
+      removeAudio,
     );
     const outputProbe = await probeVideo(outPath);
     if (!outputProbe.videoStream) {
@@ -447,6 +455,10 @@ export async function concatSourceRanges(
         `Cannot concat artifact ${sourceArtifactId}: FFmpeg output has no video stream`,
       );
     }
+    if (removeAudio && (outputProbe.hasAudio || !(outputProbe.videoDuration > 0) || !(outputProbe.width > 0 && outputProbe.height > 0))) {
+      throw new Error("Muted output must contain playable video without audio");
+    }
+    const poster = removeAudio ? await extractVideoPoster(outPath, outputProbe.videoDuration) : undefined;
     const artifactId = await ingestOutput(
       engine,
       "video",
@@ -454,7 +466,11 @@ export async function concatSourceRanges(
       "original.mp4",
       outPath,
     );
-    await registerMediaProbe(engine, artifactId, "original.mp4", outputProbe);
+    if (poster) {
+      const written = await engine.files.write(artifactId, "original.jpg", poster);
+      if (!written.ok) throw new Error(written.error.message);
+    }
+    await registerMediaProbe(engine, artifactId, "original.mp4", outputProbe, removeAudio ? { origin: "mute", sourceArtifactId } : {});
     return {
       artifactId,
       durationSeconds: outputProbe.duration

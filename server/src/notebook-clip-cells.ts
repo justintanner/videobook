@@ -9,6 +9,7 @@ import type { VideoRange } from "./video-cut-ranges.js";
 export type ClipCellRequest = {
   label: string;
   keepRanges: VideoRange[];
+  removeAudio?: boolean;
 };
 
 export type ClipCellsResult = {
@@ -29,6 +30,7 @@ function clipCell(engine: Engine, source: NotebookCell, request: ClipCellRequest
       mediaRole: CUT_CLIP_OUTPUT_ROLE,
       sourceCellId: source.id,
       keepRanges: request.keepRanges,
+      ...(request.removeAudio ? { removeAudio: true } : {}),
       startSeconds: first.startSeconds,
       endSeconds: last.endSeconds,
       state: "queued",

@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `/mute @a3` makes a copy of a video cell with no audio track in a new cell beside it, wired to the source, which keeps its audio. It is also on a video cell's menu as "Make muted copy". Behind it, `trim_video` takes `audio: "remove"` with `output: "new"`; with no range it copies the whole picture unchanged, and with a range it trims as usual and drops the audio. The copy starts no transcription, analysis or tagging.
+
 ### Changed
 
 - When Google Flow refuses a Flow2API generation, the failed cell explains it in English and says what to change, instead of showing Flow2API's Chinese message cut off after a "(502)". This covers the audio filter, the public-figure filter, the content filter, other `PUBLIC_ERROR_*` filters, and `PUBLIC_ERROR_SPEECH_EDIT` (Google refused to edit speech in a clip). These count as content refusals, so the cell shows no provider prefix, and the original Flow2API text is kept in the asset's `provider-refusal` record. Other Flow2API errors are shown as they are.

@@ -6,7 +6,7 @@ import {
   resolveNotebookCellReference,
 } from './notebook-addressing'
 
-const notebookVideoSourceTypes = new Set<NotebookCell['type']>([
+export const notebookVideoSourceTypes: ReadonlySet<NotebookCell['type']> = new Set<NotebookCell['type']>([
   'video',
   'generate_video',
   'concat',

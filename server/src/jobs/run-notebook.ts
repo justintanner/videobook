@@ -2203,9 +2203,8 @@ async function executeLocalOrGeneration(
     const sourceId = requiredVideoInputArtifact(document, cell);
     const ranges = parseSplitOutputGroups([cell.inputs.keepRanges])[0]!;
     const title = notebookGridTag(cell.slot);
-    const result = ranges.length === 1
-      ? await splitSourceRange(engine, sourceId, ranges[0]!, title)
-      : await concatSourceRanges(engine, sourceId, ranges, title);
+    const removeAudio = cell.inputs.removeAudio === true;
+    const result = await concatSourceRanges(engine, sourceId, ranges, removeAudio ? cell.label ?? title : title, removeAudio);
     return {
       artifactId: result.artifactId,
       tool: "ffmpeg",

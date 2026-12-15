@@ -106,10 +106,10 @@ export function cutRangesOutside(keeps: readonly VideoRange[], durationSeconds: 
   return cuts;
 }
 
-export function trimKeepRanges(request: TrimRequest, durationSeconds: number): VideoRange[] {
+export function trimKeepRanges(request: TrimRequest, durationSeconds: number, removeAudio = false): VideoRange[] {
   if (!(durationSeconds > 0)) throw new Error("The video has no usable duration yet");
   const modes = trimModeCount(request);
-  if (modes === 0) {
+  if (modes === 0 && !removeAudio) {
     throw new Error("Pass trim_start/trim_end, cut_start/cut_end, cuts, or head_seconds/tail_seconds");
   }
   if (modes > 1) {
@@ -118,6 +118,7 @@ export function trimKeepRanges(request: TrimRequest, durationSeconds: number): V
   const cuts = requestedCuts(request, durationSeconds)
     .map((cut) => clampedCut(cut, durationSeconds))
     .filter((cut): cut is VideoRange => cut !== null);
+  if (cuts.length === 0 && removeAudio) return [{ startSeconds: 0, endSeconds: durationSeconds }];
   if (cuts.length === 0) throw new Error("The trim removes nothing");
   const keeps = keepRangesAfterCuts(cuts, durationSeconds);
   if (keeps.length === 0) throw new Error("The trim would remove the whole video");

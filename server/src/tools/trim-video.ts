@@ -1,6 +1,7 @@
 import { findVideoFile, type Engine } from "videobook-engine";
 import { z } from "zod";
 import { join } from "node:path";
+import { notebookCellMediaType } from "../jobs/run-notebook.js";
 import { queue } from "../queue.js";
 import { probeVideo } from "../ffmpeg.js";
 import { addClipCells } from "../notebook-clip-cells.js";
@@ -8,7 +9,7 @@ import type { CutVideoRangesResult } from "../jobs/cut-video-ranges.js";
 import type { TrimRequest, VideoRange } from "../video-cut-ranges.js";
 import { cutRangesOutside, formatRangeSeconds, trimKeepRanges } from "../video-cut-ranges.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
-import { toolError } from "./_shared.js";
+import { requireArtifactKind, toolError } from "./_shared.js";
 import type { VideoCutSource } from "./video-source-reference.js";
 import { resolveVideoCutSource } from "./video-source-reference.js";
 import { parseVideoTimestamp, videoTimestampSchema } from "./video-time-input.js";
@@ -28,6 +29,7 @@ type TrimArgs = {
   head_seconds?: number;
   tail_seconds?: number;
   output?: TrimOutput;
+  audio?: "keep" | "remove";
   name?: string;
   actor?: string;
 };
@@ -141,7 +143,7 @@ async function trimToNewCell(engine: Engine, args: TrimArgs, source: VideoCutSou
     bookId: args.book_id,
     document: source.notebook!.document,
     source: source.notebook!.cell,
-    requests: [{ label: args.name ?? trimLabel(keeps), keepRanges: keeps }],
+    requests: [{ label: args.name ?? trimLabel(keeps), keepRanges: keeps, removeAudio: args.audio === "remove" }],
     actor: args.actor,
   });
   const cell = placed.cells[0]!;
@@ -165,7 +167,7 @@ async function trimToNewAsset(engine: Engine, args: TrimArgs, artifactId: string
   const [result] = await queue.enqueueAndWait<CutVideoRangesResult>(jobId, {
     type: "cut_video_ranges",
     sourceAssetId: artifactId,
-    outputs: [{ title: args.name ?? `${base} ${trimLabel(keeps).toLowerCase()}`, keepRanges: keeps }],
+    outputs: [{ title: args.name ?? `${base} ${trimLabel(keeps).toLowerCase()}`, keepRanges: keeps, removeAudio: args.audio === "remove" }],
     bookId: args.book_id,
   });
   return jsonResult({
@@ -185,19 +187,30 @@ function jsonResult(value: Record<string, unknown>): ToolResult {
 
 async function trimVideo(engine: Engine, args: TrimArgs): Promise<ToolResult> {
   const source = resolveVideoCutSource(engine, args.asset_id, args.notebook_id);
+  const removeAudio = args.audio === "remove";
+  if (removeAudio && args.output === "in_place") throw new Error("Removing audio requires a new output");
+  if (removeAudio) {
+    const cell = source.notebook?.cell;
+    if (cell && (cell.type === "split_video" || notebookCellMediaType(cell) !== "video")) {
+      throw new Error("Choose a video-producing cell or one of the split output clips");
+    }
+    const invalid = await requireArtifactKind(engine, source.artifactId, ["video", "final"], "Mute");
+    if (invalid) return invalid;
+  }
   const request = trimRequest(args);
   const file = await sourceFile(engine, source.artifactId);
-  const keeps = trimKeepRanges(request, file.durationSeconds);
-  if ((args.output ?? "in_place") === "in_place") return await trimInPlace(engine, args, source.artifactId, file, keeps);
-  if (source.notebook) return await trimToNewCell(engine, args, source, keeps);
-  return await trimToNewAsset(engine, args, source.artifactId, keeps);
+  const keeps = trimKeepRanges(request, file.durationSeconds, removeAudio);
+  if (!removeAudio && args.output !== "new") return await trimInPlace(engine, args, source.artifactId, file, keeps);
+  const newOutput = removeAudio ? { ...args, name: args.name ?? "Muted" } : args;
+  if (source.notebook) return await trimToNewCell(engine, newOutput, source, keeps);
+  return await trimToNewAsset(engine, newOutput, source.artifactId, keeps);
 }
 
 export function trimVideoDef(engine: Engine): ToolDef {
   return {
     name: "trim_video",
     description:
-      "Trim a video: keep a range (trim_start/trim_end), remove ranges (cut_start/cut_end or cuts), or shave seconds off the ends (head_seconds/tail_seconds, e.g. 'remove the last 2s' is tail_seconds 2). output in_place rewrites the source; output new keeps the source and writes the result to a new cell beside a notebook source (or a new asset). Times accept seconds, 15s or 1:30.",
+      "Trim a video: keep a range (trim_start/trim_end), remove ranges (cut_start/cut_end or cuts), or shave seconds off the ends (head_seconds/tail_seconds, e.g. 'remove the last 2s' is tail_seconds 2). output in_place rewrites the source; output new keeps the source and writes the result to a new cell beside a notebook source (or a new asset). Use audio remove to make a muted copy, with optional trim ranges. Times accept seconds, 15s or 1:30.",
     annotations: {
       title: "Trim video",
       readOnlyHint: false,
@@ -217,7 +230,8 @@ export function trimVideoDef(engine: Engine): ToolDef {
         .describe("Several sections to remove, for example ranges from suggest_cuts"),
       head_seconds: z.number().min(0).optional().describe("Seconds to remove from the start"),
       tail_seconds: z.number().min(0).optional().describe("Seconds to remove from the end"),
-      output: z.enum(["new", "in_place"]).optional().describe("in_place (default) edits the source; new keeps it and adds the trimmed clip"),
+      output: z.enum(["new", "in_place"]).optional().describe("in_place edits the source (default for trims); new creates a copy (required for audio remove)"),
+      audio: z.enum(["keep", "remove"]).optional().describe("Keep audio by default. Remove makes a new copy without audio and accepts a whole clip or trim ranges."),
       name: z.string().min(1).optional().describe("Label for the new cell or asset"),
       actor: z.string().min(1).optional(),
     },
