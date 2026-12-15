@@ -1,11 +1,16 @@
 import type { infer as zInfer, ZodObject, ZodRawShape } from "zod";
+import type { ToolAudience } from "../mcp-server-info.js";
 
 type ToolResult = {
   isError?: true;
   content: Array<{ type: "text"; text: string }>;
 };
 
-type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
+type ToolCallContext = {
+  audience: ToolAudience;
+};
+
+type ToolHandler = (args: Record<string, unknown>, context?: ToolCallContext) => Promise<ToolResult>;
 
 type ToolAnnotations = {
   title?: string;
@@ -28,4 +33,9 @@ type ToolDef = {
 
 type SchemaArgs<TSchema extends ZodRawShape> = zInfer<ZodObject<TSchema>>;
 
+function isVisibleTo(def: ToolDef, audience: ToolAudience): boolean {
+  return def.audience !== "app" || audience === "app";
+}
+
+export { isVisibleTo };
 export type { ToolDef, ToolResult, SchemaArgs };

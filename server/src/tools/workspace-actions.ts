@@ -3,7 +3,7 @@ import { buildWorkspaceActionCatalog } from "../workspace-action-catalog.js";
 import type { ActionGroup, WorkspaceAction } from "../workspace-action-contract.js";
 import { WORKSPACE_TOOL_GROUPS } from "../workspace-action-groups.js";
 import { getCanonicalCommands } from "./commands.js";
-import type { ToolDef } from "./tool-def.js";
+import { isVisibleTo, type ToolDef } from "./tool-def.js";
 
 type ActionSelection = { query?: string; group?: ActionGroup; ids?: string[] };
 
@@ -52,8 +52,9 @@ export function workspaceActionsDef(getTools: () => readonly ToolDef[]): ToolDef
       ids: z.array(z.string()).optional().describe("Action ids such as tool.trim_video or command.notebook"),
       detail: z.enum(["summary", "full"]).optional(),
     },
-    handler: async (args) => {
-      const catalog = buildWorkspaceActionCatalog(getTools(), getCanonicalCommands());
+    handler: async (args, context) => {
+      const tools = getTools().filter((tool) => isVisibleTo(tool, context?.audience ?? "app"));
+      const catalog = buildWorkspaceActionCatalog(tools, getCanonicalCommands());
       const actions = selectActions(catalog.actions, args as ActionSelection);
       const payload = args.detail === "full"
         ? { actions, tools: catalog.tools }

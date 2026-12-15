@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ToolAudience } from "../mcp-server-info.js";
+import type { WorkspaceActionCatalog } from "../workspace-action-contract.js";
 import { createTestClient } from "../test-client.js";
 import { scopedEngine } from "../engine.js";
 import { getAllToolDefs } from "./index.js";
@@ -25,6 +26,17 @@ async function callOutcome(client: Client, name: string, args: Record<string, un
   } catch (error) {
     return { ok: false, text: error instanceof Error ? error.message : String(error) };
   }
+}
+
+async function workspaceCatalog(client: Client, args: Record<string, unknown> = {}): Promise<WorkspaceActionCatalog> {
+  const outcome = await callOutcome(client, "list_workspace_actions", { detail: "full", ...args });
+  expect(outcome.ok).toBe(true);
+  return JSON.parse(outcome.text) as WorkspaceActionCatalog;
+}
+
+function catalogToolNames(catalog: WorkspaceActionCatalog): string[] {
+  const actionTools = catalog.actions.flatMap((action) => action.handler.kind === "tool" ? [action.handler.tool] : []);
+  return [...new Set([...actionTools, ...catalog.tools.map((entry) => entry.tool)])].sort();
 }
 
 describe("app-only tool audience", () => {
@@ -79,5 +91,24 @@ describe("app-only tool audience", () => {
     expect(JSON.parse(slash.text)).toEqual(expect.arrayContaining([
       expect.objectContaining({ command: expect.any(String) }),
     ]));
+  });
+
+  it("keeps app-only tools out of the workspace action catalog an agent reads", async () => {
+    const agent = await connect("agent");
+    const listed = (await agent.listTools()).tools.map((tool) => tool.name).sort();
+    const catalog = await workspaceCatalog(agent);
+    expect(catalog.tools.map((entry) => entry.tool).sort()).toEqual(listed);
+    expect(catalogToolNames(catalog).filter((name) => APP_TOOLS.includes(name))).toEqual([]);
+    expect(catalog.actions.map((action) => action.id)).toContain("tool.list_books");
+
+    const requested = await workspaceCatalog(agent, { ids: APP_TOOLS.map((name) => `tool.${name}`) });
+    expect(requested.actions).toEqual([]);
+  });
+
+  it("lists app-only tools in the workspace action catalog for the web app", async () => {
+    const app = await connect("app");
+    const catalog = await workspaceCatalog(app);
+    expect(catalog.tools.map((entry) => entry.tool)).toEqual(expect.arrayContaining(APP_TOOLS));
+    expect(catalog.actions.map((action) => action.id)).toContain("tool.chat");
   });
 });

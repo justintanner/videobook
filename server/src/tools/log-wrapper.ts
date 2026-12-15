@@ -7,10 +7,10 @@ export function withLogging(def: ToolDef, _engine: Engine): ToolDef {
   registerDiagnosticName("tool", def.name);
   return {
     ...def,
-    handler: async (args) => {
+    handler: async (args, context) => {
       const startedAt = performance.now();
       try {
-        const result = await def.handler(args);
+        const result = await def.handler(args, context);
         logger.info("mcp", {
           tool: def.name,
           status: result.isError ? "error" : "ok",

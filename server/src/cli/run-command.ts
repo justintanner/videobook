@@ -6,6 +6,7 @@ import { gcLibraryCatalogs } from "../catalog-gc.js";
 import { bookManager, scopedEngine } from "../engine.js";
 import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
 import { inspectServerOwner, type ServerOwner } from "../server-lock.js";
+import { isVisibleTo } from "../tools/tool-def.js";
 import { toolInputJsonSchema } from "../tools/tool-json-schema.js";
 
 interface OwnerSession {
@@ -215,7 +216,7 @@ function listingFromJsonSchema(tool: Tool): ToolListing {
 }
 
 async function localListings(): Promise<ToolListing[]> {
-  const { getAllToolDefs, isVisibleTo } = await import("../tools/index.js");
+  const { getAllToolDefs } = await import("../tools/index.js");
   return getAllToolDefs(scopedEngine, bookManager).filter((def) => isVisibleTo(def, "agent")).map((def) => {
     const schema = toolInputJsonSchema(def.schema, "any") as { required?: string[] };
     const required = new Set(schema.required ?? []);

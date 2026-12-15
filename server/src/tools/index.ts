@@ -6,7 +6,7 @@ import type { Engine } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
 import { withBookContext } from "../book-context.js";
 import { bookManager } from "../engine.js";
-import type { ToolDef } from "./tool-def.js";
+import { isVisibleTo, type ToolDef } from "./tool-def.js";
 import type { ToolAudience } from "../mcp-server-info.js";
 import { videobookDomainDefs } from "./videobook-domain.js";
 import { semanticSearchDefs } from "./semantic-search.js";
@@ -180,7 +180,7 @@ function scopeTool(
   return {
     ...def,
     scope,
-    handler: async (args) => {
+    handler: async (args, context) => {
       const bookId = args.book_id;
       if (typeof bookId !== "string") {
         return {
@@ -191,7 +191,7 @@ function scopeTool(
       if (bookId === injectedBookIdOf(injectedEngine)) {
         return withBookContext(
           { bookId, engine: injectedEngine, operation: def.name },
-          () => def.handler(args),
+          () => def.handler(args, context),
         );
       }
       const book = await books.ensure(bookId);
@@ -203,7 +203,7 @@ function scopeTool(
       }
       return withBookContext(
         { bookId, engine: book.value.engine, operation: def.name },
-        () => def.handler(args),
+        () => def.handler(args, context),
       );
     },
   };
@@ -242,12 +242,8 @@ export function registerAllTools(
       description: def.description,
       inputSchema,
       ...(def.annotations ? { annotations: def.annotations } : {}),
-    }, def.handler);
+    }, (args: Record<string, unknown>) => def.handler(args, { audience }));
   }
-}
-
-export function isVisibleTo(def: ToolDef, audience: ToolAudience): boolean {
-  return def.audience !== "app" || audience === "app";
 }
 
 export function getAllToolDefs(
