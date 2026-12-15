@@ -142,3 +142,51 @@ export async function insertIntoSequence(client: Client, bookId: string, artifac
   if (!clip) throw new Error('The inserted clip is missing from the sequence')
   return clip
 }
+
+type MainLaneSource = 'video' | 'still'
+
+function mainVideoTrackId(sequence: Sequence): string {
+  const track = sequence.tracks
+    .filter((entry) => entry.kind === 'video')
+    .sort((left, right) => left.ordinal - right.ordinal)[0]
+  if (!track) throw new Error('The primary sequence has no video track')
+  return track.trackId
+}
+
+function trackEndFrame(sequence: Sequence, trackId: string): number {
+  return sequence.clips.reduce((end, clip) =>
+    clip.trackId === trackId ? Math.max(end, clip.timelineStartFrame + clip.durationFrames) : end, 0)
+}
+
+function mainLaneEdit(source: MainLaneSource, trackId: string, artifactId: string, startFrame: number): Record<string, unknown> {
+  return source === 'video'
+    ? { kind: 'append', track_id: trackId, artifact_id: artifactId }
+    : { kind: 'insert', track_id: trackId, artifact_id: artifactId, timeline_start_frame: startFrame }
+}
+
+async function appendToMainLane(client: Client, bookId: string, artifactId: string, source: MainLaneSource): Promise<SequenceClip> {
+  const current = await callTool<Sequence>(client, 'get_primary_sequence', { book_id: bookId })
+  const trackId = mainVideoTrackId(current)
+  const startFrame = trackEndFrame(current, trackId)
+  const updated = await commitSequenceEdit(client, bookId, current, mainLaneEdit(source, trackId, artifactId, startFrame))
+  const clip = updated.clips.find((entry) => entry.trackId === trackId
+    && entry.timelineStartFrame === startFrame && entry.source.artifactId === artifactId)
+  if (!clip) throw new Error(`The appended ${source} clip is missing from the sequence`)
+  return clip
+}
+
+export function appendVideoClip(client: Client, bookId: string, artifactId: string): Promise<SequenceClip> {
+  return appendToMainLane(client, bookId, artifactId, 'video')
+}
+
+export function appendStillClip(client: Client, bookId: string, artifactId: string): Promise<SequenceClip> {
+  return appendToMainLane(client, bookId, artifactId, 'still')
+}
+
+export async function clearPrimarySequence(client: Client, bookId: string): Promise<Sequence> {
+  let current = await callTool<Sequence>(client, 'get_primary_sequence', { book_id: bookId })
+  for (const clip of [...current.clips]) {
+    current = await commitSequenceEdit(client, bookId, current, { kind: 'remove_clip', clip_id: clip.clipId, ripple: false })
+  }
+  return current
+}

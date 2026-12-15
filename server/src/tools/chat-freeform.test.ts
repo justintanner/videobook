@@ -11,6 +11,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestClient } from "../test-client.js";
+import { writeTimeline } from "../timeline-helpers.js";
 import type { Client } from "@modelcontextprotocol/client";
 
 type TextContent = Array<{ type: string; text: string }>;
@@ -169,8 +170,6 @@ describe("freeform chat commands", () => {
   describe("slot ref expansion in freeform prompts", () => {
     let assetId: string;
 
-    // beforeEach (not All) — set_timeline mutates project state and the
-    // "@s02 unassigned" test wants a clean baseline.
     beforeEach(async () => {
       const data = Buffer.from("fake-png-data").toString("base64");
       const upload = await client.callTool({
@@ -179,10 +178,11 @@ describe("freeform chat commands", () => {
       });
       assetId = JSON.parse(resultText(upload)).assetId;
 
-      await client.callTool({
-        name: "set_timeline",
-        arguments: { book_id: "test-proj", render: "landscape", slots: [{ artifact_id: assetId }] },
+      const assigned = await writeTimeline(createEngineForTest(tempDir), {
+        render: "landscape",
+        slots: [{ artifactId: assetId }],
       });
+      expect(assigned.ok).toBe(true);
     });
 
     it("expands @s01 and resolves the underlying asset", async () => {

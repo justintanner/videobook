@@ -11,6 +11,7 @@ import sharp from "sharp";
 import { type Engine } from "videobook-engine";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestClient } from "../test-client.js";
+import { writeTimeline } from "../timeline-helpers.js";
 import { queue } from "../queue.js";
 import { FFPROBE } from "../ffprobe-binary.js";
 import { testBudget } from "../test-budget.js";
@@ -269,15 +270,11 @@ describe("inject_first_frame tool", () => {
     const image = await upload(client, bookId, "red.png", imageFixture);
     const original = await fs.files.read(video.assetId, "original.mp4");
     if (!original.ok) throw new Error(original.error.message);
-    const timeline = await client.callTool({
-      name: "set_timeline",
-      arguments: {
-        book_id: bookId,
-        render: "portrait",
-        slots: [{ artifact_id: video.artifactId }],
-      },
+    const timeline = await writeTimeline(fs, {
+      render: "portrait",
+      slots: [{ artifactId: video.artifactId }],
     });
-    if (timeline.isError) throw new Error((timeline.content as TextContent)[0].text);
+    if (!timeline.ok) throw new Error(timeline.error.message);
 
     const created = await fs.artifacts.create({ kind: "final", label: "timeline final" });
     if (!created.ok) throw new Error(created.error.message);

@@ -3,7 +3,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestClient } from "../test-client.js";
+import { createEngineForTest } from "../engine.js";
+import { writeTimeline } from "../timeline-helpers.js";
 import type { Client } from "@modelcontextprotocol/client";
+import type { Sequence } from "videobook-engine";
 
 describe("delete_asset tool", () => {
   let client: Client;
@@ -90,11 +93,11 @@ describe("delete_asset tool", () => {
       (uploadResult.content as Array<{ type: string; text: string }>)[0].text
     ) as { assetId: string };
 
-    const assignResult = await client.callTool({
-      name: "set_timeline",
-      arguments: { book_id: "test-proj", render: "landscape", slots: [{ artifact_id: uploaded.assetId }] },
+    const assigned = await writeTimeline(createEngineForTest(tempDir), {
+      render: "landscape",
+      slots: [{ artifactId: uploaded.assetId }],
     });
-    expect(assignResult.isError).toBeFalsy();
+    expect(assigned.ok).toBe(true);
 
     const result = await client.callTool({
       name: "delete_asset",
@@ -107,14 +110,14 @@ describe("delete_asset tool", () => {
     );
     expect(parsed.timeline).toEqual({ updated: true });
 
-    const timelineResult = await client.callTool({
-      name: "get_timeline",
+    const sequenceResult = await client.callTool({
+      name: "get_primary_sequence",
       arguments: { book_id: "test-proj" },
     });
-    const timeline = JSON.parse(
-      (timelineResult.content as Array<{ type: string; text: string }>)[0].text
-    ) as { slots: Array<{ artifact_id: string }> };
-    expect(timeline.slots).toEqual([]);
+    const sequence = JSON.parse(
+      (sequenceResult.content as Array<{ type: string; text: string }>)[0].text
+    ) as Sequence;
+    expect(sequence.clips).toEqual([]);
   });
 
   it("rejects clear_references without forget and keeps the asset", async () => {

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { archiveTags, indexKey, personMarkerKey, topicMarkerKey, type ArchiveIndex } from '../../server/src/archive-b2.js'
 import { createLocalArchiveStore, type ArchiveStore } from '../../server/src/archive-store.js'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
-import { appendAudioClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { appendAudioClip, appendVideoClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 interface Restored { archive_id: string; asset_id: string; job_id: string }
@@ -130,7 +130,7 @@ describe('archive endpoints over HTTP MCP', () => {
     await idle()
     const id = result.restored[0]!.asset_id
     expect(await bytes(`/files/${bookId}/${id}/original.mp4`)).toEqual(fixture.data)
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: id }] })
+    await appendVideoClip(client, bookId, id)
     expect((await call<Sequence>('get_primary_sequence')).clips[0]!.durationFrames).toBe(90)
     await client.close()
     await stopServer(server)

@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { createTestClient } from "../test-client.js";
 import { abortActiveBookJobsForTests, queue, waitForJob } from "../queue.js";
 import type { Client } from "@modelcontextprotocol/client";
-import type { ArtifactKind, Engine } from "videobook-engine";
+import type { ArtifactKind, Engine, Sequence } from "videobook-engine";
 import { isUuidV7 } from "videobook-engine";
 import { createEngineForTest } from "../engine.js";
 
@@ -334,61 +334,54 @@ describe("MCP tools e2e", () => {
     expect(manifest.isError).toBeFalsy();
   });
 
-  // ── Section 6: Timeline ────────────────────────────────────────
+  // ── Section 6: Sequence ────────────────────────────────────────
 
-  it("gets empty timeline", async () => {
+  async function primarySequence(): Promise<Sequence> {
     const result = await client.callTool({
-      name: "get_timeline",
+      name: "get_primary_sequence",
       arguments: { book_id: PROJECT },
-    });
-    expect(result.isError).toBeFalsy();
-    const timeline = parse(result) as unknown as { slots: unknown[]; render: string };
-    expect(timeline.slots).toEqual([]);
-    expect(timeline.render).toBe("landscape");
-  });
-
-  it("sets timeline slots by artifact id", async () => {
-    const result = await client.callTool({
-      name: "set_timeline",
-      arguments: {
-        book_id: PROJECT,
-        render: "landscape",
-        slots: [{
-          artifact_id: vidAssetId,
-          volume: 80,
-          audioFadeIn: 0.1,
-          audioFadeOut: 0.2,
-        }],
-      },
     });
     expect(result.isError, parseText(result)).toBeFalsy();
-    const timeline = parse(result) as unknown as {
-      slots: Array<{ id: string; artifact_id: string }>;
-    };
-    expect(timeline.slots).toHaveLength(1);
-    expect(timeline.slots[0].artifact_id).toBe(vidAssetId);
-    expect(isUuidV7(timeline.slots[0].id)).toBe(true);
+    return parse(result) as unknown as Sequence;
+  }
+
+  async function commitSequenceEdits(edits: Array<Record<string, unknown>>): Promise<void> {
+    const planned = await client.callTool({
+      name: "plan_sequence_edit",
+      arguments: { book_id: PROJECT, source_surface: "ui", actor: "tools-e2e", edits },
+    });
+    expect(planned.isError, parseText(planned)).toBeFalsy();
+    const intent = (parse(planned) as unknown as { stages: Array<{ intent: Record<string, unknown> }> }).stages[0].intent;
+    const preview = await client.callTool({
+      name: "preview_edit_intent",
+      arguments: { book_id: PROJECT, intent },
+    });
+    expect(preview.isError, parseText(preview)).toBeFalsy();
+    expect(parse(preview).valid).toBe(true);
+    const committed = await client.callTool({
+      name: "commit_edit_intent",
+      arguments: { book_id: PROJECT, intent, preview_hash: parse(preview).previewHash },
+    });
+    expect(committed.isError, parseText(committed)).toBeFalsy();
+  }
+
+  it("gets an empty landscape primary sequence", async () => {
+    const sequence = await primarySequence();
+    expect(sequence.clips).toEqual([]);
+    expect(sequence.width).toBeGreaterThan(sequence.height);
   });
 
-  it("reads back timeline", async () => {
-    const result = await client.callTool({
-      name: "get_timeline",
-      arguments: { book_id: PROJECT },
-    });
-    expect(result.isError).toBeFalsy();
-    const timeline = parse(result) as unknown as {
-      slots: Array<{
-        artifact_id: string;
-        volume?: number;
-        audioFadeIn?: number;
-        audioFadeOut?: number;
-      }>;
-      render: string;
-    };
-    expect(timeline.render).toBe("landscape");
-    expect(timeline.slots).toHaveLength(1);
-    expect(timeline.slots[0].artifact_id).toBe(vidAssetId);
-    expect(timeline.slots[0].volume).toBe(80);
+  it("appends a clip by artifact id", async () => {
+    const videoTrack = (await primarySequence()).tracks.find((track) => track.kind === "video")!;
+    await commitSequenceEdits([{ kind: "append", track_id: videoTrack.trackId, artifact_id: vidAssetId }]);
+  });
+
+  it("reads back the primary sequence", async () => {
+    const sequence = await primarySequence();
+    expect(sequence.width).toBeGreaterThan(sequence.height);
+    expect(sequence.clips).toHaveLength(1);
+    expect(sequence.clips[0].source.artifactId).toBe(vidAssetId);
+    expect(isUuidV7(sequence.clips[0].clipId)).toBe(true);
   });
 
   // ── Section 7: Sync ────────────────────────────────────────────

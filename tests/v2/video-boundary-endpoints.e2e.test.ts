@@ -8,7 +8,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, FFPROBE, probeVideo } from '../../server/src/ffmpeg.js'
-import { callTool } from './mcp-http-test-server.js'
+import { appendVideoClip, callTool } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -145,7 +145,7 @@ describe('video boundary endpoints over HTTP MCP', () => {
   it.each(['landscape', 'square'] as const)('replaces the first frame of a canonical %s export and refreshes its streams', async (orientation) => {
     const id = await video(1, 1)
     const image = await picture()
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: id }] })
+    await appendVideoClip(client, bookId, id)
     const validation = await call<{ revision: string }>('validate_sequence_export', { sequence_revision: 'current', orientation, captions: 'omit' })
     await call('enqueue_sequence_export', { sequence_revision: validation.revision, orientation, captions: 'omit', confirm: true })
     await idle()

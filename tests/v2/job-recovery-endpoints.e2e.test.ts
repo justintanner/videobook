@@ -8,7 +8,7 @@ import type { Job, Sequence } from 'videobook-engine'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BookManager } from '../../server/src/book-manager.js'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
-import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { appendVideoClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -98,7 +98,7 @@ describe('job recovery endpoints over HTTP MCP', () => {
     await reject('cancel_job', { book_id: foreign, job_id: original.id })
     await reject('retry_job', { book_id: foreign, job_id: original.id })
     expect(await call('list_jobs', { book_id: foreign, job_ids: [original.id] })).toEqual([])
-    await call('set_timeline', { slots: [{ artifact_id: uploaded.assetId }], render: 'landscape' })
+    await appendVideoClip(client, bookId, uploaded.assetId)
     expect((await call<Sequence>('get_primary_sequence')).clips).toEqual([
       expect.objectContaining({ durationFrames: 90, source: expect.objectContaining({ artifactId: uploaded.assetId }) }),
     ])

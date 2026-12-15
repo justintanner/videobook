@@ -8,7 +8,7 @@ import type { Sequence } from 'videobook-engine'
 import { describe, expect, it } from 'vitest'
 import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
-import { callTool, insertIntoSequence } from './mcp-http-test-server.js'
+import { appendVideoClip, callTool, insertIntoSequence } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -115,7 +115,7 @@ describe('audio mix endpoints over HTTP MCP', () => {
     expect(output.videoDuration).toBeCloseTo(3, 2)
     expect(output.audioDuration).toBeCloseTo(3, 1)
     expect(await level(target, 'original.mp4', 880, 2, 0.5)).toBeGreaterThan(0.02)
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: target }] })
+    await appendVideoClip(client, bookId, target)
     expect((await call<Sequence>('get_primary_sequence')).clips[0]!.durationFrames).toBe(90)
   })
 

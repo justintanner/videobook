@@ -8,7 +8,7 @@ import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
-import { callTool } from './mcp-http-test-server.js'
+import { appendVideoClip, callTool } from './mcp-http-test-server.js'
 import { testBudget } from '../../server/src/test-budget.js'
 
 const execFileAsync = promisify(execFile)
@@ -173,7 +173,7 @@ describe('media endpoints over HTTP MCP', () => {
     await waitForJob('smooth_scene_concat', concat.asset_id)
     expect((await probeFile(concat.asset_id, 'original.mp4')).duration).toBeCloseTo(2.75, 1)
     await expect.poll(async () => (await jobs()).every((job) => ['done', 'failed', 'aborted'].includes(job.state)), { timeout: 60_000 }).toBe(true)
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: clip.output_asset_id }] })
+    await appendVideoClip(client, bookId, clip.output_asset_id)
     const settings = { sequence_revision: 'current', orientation: 'square', captions: 'sidecar' }
     const preview = await call<{ revision: string }>('validate_sequence_export', settings)
     const pinned = { ...settings, sequence_revision: preview.revision }

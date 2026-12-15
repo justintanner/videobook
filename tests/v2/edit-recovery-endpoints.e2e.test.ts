@@ -201,8 +201,7 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
     await call('create_notebook_cell', { notebook_id: notebookId, cell: { type: 'prompt', prompt: 'A cat', slot: { row: 0, column: 0 } } })
     const planned = await plan(insert(90), { expected_revision })
     expect((await preview(planned.stages[0]!.intent)).valid).toBe(true)
-    const timeline = await call<{ slots: unknown[] }>('get_timeline')
-    await call('set_timeline', { render: 'portrait', slots: timeline.slots })
+    await call('add_sequence_track', { kind: 'audio' })
     await reject('plan_sequence_edit', { source_surface: 'ui', actor: 'browser-stale', expected_revision, edits: [insert(90)] })
     const refreshed = await plan(insert(90), { expected_revision: await sequenceContentRevision(await sequence()) })
     expect((await preview(refreshed.stages[0]!.intent)).valid).toBe(true)
@@ -213,8 +212,7 @@ describe('canonical edit and recovery endpoints over HTTP MCP', () => {
     const planned = await queued()
     const current = await sequence()
     if (change === 'canvas') {
-      const timeline = await call<{ slots: unknown[] }>('get_timeline')
-      await call('set_timeline', { render: 'portrait', slots: timeline.slots })
+      await call('add_sequence_track', { kind: 'audio' })
       expect((await sequence()).clips).toEqual(current.clips)
     } else {
       await commit(await plan({ kind: 'transition', outgoing_clip_id: current.clips[0]!.clipId, incoming_clip_id: current.clips[1]!.clipId,

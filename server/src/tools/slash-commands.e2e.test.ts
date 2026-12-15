@@ -12,6 +12,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createReusableTestClient } from "../test-client.js";
+import { writeTimeline } from "../timeline-helpers.js";
 import type { ReusableTestClient } from "../test-client.js";
 import { registerJobHandler } from "../queue.js";
 import type { Client } from "@modelcontextprotocol/client";
@@ -2869,16 +2870,11 @@ describe("slash commands e2e", () => {
       expect(dupResult.isError).toBeFalsy();
 
       // Assign the relabelled asset to a slot
-      const assignResult = await client.callTool({
-        name: "set_timeline",
-        arguments: {
-          book_id: "test-proj",
-          render: "landscape",
-          slots: [{ artifact_id: origId }],
-        },
+      const assigned = await writeTimeline(createEngineForTest(tempDir), {
+        render: "landscape",
+        slots: [{ artifactId: origId }],
       });
-      expect(assignResult.isError, (assignResult.content as TextContent)[0]?.text)
-        .toBeFalsy();
+      expect(assigned.ok, assigned.ok ? undefined : assigned.error.message).toBe(true);
 
       // Render the assigned asset
       const renderResult = await client.callTool({

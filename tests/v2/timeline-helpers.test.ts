@@ -3,15 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BookManager } from '../../server/src/book-manager.js'
-import { setTimelineDef } from '../../server/src/tools/edit-timeline.js'
-import { getTimelineDef } from '../../server/src/tools/get-timeline.js'
+import { readTimeline, writeTimeline, type TimelineInput } from '../../server/src/timeline-helpers.js'
+import type { Engine } from 'videobook-engine'
 
-function json(result: { content: Array<{ text: string }>; isError?: true }): unknown {
-  expect(result.isError).toBeUndefined()
-  return JSON.parse(result.content[0]!.text) as unknown
+async function written(engine: Engine, input: TimelineInput): Promise<ReturnType<typeof readTimeline>> {
+  const result = await writeTimeline(engine, input)
+  if (!result.ok) throw new Error(result.error.message)
+  return result.value
 }
 
-describe('v2 typed timeline tools', () => {
+describe('v2 typed timeline helpers', () => {
   let rootDir: string
   let books: BookManager
 
@@ -49,41 +50,34 @@ describe('v2 typed timeline tools', () => {
       Buffer.from('middle image'),
     )).ok).toBe(true)
 
-    const set = setTimelineDef(engine)
-    const initial = json(await set.handler({
-      book_id: created.value.bookId,
+    const initial = await written(engine, {
       render: 'square',
-      slots: [{ artifact_id: image.value.artifactId }],
-    })) as { render: string; slots: Array<{ artifact_id: string; id: string }> }
+      slots: [{ artifactId: image.value.artifactId }],
+    })
     expect(initial.render).toBe('square')
-    expect(initial.slots[0]?.artifact_id).toBe(image.value.artifactId)
+    expect(initial.slots[0]?.artifactId).toBe(image.value.artifactId)
     expect(initial.slots[0]?.id).toMatch(/^[0-9a-f-]{36}$/)
 
-    const appended = json(await set.handler({
-      book_id: created.value.bookId,
+    const appended = await written(engine, {
       render: 'square',
       slots: [
-        { id: initial.slots[0]!.id, artifact_id: image.value.artifactId },
-        { artifact_id: video.value.artifactId },
+        { id: initial.slots[0]!.id, artifactId: image.value.artifactId },
+        { artifactId: video.value.artifactId },
       ],
-    })) as { slots: Array<{ artifact_id: string; id: string }> }
-    expect(appended.slots.map((slot) => slot.artifact_id)).toEqual([
+    })
+    expect(appended.slots.map((slot) => slot.artifactId)).toEqual([
       image.value.artifactId,
       video.value.artifactId,
     ])
     expect(appended.slots[0]?.id).toBe(initial.slots[0]?.id)
 
-    const removed = json(await set.handler({
-      book_id: created.value.bookId,
+    const removed = await written(engine, {
       render: 'square',
-      slots: [{ id: appended.slots[1]!.id, artifact_id: video.value.artifactId }],
-    })) as { slots: Array<{ artifact_id: string }> }
-    expect(removed.slots).toEqual([{ artifact_id: video.value.artifactId, id: expect.any(String) }])
+      slots: [{ id: appended.slots[1]!.id, artifactId: video.value.artifactId }],
+    })
+    expect(removed.slots).toEqual([{ artifactId: video.value.artifactId, id: appended.slots[1]!.id }])
 
-    const read = json(await getTimelineDef(engine).handler({ book_id: created.value.bookId })) as {
-      slots: Array<{ artifact_id: string }>
-    }
-    expect(read.slots).toEqual([{ artifact_id: video.value.artifactId, id: expect.any(String) }])
+    expect(readTimeline(engine).slots).toEqual([{ artifactId: video.value.artifactId, id: appended.slots[1]!.id }])
   })
 
   it('compiles overlapping audio overlays onto canonical sequence tracks', async () => {
@@ -125,33 +119,26 @@ describe('v2 typed timeline tools', () => {
     })
     expect(stream.ok).toBe(true)
 
-    const result = json(await setTimelineDef(engine).handler({
-      book_id: created.value.bookId,
+    const result = await written(engine, {
       render: 'landscape',
       audio: [
         {
-          artifact_id: audio.value.artifactId,
+          artifactId: audio.value.artifactId,
           startFrame: 0,
           durationFrames: 60,
           volume: 50,
           fadeIn: 500,
         },
         {
-          artifact_id: audio.value.artifactId,
+          artifactId: audio.value.artifactId,
           startFrame: 30,
           durationFrames: 60,
         },
       ],
-    })) as {
-      audio: Array<{
-        artifact_id: string
-        volume?: number
-        fadeIn?: number
-      }>
-    }
+    })
     expect(result.audio).toHaveLength(2)
     expect(result.audio[0]).toMatchObject({
-      artifact_id: audio.value.artifactId,
+      artifactId: audio.value.artifactId,
       volume: 50,
       fadeIn: 500,
     })

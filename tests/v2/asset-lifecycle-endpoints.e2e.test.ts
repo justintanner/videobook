@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import { v7 as uuidv7 } from 'uuid'
 import { MVP_CONTRACT_VERSION, type EditIntent, type Sequence } from 'videobook-engine'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { appendStillClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 
 interface Asset { artifact_id: string; label: string; tags: { effective: Array<{ facet: string; key: string; label: string }> } }
 interface Notebook { id: string; cells: Array<{ id: string; output_artifact_id?: string; slot: { row: number; column: number } }> }
@@ -110,7 +110,7 @@ describe('asset lifecycle endpoints over HTTP MCP', () => {
   it('renames display labels while keeping media, notebook and timeline identities stable', async () => {
     const source = await upload()
     const graph = await place(source)
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: source }] })
+    await appendStillClip(client, bookId, source)
     const before = await sequence()
     const bytes = await file(source)
     const renamed = await call<{ artifact_id: string; label: string }>('rename_asset', { asset_id: source, new_name: '猫 study / final ✨' })
@@ -123,7 +123,7 @@ describe('asset lifecycle endpoints over HTTP MCP', () => {
   it('does not remove timeline clips when notebook references block deletion', async () => {
     const source = await upload()
     const graph = await place(source)
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: source }] })
+    await appendStillClip(client, bookId, source)
     const before = await sequence()
     const bytes = await file(source)
     const rejected = await client.callTool({ name: 'delete_asset', arguments: { book_id: bookId, asset_id: source } })
@@ -137,7 +137,8 @@ describe('asset lifecycle endpoints over HTTP MCP', () => {
     const source = await upload()
     const copy = await call<Duplicate>('duplicate_asset', { asset_id: source })
     await idle()
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: source }, { artifact_id: copy.new_asset_id }] })
+    await appendStillClip(client, bookId, source)
+    await appendStillClip(client, bookId, copy.new_asset_id)
     await addOverlay()
     const bytes = await file(copy.new_asset_id)
     const result = await call<{ status: string }>('delete_asset', { asset_id: source })
@@ -153,7 +154,7 @@ describe('asset lifecycle endpoints over HTTP MCP', () => {
     const copy = await call<Duplicate>('duplicate_asset', { asset_id: source })
     await idle()
     const bytes = await file(copy.new_asset_id)
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: source }] })
+    await appendStillClip(client, bookId, source)
     const refused = await call<{ status: string }>('delete_asset', { asset_id: source, forget: true })
     expect(refused.status).toBe('in_use')
     expect((await notebook(graph.id)).cells).toEqual(graph.cells)

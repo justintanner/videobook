@@ -440,12 +440,12 @@ describe("create_qr_outro e2e", () => {
     expect(status.ok && status.value).toBe("error");
   });
 
-  it("does not alter timeline slots", async () => {
+  it("does not alter the primary sequence", async () => {
     const result = await client.callTool({
-      name: "get_timeline",
+      name: "get_primary_sequence",
       arguments: { book_id: PROJECT },
     });
     expect(result.isError).toBeFalsy();
-    expect(parseResult(result).slots).toEqual([]);
+    expect(parseResult(result).clips).toEqual([]);
   });
 });

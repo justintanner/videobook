@@ -220,8 +220,6 @@ export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
   { tool: "clean_video_audio", exposure: "direct", command: "/clean-audio", purpose: "Clean a video soundtrack" },
   { tool: "isolate_vocals", exposure: "direct", command: "/vocals", purpose: "Isolate vocals" },
   { tool: "render_video", exposure: "direct", command: "/render-video", purpose: "Render a video asset" },
-  { tool: "get_timeline", exposure: "internal", purpose: "Read raw timeline state" },
-  { tool: "set_timeline", exposure: "internal", purpose: "Replace raw timeline state" },
   { tool: "get_render_settings", exposure: "ui", command: "/settings", purpose: "Read render settings" },
   { tool: "create_watermark_card", exposure: "composite", command: "/watermark", purpose: "Create and apply a watermark card" },
   { tool: "apply_watermark", exposure: "composite", command: "/watermark", purpose: "Preview and apply optional positioned QR and floating handle watermarks" },

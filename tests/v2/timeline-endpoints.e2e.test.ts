@@ -9,16 +9,11 @@ import { describe, expect, it } from 'vitest'
 import { useHttpBook } from './http-book-fixture.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { parseExportSequenceCommand } from '../../src/videobook/export-sequence-command.js'
-import { callTool } from './mcp-http-test-server.js'
+import { appendAudioClip, appendVideoClip, callTool } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
 interface Job { type: string; state: string; result?: { artifactId: string } }
-interface TimelineResult {
-  render: string
-  slots: Array<{ id: string; artifact_id: string }>
-  audio: Array<{ id: string; artifact_id: string; start_frame: number; duration_frames: number; volume?: number; fadeIn?: number; fadeOut?: number }>
-}
 
 describe('timeline endpoints over HTTP MCP', () => {
   let rootDir: string
@@ -61,82 +56,16 @@ describe('timeline endpoints over HTTP MCP', () => {
     await call('commit_edit_intent', { intent, preview_hash: preview.previewHash })
     return sequence()
   }
-  const setup = async (slots = 1) => {
-    const video = await upload('video')
-    const audio = await upload('audio')
-    const timeline = await call<TimelineResult>('set_timeline', { render: 'landscape',
-      slots: Array.from({ length: slots }, () => ({ artifact_id: video })),
-      audio: [{ artifact_id: audio, startFrame: 0, durationFrames: 60 }] })
-    return { video, audio, audioId: timeline.audio[0]!.id }
+  const setup = async () => {
+    await appendVideoClip(client, bookId, await upload('video'))
+    return { audioId: (await appendAudioClip(client, bookId, await upload('audio', 2))).clipId }
   }
   const primaryClips = (current: Sequence) => current.clips.filter((clip) => clip.trackId === current.tracks.find((track) => track.kind === 'video')!.trackId)
-  const trim = (clip: SequenceClip, startFrame = clip.timelineStartFrame): Extract<EditOperation, { kind: 'trim-clip' }> => {
+  const trim = (clip: SequenceClip): Extract<EditOperation, { kind: 'trim-clip' }> => {
     if (clip.source.kind !== 'timed') throw new Error('Expected a timed fixture')
-    return { kind: 'trim-clip', clipId: clip.clipId, timelineStartFrame: startFrame, durationFrames: 60,
+    return { kind: 'trim-clip', clipId: clip.clipId, timelineStartFrame: clip.timelineStartFrame, durationFrames: 60,
       sourceRange: { ...clip.source.range, startTick: clip.source.range.durationTicks / 4, durationTicks: clip.source.range.durationTicks / 2 } }
   }
-
-  it('rejects missing source assets without changing the sequence canvas or revision', async () => {
-    await setup()
-    const before = await sequence()
-    const rejected = await client.callTool({ name: 'set_timeline', arguments: { book_id: bookId, render: 'portrait', slots: [{ artifact_id: uuidv7() }] } })
-    expect(rejected.isError).toBe(true)
-    expect(await sequence()).toEqual(before)
-  })
-
-  it('preserves canonical transitions when the same timeline is written back', async () => {
-    const { audioId } = await setup(2)
-    const [first, second] = primaryClips(await sequence())
-    await edit([{ kind: 'set-transition', outgoingClipId: first!.clipId, incomingClipId: second!.clipId,
-      transition: { transitionId: uuidv7(), trackId: first!.trackId, outgoingClipId: first!.clipId, incomingClipId: second!.clipId,
-        kind: 'dissolve', durationFrames: 10, alignment: 'center' } }])
-    const before = await sequence()
-    expect(before.transitions).toHaveLength(1)
-    expect(before.clips.some((clip) => clip.clipId === audioId)).toBe(true)
-    const timeline = await call<TimelineResult>('get_timeline')
-    await call('set_timeline', { render: timeline.render, slots: timeline.slots,
-      audio: timeline.audio.map(({ start_frame, duration_frames, ...clip }) => ({ ...clip, startFrame: start_frame, durationFrames: duration_frames })) })
-    expect(await sequence()).toEqual(before)
-  })
-
-  it('reorders existing slots without losing their canonical source ranges', async () => {
-    await setup(2)
-    const original = primaryClips(await sequence())
-    const before = await edit([trim(original[0]!), trim(original[1]!, 60)])
-    await edit([{ kind: 'set-transition', outgoingClipId: original[0]!.clipId, incomingClipId: original[1]!.clipId,
-      transition: { transitionId: uuidv7(), trackId: original[0]!.trackId, outgoingClipId: original[0]!.clipId, incomingClipId: original[1]!.clipId,
-        kind: 'dissolve', durationFrames: 10, alignment: 'center' } }])
-    const timeline = await call<TimelineResult>('get_timeline')
-    await call('set_timeline', { render: timeline.render, slots: [...timeline.slots].reverse(),
-      audio: timeline.audio.map(({ start_frame, duration_frames, ...clip }) => ({ ...clip, startFrame: start_frame, durationFrames: duration_frames })) })
-    const after = primaryClips(await sequence()).sort((left, right) => left.timelineStartFrame - right.timelineStartFrame)
-    expect(after).toEqual([...primaryClips(before)].reverse().map((clip, index) => ({ ...clip, timelineStartFrame: index * 60 })))
-    expect((await sequence()).transitions).toEqual([])
-  })
-
-  it('rejects a clip ID belonging to an extra video track without changing that track', async () => {
-    const { video } = await setup()
-    const tracked = await call<Sequence>('add_sequence_track', { kind: 'video' })
-    const clipId = uuidv7()
-    const before = await edit([{ kind: 'insert-clip', clipId, mode: 'overwrite', placement: {
-      trackId: tracked.tracks.filter((track) => track.kind === 'video').at(-1)!.trackId,
-      timelineStartFrame: 0, durationFrames: 120, source: primaryClips(tracked)[0]!.source, audioPolicy: 'mute',
-    } }])
-    const result = await client.callTool({ name: 'set_timeline', arguments: { book_id: bookId, render: 'portrait', slots: [{ id: clipId, artifact_id: video }] } })
-    expect(result.isError).toBe(true)
-    expect(await sequence()).toEqual(before)
-  })
-
-  it('rejects duplicate clip IDs without leaving new lanes or a changed canvas', async () => {
-    const { audio, audioId } = await setup()
-    const before = await sequence()
-    const rejected = await client.callTool({ name: 'set_timeline', arguments: {
-      book_id: bookId, render: 'square', slots: [],
-      audio: [0, 10].map((startFrame) => ({ id: audioId, artifact_id: audio, startFrame, durationFrames: 60 })),
-    } })
-    expect(rejected.isError).toBe(true)
-    expect(await sequence()).toEqual(before)
-  })
 
   it('exports full-length Timeline appends with original video sound and multiple audio tracks', async () => {
     const path = join(rootDir, 'video-with-sound.mp4')

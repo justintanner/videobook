@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { BookManager } from '../../server/src/book-manager.js'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { seedMixedStatusCatalog } from './library-browse-fixture.js'
-import { appendAudioClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { appendAudioClip, appendVideoClip, callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -93,7 +93,7 @@ describe('library endpoints over HTTP MCP', () => {
     const duration = kind === 'video' ? probe.videoDuration : probe.audioDuration
     if (duration === null) throw new Error('Copied media has no timed stream')
     if (kind === 'video') {
-      await call(targetBook, 'set_timeline', { render: 'landscape', slots: [{ artifact_id: copied.target_artifact_id }] })
+      await appendVideoClip(client, targetBook, copied.target_artifact_id)
       expect((await call<Sequence>(targetBook, 'get_primary_sequence')).clips[0]!.durationFrames).toBe(Math.round(duration * 30))
     } else {
       expect((await appendAudioClip(client, targetBook, copied.target_artifact_id)).durationFrames).toBe(Math.round(duration * 30))

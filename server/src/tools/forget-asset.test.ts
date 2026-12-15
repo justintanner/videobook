@@ -3,7 +3,10 @@ import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Client } from "@modelcontextprotocol/client";
+import type { Sequence } from "videobook-engine";
 import { createTestClient } from "../test-client.js";
+import { createEngineForTest } from "../engine.js";
+import { writeTimeline } from "../timeline-helpers.js";
 
 type ToolContent = Array<{ type: string; text: string }>;
 
@@ -197,11 +200,11 @@ describe("delete_asset with forget", () => {
 
   it("clears a timeline clip before forgetting", async () => {
     const uploaded = await upload("clip.png", "timeline-bytes");
-    const assigned = await client.callTool({
-      name: "set_timeline",
-      arguments: { book_id: "test-proj", render: "landscape", slots: [{ artifact_id: uploaded.assetId }] },
+    const assigned = await writeTimeline(createEngineForTest(tempDir), {
+      render: "landscape",
+      slots: [{ artifactId: uploaded.assetId }],
     });
-    expect(assigned.isError).toBeFalsy();
+    expect(assigned.ok).toBe(true);
     const refused = await forget(uploaded.assetId);
     expect(refused.status).toBe("in_use");
     expect((refused.references as Array<{ kind: string }>).some((reference) =>
@@ -209,11 +212,11 @@ describe("delete_asset with forget", () => {
 
     const forgotten = await forget(uploaded.assetId, true);
     expect(forgotten.status).toBe("forgotten");
-    const timeline = payload(await client.callTool({
-      name: "get_timeline",
+    const sequence = payload(await client.callTool({
+      name: "get_primary_sequence",
       arguments: { book_id: "test-proj" },
-    })) as unknown as { slots: unknown[] };
-    expect(timeline.slots).toEqual([]);
+    })) as unknown as Sequence;
+    expect(sequence.clips).toEqual([]);
   });
 
   it("lets the same bytes be imported again after a forget", async () => {

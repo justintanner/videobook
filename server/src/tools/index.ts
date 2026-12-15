@@ -76,8 +76,6 @@ import { getGenerationHarDef } from "./get-generation-har.js";
 import { concatImagesDef } from "./concat-images.js";
 import { chatDef } from "./chat.js";
 import { chainDef } from "./chain.js";
-import { getTimelineDef } from "./get-timeline.js";
-import { setTimelineDef } from "./edit-timeline.js";
 import { exportAssetFileDef } from "./export-asset-file.js";
 import { exportTranscriptSrtDef } from "./export-transcript-srt.js";
 import { recordPromptDef, listPromptHistoryDef } from "./prompt-history.js";
@@ -158,8 +156,6 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     isolateVocalsDef(engine),
     cleanVideoAudioDef(engine),
     renderVideoDef(engine),
-    getTimelineDef(engine),
-    setTimelineDef(engine),
     getRenderSettingsDef(engine),
     createWatermarkCardDef(engine),
     applyWatermarkDef(engine),

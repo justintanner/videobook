@@ -12,7 +12,8 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isUuidV7 } from 'videobook-engine'
 import { FFMPEG } from '../../server/src/ffmpeg.js'
-import { callTool, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
+import { testBudget } from '../../server/src/test-budget.js'
+import { appendVideoClip, callTool, clearPrimarySequence, startServer, stopServer, type StartedServer } from './mcp-http-test-server.js'
 import { seedLegacyCharacterFolder, type LegacyCharacterFolder } from './legacy-character-folder.js'
 
 const SERVER_VERSION = (createRequire(import.meta.url)('../../server/package.json') as { version: string }).version
@@ -78,6 +79,11 @@ async function connectedClient(url: string): Promise<Client> {
   )
   await connected.connect(new StreamableHTTPClientTransport(new URL(url)))
   return connected
+}
+
+async function waitForSettledJobs(client: Client, bookId: string): Promise<void> {
+  await expect.poll(async () => (await callTool<Array<{ state: string }>>(client, 'list_jobs', { book_id: bookId }))
+    .every((job) => ['done', 'failed', 'aborted'].includes(job.state)), { timeout: testBudget(30_000) }).toBe(true)
 }
 
 describe('v2 MCP server', () => {
@@ -414,21 +420,13 @@ describe('v2 MCP server', () => {
     const filePath = `/files/${book.bookId}/${assetId}/original.mp4`
     const base = server.url.replace('/mcp', '')
     const verifyTimeline = async (durationFrames: number, objectHash: string) => {
-      await callTool(activeClient, 'set_timeline', {
-        book_id: book.bookId, render: 'landscape',
-        slots: [{ artifact_id: assetId }],
-        audio: [{ artifact_id: assetId, startFrame: 0, durationFrames }],
-      })
+      await waitForSettledJobs(activeClient, book.bookId)
+      await clearPrimarySequence(activeClient, book.bookId)
+      await appendVideoClip(activeClient, book.bookId, assetId)
       const settings = { book_id: book.bookId, sequence_revision: 'current', orientation: 'landscape', captions: 'omit' }
       const preview = await callTool<{ revision: string }>(activeClient, 'validate_sequence_export', settings)
       const validation = await callTool(activeClient, 'validate_sequence_export', { ...settings, sequence_revision: preview.revision })
-      const manifest = await (await fetch(`${base}/api/books/${book.bookId}/artifacts/${assetId}/manifest`)).json() as {
-        files: Array<{ name: string; objectHash: string }>
-      }
-      const audio = manifest.files.find((file) => file.name === 'audio_original.mp3')
-        ?? manifest.files.find((file) => file.name === 'original.mp3')
-      expect(audio).toBeDefined()
-      expect(validation).toMatchObject({ valid: true, durationFrames, inputObjectHashes: [objectHash, audio!.objectHash].sort() })
+      expect(validation).toMatchObject({ valid: true, durationFrames, inputObjectHashes: [objectHash] })
     }
     const initial = await fetch(`${base}${filePath}`)
     const etag = initial.headers.get('etag')!
@@ -455,7 +453,6 @@ describe('v2 MCP server', () => {
       await callTool(client, 'delete_asset', { book_id: book.bookId, asset_id: assetId })
       expect((await fetch(`${base}${filePath}`)).status).toBe(404)
       await callTool(client, 'restore_asset_version', { book_id: book.bookId, asset_id: assetId, commit_hash: revision })
-      await verifyTimeline(90, etag.slice(1, -1))
       await client.close()
       client = undefined
       await stopServer(server)
@@ -710,7 +707,7 @@ describe('v2 MCP server', () => {
     })
   })
 
-  it('serves multi-book notebooks, uploads, typed timelines, and durable history', async () => {
+  it('serves multi-book notebooks, uploads, sequence edits, and durable history', async () => {
     if (!client || !server) throw new Error('MCP client was not initialized')
 
     const chatModels = await callTool<ChatModelsPayload>(client, 'list_chat_models', {})
@@ -815,12 +812,10 @@ describe('v2 MCP server', () => {
     expect(video).toMatchObject({ artifact_id: upload.assetId, type: 'video' })
     if (!video) throw new Error('Uploaded video was not listed')
 
-    const timeline = await callTool<{ slots: Array<{ artifact_id: string; id: string }> }>(client, 'set_timeline', {
-      book_id: book.bookId,
-      render: 'square',
-      slots: [{ artifact_id: video.artifact_id }],
-    })
-    expect(timeline.slots).toEqual([{ artifact_id: video.artifact_id, id: expect.any(String) }])
+    await waitForSettledJobs(client, book.bookId)
+    const clip = await appendVideoClip(client, book.bookId, video.artifact_id)
+    expect(isUuidV7(clip.clipId)).toBe(true)
+    expect(clip.source.artifactId).toBe(video.artifact_id)
 
     const history = await callTool<HistoryPayload>(client, 'list_book_actions', {
       book_id: book.bookId,

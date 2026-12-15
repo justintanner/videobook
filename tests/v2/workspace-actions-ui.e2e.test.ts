@@ -17,6 +17,7 @@ import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { browserPreviewArgs } from './browser-preview.js'
 import { seedLegacyCharacterFolder } from './legacy-character-folder.js'
+import { appendVideoClip } from './mcp-http-test-server.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
 
@@ -727,7 +728,7 @@ describe('workspace action launcher with real endpoints', () => {
   })
 
   it('loads a committed edit audit using the edit action identity', async () => {
-    await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: videoId }] })
+    await appendVideoClip(client, bookId, videoId)
     await page.reload()
     const sequence = record(await call('get_primary_sequence'))!
     const clip = (sequence.clips as Record<string, unknown>[])[0]!
@@ -863,8 +864,7 @@ describe('workspace action launcher with real endpoints', () => {
   }, 120_000)
 
   it('keeps media edits off the timeline and exports the sequence', async () => {
-    const timeline = record(await call('set_timeline', { render: 'landscape', slots: [{ artifact_id: videoId }] }))!
-    expect(timeline).toBeTruthy()
+    await appendVideoClip(client, bookId, videoId)
     await page.reload()
     const sequenceBefore = record(await call('get_primary_sequence'))!
     const clipsBefore = sequenceBefore.clips as Record<string, unknown>[]

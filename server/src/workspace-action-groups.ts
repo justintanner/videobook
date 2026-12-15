@@ -54,7 +54,6 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "generate_image", "generate_video", "generate_audio", "list_generation_models",
   ],
   Sequence: [
-    "get_timeline", "set_timeline",
     "plan_sequence_edit",
     "preview_edit_intent", "commit_edit_intent",
     "get_edit_action", "restore_edit_action", "validate_sequence_export",
