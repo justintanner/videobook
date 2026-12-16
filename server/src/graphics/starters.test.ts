@@ -78,7 +78,7 @@ describe("graphics starters", () => {
     expect(kinds(document)).toEqual(["scrim", "text"]);
     expect(document.layers[0]).toMatchObject({ kind: "scrim", edge: "bottom" });
     const [title] = textLayers(document);
-    expect(title).toMatchObject({ name: "Title", opacity: 1, plate: null, timing: { start: null, end: null, tail: null } });
+    expect(title).toMatchObject({ name: "Title", opacity: 0.8, plate: null, timing: { start: null, end: null, tail: null } });
     expect(title.position).toEqual({ anchor: "bottom-left", x: 0, y: 1, space: "safe" });
     expect(title.items).toMatchObject([
       { slot: "handle", text: LIGHTNING_WATERMARK_PROFILE.handle, icon: "tiktok", font: "heavy", size: 0.036, maxLines: 1, accent: "none" },

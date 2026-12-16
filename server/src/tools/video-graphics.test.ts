@@ -307,7 +307,8 @@ describe("video_graphics", () => {
     const written = await engine.notebooks.write({ ...notebook.value, cells: [cell] });
     if (!written.ok) throw new Error(written.error.message);
     const fresh = await read("@b3", { notebook_id: notebook.value.id });
-    expect(fresh).toMatchObject({ asset_id: assetId, address: "@b3", fill: { credit: "TikTok/@pomkondeena" } });
+    expect(fresh).toMatchObject({ asset_id: assetId, address: "@b3", fill: { handle: "jtbkk + pomkondeena", credit: "TikTok/@pomkondeena" } });
+    expect(slotText(fresh.document, "handle")).toBe("jtbkk + pomkondeena");
     const lowerThird = fresh.starters.find((starter) => starter.id === "lower-third")?.document;
     expect(lowerThird && slotText(lowerThird, "credit")).toBe("TikTok/@pomkondeena");
     expect(slotText(fresh.document, "credit")).toBeUndefined();

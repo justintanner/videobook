@@ -296,7 +296,7 @@ describe("video_graphics templates", () => {
     expect(readGraphicsDraft(engine, busy)).toBeNull();
     expect(readGraphicsDraft(engine, first)?.frame).toEqual(frame);
     expect(slotText(readGraphicsDraft(engine, first)!.document, "headline")).toBe(THAI_TITLE);
-    expect(graphicsSlotValues(readGraphicsDraft(engine, second)!.document)).toMatchObject({ credit: expect.stringContaining("othercreator"), handle: "jtbkk" });
+    expect(graphicsSlotValues(readGraphicsDraft(engine, second)!.document)).toMatchObject({ credit: expect.stringContaining("othercreator"), handle: "jtbkk + othercreator" });
     for (const entry of [batch.results[0], batch.results[3]]) {
       const request = readGraphicsRenderRequest(engine, entry.render!.request_id)!;
       expect(request.output).toBe("new");

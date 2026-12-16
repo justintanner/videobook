@@ -71,6 +71,11 @@ function creditFrom(original: OriginalSource | null): GraphicsCredit | null {
   return handle ? { text: `${site.label}/@${handle}`, platform: site.label, handle, url } : null;
 }
 
+export function creditedHandle(handle: string, credit: GraphicsCredit | null): string {
+  if (!credit || handle === "" || credit.handle.toLowerCase() === handle.toLowerCase()) return handle;
+  return `${handle} + ${credit.handle}`;
+}
+
 async function originalSource(engine: Engine, artifactId: string): Promise<OriginalSource | null> {
   const read = await engine.metadata.artifacts.read<OriginalSource>(artifactId, "original");
   return read.ok && read.value !== null && typeof read.value === "object" ? read.value : null;

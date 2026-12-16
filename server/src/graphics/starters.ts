@@ -28,6 +28,7 @@ export const DEFAULT_GRAPHICS_STARTER_ID: GraphicsStarterId = "tiktok-title";
 const WHITE = "#FFFFFF";
 const SHADE = "#000000";
 const TITLE_GAP = 0.02;
+const TITLE_OPACITY = 0.8;
 const STARTER_FONT: GraphicsFontPreset = "heavy";
 const HEADLINE_ACCENT: GraphicsAccent = "brush";
 
@@ -69,7 +70,7 @@ function tiktokTitleLayers(): GraphicsLayerInput[] {
 function tiktokTitle(_frame: GraphicsFrame, profile: LightningWatermarkProfile = LIGHTNING_WATERMARK_PROFILE): GraphicsDocument {
   return graphicsDocumentFromLayers([
     titleShade(),
-    bottomLeftBlock("Title", TITLE_GAP, [titleHandleItem(profile), ...titleItems()]),
+    { ...bottomLeftBlock("Title", TITLE_GAP, [titleHandleItem(profile), ...titleItems()]), opacity: TITLE_OPACITY },
   ]);
 }
 

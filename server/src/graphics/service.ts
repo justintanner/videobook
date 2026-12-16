@@ -15,7 +15,7 @@ import type { WatermarkPlatform } from "../watermark-platform.js";
 import { watermarkProfileUrl } from "../watermark-platform.js";
 import { profileWatermarkTimes, watermarkWindow } from "../watermark-timing.js";
 import type { GraphicsCredit } from "./credit.js";
-import { sourceCredit } from "./credit.js";
+import { creditedHandle, sourceCredit } from "./credit.js";
 import type { GraphicsDraft } from "./drafts.js";
 import { readGraphicsDraft, writeGraphicsDraft } from "./drafts.js";
 import type { GraphicsEdit } from "./edits.js";
@@ -28,7 +28,7 @@ import type { GraphicsDocument, GraphicsFrame, GraphicsLayerInput, GraphicsPosit
 import { appendGraphicsLayers, isGraphicsUrl, MAX_GRAPHICS_LAYERS, parseGraphicsDocument } from "./model.js";
 import type { GraphicsRegionFrame } from "./placement.js";
 import type { GraphicsSlotValues } from "./slots.js";
-import { fillGraphicsSlots, graphicsSlotValues } from "./slots.js";
+import { fillGraphicsSlots, graphicsSlotValues, writeGraphicsSlot } from "./slots.js";
 import type { GraphicsStarterId } from "./starters.js";
 import { DEFAULT_GRAPHICS_STARTER_ID, GRAPHICS_STARTERS } from "./starters.js";
 import type { GraphicsTemplate, GraphicsTemplateStore } from "./templates.js";
@@ -112,8 +112,18 @@ function starterDocuments(frame: GraphicsFrame, profile: LightningWatermarkProfi
   return GRAPHICS_STARTERS.map((starter) => ({
     id: starter.id,
     name: starter.name,
-    document: fillGraphicsSlots(starter.build(frame, profile), values, { overwrite: false }),
+    document: withHandle(fillGraphicsSlots(starter.build(frame, profile), values, { overwrite: false }), values.handle),
   }));
+}
+
+function withHandle(document: GraphicsDocument, handle: string | undefined): GraphicsDocument {
+  return handle ? writeGraphicsSlot(document, "handle", handle) : document;
+}
+
+function slotValues(profile: LightningWatermarkProfile, credit: GraphicsCredit | null, look: GraphicsLook): GraphicsSlotValues {
+  const base = watermarkSlotValues(profile);
+  const handle = base.handle && !look.watermark ? { handle: creditedHandle(base.handle, credit) } : {};
+  return { ...base, ...handle, ...(credit ? { credit: credit.text } : {}) };
 }
 
 function defaultTemplateDocument(
@@ -210,7 +220,7 @@ async function graphicsContext(engine: Engine, artifactId: string, look: Graphic
   const source = await captionMediaSource(engine, artifactId);
   const profile = await bookWatermarkProfile(engine, look.platform);
   const credit = await sourceCredit(engine, artifactId);
-  const values: GraphicsSlotValues = { ...watermarkSlotValues(profile), ...(credit ? { credit: credit.text } : {}) };
+  const values = slotValues(profile, credit, look);
   const starters = starterDocuments({ width: source.width, height: source.height }, profile, values);
   const templates = readGraphicsTemplates(engine);
   const logo = readGraphicsLogo(engine);

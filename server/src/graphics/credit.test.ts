@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Engine, NotebookCell, NotebookEdge } from "videobook-engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeEngineForTest, createEngineForTest } from "../engine.js";
-import { sourceChain, sourceCredit } from "./credit.js";
+import { creditedHandle, sourceChain, sourceCredit } from "./credit.js";
 
 const TIKTOK = {
   origin: "download",
@@ -17,6 +17,20 @@ const TIKTOK = {
   height: 1920,
   duration: 12,
 };
+
+describe("creditedHandle", () => {
+  const credit = { text: "TikTok/@pomkondeena", platform: "TikTok", handle: "pomkondeena", url: null };
+
+  it("adds the source account after the book's handle", () => {
+    expect(creditedHandle("jtbkk", credit)).toBe("jtbkk + pomkondeena");
+  });
+
+  it("keeps the handle alone without a source, for the book's own video and when the handle is empty", () => {
+    expect(creditedHandle("jtbkk", null)).toBe("jtbkk");
+    expect(creditedHandle("PomKonDeeNa", credit)).toBe("PomKonDeeNa");
+    expect(creditedHandle("", credit)).toBe("");
+  });
+});
 
 describe("sourceCredit", () => {
   let root: string;
