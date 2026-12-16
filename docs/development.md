@@ -134,21 +134,22 @@ The pack-and-install gate exports the current commit into a temporary directory,
 
 ## Releases
 
-Releases publish from a machine signed in to the 1Password CLI, with the same
-npm credential Apicity and the engine use, `op://apicity/NPM_TOKEN/password`.
-Work lands on `main`; `stable` is the release branch and always points at the
-last released commit. A release runs the gates on `main`, fast-forwards
-`stable` to that commit, publishes, and tags `v<version>` on `stable`. `stable`
-only moves by fast-forward from `main`, and the release refuses to start if it
-has diverged. A GitHub ruleset keeps `main` and `stable` from being deleted.
+Releases publish through the Release workflow
+(`.github/workflows/release.yml`) by npm trusted publishing, with the npm token
+as the fallback while it exists. Work lands on `main`; `stable` is the release
+branch and always points at the last released commit. A release runs the
+gates on `main`, fast-forwards `stable` to that commit, publishes, and tags
+`v<version>` on `stable`. `stable` only moves by fast-forward from `main`, and
+the release refuses to start if it has diverged. A GitHub ruleset keeps `main`
+and `stable` from being deleted.
 
 Set the version in `server/package.json`, rename the changelog's Unreleased
 section to that version, and commit on `main`. Then:
 
 ```bash
 npm run release -- 0.1.0 --dry-run   # every gate, then npm publish --dry-run
-npm run release -- 0.1.0             # publish the tested tarball, verify it, fast-forward stable, tag locally
-npm run release -- 0.1.0 --push      # push stable, the tag and main, create the GitHub release
+npm run release -- 0.1.0             # publish the tested tarball with the token, verify it, fast-forward stable, tag locally
+npm run release -- 0.1.0 --push      # publish through the workflow (or the token), push stable, the tag and main, create the GitHub release
 ```
 
 On the Gas City box, the `mol-videobook-release` formula
@@ -162,17 +163,43 @@ gc sling videobook/core.control-dispatcher mol-videobook-release --formula --var
 ```
 
 The release script runs lint, the dead-code check, the type checks, the full
-suite, and the pack-and-install gate, then publishes exactly the tarball that
-gate tested. It reads the token into a temporary npmrc and deletes it
-afterwards; the token never goes into `.env` or GitHub. After publishing it
-checks the registry's integrity against the tested tarball and installs the
-release back from npm. The Release check workflow reruns the gates and the npm
-12 smoke for every pushed `v*` tag.
+suite, and the pack-and-install gate on the machine. With `--push`, when the
+GitHub environment `npm-publish` exists, it then pushes `stable`, dispatches
+the Release workflow on `stable` in mode `preflight` and, when that passes, in
+mode `publish` with the release commit and version, and waits for each run.
+The workflow packs the tarball, runs the pack-and-install gate with npm 12,
+publishes that tarball, and uploads it as an artifact. The script checks the
+registry's `dist.integrity` against the artifact's sha512, installs the
+release back from npm, tags `v<version>`, pushes the tag and `main`, and
+creates the GitHub release with the artifact attached. The workflow's own
+inputs, guards and modes are pinned by `tests/v2/release-workflow.test.ts`.
 
-Releases carry no npm provenance attestation. npm creates one only for a
-package published from a CI provider through trusted publishing, and these
-releases publish from a local machine. The npm package lists no repository or
-issue tracker links.
+The script never dispatches anything while the environment is missing: a run
+that names a missing environment makes GitHub create it without protection,
+and only the repository owner creates it. Without the environment, without
+`--push`, or when the preflight fails, the script publishes exactly the
+tarball its own gates tested with the npm token, the credential Apicity and
+the engine use, `op://apicity/NPM_TOKEN/password`. It reads the token into a
+temporary npmrc and deletes it afterwards; the token never goes into `.env`
+or GitHub. It then checks the registry's integrity against that tarball. One
+`release: publish path:` line says which path it took and why. The token is
+checked before the gates, except when the environment exists and
+`release.yml` is already on `stable`: then a refused token is reported and
+the release depends on the workflow.
+
+On the workflow path `stable` is pushed before the publish, so from that push
+on a release only goes forward. A rerun of the same command finishes a
+version npm already shows (from the tested tarball or the workflow artifact,
+downloaded again if the clone lost it) and otherwise resumes without the
+gates and dispatches the same commit again. It never uploads a version npm
+already shows, never bumps the version, and never resets `stable`. The
+Release check workflow reruns the gates and the npm 12 smoke for every pushed
+`v*` tag.
+
+A release published through the workflow carries an npm provenance
+attestation, which npm creates for every trusted publish; a release published
+with the token carries none. `server/package.json` names the GitHub
+repository, which trusted publishing requires.
 
 ## Engine
 
