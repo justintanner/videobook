@@ -18,7 +18,40 @@ const GITHUB_REPOSITORY = 'justintanner/videobook'
 const WORKFLOW = 'release.yml'
 const ENVIRONMENT = 'npm-publish'
 const ARTIFACT = 'videobook-npm-package'
-const RUN_POLL_MS = 15_000
+const OIDC_STEP_NAME = 'Verify registry package and OIDC token exchange'
+const PUBLISH_STEP_NAME = 'Publish package tarball via npm trusted publishing'
+const PUBLISH_RUN_TITLE = 'Release (publish)'
+const PREFLIGHT_RUN_TITLE = 'Release (preflight)'
+const DRY_RUN_TITLE = 'Release (dry-run)'
+
+const DISPATCH_WAIT_MINUTES = 2
+const PREFLIGHT_WAIT_MINUTES = 20
+const PUBLISH_WAIT_MINUTES = 90
+const REGISTRY_WAIT_MINUTES = 30
+
+function envNonNegativeInt(name, fallback) {
+  const raw = process.env[name]
+  if (raw === undefined || raw.trim() === '') return fallback
+  const value = Number.parseInt(raw, 10)
+  return Number.isInteger(value) && value >= 0 ? value : fallback
+}
+
+function envPositiveInt(name, fallback) {
+  const raw = process.env[name]
+  if (raw === undefined || raw.trim() === '') return fallback
+  const value = Number.parseInt(raw, 10)
+  return Number.isInteger(value) && value > 0 ? value : fallback
+}
+
+const DISPATCH_POLL_MS = envNonNegativeInt('VIDEOBOOK_RELEASE_DISPATCH_POLL_MS', 5_000)
+const DISPATCH_POLL_ATTEMPTS = envPositiveInt('VIDEOBOOK_RELEASE_DISPATCH_POLLS', Math.ceil((DISPATCH_WAIT_MINUTES * 60_000) / 5_000))
+const RUN_POLL_MS = envNonNegativeInt('VIDEOBOOK_RELEASE_RUN_POLL_MS', 15_000)
+const PREFLIGHT_RUN_POLLS = envPositiveInt('VIDEOBOOK_RELEASE_PREFLIGHT_POLLS', Math.ceil((PREFLIGHT_WAIT_MINUTES * 60_000) / 15_000) + 1)
+const PUBLISH_RUN_POLLS = envPositiveInt('VIDEOBOOK_RELEASE_PUBLISH_POLLS', Math.ceil((PUBLISH_WAIT_MINUTES * 60_000) / 15_000) + 1)
+const REGISTRY_POLL_MS = envNonNegativeInt('VIDEOBOOK_RELEASE_REGISTRY_POLL_MS', 5_000)
+const REGISTRY_POLL_ATTEMPTS = envPositiveInt('VIDEOBOOK_RELEASE_REGISTRY_POLLS', Math.ceil((REGISTRY_WAIT_MINUTES * 60_000) / 5_000))
+const RETRY_BASE_MS = envNonNegativeInt('VIDEOBOOK_RELEASE_RETRY_BASE_MS', 2_000)
+const RETRY_ATTEMPTS = envPositiveInt('VIDEOBOOK_RELEASE_RETRY_ATTEMPTS', 4)
 
 function usage() {
   return [
@@ -34,12 +67,13 @@ function usage() {
     `GitHub environment ${ENVIRONMENT} exists, the release pushes stable after the gates,`,
     `runs the ${WORKFLOW} preflight there, and dispatches its publish run; npm then holds`,
     'the tarball that workflow packed and tested. After stable is pushed a release only',
-    'goes forward: a rerun dispatches the same commit again.',
+    'goes forward: a rerun resumes without the gates if a run failed before publishing,',
+    'or waits for the registry if a publish run already completed.',
     '',
-    'Without the environment, without --push, or when the preflight fails, the release',
-    `publishes the tarball its gates tested with the npm token, read from ${SECRET_REFERENCE}`,
-    'with the 1Password CLI into a temporary npmrc that is deleted afterwards. It is never',
-    'written to .env.',
+    'Without the environment (HTTP 404), without --push, or when a completed preflight',
+    'run fails the OIDC exchange, the release publishes the tarball its gates tested with',
+    `the npm token, read from ${SECRET_REFERENCE} with the 1Password CLI into a temporary`,
+    'npmrc that is deleted afterwards. It is never written to .env.',
     '',
   ].join('\n')
 }
@@ -67,6 +101,44 @@ function fail(message) {
 
 function pause(ms) {
   return new Promise((resolvePause) => setTimeout(resolvePause, ms))
+}
+
+function errorDetail(error) {
+  const stderr = typeof error?.stderr === 'string' ? error.stderr.trim() : ''
+  const stdout = typeof error?.stdout === 'string' ? error.stdout.trim() : ''
+  const combined = [stderr, stdout].filter(Boolean).join('\n')
+  if (combined) return combined
+  return error instanceof Error ? error.message : String(error)
+}
+
+function firstLine(text) {
+  const line = text.split('\n').map((entry) => entry.trim()).find((entry) => entry.length > 0)
+  return line ?? text
+}
+
+function isNpmNotFound(error) {
+  return /\bE404\b/.test(errorDetail(error))
+}
+
+function isGithubNotFound(error) {
+  const detail = errorDetail(error)
+  return /\bHTTP 404\b/.test(detail) || /"status"\s*:\s*"404"/.test(detail)
+}
+
+async function retryRead(label, action) {
+  let lastError
+  for (let attempt = 0; attempt < RETRY_ATTEMPTS; attempt += 1) {
+    try {
+      return await action()
+    } catch (error) {
+      lastError = error
+      if (attempt + 1 >= RETRY_ATTEMPTS) break
+      const delayMs = RETRY_BASE_MS * (2 ** attempt)
+      log(`${label} failed (attempt ${attempt + 1}/${RETRY_ATTEMPTS}), retrying in ${delayMs}ms: ${firstLine(errorDetail(error))}`)
+      await pause(delayMs)
+    }
+  }
+  return fail(`${label} failed after ${RETRY_ATTEMPTS} attempts: ${firstLine(errorDetail(lastError))}`)
 }
 
 function run(command, args, extraEnv = {}) {
@@ -126,7 +198,16 @@ async function fastForwardStable(commit) {
 }
 
 async function publishedIntegrity(version) {
-  return await outputOrNull('npm', ['view', `${PACKAGE}@${version}`, 'dist.integrity', '--registry', REGISTRY])
+  return await retryRead(`npm view ${PACKAGE}@${version}`, async () => {
+    try {
+      const value = await output('npm', ['view', `${PACKAGE}@${version}`, 'dist.integrity', '--registry', REGISTRY])
+      if (!value) fail(`npm view ${PACKAGE}@${version} dist.integrity returned no integrity.`)
+      return value
+    } catch (error) {
+      if (isNpmNotFound(error)) return null
+      throw error
+    }
+  })
 }
 
 async function localTag(version) {
@@ -192,7 +273,16 @@ async function publishTarball(tarball, dryRun) {
 }
 
 async function environmentExists() {
-  return await outputOrNull('gh', ['api', `repos/${GITHUB_REPOSITORY}/environments/${ENVIRONMENT}`, '--jq', '.name']) === ENVIRONMENT
+  return await retryRead(`GitHub environment ${ENVIRONMENT} check`, async () => {
+    try {
+      const name = await output('gh', ['api', `repos/${GITHUB_REPOSITORY}/environments/${ENVIRONMENT}`, '--jq', '.name'])
+      if (name === ENVIRONMENT) return true
+      return fail(`GitHub returned unexpected environment name "${name}" for ${ENVIRONMENT}.`)
+    } catch (error) {
+      if (isGithubNotFound(error)) return false
+      throw error
+    }
+  })
 }
 
 async function workflowOnStable() {
@@ -221,72 +311,183 @@ function runUrl(id) {
   return `https://github.com/${GITHUB_REPOSITORY}/actions/runs/${id}`
 }
 
-async function workflowRunIds(commit) {
-  const listed = await output('gh', ['run', 'list', '--repo', GITHUB_REPOSITORY, '--workflow', WORKFLOW, '--branch', STABLE, '--event', 'workflow_dispatch', '--commit', commit, '--limit', '50', '--json', 'databaseId'])
-  return JSON.parse(listed || '[]').map((entry) => entry.databaseId)
+function isActiveRunStatus(status) {
+  return status !== 'completed'
+}
+
+async function workflowRuns(commit) {
+  return await retryRead(`GitHub ${WORKFLOW} run list`, async () => {
+    const listed = await output('gh', [
+      'run', 'list',
+      '--repo', GITHUB_REPOSITORY,
+      '--workflow', WORKFLOW,
+      '--branch', STABLE,
+      '--event', 'workflow_dispatch',
+      '--commit', commit,
+      '--limit', '50',
+      '--json', 'databaseId,status,conclusion,displayTitle',
+    ])
+    const parsed = JSON.parse(listed || '[]')
+    if (!Array.isArray(parsed)) fail(`GitHub returned non-array ${WORKFLOW} run list.`)
+    return parsed
+  })
+}
+
+async function viewWorkflowRun(id) {
+  return await retryRead(`GitHub run ${id} status check`, async () => {
+    const raw = await output('gh', ['run', 'view', String(id), '--repo', GITHUB_REPOSITORY, '--json', 'status,conclusion,displayTitle,jobs'])
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') fail(`GitHub returned invalid status payload for run ${id}.`)
+    return parsed
+  })
+}
+
+function assertNoActiveWorkflowRun(runs, commit) {
+  const active = runs.find((candidate) => isActiveRunStatus(candidate.status))
+  if (!active) return
+  fail(`A Release workflow run is already ${active.status} for ${commit}: ${runUrl(active.databaseId)}. Wait for it to finish before rerunning; no second publish was started.`)
+}
+
+async function isCompletedPublishRun(entry) {
+  if (entry.status !== 'completed' || entry.conclusion !== 'success') return false
+  if (entry.displayTitle === PUBLISH_RUN_TITLE) return true
+  if (entry.displayTitle === PREFLIGHT_RUN_TITLE || entry.displayTitle === DRY_RUN_TITLE) return false
+  const view = await viewWorkflowRun(entry.databaseId)
+  if (view.displayTitle === PUBLISH_RUN_TITLE) return true
+  if (view.displayTitle === PREFLIGHT_RUN_TITLE || view.displayTitle === DRY_RUN_TITLE) return false
+  return (view.jobs ?? [])
+    .flatMap((job) => job.steps ?? [])
+    .some((step) => step.name === PUBLISH_STEP_NAME && step.conclusion === 'success')
+}
+
+async function findCompletedPublishRun(runs) {
+  const ordered = [...runs].sort((left, right) => right.databaseId - left.databaseId)
+  for (const entry of ordered) {
+    if (await isCompletedPublishRun(entry)) return entry
+  }
+  return null
 }
 
 async function dispatchedRunId(commit, before) {
-  for (let attempt = 0; attempt < 24; attempt += 1) {
-    const id = (await workflowRunIds(commit)).find((candidate) => !before.includes(candidate))
-    if (id) return id
-    await pause(5_000)
+  for (let attempt = 0; attempt < DISPATCH_POLL_ATTEMPTS; attempt += 1) {
+    const runs = await workflowRuns(commit)
+    const match = runs.find((candidate) => !before.includes(candidate.databaseId))
+    if (match) return match.databaseId
+    if (attempt + 1 < DISPATCH_POLL_ATTEMPTS) await pause(DISPATCH_POLL_MS)
   }
-  return fail(`GitHub listed no new ${WORKFLOW} run on ${STABLE} at ${commit} within two minutes of the dispatch.`)
+  return fail(`GitHub listed no new ${WORKFLOW} run on ${STABLE} at ${commit} within ${DISPATCH_WAIT_MINUTES} minutes of the dispatch.`)
 }
 
-function failedStep(view) {
+function failedStepName(view) {
   const step = (view.jobs ?? []).flatMap((job) => job.steps ?? []).find((candidate) => candidate.conclusion === 'failure')
-  return step ? ` at the step "${step.name}"` : ''
+  return step ? step.name : null
 }
 
-async function waitForRun(id, mode, minutes) {
+async function waitForRun(id, mode, minutes, maxPolls) {
   log(`waiting for the ${mode} run ${runUrl(id)}`)
-  for (let waited = 0; waited <= minutes * 60_000; waited += RUN_POLL_MS) {
-    const view = JSON.parse(await output('gh', ['run', 'view', String(id), '--repo', GITHUB_REPOSITORY, '--json', 'status,conclusion,jobs']))
-    if (view.status === 'completed' && view.conclusion === 'success') return { id, ok: true, summary: `the ${mode} run ${runUrl(id)} passed` }
-    if (view.status === 'completed') return { id, ok: false, summary: `the ${mode} run ${runUrl(id)} ended ${view.conclusion}${failedStep(view)}` }
-    await pause(RUN_POLL_MS)
+  for (let poll = 0; poll < maxPolls; poll += 1) {
+    const view = await viewWorkflowRun(id)
+    if (view.status === 'completed' && view.conclusion === 'success') {
+      return { status: 'passed', id, conclusion: view.conclusion, failedStep: null, summary: `the ${mode} run ${runUrl(id)} passed` }
+    }
+    if (view.status === 'completed') {
+      const step = failedStepName(view)
+      const conclusion = view.conclusion ?? 'unknown'
+      return {
+        status: 'failed',
+        id,
+        conclusion,
+        failedStep: step,
+        summary: `the ${mode} run ${runUrl(id)} ended ${conclusion}${step ? ` at the step "${step}"` : ''}`,
+      }
+    }
+    if (poll + 1 < maxPolls) await pause(RUN_POLL_MS)
   }
   return fail(`The ${mode} run ${runUrl(id)} did not finish within ${minutes} minutes.`)
 }
 
-async function runWorkflow(mode, commit, version, minutes) {
-  if (!(await environmentExists())) return { ok: false, summary: `the GitHub environment ${ENVIRONMENT} does not exist, so nothing was dispatched` }
-  const before = await workflowRunIds(commit)
-  await run('gh', ['workflow', 'run', WORKFLOW, '--repo', GITHUB_REPOSITORY, '--ref', STABLE, '-f', `mode=${mode}`, '-f', `expect_sha=${commit}`, '-f', `expect_version=${version}`])
-  return await waitForRun(await dispatchedRunId(commit, before), mode, minutes)
-}
-
-async function preflightRun(commit, version) {
-  try {
-    return await runWorkflow('preflight', commit, version, 20)
-  } catch (error) {
-    return { ok: false, summary: `the preflight did not finish: ${error.message}` }
+async function runWorkflow(mode, commit, version, minutes, maxPolls) {
+  if (!(await environmentExists())) {
+    return {
+      status: 'missing-environment',
+      id: null,
+      conclusion: null,
+      failedStep: null,
+      summary: `the GitHub environment ${ENVIRONMENT} does not exist, so nothing was dispatched`,
+    }
   }
+  const existingRuns = await workflowRuns(commit)
+  assertNoActiveWorkflowRun(existingRuns, commit)
+  if (mode === 'publish') {
+    const completed = await findCompletedPublishRun(existingRuns)
+    if (completed) {
+      log(`found completed publish run ${runUrl(completed.databaseId)} for ${commit}; skipping second publish dispatch`)
+      return { status: 'passed', id: completed.databaseId, conclusion: 'success', failedStep: null, summary: `the publish run ${runUrl(completed.databaseId)} already passed` }
+    }
+  }
+  const before = existingRuns.map((entry) => entry.databaseId)
+  await run('gh', ['workflow', 'run', WORKFLOW, '--repo', GITHUB_REPOSITORY, '--ref', STABLE, '-f', `mode=${mode}`, '-f', `expect_sha=${commit}`, '-f', `expect_version=${version}`])
+  const id = await dispatchedRunId(commit, before)
+  return await waitForRun(id, mode, minutes, maxPolls)
 }
 
 async function downloadArtifact(id, version, artifactDir) {
   const directory = join(artifactDir, 'workflow')
-  await rm(directory, { recursive: true, force: true })
-  await run('gh', ['run', 'download', String(id), '--repo', GITHUB_REPOSITORY, '--name', ARTIFACT, '--dir', directory])
-  const tarball = join(directory, `${PACKAGE}-${version}.tgz`)
-  if (!existsSync(tarball)) fail(`The ${ARTIFACT} artifact of ${runUrl(id)} holds no ${PACKAGE}-${version}.tgz.`)
-  return tarball
+  return await retryRead(`GitHub artifact download for run ${id}`, async () => {
+    await rm(directory, { recursive: true, force: true })
+    await run('gh', ['run', 'download', String(id), '--repo', GITHUB_REPOSITORY, '--name', ARTIFACT, '--dir', directory])
+    const tarball = join(directory, `${PACKAGE}-${version}.tgz`)
+    if (!existsSync(tarball)) fail(`The ${ARTIFACT} artifact of ${runUrl(id)} holds no ${PACKAGE}-${version}.tgz.`)
+    return tarball
+  })
+}
+
+async function priorWorkflowTarball(version, commit, artifactDir) {
+  const localWorkflowTarball = join(artifactDir, 'workflow', `${PACKAGE}-${version}.tgz`)
+  if (existsSync(localWorkflowTarball)) {
+    await recordedCommit(artifactDir, commit)
+    log(`found downloaded workflow artifact ${localWorkflowTarball}; skipping publish and waiting for the registry`)
+    return localWorkflowTarball
+  }
+  const runs = await workflowRuns(commit)
+  assertNoActiveWorkflowRun(runs, commit)
+  const completedPublish = await findCompletedPublishRun(runs)
+  if (!completedPublish) return null
+  log(`found completed publish run ${runUrl(completedPublish.databaseId)} for ${commit}; skipping publish and waiting for the registry`)
+  return await downloadArtifact(completedPublish.databaseId, version, artifactDir)
+}
+
+async function assertSafeToTokenPublish(commit) {
+  const runs = await workflowRuns(commit)
+  assertNoActiveWorkflowRun(runs, commit)
+  const completedPublish = await findCompletedPublishRun(runs)
+  if (completedPublish) {
+    fail(`A completed publish run ${runUrl(completedPublish.databaseId)} already exists for ${commit}; refusing to publish again with the npm token.`)
+  }
 }
 
 async function publishThroughWorkflow(version, commit, artifactDir, tested) {
-  const preflight = await preflightRun(commit, version)
+  const preflight = await runWorkflow('preflight', commit, version, PREFLIGHT_WAIT_MINUTES, PREFLIGHT_RUN_POLLS)
   const shown = await publishedIntegrity(version)
   if (shown) fail(`npm already shows ${PACKAGE}@${version} (${shown}), so it is not uploaded again.`)
-  if (!preflight.ok) {
+  if (preflight.status === 'missing-environment') {
+    await assertSafeToTokenPublish(commit)
     log(`publish path: npm token, because ${preflight.summary}`)
     await publishTarball(tested, false)
     return tested
   }
+  if (preflight.status === 'failed') {
+    if (preflight.conclusion === 'failure' && preflight.failedStep === OIDC_STEP_NAME) {
+      await assertSafeToTokenPublish(commit)
+      log(`publish path: npm token, because ${preflight.summary}`)
+      await publishTarball(tested, false)
+      return tested
+    }
+    fail(`The release stopped without falling back to the npm token: ${preflight.summary}.`)
+  }
   log(`publish path: Release workflow, because ${preflight.summary}`)
-  const published = await runWorkflow('publish', commit, version, 90)
-  if (!published.ok) fail(`The release stopped: ${published.summary}.`)
+  const published = await runWorkflow('publish', commit, version, PUBLISH_WAIT_MINUTES, PUBLISH_RUN_POLLS)
+  if (published.status !== 'passed') fail(`The release stopped: ${published.summary}.`)
   return await downloadArtifact(published.id, version, artifactDir)
 }
 
@@ -299,28 +500,31 @@ async function publishFromStable(version, commit, artifactDir, tested) {
     return fail([
       error instanceof Error ? error.message : String(error),
       `origin/${STABLE} is at ${commit}, and after ${STABLE} is pushed a release only goes forward.`,
-      `If a run reached its publish step, wait until npm shows ${PACKAGE}@${version} or 30 minutes pass.`,
-      `Then rerun npm run release -- ${version} --push: it finishes a version npm shows and otherwise dispatches the same commit again without the gates.`,
+      `If a run failed before its publish step, rerun npm run release -- ${version} --push to resume without the gates.`,
+      `If a run reached its publish step, wait up to ${REGISTRY_WAIT_MINUTES} minutes for npm to show ${PACKAGE}@${version}; once it does, rerun npm run release -- ${version} --push to finish.`,
+      `If npm still does not show ${PACKAGE}@${version} after ${REGISTRY_WAIT_MINUTES} minutes, do not upload again and do not dispatch again: the version is held or staged; stop and mail the mayor.`,
     ].join(' '))
   }
 }
 
 async function publishFromBox(reason, commit, tested) {
+  await assertSafeToTokenPublish(commit)
   log(`publish path: npm token, because ${reason}`)
   await fastForwardStable(commit)
   await publishTarball(tested, false)
   return tested
 }
 
-async function waitForRegistry(version, expected) {
+async function waitForRegistry(version, expected, push) {
   log('waiting for the registry; npm can take several minutes to process a publish')
-  for (let attempt = 0; attempt < 180; attempt += 1) {
+  for (let attempt = 0; attempt < REGISTRY_POLL_ATTEMPTS; attempt += 1) {
     const integrity = await publishedIntegrity(version)
     if (integrity === expected) return
     if (integrity) fail(`The registry has ${PACKAGE}@${version} with integrity ${integrity}, not the tested ${expected}.`)
-    await pause(5_000)
+    if (attempt + 1 < REGISTRY_POLL_ATTEMPTS) await pause(REGISTRY_POLL_MS)
   }
-  fail(`${PACKAGE}@${version} did not appear on the registry within 15 minutes. Rerun npm run release -- ${version} to finish once it does.`)
+  const rerun = push ? `npm run release -- ${version} --push` : `npm run release -- ${version}`
+  fail(`${PACKAGE}@${version} did not appear on the registry within ${REGISTRY_WAIT_MINUTES} minutes. Do not upload again and do not dispatch again; the version is likely held or staged on npm. Stop and mail the mayor. Once npm shows ${PACKAGE}@${version}, finish with: ${rerun}`)
 }
 
 async function installFromRegistry(version) {
@@ -378,12 +582,14 @@ async function recordedCommit(artifactDir, head) {
 }
 
 async function artifactRunIds(commit) {
-  const listed = await outputOrNull('gh', ['api', `repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${ARTIFACT}&per_page=100`])
-  const artifacts = listed ? JSON.parse(listed).artifacts ?? [] : []
-  return artifacts
-    .filter((artifact) => !artifact.expired && artifact.workflow_run?.head_sha === commit)
-    .map((artifact) => artifact.workflow_run.id)
-    .sort((left, right) => right - left)
+  return await retryRead(`GitHub ${ARTIFACT} artifact list`, async () => {
+    const listed = await output('gh', ['api', `repos/${GITHUB_REPOSITORY}/actions/artifacts?name=${ARTIFACT}&per_page=100`])
+    const artifacts = listed ? JSON.parse(listed).artifacts ?? [] : []
+    return artifacts
+      .filter((artifact) => !artifact.expired && artifact.workflow_run?.head_sha === commit)
+      .map((artifact) => artifact.workflow_run.id)
+      .sort((left, right) => right - left)
+  })
 }
 
 async function publishedTarball(version, artifactDir, published) {
@@ -453,6 +659,17 @@ async function release(options) {
     await dryRunRelease(options.version, commit, artifactDir)
     return
   }
+  const existingTarball = await priorWorkflowTarball(options.version, commit, artifactDir)
+  if (existingTarball) {
+    const releaseCommit = await recordedCommit(artifactDir, commit)
+    await waitForRegistry(options.version, await tarballIntegrity(existingTarball), options.push)
+    await installFromRegistry(options.version)
+    await fastForwardStable(releaseCommit)
+    await tagRelease(options.version, releaseCommit)
+    if (options.push) await pushRelease(options.version, existingTarball)
+    printNextSteps(options.version, options.push)
+    return
+  }
   const route = await publishRoute(options.push)
   await checkNpmCredential(route)
   const resumable = await gatedCommitOnStable(artifactDir, options.version, commit, remoteStable)
@@ -460,7 +677,7 @@ async function release(options) {
   const tarball = route.workflow
     ? await publishFromStable(options.version, commit, artifactDir, tested)
     : await publishFromBox(route.reason, commit, tested)
-  await waitForRegistry(options.version, await tarballIntegrity(tarball))
+  await waitForRegistry(options.version, await tarballIntegrity(tarball), options.push)
   await installFromRegistry(options.version)
   await tagRelease(options.version, commit)
   if (options.push) await pushRelease(options.version, tarball)

@@ -168,7 +168,7 @@ GitHub environment `npm-publish` exists, it then pushes `stable`, dispatches
 the Release workflow on `stable` in mode `preflight` and, when that passes, in
 mode `publish` with the release commit and version, and waits for each run.
 The workflow packs the tarball, runs the pack-and-install gate with npm 12,
-publishes that tarball, and uploads it as an artifact. The script checks the
+uploads it as an artifact, and publishes that tarball. The script checks the
 registry's `dist.integrity` against the artifact's sha512, installs the
 release back from npm, tags `v<version>`, pushes the tag and `main`, and
 creates the GitHub release with the artifact attached. The workflow's own
@@ -190,11 +190,14 @@ the release depends on the workflow.
 On the workflow path `stable` is pushed before the publish, so from that push
 on a release only goes forward. A rerun of the same command finishes a
 version npm already shows (from the tested tarball or the workflow artifact,
-downloaded again if the clone lost it) and otherwise resumes without the
-gates and dispatches the same commit again. It never uploads a version npm
-already shows, never bumps the version, and never resets `stable`. The
-Release check workflow reruns the gates and the npm 12 smoke for every pushed
-`v*` tag.
+downloaded again if the clone lost it), waits up to 30 minutes without
+re-publishing when a workflow artifact or completed publish run already exists,
+and otherwise resumes without the gates and dispatches the same commit again.
+It never uploads a version npm already shows, never dispatches while another
+run for the same commit is active, never bumps the version, and never resets
+`stable`. If a published version does not appear on npm within 30 minutes, it
+is likely held or staged on npm: do not upload or dispatch again. The Release
+check workflow reruns the gates and the npm 12 smoke for every pushed `v*` tag.
 
 A release published through the workflow carries an npm provenance
 attestation, which npm creates for every trusted publish; a release published

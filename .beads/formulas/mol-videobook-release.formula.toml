@@ -225,12 +225,18 @@ session: `/gc/.videobook-npm-release` survives both. Ask npm with
     workflow, which keeps running on GitHub without the session. Find its
     runs with
     `gh run list --repo justintanner/videobook --workflow release.yml --branch stable --limit 5`
-    and wait for one that is still running (`gh run watch <run id>`). Then
-    ask npm again; if the run reached its publish step, give npm up to 30
-    minutes to show the version. When npm shows it, follow the next case.
-    When it does not, run the credential check (step 5 below), then skip to
-    sub-step 4 and rerun its command in that clone: the script resumes
-    without the gates and dispatches the same commit again.
+    and wait for one that is still running (`gh run watch <run id>`). Read the
+    run's steps:
+      - If the run failed before its publish step (including the artifact
+        upload), run the credential check (step 5 below), then skip to sub-step
+        4 and rerun its command in that clone: the script resumes without the
+        gates and dispatches the same commit again.
+      - If the run reached its publish step, give npm up to 30 minutes to show
+        the version. When npm shows it, follow the next case. If npm still does
+        not show `videobook@{{version}}` after 30 minutes, do not upload again
+        and do not dispatch again: the version is held or staged (check npm
+        Staged Packages / automated scan); STOP and mail the mayor with the run
+        URL and keep the clone.
   - It prints {{version}}: the publish happened, and the block above keeps
     the clone. Run the credential check (step 5 below), then skip to
     sub-step 4 and rerun its command with both test overrides in that clone:
@@ -364,9 +370,9 @@ the GitHub environment `npm-publish` exists and:
   - When it exists: fast-forwards and pushes `stable` to the release commit,
     dispatches the Release workflow on `stable` in mode `preflight` and waits
     for it, then dispatches mode `publish` with the release commit and
-    version and waits for that run. The runner packs, tests and publishes the
-    tarball and uploads it as the `videobook-npm-package` artifact. The
-    script downloads the artifact into
+    version and waits for that run. The runner packs and tests the tarball,
+    uploads it as the `videobook-npm-package` artifact, and then publishes it.
+    The script downloads the artifact into
     `.artifacts/release-{{version}}/workflow/`, waits until the registry's
     `dist.integrity` equals that artifact's sha512, installs the release back
     from npm, tags `v{{version}}`, pushes the tag and `main`, and creates the
@@ -426,15 +432,22 @@ On a non-zero exit:
     bead, and STOP.
   - The publish run failed (`release: The release stopped: the publish run
     <url> ended ...`; `stable` is pushed): read the failed step in that run.
-    If the run reached its publish step, wait until npm shows the version or
-    30 minutes pass. Then rerun the same command once: it finishes a version
-    npm shows and otherwise resumes without the gates and dispatches the
-    same commit again. If the rerun fails too, STOP and mail the mayor with
-    both run URLs; keep the clone.
+    If it failed before its publish step (including the artifact upload), rerun
+    the same command once: it resumes without the gates and dispatches the same
+    commit again. If the rerun fails too, STOP and mail the mayor with both run
+    URLs; keep the clone. If the run reached its publish step, wait up to 30
+    minutes for npm to show the version; once npm shows it, rerun the same
+    command to finish. If npm still does not show `videobook@{{version}}` after
+    30 minutes, do not upload again and do not dispatch again: the version is
+    held or staged; STOP and mail the mayor with the run URL and keep the
+    clone.
   - `git push origin main` failed after publishing (main moved): merge the
     new `main` and rerun, as described next.
-  - The registry wait timed out: rerun the same command once npm shows the
-    version.
+  - The registry wait timed out after 30 minutes: do not upload again and do
+    not dispatch again; the version is held or staged. STOP and mail the mayor
+    with the run URL and keep the clone. Once npm shows the version (for
+    example after operator approval under Staged Packages), rerun the exact
+    command with `--push` to finish.
   - The registry shows an integrity other than the tested tarball's or the
     artifact's: STOP and mail the mayor with the log line. Do not publish
     again.

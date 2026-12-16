@@ -13,6 +13,7 @@ const NOTES = '- Cleaned up after the GitHub release\n'
 const RUN_URL = 'https://github.com/justintanner/videobook/actions/runs/'
 const BOX_TARBALL = `box tarball ${VERSION}\n`
 const RUNNER_TARBALL = `runner tarball ${VERSION}\n`
+const EXPECTED_GATES = ['lint', 'check:dead-code', 'typecheck:test', 'test', 'test:pack-install']
 let suiteRoot: string
 
 const FAKE_PRELUDE = String.raw`
@@ -22,7 +23,23 @@ const { execFileSync } = require('node:child_process')
 const { join } = require('node:path')
 const state = process.env.FAKE_STATE
 const args = process.argv.slice(2)
-const flag = (name) => args[args.indexOf(name) + 1]
+const flag = (name) => {
+  const index = args.indexOf(name)
+  return index >= 0 ? args[index + 1] : undefined
+}
+const nextCount = (name) => {
+  const file = join(state, 'count-' + name)
+  const count = existsSync(file) ? Number(readFileSync(file, 'utf8')) + 1 : 1
+  writeFileSync(file, String(count))
+  return count
+}
+const shouldFailSpec = (counterName, spec) => {
+  if (!spec) return null
+  const [kind, rawLimit] = spec.split(':')
+  const limit = Number(rawLimit || '0')
+  const count = nextCount(counterName)
+  return count <= limit ? kind : null
+}
 const integrity = (path) => 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64')
 const originStable = () => {
   try {
@@ -32,8 +49,8 @@ const originStable = () => {
   }
 }
 const record = (tool) => appendFileSync(join(state, 'calls.jsonl'), JSON.stringify({ tool, args, stable: originStable() }) + '\n')
-const refuse = (tool) => {
-  process.stderr.write('unexpected ' + tool + ' ' + args.join(' ') + '\n')
+const refuse = (tool, detail) => {
+  process.stderr.write('unexpected ' + tool + ' ' + args.join(' ') + (detail ? ' (' + detail + ')' : '') + '\n')
   process.exit(1)
 }
 `
@@ -42,21 +59,44 @@ const FAKE_NPM = String.raw`
 record('npm')
 const registry = join(state, 'registry')
 if (args[0] === 'view') {
+  const failKind = shouldFailSpec('npm-view-fail', process.env.FAKE_NPM_VIEW_FAILURES)
+  if (failKind === '503') {
+    process.stderr.write('npm error code E503\nnpm error 503 Service Unavailable\n')
+    process.exit(1)
+  }
+  if (failKind === 'bare') {
+    process.exit(1)
+  }
   if (!existsSync(registry)) {
+    process.stderr.write('npm error code E404\n')
+    process.exit(1)
+  }
+  const delayPolls = Number(process.env.FAKE_NPM_REGISTRY_E404_POLLS || '0')
+  if (delayPolls > 0 && nextCount('npm-registry-e404') <= delayPolls) {
     process.stderr.write('npm error code E404\n')
     process.exit(1)
   }
   process.stdout.write(readFileSync(registry, 'utf8') + '\n')
 } else if (args[0] === 'run' && args[1] === 'test:pack-install') {
+  if (process.env.FAKE_NPM_FAIL_GATE === 'test:pack-install') {
+    process.stderr.write('gate test:pack-install failed\n')
+    process.exit(1)
+  }
   const version = JSON.parse(readFileSync('server/package.json', 'utf8')).version
   mkdirSync(flag('--artifact-dir'), { recursive: true })
   writeFileSync(join(flag('--artifact-dir'), 'videobook-' + version + '.tgz'), 'box tarball ' + version + '\n')
 } else if (args[0] === 'run') {
+  if (process.env.FAKE_NPM_FAIL_GATE === args[1]) {
+    process.stderr.write('gate ' + args[1] + ' failed\n')
+    process.exit(1)
+  }
   if (args[1] === 'test' && process.env.FAKE_NPM_PUBLISHED_ELSEWHERE) writeFileSync(registry, process.env.FAKE_NPM_PUBLISHED_ELSEWHERE)
 } else if (args[0] === 'whoami') {
   process.stdout.write('release-bot\n')
 } else if (args[0] === 'publish') {
-  if (!args.includes('--dry-run')) writeFileSync(registry, integrity(args[1]))
+  if (!args.includes('--dry-run') && process.env.FAKE_NPM_PUBLISH_SKIP_REGISTRY !== '1') {
+    writeFileSync(registry, integrity(args[1]))
+  }
 } else if (args[0] === 'install') {
   if (process.env.FAKE_NPM_INSTALL === 'fail') process.exit(1)
   const version = args[2].split('@')[1]
@@ -73,9 +113,17 @@ const runsFile = join(state, 'runs.json')
 const runs = existsSync(runsFile) ? JSON.parse(readFileSync(runsFile, 'utf8')) : []
 const field = (name) => args.find((arg, index) => args[index - 1] === '-f' && arg.startsWith(name + '='))?.slice(name.length + 1)
 const artifactDir = (id) => join(state, 'artifacts', String(id))
-const failedStep = { preflight: 'Verify registry package and OIDC token exchange', publish: 'Pack, install globally, and smoke-test the CLI under npm 12' }
+const defaultFailedStep = { preflight: 'Verify registry package and OIDC token exchange', publish: 'Pack, install globally, and smoke-test the CLI under npm 12' }
+
 if (args[0] === 'api' && args[1].endsWith('/environments/npm-publish')) {
-  if (process.env.FAKE_GH_ENVIRONMENT !== 'present') {
+  const envCall = nextCount('gh-env')
+  const failKind = shouldFailSpec('gh-env-fail', process.env.FAKE_GH_ENV_FAILURES)
+  if (failKind) {
+    process.stderr.write('gh: Bad Gateway (HTTP ' + failKind + ')\n')
+    process.exit(1)
+  }
+  const missingOnCall = Number(process.env.FAKE_GH_ENV_MISSING_ON_CALL || '0')
+  if (process.env.FAKE_GH_ENVIRONMENT !== 'present' || (missingOnCall > 0 && envCall >= missingOnCall)) {
     process.stderr.write('gh: Not Found (HTTP 404)\n')
     process.exit(1)
   }
@@ -87,22 +135,113 @@ if (args[0] === 'api' && args[1].endsWith('/environments/npm-publish')) {
   process.stdout.write(JSON.stringify({ total_count: artifacts.length, artifacts }))
 } else if (args[0] === 'workflow' && args[1] === 'run') {
   const mode = field('mode')
-  const run = { id: 9001 + runs.length, mode, sha: field('expect_sha'), version: field('expect_version'), conclusion: process.env['FAKE_GH_' + mode.toUpperCase()] || 'success' }
+  const dispatchFail = process.env.FAKE_GH_DISPATCH_FAIL
+  if (dispatchFail === 'all' || dispatchFail === mode) {
+    process.stderr.write('gh: HTTP 502 Bad Gateway\n')
+    process.exit(1)
+  }
+  const upper = mode.toUpperCase()
+  const statesRaw = process.env['FAKE_GH_' + upper + '_STATES'] || ''
+  const pendingStates = statesRaw ? statesRaw.split(',').filter(Boolean) : []
+  const neverCompletes = process.env['FAKE_GH_' + upper + '_NEVER_COMPLETES'] === '1'
+  const delayListPolls = Number(process.env['FAKE_GH_' + upper + '_LIST_DELAY_POLLS'] || process.env.FAKE_GH_DISPATCH_DELAY_POLLS || '0')
+  const conclusion = process.env['FAKE_GH_' + upper] || 'success'
+  const customStep = process.env['FAKE_GH_' + upper + '_FAILED_STEP']
+  const run = {
+    id: 9001 + runs.length,
+    mode,
+    displayTitle: 'Release (' + mode + ')',
+    sha: field('expect_sha'),
+    version: field('expect_version'),
+    conclusion,
+    failedStep: customStep !== undefined ? customStep : defaultFailedStep[mode],
+    pendingStates,
+    neverCompletes,
+    listDelaysRemaining: delayListPolls,
+    status: neverCompletes ? 'in_progress' : pendingStates.length > 0 ? pendingStates[0] : 'completed',
+  }
   writeFileSync(runsFile, JSON.stringify([...runs, run]))
-  if (mode === 'publish' && run.conclusion === 'success') {
+  if (mode === 'publish' && run.conclusion === 'success' && !neverCompletes) {
     mkdirSync(artifactDir(run.id), { recursive: true })
     const tarball = join(artifactDir(run.id), 'videobook-' + run.version + '.tgz')
     writeFileSync(tarball, 'runner tarball ' + run.version + '\n')
-    writeFileSync(join(state, 'registry'), process.env.FAKE_GH_REGISTRY || integrity(tarball))
+    if (process.env.FAKE_GH_SKIP_REGISTRY !== '1') {
+      writeFileSync(join(state, 'registry'), process.env.FAKE_GH_REGISTRY || integrity(tarball))
+    }
   }
   process.stdout.write('https://github.com/justintanner/videobook/actions/runs/' + run.id + '\n')
 } else if (args[0] === 'run' && args[1] === 'list') {
-  process.stdout.write(JSON.stringify(runs.filter((run) => run.sha === flag('--commit')).map((run) => ({ databaseId: run.id }))))
+  if (
+    flag('--repo') !== 'justintanner/videobook'
+    || flag('--workflow') !== 'release.yml'
+    || flag('--branch') !== 'stable'
+    || flag('--event') !== 'workflow_dispatch'
+    || !flag('--commit')
+    || !flag('--json')
+  ) {
+    refuse('gh', 'missing required run list flags')
+  }
+  const failKind = shouldFailSpec('gh-run-list-fail', process.env.FAKE_GH_RUN_LIST_FAILURES)
+  if (failKind) {
+    process.stderr.write('gh: HTTP ' + failKind + ' Server Error\n')
+    process.exit(1)
+  }
+  let changed = false
+  const visible = []
+  for (const run of runs) {
+    if (run.sha !== flag('--commit')) continue
+    if (run.listDelaysRemaining && run.listDelaysRemaining > 0) {
+      run.listDelaysRemaining -= 1
+      changed = true
+      continue
+    }
+    visible.push({
+      databaseId: run.id,
+      status: run.status || 'completed',
+      conclusion: (run.status || 'completed') === 'completed' ? run.conclusion : null,
+      displayTitle: run.displayTitle || ('Release (' + run.mode + ')'),
+    })
+  }
+  if (changed) writeFileSync(runsFile, JSON.stringify(runs))
+  process.stdout.write(JSON.stringify(visible))
 } else if (args[0] === 'run' && args[1] === 'view') {
+  if (flag('--repo') !== 'justintanner/videobook' || !flag('--json')) {
+    refuse('gh', 'missing required run view flags')
+  }
+  const failKind = shouldFailSpec('gh-run-view-fail', process.env.FAKE_GH_RUN_VIEW_FAILURES)
+  if (failKind) {
+    process.stderr.write('gh: HTTP ' + failKind + ' Bad Gateway\n')
+    process.exit(1)
+  }
   const run = runs.find((candidate) => String(candidate.id) === args[2])
-  const steps = run.conclusion === 'success' ? [] : [{ name: failedStep[run.mode], conclusion: 'failure' }]
-  process.stdout.write(JSON.stringify({ status: 'completed', conclusion: run.conclusion, jobs: [{ steps }] }))
+  if (!run) {
+    process.stderr.write('gh: run not found\n')
+    process.exit(1)
+  }
+  if (run.neverCompletes) {
+    process.stdout.write(JSON.stringify({ status: 'in_progress', conclusion: null, displayTitle: run.displayTitle, jobs: [] }))
+  } else if (Array.isArray(run.pendingStates) && run.pendingStates.length > 0) {
+    const current = run.pendingStates.shift()
+    run.status = run.pendingStates.length > 0 ? run.pendingStates[0] : 'completed'
+    writeFileSync(runsFile, JSON.stringify(runs))
+    process.stdout.write(JSON.stringify({ status: current, conclusion: null, displayTitle: run.displayTitle, jobs: [] }))
+  } else {
+    run.status = 'completed'
+    writeFileSync(runsFile, JSON.stringify(runs))
+    const steps = run.conclusion === 'success'
+      ? (run.mode === 'publish' ? [{ name: 'Publish package tarball via npm trusted publishing', conclusion: 'success' }] : [])
+      : (run.failedStep ? [{ name: run.failedStep, conclusion: 'failure' }] : [])
+    process.stdout.write(JSON.stringify({ status: 'completed', conclusion: run.conclusion, displayTitle: run.displayTitle, jobs: [{ steps }] }))
+  }
 } else if (args[0] === 'run' && args[1] === 'download') {
+  if (flag('--repo') !== 'justintanner/videobook' || flag('--name') !== 'videobook-npm-package' || !flag('--dir')) {
+    refuse('gh', 'missing required run download flags')
+  }
+  const failKind = shouldFailSpec('gh-download-fail', process.env.FAKE_GH_DOWNLOAD_FAILURES)
+  if (failKind) {
+    process.stderr.write('gh: HTTP ' + failKind + ' Artifact download error\n')
+    process.exit(1)
+  }
   if (!existsSync(artifactDir(args[2]))) process.exit(1)
   mkdirSync(flag('--dir'), { recursive: true })
   for (const name of readdirSync(artifactDir(args[2]))) copyFileSync(join(artifactDir(args[2]), name), join(flag('--dir'), name))
@@ -200,7 +339,11 @@ async function recordedCalls(root: string): Promise<Call[]> {
   return text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Call)
 }
 
-async function runRelease({ root, repo }: ReleaseFixture, overrides: NodeJS.ProcessEnv = {}): Promise<ReleaseRun> {
+async function runRelease(
+  { root, repo }: ReleaseFixture,
+  overrides: NodeJS.ProcessEnv = {},
+  cliArgs: string[] = [VERSION, '--push'],
+): Promise<ReleaseRun> {
   const env = {
     ...gitFreeEnv(),
     PATH: [join(root, 'bin'), process.env.PATH ?? ''].join(delimiter),
@@ -209,10 +352,14 @@ async function runRelease({ root, repo }: ReleaseFixture, overrides: NodeJS.Proc
     FAKE_ORIGIN: join(root, 'origin.git'),
     FAKE_GH_NOTES: join(root, 'notes.md'),
     FAKE_GH_STATUS: '0',
+    VIDEOBOOK_RELEASE_DISPATCH_POLL_MS: '1',
+    VIDEOBOOK_RELEASE_RUN_POLL_MS: '1',
+    VIDEOBOOK_RELEASE_REGISTRY_POLL_MS: '1',
+    VIDEOBOOK_RELEASE_RETRY_BASE_MS: '1',
     ...overrides,
   }
   const before = (await recordedCalls(root)).length
-  const result = await execFileAsync(process.execPath, ['scripts/release.mjs', VERSION, '--push'], { cwd: repo, env, timeout: testBudget(20_000) })
+  const result = await execFileAsync(process.execPath, ['scripts/release.mjs', ...cliArgs], { cwd: repo, env, timeout: testBudget(20_000) })
     .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }))
     .catch((error: { code: number; stdout: string; stderr: string }) => ({ code: error.code, stdout: error.stdout, stderr: error.stderr }))
   const leftovers = (await readdir(join(root, 'tmp'))).filter((name) => name.startsWith('videobook-release-'))
@@ -238,8 +385,8 @@ function dispatches(calls: Call[]): Call[] {
   return calls.filter((call) => call.tool === 'gh' && call.args[0] === 'workflow' && call.args[1] === 'run')
 }
 
-function workflowCalls(calls: Call[]): Call[] {
-  return calls.filter((call) => call.tool === 'gh' && (call.args[0] === 'workflow' || call.args[0] === 'run'))
+function ghCalls(calls: Call[], command: string, subcommand: string): Call[] {
+  return calls.filter((call) => call.tool === 'gh' && call.args[0] === command && call.args[1] === subcommand)
 }
 
 function npmCalls(calls: Call[], command: string): Call[] {
@@ -287,7 +434,7 @@ describe('release --push', () => {
     const fixture = await publishedRepository()
     await git(fixture.repo, 'tag', '-d', `v${VERSION}`)
     await git(fixture.repo, 'branch', 'stable', 'HEAD')
-    await executable(join(fixture.root, 'bin', 'npm'), '#!/bin/sh\nexit 1\n')
+    await rm(join(fixture.root, 'state', 'registry'))
     const run = await runRelease(fixture)
     expect(run.code).toBe(1)
     expect(run.stderr).toContain('Sign in to the 1Password CLI')
@@ -315,13 +462,18 @@ describe('release --push', () => {
 })
 
 describe('release --push publish paths', () => {
-  it('pushes stable before dispatching the preflight and the publish run, then releases the workflow artifact', async () => {
+  it('runs every box gate before moving stable, then dispatches preflight and publish and releases the workflow artifact', async () => {
     const release = await fixture('first-release')
     const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
     const previous = (await remoteRefs(release)).stable
     const run = await runRelease(release, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok' })
     expect(run).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
     expect(run.stdout).toContain(`publish path: Release workflow, because the preflight run ${RUN_URL}9001 passed`)
+
+    const gateCalls = npmCalls(run.calls, 'run')
+    expect(gateCalls.map((call) => call.args[1])).toEqual(EXPECTED_GATES)
+    expect(gateCalls.map((call) => call.stable)).toEqual(EXPECTED_GATES.map(() => previous))
+
     const sent = dispatches(run.calls)
     expect(sent.map((call) => field(call, 'mode'))).toEqual(['preflight', 'publish'])
     for (const call of sent) {
@@ -331,12 +483,29 @@ describe('release --push publish paths', () => {
       expect(call.stable).toBe(commit)
       expect(run.calls.slice(0, run.calls.indexOf(call)).some(isEnvironmentCheck)).toBe(true)
     }
+    expect(ghCalls(run.calls, 'run', 'list').length).toBeGreaterThan(0)
+    expect(ghCalls(run.calls, 'run', 'view').length).toBeGreaterThanOrEqual(2)
+    expect(ghCalls(run.calls, 'run', 'download').map((call) => [call.args[2], argAfter(call, '--name')])).toEqual([
+      ['9002', 'videobook-npm-package'],
+    ])
     expect(previous).not.toBe(commit)
     expect(npmCalls(run.calls, 'publish')).toEqual([])
     const asset = releaseAsset(run.calls)
     expect(asset).toBe(join(release.repo, '.artifacts', `release-${VERSION}`, 'workflow', `videobook-${VERSION}.tgz`))
     expect(await readFile(asset ?? '', 'utf8')).toBe(RUNNER_TARBALL)
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+
+  it('leaves origin/stable unpushed and dispatches nothing when a box gate fails', async () => {
+    const release = await fixture('first-release')
+    const before = await remoteRefs(release)
+    const run = await runRelease(release, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok', FAKE_NPM_FAIL_GATE: 'test' })
+    expect(run.code).toBe(1)
+    expect(run.stderr).toContain('npm run test exited with 1')
+    expect(npmCalls(run.calls, 'run').map((call) => call.args[1])).toEqual(['lint', 'check:dead-code', 'typecheck:test', 'test'])
+    expect(dispatches(run.calls)).toEqual([])
+    expect(npmCalls(run.calls, 'publish')).toEqual([])
+    expect(await remoteRefs(release)).toEqual(before)
   })
 
   it('compares the registry integrity with the workflow artifact and stops before the tag when they differ', async () => {
@@ -352,7 +521,7 @@ describe('release --push publish paths', () => {
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: before.main, tag: null })
   })
 
-  it('falls back to the npm token after stable is pushed when the preflight fails', async () => {
+  it('falls back to the npm token after stable is pushed when a completed preflight fails the OIDC exchange', async () => {
     const release = await fixture('first-release')
     const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
     const run = await runRelease(release, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok', FAKE_GH_PREFLIGHT: 'failure' })
@@ -368,7 +537,7 @@ describe('release --push publish paths', () => {
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
   })
 
-  it('dispatches nothing and publishes with the token as before when the npm-publish environment is missing', async () => {
+  it('dispatches nothing and publishes with the token as before when the npm-publish environment returns HTTP 404', async () => {
     const release = await fixture('first-release')
     const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
     const previous = (await remoteRefs(release)).stable
@@ -376,7 +545,8 @@ describe('release --push publish paths', () => {
     expect(run).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
     expect(run.stdout).toContain('publish path: npm token, because the GitHub environment npm-publish does not exist, so nothing is dispatched')
     expect(run.calls.filter(isEnvironmentCheck)).toHaveLength(1)
-    expect(workflowCalls(run.calls)).toEqual([])
+    expect(dispatches(run.calls)).toEqual([])
+    expect(npmCalls(run.calls, 'run').map((call) => call.args[1])).toEqual(EXPECTED_GATES)
     expect(npmCalls(run.calls, 'publish').map((call) => call.stable)).toEqual([previous])
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
   })
@@ -388,7 +558,7 @@ describe('release --push publish paths', () => {
     expect(run.code).toBe(1)
     expect(run.stderr).toContain('Sign in to the 1Password CLI')
     expect(npmCalls(run.calls, 'run')).toEqual([])
-    expect(workflowCalls(run.calls)).toEqual([])
+    expect(dispatches(run.calls)).toEqual([])
     expect(await remoteRefs(release)).toEqual(before)
   })
 
@@ -401,6 +571,18 @@ describe('release --push publish paths', () => {
     expect(run.stdout).toContain(`publish path: Release workflow, because the preflight run ${RUN_URL}9001 passed`)
     expect(npmCalls(run.calls, 'publish')).toEqual([])
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+
+  it('fails cleanly when preflight fails on a later release without a 1Password token', async () => {
+    const release = await fixture('later-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const before = await remoteRefs(release)
+    const run = await runRelease(release, { FAKE_GH_ENVIRONMENT: 'present', FAKE_GH_PREFLIGHT: 'failure' })
+    expect(run.code).toBe(1)
+    expect(run.stdout).toContain('the npm token fallback is unavailable')
+    expect(run.stderr).toContain('Sign in to the 1Password CLI')
+    expect(npmCalls(run.calls, 'publish')).toEqual([])
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: before.main, tag: null })
   })
 
   it('does not upload a version that npm shows by the time stable is pushed', async () => {
@@ -421,6 +603,7 @@ describe('release --push publish paths', () => {
     expect(failed.code).toBe(1)
     expect(failed.stderr).toContain(`the publish run ${RUN_URL}9002 ended failure at the step "Pack, install globally, and smoke-test the CLI under npm 12"`)
     expect(failed.stderr).toContain(`origin/stable is at ${commit}, and after stable is pushed a release only goes forward.`)
+    expect(failed.stderr).toContain('do not upload again and do not dispatch again: the version is held or staged; stop and mail the mayor.')
     expect(npmCalls(failed.calls, 'publish')).toEqual([])
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: before.main, tag: null })
 
@@ -445,8 +628,377 @@ describe('release --push publish paths', () => {
     expect(finished).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
     expect(finished.stdout).toContain(`videobook@${VERSION} is already on npm (${integrityOf(RUNNER_TARBALL)}); finishing the release`)
     expect(dispatches(finished.calls)).toEqual([])
-    expect(finished.calls.filter((call) => call.tool === 'gh' && call.args[1] === 'download').map((call) => call.args[2])).toEqual(['9002'])
+    expect(ghCalls(finished.calls, 'run', 'download').map((call) => call.args[2])).toEqual(['9002'])
     expect(await readFile(releaseAsset(finished.calls) ?? '', 'utf8')).toBe(RUNNER_TARBALL)
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+})
+
+describe('MUST-FIX 1: no spurious token fallback and no double publish', () => {
+  it('retries transient environment check errors and stops without publishing by any path when they persist', async () => {
+    const transient = await fixture('first-release')
+    const recovered = await runRelease(transient, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_ENV_FAILURES: '502:2',
+    })
+    expect(recovered).toMatchObject({ code: 0, notes: NOTES })
+    expect(recovered.calls.filter(isEnvironmentCheck).length).toBeGreaterThanOrEqual(3)
+    expect(npmCalls(recovered.calls, 'publish')).toEqual([])
+
+    const persistent = await fixture('first-release')
+    const before = await remoteRefs(persistent)
+    const stopped = await runRelease(persistent, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_ENV_FAILURES: '502:99',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '3',
+    })
+    expect(stopped.code).toBe(1)
+    expect(stopped.stderr).toContain('GitHub environment npm-publish check failed after 3 attempts')
+    expect(stopped.calls.filter(isEnvironmentCheck)).toHaveLength(3)
+    expect(dispatches(stopped.calls)).toEqual([])
+    expect(npmCalls(stopped.calls, 'publish')).toEqual([])
+    expect(await remoteRefs(persistent)).toEqual(before)
+  })
+
+  it('stops without falling back to the npm token when preflight dispatch fails, run id times out, wait times out, or gh run view errors', async () => {
+    const dispatchError = await fixture('first-release')
+    const dispatchRun = await runRelease(dispatchError, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_DISPATCH_FAIL: 'preflight',
+    })
+    expect(dispatchRun.code).toBe(1)
+    expect(dispatchRun.stderr).toContain('gh workflow run')
+    expect(npmCalls(dispatchRun.calls, 'publish')).toEqual([])
+
+    const missingRunId = await fixture('first-release')
+    const missingIdRun = await runRelease(missingRunId, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PREFLIGHT_LIST_DELAY_POLLS: '99',
+      VIDEOBOOK_RELEASE_DISPATCH_POLLS: '3',
+    })
+    expect(missingIdRun.code).toBe(1)
+    expect(missingIdRun.stderr).toContain('GitHub listed no new release.yml run')
+    expect(npmCalls(missingIdRun.calls, 'publish')).toEqual([])
+
+    const waitTimeout = await fixture('first-release')
+    const timeoutRun = await runRelease(waitTimeout, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PREFLIGHT_NEVER_COMPLETES: '1',
+      VIDEOBOOK_RELEASE_PREFLIGHT_POLLS: '3',
+    })
+    expect(timeoutRun.code).toBe(1)
+    expect(timeoutRun.stderr).toContain(`The preflight run ${RUN_URL}9001 did not finish within 20 minutes.`)
+    expect(npmCalls(timeoutRun.calls, 'publish')).toEqual([])
+
+    const viewError = await fixture('first-release')
+    const viewErrRun = await runRelease(viewError, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_RUN_VIEW_FAILURES: '502:99',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '3',
+    })
+    expect(viewErrRun.code).toBe(1)
+    expect(viewErrRun.stderr).toContain('GitHub run 9001 status check failed after 3 attempts')
+    expect(ghCalls(viewErrRun.calls, 'run', 'view')).toHaveLength(3)
+    expect(npmCalls(viewErrRun.calls, 'publish')).toEqual([])
+  })
+
+  it('stops without falling back to the npm token when preflight is cancelled or fails at a non-OIDC step', async () => {
+    const cancelled = await fixture('first-release')
+    const cancelledRun = await runRelease(cancelled, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PREFLIGHT: 'cancelled',
+    })
+    expect(cancelledRun.code).toBe(1)
+    expect(cancelledRun.stderr).toContain('stopped without falling back to the npm token')
+    expect(npmCalls(cancelledRun.calls, 'publish')).toEqual([])
+
+    const infraFailure = await fixture('first-release')
+    const infraRun = await runRelease(infraFailure, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PREFLIGHT: 'failure',
+      FAKE_GH_PREFLIGHT_FAILED_STEP: 'Check out repository',
+    })
+    expect(infraRun.code).toBe(1)
+    expect(infraRun.stderr).toContain('stopped without falling back to the npm token')
+    expect(infraRun.stderr).toContain('Check out repository')
+    expect(npmCalls(infraRun.calls, 'publish')).toEqual([])
+  })
+
+  it('enforces the second environmentExists guard before dispatch if npm-publish disappears with HTTP 404', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const run = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_ENV_MISSING_ON_CALL: '2',
+    })
+    expect(run).toMatchObject({ code: 0, notes: NOTES })
+    expect(run.calls.filter(isEnvironmentCheck)).toHaveLength(2)
+    expect(dispatches(run.calls)).toEqual([])
+    expect(run.stdout).toContain('publish path: npm token, because the GitHub environment npm-publish does not exist, so nothing was dispatched')
+    expect(npmCalls(run.calls, 'publish')).toHaveLength(1)
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+
+  it.each(['queued', 'waiting', 'in_progress'] as const)(
+    'stops without dispatching or token-publishing when a release.yml run for the commit is %s',
+    async (status) => {
+      const workflowCase = await fixture('first-release')
+      const commit = await gitOutput(workflowCase.repo, 'rev-parse', 'HEAD')
+      await writeFile(
+        join(workflowCase.root, 'state', 'runs.json'),
+        JSON.stringify([{ id: 9101, mode: 'publish', displayTitle: 'Release (publish)', sha: commit, version: VERSION, status, conclusion: null }]),
+      )
+      const wfRun = await runRelease(workflowCase, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok' })
+      expect(wfRun.code).toBe(1)
+      expect(wfRun.stderr).toContain(`A Release workflow run is already ${status} for ${commit}: ${RUN_URL}9101`)
+      expect(dispatches(wfRun.calls)).toEqual([])
+      expect(npmCalls(wfRun.calls, 'publish')).toEqual([])
+
+      const tokenCase = await fixture('first-release')
+      const tokenCommit = await gitOutput(tokenCase.repo, 'rev-parse', 'HEAD')
+      await writeFile(
+        join(tokenCase.root, 'state', 'runs.json'),
+        JSON.stringify([{ id: 9102, mode: 'publish', displayTitle: 'Release (publish)', sha: tokenCommit, version: VERSION, status, conclusion: null }]),
+      )
+      const tokenRun = await runRelease(tokenCase, { FAKE_OP: 'ok' }, [VERSION])
+      expect(tokenRun.code).toBe(1)
+      expect(tokenRun.stderr).toContain(`A Release workflow run is already ${status} for ${tokenCommit}: ${RUN_URL}9102`)
+      expect(dispatches(tokenRun.calls)).toEqual([])
+      expect(npmCalls(tokenRun.calls, 'publish')).toEqual([])
+    },
+  )
+})
+
+describe('MUST-FIX 3: slow or held versions never get a second upload', () => {
+  it('polls the registry for 30 minutes and reports held/staged guidance with exact rerun flags on timeout', async () => {
+    const releaseSource = await readFile('scripts/release.mjs', 'utf8')
+    expect(releaseSource).toContain('const REGISTRY_WAIT_MINUTES = 30')
+    const formulaSource = await readFile('.beads/formulas/mol-videobook-release.formula.toml', 'utf8')
+    expect(formulaSource).toContain('do not upload again')
+    expect(formulaSource).toContain('do not dispatch again')
+    expect(formulaSource).toContain('held or staged')
+
+    const delayed = await fixture('first-release')
+    const delayedRun = await runRelease(delayed, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_NPM_REGISTRY_E404_POLLS: '3',
+    })
+    expect(delayedRun).toMatchObject({ code: 0, notes: NOTES })
+    expect(npmCalls(delayedRun.calls, 'view').length).toBeGreaterThanOrEqual(6)
+
+    const timedOutPush = await fixture('first-release')
+    const pushTimeout = await runRelease(timedOutPush, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_SKIP_REGISTRY: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+    })
+    expect(pushTimeout.code).toBe(1)
+    expect(pushTimeout.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+    expect(pushTimeout.stderr).toContain('Do not upload again and do not dispatch again')
+    expect(pushTimeout.stderr).toContain('held or staged')
+    expect(pushTimeout.stderr).toContain('mail the mayor')
+    expect(pushTimeout.stderr).toContain(`npm run release -- ${VERSION} --push`)
+
+    const timedOutNoPush = await fixture('first-release')
+    const noPushTimeout = await runRelease(
+      timedOutNoPush,
+      {
+        FAKE_OP: 'ok',
+        FAKE_NPM_PUBLISH_SKIP_REGISTRY: '1',
+        VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+      },
+      [VERSION],
+    )
+    expect(noPushTimeout.code).toBe(1)
+    expect(noPushTimeout.stderr).toContain('within 30 minutes.')
+    expect(noPushTimeout.stderr).toContain(`finish with: npm run release -- ${VERSION}`)
+    expect(noPushTimeout.stderr).not.toContain(`npm run release -- ${VERSION} --push`)
+  })
+
+  it('skips all publish paths and only waits for the registry on rerun when a downloaded workflow artifact exists', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const first = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_SKIP_REGISTRY: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '2',
+    })
+    expect(first.code).toBe(1)
+    expect(first.stderr).toContain('within 30 minutes.')
+
+    await writeFile(join(release.root, 'state', 'registry'), integrityOf(RUNNER_TARBALL))
+    const rerunNoPush = await runRelease(
+      release,
+      { FAKE_OP: 'ok', FAKE_NPM_REGISTRY_E404_POLLS: '2' },
+      [VERSION],
+    )
+    expect(rerunNoPush.code).toBe(0)
+    expect(rerunNoPush.stdout).toContain('found downloaded workflow artifact')
+    expect(dispatches(rerunNoPush.calls)).toEqual([])
+    expect(npmCalls(rerunNoPush.calls, 'publish')).toEqual([])
+    expect(npmCalls(rerunNoPush.calls, 'run')).toEqual([])
+
+    const releaseWithPush = await fixture('first-release')
+    const commit2 = await gitOutput(releaseWithPush.repo, 'rev-parse', 'HEAD')
+    const first2 = await runRelease(releaseWithPush, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_SKIP_REGISTRY: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '2',
+    })
+    expect(first2.code).toBe(1)
+
+    await writeFile(join(releaseWithPush.root, 'state', 'registry'), integrityOf(RUNNER_TARBALL))
+    const rerunPush = await runRelease(releaseWithPush, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_NPM_REGISTRY_E404_POLLS: '2',
+    })
+    expect(rerunPush).toMatchObject({ code: 0, notes: NOTES })
+    expect(dispatches(rerunPush.calls)).toEqual([])
+    expect(npmCalls(rerunPush.calls, 'publish')).toEqual([])
+    expect(await readFile(releaseAsset(rerunPush.calls) ?? '', 'utf8')).toBe(RUNNER_TARBALL)
+    expect(await remoteRefs(releaseWithPush)).toEqual({ stable: commit2, main: commit2, tag: commit2 })
+    expect(commit).toBeTruthy()
+  })
+
+  it('skips all publish paths, downloads the artifact, and waits for the registry when a completed publish run exists for the commit', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const first = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_SKIP_REGISTRY: '1',
+      FAKE_GH_DOWNLOAD_FAILURES: '503:99',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '2',
+    })
+    expect(first.code).toBe(1)
+    expect(first.stderr).toContain('GitHub artifact download for run 9002 failed')
+
+    await writeFile(join(release.root, 'state', 'registry'), integrityOf(RUNNER_TARBALL))
+    const rerun = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_NPM_REGISTRY_E404_POLLS: '2',
+    })
+    expect(rerun).toMatchObject({ code: 0, notes: NOTES })
+    expect(rerun.stdout).toContain(`found completed publish run ${RUN_URL}9002 for ${commit}; skipping publish and waiting for the registry`)
+    expect(dispatches(rerun.calls)).toEqual([])
+    expect(npmCalls(rerun.calls, 'publish')).toEqual([])
+    expect(npmCalls(rerun.calls, 'run')).toEqual([])
+    expect(ghCalls(rerun.calls, 'run', 'download').map((call) => call.args[2])).toEqual(['9002'])
+    expect(await readFile(releaseAsset(rerun.calls) ?? '', 'utf8')).toBe(RUNNER_TARBALL)
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+})
+
+describe('SHOULD-FIX 5: only E404 from npm view means not published', () => {
+  it('retries transient npm view errors and stops without publishing on persistent non-E404 errors', async () => {
+    const transient = await publishedRepository()
+    const recovered = await runRelease(transient, { FAKE_NPM_VIEW_FAILURES: '503:2' })
+    expect(recovered).toMatchObject({ code: 0, notes: NOTES })
+    expect(npmCalls(recovered.calls, 'view')).toHaveLength(3)
+    expect(npmCalls(recovered.calls, 'publish')).toEqual([])
+
+    const persistent503 = await publishedRepository()
+    const failed503 = await runRelease(persistent503, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_VIEW_FAILURES: '503:99',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '3',
+    })
+    expect(failed503.code).toBe(1)
+    expect(failed503.stderr).toContain(`npm view videobook@${VERSION} failed after 3 attempts`)
+    expect(npmCalls(failed503.calls, 'view')).toHaveLength(3)
+    expect(npmCalls(failed503.calls, 'publish')).toEqual([])
+    expect(dispatches(failed503.calls)).toEqual([])
+
+    const bareError = await publishedRepository()
+    const failedBare = await runRelease(bareError, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_VIEW_FAILURES: 'bare:99',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '2',
+    })
+    expect(failedBare.code).toBe(1)
+    expect(failedBare.stderr).toContain(`npm view videobook@${VERSION} failed after 2 attempts`)
+    expect(npmCalls(failedBare.calls, 'publish')).toEqual([])
+  })
+})
+
+describe('SHOULD-FIX 6: polling loops, artifact download retries, dry-run, and non-push releases', () => {
+  it('exercises dispatchedRunId polling, waitForRun queued/waiting/in_progress loops, and transient gh read retries', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const run = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PREFLIGHT_LIST_DELAY_POLLS: '2',
+      FAKE_GH_PUBLISH_LIST_DELAY_POLLS: '2',
+      FAKE_GH_PREFLIGHT_STATES: 'queued,in_progress',
+      FAKE_GH_PUBLISH_STATES: 'queued,waiting,in_progress',
+      FAKE_GH_RUN_LIST_FAILURES: '502:1',
+      FAKE_GH_RUN_VIEW_FAILURES: '502:1',
+      FAKE_GH_DOWNLOAD_FAILURES: '503:1',
+    })
+    expect(run).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(ghCalls(run.calls, 'run', 'list').length).toBeGreaterThanOrEqual(8)
+    expect(ghCalls(run.calls, 'run', 'view').length).toBeGreaterThanOrEqual(8)
+    expect(ghCalls(run.calls, 'run', 'download')).toHaveLength(2)
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+
+  it('stops cleanly without tagging or pushing when artifact download fails persistently', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const before = await remoteRefs(release)
+    const run = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_DOWNLOAD_FAILURES: '503:99',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '2',
+    })
+    expect(run.code).toBe(1)
+    expect(run.stderr).toContain('GitHub artifact download for run 9002 failed after 2 attempts')
+    expect(ghCalls(run.calls, 'run', 'download')).toHaveLength(2)
+    expect(npmCalls(run.calls, 'install')).toEqual([])
+    expect(releaseAsset(run.calls)).toBeNull()
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: before.main, tag: null })
+  })
+
+  it('supports --dry-run and non---push local releases without dispatching the workflow', async () => {
+    const dry = await fixture('first-release')
+    const dryBefore = await remoteRefs(dry)
+    const dryRun = await runRelease(dry, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok' }, [VERSION, '--dry-run'])
+    expect(dryRun.code).toBe(0)
+    expect(dryRun.stdout).toContain('dry run complete:')
+    expect(npmCalls(dryRun.calls, 'run').map((call) => call.args[1])).toEqual(EXPECTED_GATES)
+    expect(npmCalls(dryRun.calls, 'publish').map((call) => call.args.includes('--dry-run'))).toEqual([true])
+    expect(dispatches(dryRun.calls)).toEqual([])
+    expect(await remoteRefs(dry)).toEqual(dryBefore)
+
+    const local = await fixture('first-release')
+    const localCommit = await gitOutput(local.repo, 'rev-parse', 'HEAD')
+    const localBefore = await remoteRefs(local)
+    const localRun = await runRelease(local, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok' }, [VERSION])
+    expect(localRun.code).toBe(0)
+    expect(localRun.stdout).toContain('publish path: npm token, because --push was not given')
+    expect(localRun.stdout).toContain(`to publish the tag and GitHub release: npm run release -- ${VERSION} --push`)
+    expect(dispatches(localRun.calls)).toEqual([])
+    expect(npmCalls(localRun.calls, 'publish')).toHaveLength(1)
+    expect(releaseAsset(localRun.calls)).toBeNull()
+    expect(await remoteRefs(local)).toEqual(localBefore)
+    expect(await gitOutput(local.repo, 'rev-parse', 'stable')).toBe(localCommit)
+    expect(await gitOutput(local.repo, 'rev-parse', `v${VERSION}^{commit}`)).toBe(localCommit)
   })
 })

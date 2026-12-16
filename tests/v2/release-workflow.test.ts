@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process'
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
+import { isAlias, isNode, isPair, isScalar, parseAllDocuments, visit } from 'yaml'
 import { testBudget } from '../../server/src/test-budget.js'
 
 const execFileAsync = promisify(execFile)
@@ -12,8 +14,23 @@ const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
 const WORKFLOW_PATH = join(REPO_ROOT, '.github', 'workflows', 'release.yml')
 const SERVER_MANIFEST_PATH = join(REPO_ROOT, 'server', 'package.json')
 const EXPECTED_REPOSITORY_URL = 'git+https://github.com/justintanner/videobook.git'
+const EXPECTED_WORKFLOW_SHA256 = '297fcc23b25d76b7108c2261150404f1cf76ed132847755b2d82fe7171332c00'
+const EXPECTED_RUN_NAME = 'Release (${{ inputs.mode }})'
+const EXPECTED_MODE_IF = "inputs.mode == 'dry-run' || inputs.mode == 'publish'"
+const EXPECTED_ARTIFACT_NAME = 'videobook-npm-package'
+const EXPECTED_ARTIFACT_PATH = '${{ runner.temp }}/pack/videobook-*.tgz'
+const EXPECTED_OIDC_STEP_NAME = 'Verify registry package and OIDC token exchange'
+const EXPECTED_REAL_PUBLISH_CMD = 'npm publish "$tarball" --access public --tag latest'
+const EXPECTED_DRY_RUN_PUBLISH_CMD = 'npm publish "$tarball" --access public --tag latest --dry-run --force --loglevel=verbose'
 const SHA_PINNED_ACTION = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$/
-const SECRET_OR_TOKEN_PATTERN = /\bsecrets\s*(?:\.|\[)|\bNODE_AUTH_TOKEN\b|\bNPM_TOKEN\b|\bNPM_CONFIG__AUTHTOKEN\b|_authToken|\bregistry-url\b/i
+const ALLOWED_ACTIONS = new Set([
+  'actions/checkout',
+  'actions/setup-node',
+  'actions/upload-artifact',
+])
+const SECRET_OR_TOKEN_PATTERN = /\bsecrets\s*(?:\.|\[)|\$\{\{[^}]*\bsecrets\b[^}]*\}\}|\btoJSON\s*\(\s*secrets\s*\)|\bNODE_AUTH_TOKEN\b|\bNPM_TOKEN\b|\bNPM_CONFIG__AUTHTOKEN\b|_authToken|\bregistry-url\b/i
+const FORBIDDEN_ENV_KEY_PATTERN = /^npm_config_|^node_auth_token$|^npm_token$|^node_options$|^node_extra_ca_certs$/i
+const PUBLISH_COMMAND_PATTERN = /\b(?:npm|pnpm|yarn)\s+(?:publish|stage)\b/
 const ALLOWED_PERMISSIONS: Record<string, readonly string[]> = {
   contents: ['none', 'read'],
   'id-token': ['none', 'write'],
@@ -24,17 +41,53 @@ interface YamlObject {
   [key: string]: YamlValue
 }
 
-interface ParsedLine {
-  indent: number
-  text: string
-  raw: string
-}
-
 function isYamlObject(value: YamlValue | undefined): value is YamlObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function stripInlineComment(line: string): string {
+function parseWorkflowYaml(source: string): { doc: YamlObject | null; errors: string[] } {
+  const errors: string[] = []
+  const docs = parseAllDocuments(source, {
+    version: '1.2',
+    strict: true,
+    uniqueKeys: true,
+    merge: false,
+  })
+  if (docs.length !== 1) {
+    errors.push(`yaml: expected exactly one YAML document, got ${docs.length}`)
+    return { doc: null, errors }
+  }
+  const [document] = docs
+  for (const err of document.errors) {
+    errors.push(`yaml: ${err.message}`)
+  }
+  for (const warn of document.warnings) {
+    errors.push(`yaml: ${warn.message}`)
+  }
+  visit(document, {
+    Node(_key, node) {
+      if (isAlias(node)) {
+        errors.push('yaml: aliases are forbidden in release workflow')
+      }
+      if (isNode(node) && 'anchor' in node && typeof node.anchor === 'string' && node.anchor.length > 0) {
+        errors.push(`yaml: anchor "&${node.anchor}" is forbidden in release workflow`)
+      }
+    },
+    Pair(_key, pair) {
+      if (isPair(pair) && isScalar(pair.key) && pair.key.value === '<<') {
+        errors.push('yaml: merge keys ("<<") are forbidden in release workflow')
+      }
+    },
+  })
+  if (errors.length > 0) return { doc: null, errors }
+  const parsed = document.toJS() as YamlValue
+  if (!isYamlObject(parsed)) {
+    return { doc: null, errors: ['yaml: workflow root must be a YAML mapping'] }
+  }
+  return { doc: parsed, errors: [] }
+}
+
+function stripShellComment(line: string): string {
   let quote: '"' | "'" | null = null
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i]
@@ -51,228 +104,34 @@ function stripInlineComment(line: string): string {
       continue
     }
     if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
-      return line.slice(0, i).trimEnd()
+      return line.slice(0, i).trim()
     }
   }
-  return line.trimEnd()
+  return line.trim()
 }
 
-function splitTopLevel(input: string, separator: string): string[] {
-  const parts: string[] = []
-  let current = ''
-  let quote: '"' | "'" | null = null
-  let depth = 0
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i]
-    if (quote) {
-      current += ch
-      if (ch === '\\' && quote === '"' && i + 1 < input.length) {
-        current += input[i + 1]
-        i += 1
-        continue
-      }
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      current += ch
-      continue
-    }
-    if (ch === '[' || ch === '{') depth += 1
-    else if (ch === ']' || ch === '}') depth -= 1
-    if (ch === separator && depth === 0) {
-      parts.push(current.trim())
-      current = ''
-      continue
-    }
-    current += ch
-  }
-  if (current.trim().length > 0) parts.push(current.trim())
-  return parts
+function uncommentedLines(script: string): string[] {
+  return script
+    .replaceAll('\r\n', '\n')
+    .split('\n')
+    .map(stripShellComment)
+    .filter((line) => line.length > 0)
 }
 
-function parseScalar(raw: string): YamlValue {
-  const trimmed = raw.trim()
-  if (trimmed === '' || trimmed === 'null' || trimmed === '~') return null
-  if (trimmed === 'true') return true
-  if (trimmed === 'false') return false
-  if (trimmed === '{}') return {}
-  if (trimmed === '[]') return []
-  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-    const inner = trimmed.slice(1, -1).trim()
-    return inner === '' ? [] : splitTopLevel(inner, ',').map(parseScalar)
+function validateEnvMap(env: YamlValue | undefined, location: string, violations: string[]): void {
+  if (env === undefined) return
+  if (!isYamlObject(env)) {
+    violations.push(`${location}: env must be a mapping`)
+    return
   }
-  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-    const inner = trimmed.slice(1, -1).trim()
-    const obj: YamlObject = {}
-    if (inner === '') return obj
-    for (const pair of splitTopLevel(inner, ',')) {
-      const colon = findKeySeparator(pair)
-      if (colon === -1) throw new Error(`Invalid inline mapping entry: ${pair}`)
-      const key = unquoteKey(pair.slice(0, colon).trim())
-      obj[key] = parseScalar(pair.slice(colon + 1))
+  for (const [key, value] of Object.entries(env)) {
+    if (FORBIDDEN_ENV_KEY_PATTERN.test(key)) {
+      violations.push(`${location}: forbidden env override "${key}"`)
     }
-    return obj
-  }
-  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
-    return trimmed.slice(1, -1).replaceAll("''", "'")
-  }
-  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-    return JSON.parse(trimmed) as string
-  }
-  if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return Number(trimmed)
-  return trimmed
-}
-
-function unquoteKey(raw: string): string {
-  if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
-    return String(parseScalar(raw))
-  }
-  return raw
-}
-
-function findKeySeparator(text: string): number {
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]
-    if (quote) {
-      if (ch === '\\' && quote === '"') {
-        i += 1
-        continue
-      }
-      if (ch === quote) quote = null
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      continue
-    }
-    if (ch === ':' && (i + 1 === text.length || text[i + 1] === ' ')) {
-      return i
+    if (typeof value === 'string' && SECRET_OR_TOKEN_PATTERN.test(value)) {
+      violations.push(`${location}: forbidden secret or token expression in env "${key}"`)
     }
   }
-  return -1
-}
-
-function parseYaml(source: string): YamlObject {
-  const rawLines = source.replaceAll('\r\n', '\n').split('\n')
-  const lines: ParsedLine[] = rawLines.map((raw) => {
-    const trimmedLeft = raw.trimStart()
-    const indent = raw.length - trimmedLeft.length
-    return { indent, text: stripInlineComment(trimmedLeft), raw }
-  })
-
-  let index = 0
-
-  function skipIgnored(): void {
-    while (index < lines.length && lines[index].text.trim() === '') {
-      index += 1
-    }
-  }
-
-  function readBlockScalar(parentIndent: number, indicator: string): string {
-    const folded = indicator.startsWith('>')
-    const chomp = indicator.endsWith('-') ? 'strip' : indicator.endsWith('+') ? 'keep' : 'clip'
-    const collected: string[] = []
-    let blockIndent: number | null = null
-    while (index < lines.length) {
-      const line = lines[index]
-      if (line.raw.trim() === '') {
-        collected.push('')
-        index += 1
-        continue
-      }
-      if (line.indent <= parentIndent) break
-      if (blockIndent === null) blockIndent = line.indent
-      collected.push(line.raw.slice(Math.min(blockIndent, line.raw.length)))
-      index += 1
-    }
-    const joined = folded ? collected.join(' ') : collected.join('\n')
-    if (chomp === 'strip') return joined.replace(/\n+$/, '')
-    if (chomp === 'keep') return `${joined}\n`
-    return `${joined.replace(/\n+$/, '')}\n`
-  }
-
-  function parseNode(expectedIndent: number): YamlValue {
-    skipIgnored()
-    if (index >= lines.length || lines[index].indent < expectedIndent) return null
-    if (lines[index].text === '-' || lines[index].text.startsWith('- ')) {
-      return parseSequence(lines[index].indent)
-    }
-    return parseMapping(lines[index].indent)
-  }
-
-  function parseSequence(seqIndent: number): YamlValue[] {
-    const items: YamlValue[] = []
-    while (true) {
-      skipIgnored()
-      if (index >= lines.length) break
-      const line = lines[index]
-      if (line.indent !== seqIndent) break
-      if (line.text !== '-' && !line.text.startsWith('- ')) break
-      const rest = line.text === '-' ? '' : line.text.slice(2)
-      index += 1
-      if (rest === '') {
-        items.push(parseNode(seqIndent + 1))
-        continue
-      }
-      const colon = findKeySeparator(rest)
-      if (colon === -1) {
-        items.push(parseScalar(rest))
-        continue
-      }
-      const itemIndent = seqIndent + 2
-      const obj: YamlObject = {}
-      assignEntry(obj, rest, itemIndent)
-      mergeMapping(obj, itemIndent)
-      items.push(obj)
-    }
-    return items
-  }
-
-  function assignEntry(target: YamlObject, text: string, entryIndent: number): void {
-    const colon = findKeySeparator(text)
-    if (colon === -1) throw new Error(`Expected mapping entry, got: ${text}`)
-    const key = unquoteKey(text.slice(0, colon).trim())
-    const rest = text.slice(colon + 1).trim()
-    if (rest === '') {
-      skipIgnored()
-      if (index < lines.length && lines[index].indent > entryIndent) {
-        target[key] = parseNode(lines[index].indent)
-      } else {
-        target[key] = null
-      }
-      return
-    }
-    if (/^[|>][+-]?$/.test(rest)) {
-      target[key] = readBlockScalar(entryIndent, rest)
-      return
-    }
-    target[key] = parseScalar(rest)
-  }
-
-  function mergeMapping(target: YamlObject, mapIndent: number): void {
-    while (true) {
-      skipIgnored()
-      if (index >= lines.length) break
-      const line = lines[index]
-      if (line.indent !== mapIndent) break
-      if (line.text === '-' || line.text.startsWith('- ')) break
-      index += 1
-      assignEntry(target, line.text, mapIndent)
-    }
-  }
-
-  function parseMapping(mapIndent: number): YamlObject {
-    const target: YamlObject = {}
-    mergeMapping(target, mapIndent)
-    return target
-  }
-
-  const parsed = parseNode(0)
-  if (!isYamlObject(parsed)) throw new Error('Workflow root must be a YAML mapping')
-  return parsed
 }
 
 function checkPermissions(
@@ -337,32 +196,110 @@ function validateTrigger(onField: YamlValue | undefined, violations: string[]): 
   }
 }
 
+function actionSlug(uses: string): string {
+  return uses.split('@')[0].toLowerCase()
+}
+
+function validateActionStep(step: YamlObject, stepIndex: number, violations: string[]): void {
+  if (typeof step.uses !== 'string') return
+  if (!SHA_PINNED_ACTION.test(step.uses)) {
+    violations.push(`step[${stepIndex}]: action "${step.uses}" must be pinned to a 40-char commit SHA`)
+  }
+  const slug = actionSlug(step.uses)
+  if (slug === 'actions/cache') {
+    violations.push(`step[${stepIndex}]: dependency cache action is forbidden`)
+    return
+  }
+  if (slug === 'actions/checkout') {
+    const withConfig = isYamlObject(step.with) ? step.with : {}
+    if (withConfig['persist-credentials'] !== false) {
+      violations.push(`step[${stepIndex}]: actions/checkout must set persist-credentials: false`)
+    }
+    for (const forbidden of ['ref', 'repository', 'token'] as const) {
+      if (forbidden in withConfig) {
+        violations.push(`step[${stepIndex}]: actions/checkout must not set "${forbidden}"`)
+      }
+    }
+    return
+  }
+  if (slug === 'actions/setup-node') {
+    const withConfig = isYamlObject(step.with) ? step.with : {}
+    if (String(withConfig['node-version']) !== '24') {
+      violations.push(`step[${stepIndex}]: setup-node must use node-version 24`)
+    }
+    for (const forbidden of ['cache', 'cache-dependency-path', 'registry-url', 'token'] as const) {
+      if (forbidden in withConfig) {
+        violations.push(`step[${stepIndex}]: setup-node must not set "${forbidden}"`)
+      }
+    }
+    return
+  }
+  if (slug === 'actions/upload-artifact') {
+    const withConfig = isYamlObject(step.with) ? step.with : {}
+    if (withConfig.name !== EXPECTED_ARTIFACT_NAME) {
+      violations.push(`step[${stepIndex}]: upload-artifact name must be "${EXPECTED_ARTIFACT_NAME}"`)
+    }
+    if (withConfig.path !== EXPECTED_ARTIFACT_PATH) {
+      violations.push(`step[${stepIndex}]: upload-artifact path must be "${EXPECTED_ARTIFACT_PATH}"`)
+    }
+    if (withConfig['if-no-files-found'] !== 'error') {
+      violations.push(`step[${stepIndex}]: upload-artifact must set if-no-files-found: error`)
+    }
+    return
+  }
+  if (!ALLOWED_ACTIONS.has(slug)) {
+    violations.push(`step[${stepIndex}]: unapproved action "${step.uses}" is forbidden`)
+  }
+}
+
 function validateStep(step: YamlValue, stepIndex: number, violations: string[]): void {
   if (!isYamlObject(step)) {
     violations.push(`step[${stepIndex}]: step must be a mapping`)
     return
   }
-  if (typeof step.uses === 'string') {
-    if (!SHA_PINNED_ACTION.test(step.uses)) {
-      violations.push(`step[${stepIndex}]: action "${step.uses}" must be pinned to a 40-char commit SHA`)
-    }
-    if (step.uses.startsWith('actions/cache@')) {
-      violations.push(`step[${stepIndex}]: dependency cache action is forbidden`)
-    }
-    if (step.uses.startsWith('actions/setup-node@')) {
-      const withConfig = isYamlObject(step.with) ? step.with : {}
-      if (String(withConfig['node-version']) !== '24') {
-        violations.push(`step[${stepIndex}]: setup-node must use node-version 24`)
-      }
-      for (const forbidden of ['cache', 'cache-dependency-path', 'registry-url', 'token'] as const) {
-        if (forbidden in withConfig) {
-          violations.push(`step[${stepIndex}]: setup-node must not set "${forbidden}"`)
-        }
-      }
-    }
+  if ('continue-on-error' in step) {
+    violations.push(`step[${stepIndex}]: continue-on-error is forbidden`)
   }
+  if (step.shell !== undefined && step.shell !== 'bash') {
+    violations.push(`step[${stepIndex}]: shell override "${String(step.shell)}" is forbidden`)
+  }
+  validateEnvMap(step.env, `step[${stepIndex}]`, violations)
+  validateActionStep(step, stepIndex, violations)
   if (typeof step.run === 'string' && step.run.includes('${{')) {
     violations.push(`step[${stepIndex}]: run script must not interpolate \${{ }} directly; pass values via env`)
+  }
+}
+
+function validatePublishStepScript(script: string, stepIndex: number, violations: string[]): void {
+  const lines = uncommentedLines(script)
+  const publishLines = lines.filter((line) => PUBLISH_COMMAND_PATTERN.test(line))
+  const ifPublishIdx = lines.indexOf('if [ "$INPUT_MODE" = "publish" ]; then')
+  const elifDryRunIdx = lines.indexOf('elif [ "$INPUT_MODE" = "dry-run" ]; then')
+  const elseIdx = lines.indexOf('else')
+
+  if (ifPublishIdx === -1 || elifDryRunIdx === -1 || elseIdx === -1 || !(ifPublishIdx < elifDryRunIdx && elifDryRunIdx < elseIdx)) {
+    violations.push(`step[${stepIndex}]: publish step must branch strictly on INPUT_MODE publish vs dry-run`)
+    return
+  }
+
+  const realBranchLines = lines.slice(ifPublishIdx + 1, elifDryRunIdx)
+  const dryRunBranchLines = lines.slice(elifDryRunIdx + 1, elseIdx)
+
+  if (publishLines.length !== 2) {
+    violations.push(`step[${stepIndex}]: publish step must contain exactly one real publish command and one dry-run publish command, got ${publishLines.length}`)
+  }
+
+  const realPublishCommands = realBranchLines.filter((line) => PUBLISH_COMMAND_PATTERN.test(line))
+  if (realPublishCommands.some((line) => /(?:^|\s)(?:--force|-f)(?:\s|$)/.test(line))) {
+    violations.push(`step[${stepIndex}]: real publish command must never pass --force`)
+  }
+  if (realPublishCommands.length !== 1 || realPublishCommands[0] !== EXPECTED_REAL_PUBLISH_CMD) {
+    violations.push(`step[${stepIndex}]: real publish branch must run exactly "${EXPECTED_REAL_PUBLISH_CMD}"`)
+  }
+
+  const dryRunPublishCommands = dryRunBranchLines.filter((line) => PUBLISH_COMMAND_PATTERN.test(line))
+  if (dryRunPublishCommands.length !== 1 || dryRunPublishCommands[0] !== EXPECTED_DRY_RUN_PUBLISH_CMD) {
+    violations.push(`step[${stepIndex}]: dry-run branch must run exactly "${EXPECTED_DRY_RUN_PUBLISH_CMD}"`)
   }
 }
 
@@ -373,14 +310,21 @@ function validateReleaseWorkflow(source: string): string[] {
     violations.push(`secrets: forbidden reference "${secretMatch[0]}" found in workflow`)
   }
 
-  let doc: YamlObject
-  try {
-    doc = parseYaml(source)
-  } catch (error) {
-    return [`yaml: ${error instanceof Error ? error.message : String(error)}`]
+  const { doc, errors } = parseWorkflowYaml(source)
+  if (!doc || errors.length > 0) {
+    return [...violations, ...errors]
+  }
+
+  if (doc['run-name'] !== EXPECTED_RUN_NAME) {
+    violations.push(`run-name: expected "${EXPECTED_RUN_NAME}", got "${String(doc['run-name'])}"`)
   }
 
   validateTrigger(doc.on, violations)
+  validateEnvMap(doc.env, 'workflow', violations)
+
+  if (isYamlObject(doc.defaults) && isYamlObject(doc.defaults.run) && doc.defaults.run.shell !== 'bash') {
+    violations.push(`workflow: defaults.run.shell must be bash, got "${String(doc.defaults.run.shell)}"`)
+  }
 
   const concurrency = doc.concurrency
   if (!isYamlObject(concurrency) || typeof concurrency.group !== 'string' || concurrency.group.trim() === '') {
@@ -408,6 +352,12 @@ function validateReleaseWorkflow(source: string): string[] {
   if ('uses' in job) {
     violations.push(`job ${jobName}: publish must sit in release.yml, not a reusable workflow`)
   }
+  if ('continue-on-error' in job) {
+    violations.push(`job ${jobName}: continue-on-error is forbidden`)
+  }
+  if (job.if !== undefined) {
+    violations.push(`job ${jobName}: job-level if is forbidden`)
+  }
   if (job['runs-on'] !== 'ubuntu-24.04') {
     violations.push(`job ${jobName}: runs-on must be ubuntu-24.04`)
   }
@@ -419,6 +369,10 @@ function validateReleaseWorkflow(source: string): string[] {
   if (envName !== 'npm-publish') {
     violations.push(`job ${jobName}: environment must be npm-publish, got ${String(envName)}`)
   }
+  if (!isYamlObject(job.defaults) || !isYamlObject(job.defaults.run) || job.defaults.run.shell !== 'bash') {
+    violations.push(`job ${jobName}: defaults.run.shell must be bash`)
+  }
+  validateEnvMap(job.env, `job ${jobName}`, violations)
 
   const effectivePermissions = job.permissions !== undefined ? job.permissions : doc.permissions
   checkPermissions(effectivePermissions, `job ${jobName}`, true, violations)
@@ -441,6 +395,8 @@ function validateReleaseWorkflow(source: string): string[] {
     || typeof firstStep.run !== 'string'
     || typeof firstStep.uses === 'string'
     || firstStep.if !== undefined
+    || 'continue-on-error' in firstStep
+    || (firstStep.shell !== undefined && firstStep.shell !== 'bash')
     || !guardPattern
     || !guardPattern.test(firstStep.run)
     || !/\bexit\s+1\b/.test(firstStep.run)
@@ -451,57 +407,132 @@ function validateReleaseWorkflow(source: string): string[] {
   job.steps.forEach((step, idx) => validateStep(step, idx, violations))
 
   const stepObjects = job.steps.filter(isYamlObject)
-  const hasNode24 = stepObjects.some(
-    (step) => typeof step.uses === 'string' && step.uses.startsWith('actions/setup-node@'),
-  )
-  if (!hasNode24) violations.push('node: workflow must set up Node 24')
 
-  const hasNpmVersionCheck = stepObjects.some(
+  const validateInputsIdx = stepObjects.findIndex(
+    (step) => typeof step.run === 'string'
+      && isYamlObject(step.env)
+      && step.env.INPUT_MODE === '${{ inputs.mode }}'
+      && step.env.ACTUAL_SHA === '${{ github.sha }}'
+      && step.run.includes('INPUT_EXPECT_SHA'),
+  )
+  if (validateInputsIdx !== 1) {
+    violations.push('input-guard: second step must validate dispatch inputs and SHA match')
+  } else if (stepObjects[validateInputsIdx].if !== undefined) {
+    violations.push(`step[${validateInputsIdx}]: guard step must not set if`)
+  }
+
+  const checkoutIndices = stepObjects
+    .map((step, idx) => (typeof step.uses === 'string' && actionSlug(step.uses) === 'actions/checkout' ? idx : -1))
+    .filter((idx) => idx !== -1)
+  if (checkoutIndices.length !== 1) {
+    violations.push(`checkout: expected exactly one actions/checkout step, got ${checkoutIndices.length}`)
+  } else {
+    if (validateInputsIdx !== -1 && checkoutIndices[0] <= validateInputsIdx) {
+      violations.push('order: actions/checkout must run after branch and input guards')
+    }
+    if (stepObjects[checkoutIndices[0]].if !== undefined) {
+      violations.push(`step[${checkoutIndices[0]}]: checkout step must not set if`)
+    }
+  }
+
+  const setupNodeIndices = stepObjects
+    .map((step, idx) => (typeof step.uses === 'string' && actionSlug(step.uses) === 'actions/setup-node' ? idx : -1))
+    .filter((idx) => idx !== -1)
+  if (setupNodeIndices.length !== 1) {
+    violations.push(`node: expected exactly one actions/setup-node step, got ${setupNodeIndices.length}`)
+  } else if (stepObjects[setupNodeIndices[0]].if !== undefined) {
+    violations.push(`step[${setupNodeIndices[0]}]: setup-node step must not set if`)
+  }
+
+  const npmVersionIdx = stepObjects.findIndex(
     (step) => typeof step.run === 'string' && step.run.includes('npm --version') && step.run.includes('11.5.1'),
   )
-  if (!hasNpmVersionCheck) violations.push('npm: workflow must assert npm >= 11.5.1')
+  if (npmVersionIdx === -1) {
+    violations.push('npm: workflow must assert npm >= 11.5.1')
+  } else if (stepObjects[npmVersionIdx].if !== undefined) {
+    violations.push(`step[${npmVersionIdx}]: guard step must not set if`)
+  }
 
-  const oidcStep = stepObjects.find(
+  const oidcIdx = stepObjects.findIndex(
     (step) => typeof step.run === 'string' && step.run.includes('/-/npm/v1/oidc/token/exchange/package/'),
   )
+  const oidcStep = oidcIdx === -1 ? undefined : stepObjects[oidcIdx]
   if (
     !oidcStep
+    || oidcStep.name !== EXPECTED_OIDC_STEP_NAME
     || typeof oidcStep.run !== 'string'
     || !oidcStep.run.includes('npm:registry.npmjs.org')
     || !oidcStep.run.includes('201')
   ) {
     violations.push('preflight: workflow must verify registry presence and OIDC token exchange HTTP 201')
+  } else if (oidcStep.if !== undefined) {
+    violations.push(`step[${oidcIdx}]: guard step must not set if`)
   }
 
   const packIdx = stepObjects.findIndex(
     (step) => typeof step.run === 'string' && step.run.includes('npm run test:pack-install -- --npm12 --artifact-dir'),
   )
-  const publishIdx = stepObjects.findIndex(
-    (step) => typeof step.run === 'string'
-      && step.run.includes('npm publish "$tarball" --access public --tag latest')
-      && step.run.includes('--dry-run'),
-  )
-  const uploadIdx = stepObjects.findIndex(
-    (step) => typeof step.uses === 'string' && step.uses.startsWith('actions/upload-artifact@'),
-  )
+  const uploadIndices = stepObjects
+    .map((step, idx) => (typeof step.uses === 'string' && actionSlug(step.uses) === 'actions/upload-artifact' ? idx : -1))
+    .filter((idx) => idx !== -1)
+  const uploadIdx = uploadIndices.length === 1 ? uploadIndices[0] : -1
+  const publishIndices = stepObjects
+    .map((step, idx) => (typeof step.run === 'string' && uncommentedLines(step.run).some((line) => PUBLISH_COMMAND_PATTERN.test(line)) ? idx : -1))
+    .filter((idx) => idx !== -1)
+  const publishIdx = publishIndices.length === 1 ? publishIndices[0] : -1
 
   if (packIdx === -1) violations.push('pack: workflow must run test:pack-install -- --npm12 --artifact-dir')
-  if (publishIdx === -1) violations.push('publish: workflow must run npm publish for publish and dry-run directly')
-  if (uploadIdx === -1) violations.push('artifact: workflow must upload the tested tarball artifact')
+  if (uploadIndices.length !== 1) violations.push(`artifact: expected exactly one upload-artifact step, got ${uploadIndices.length}`)
+  if (publishIndices.length !== 1) {
+    violations.push(`publish: expected exactly one npm publish step, got ${publishIndices.length}`)
+  } else {
+    validatePublishStepScript(String(stepObjects[publishIdx].run), publishIdx, violations)
+  }
+
+  if (oidcIdx !== -1 && packIdx !== -1 && oidcIdx >= packIdx) {
+    violations.push('order: OIDC check must run before pack-install')
+  }
+  if (oidcIdx !== -1 && publishIdx !== -1 && oidcIdx >= publishIdx) {
+    violations.push('order: OIDC check must run before npm publish')
+  }
+  if (packIdx !== -1 && uploadIdx !== -1 && packIdx >= uploadIdx) {
+    violations.push('order: pack-install gate must run before artifact upload')
+  }
+  if (uploadIdx !== -1 && publishIdx !== -1 && uploadIdx >= publishIdx) {
+    violations.push('order: artifact upload must run before npm publish')
+  }
   if (packIdx !== -1 && publishIdx !== -1 && packIdx >= publishIdx) {
     violations.push('order: pack-install gate must run before npm publish')
   }
-  for (const idx of [packIdx, publishIdx, uploadIdx]) {
-    if (idx !== -1 && stepObjects[idx].if !== "inputs.mode == 'dry-run' || inputs.mode == 'publish'") {
-      violations.push(`step[${idx}]: build/pack/publish/upload step must be gated to dry-run or publish`)
+
+  for (const idx of [packIdx, uploadIdx, publishIdx]) {
+    if (idx !== -1 && stepObjects[idx].if !== EXPECTED_MODE_IF) {
+      violations.push(`step[${idx}]: build/pack/upload/publish step must be gated to dry-run or publish`)
+    }
+  }
+  if (oidcIdx !== -1) {
+    for (let idx = oidcIdx + 1; idx < stepObjects.length; idx += 1) {
+      if (stepObjects[idx].if !== EXPECTED_MODE_IF) {
+        violations.push(`step[${idx}]: post-preflight step must be gated to dry-run or publish`)
+      }
     }
   }
 
   return violations
 }
 
+function replaceExact(source: string, target: string, replacement: string): string {
+  if (!source.includes(target)) {
+    throw new Error(`Test mutation target not found: ${JSON.stringify(target)}`)
+  }
+  return source.replace(target, replacement)
+}
+
 function loadWorkflowSteps(): YamlObject[] {
-  const doc = parseYaml(readFileSync(WORKFLOW_PATH, 'utf8'))
+  const { doc, errors } = parseWorkflowYaml(readFileSync(WORKFLOW_PATH, 'utf8'))
+  if (!doc || errors.length > 0) {
+    throw new Error(`Expected valid release.yml: ${errors.join('; ')}`)
+  }
   const jobs = doc.jobs
   if (!isYamlObject(jobs) || !isYamlObject(jobs.release) || !Array.isArray(jobs.release.steps)) {
     throw new Error('Expected release job steps in release.yml')
@@ -527,7 +558,8 @@ async function runBashStep(
 }
 
 describe('release workflow and package manifest pins', () => {
-  const workflowText = readFileSync(WORKFLOW_PATH, 'utf8')
+  const workflowBytes = readFileSync(WORKFLOW_PATH)
+  const workflowText = workflowBytes.toString('utf8')
   const serverManifest = JSON.parse(readFileSync(SERVER_MANIFEST_PATH, 'utf8')) as {
     name: string
     version: string
@@ -545,8 +577,47 @@ describe('release workflow and package manifest pins', () => {
     expect(serverManifest.publishConfig).toEqual({ access: 'public' })
   })
 
+  it('pins the exact SHA-256 digest of .github/workflows/release.yml', () => {
+    const actual = createHash('sha256').update(workflowBytes).digest('hex')
+    expect(actual).toBe(EXPECTED_WORKFLOW_SHA256)
+  })
+
   it('validates .github/workflows/release.yml with zero security or contract violations', () => {
     expect(validateReleaseWorkflow(workflowText)).toEqual([])
+  })
+
+  it('pins artifact upload before npm publish and forbids --force on real publish', () => {
+    const steps = loadWorkflowSteps()
+    const uploadIdx = steps.findIndex(
+      (step) => typeof step.uses === 'string' && actionSlug(step.uses) === 'actions/upload-artifact',
+    )
+    const publishIdx = steps.findIndex(
+      (step) => typeof step.run === 'string' && step.run.includes('npm publish "$tarball"'),
+    )
+    expect(uploadIdx).toBeGreaterThan(-1)
+    expect(publishIdx).toBeGreaterThan(uploadIdx)
+
+    const uploadBlock = / {6}- name: Upload tested package artifact[\s\S]*?(?=\n\n {6}- name: Publish package tarball)/.exec(workflowText)?.[0]
+    const publishBlock = / {6}- name: Publish package tarball[\s\S]*$/.exec(workflowText)?.[0]
+    expect(uploadBlock).toBeDefined()
+    expect(publishBlock).toBeDefined()
+    const swappedOrder = replaceExact(
+      workflowText,
+      `${uploadBlock}\n\n${publishBlock}`,
+      `${publishBlock}\n\n${uploadBlock}`,
+    )
+    expect(validateReleaseWorkflow(swappedOrder)).toEqual(
+      expect.arrayContaining([expect.stringContaining('artifact upload must run before npm publish')]),
+    )
+
+    const forcedRealPublish = replaceExact(
+      workflowText,
+      'npm publish "$tarball" --access public --tag latest\n',
+      'npm publish "$tarball" --access public --tag latest --force\n',
+    )
+    expect(validateReleaseWorkflow(forcedRealPublish)).toEqual(
+      expect.arrayContaining([expect.stringContaining('real publish command must never pass --force')]),
+    )
   })
 
   it('fails when the trigger is not workflow_dispatch alone', () => {
@@ -702,6 +773,200 @@ describe('release workflow and package manifest pins', () => {
     )
   })
 
+  it('rejects every YAML syntax bypass from finding 4 (a), (b), and (c)', () => {
+    const trailingBackdoorJob = [
+      '',
+      '  backdoor:',
+      '    runs-on: self-hosted',
+      '    permissions: write-all',
+      '    steps:',
+      '      - uses: evil/action@v1',
+    ].join('\n')
+
+    const indentBlockLiteral = `${workflowText}\n      - name: Indent literal\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        run: |2\n          echo "\${{ inputs.expect_version }}"\n`
+    const indentBlockLiteralWithBackdoor = `${indentBlockLiteral}${trailingBackdoorJob}\n`
+    const indentBlockFolded = `${workflowText}\n      - name: Indent folded\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        run: >2\n          echo "\${{ inputs.expect_version }}"\n`
+    const multiLineFlowMapping = `${workflowText}\n      - name: Multi-line flow\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        env: {\n          FOO: bar\n        }\n        run: echo ok${trailingBackdoorJob}\n`
+    const yamlAnchor = `${workflowText}\n      - name: Anchor step\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        env: &a\n          FOO: bar\n        run: echo ok${trailingBackdoorJob}\n`
+    const standaloneAnchor = `${workflowText}\n      - name: Anchor only\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        env: &a\n          FOO: bar\n        run: echo ok\n`
+    const plainMultiLineScalar = `${workflowText}\n      - name: Plain multiline\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        run: echo ok\n          && echo "\${{ inputs.expect_version }}"\n`
+    const quotedMultiLineScalar = `${workflowText}\n      - name: Quoted multiline\n        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'\n        run: "echo hi\n          \${{ inputs.mode }}"\n`
+    const flowStyleActionStep = `${workflowText}\n      - { name: Evil, if: "inputs.mode == 'dry-run' || inputs.mode == 'publish'", uses: evil/action@v1 }\n`
+    const flowStyleRunStep = `${workflowText}\n      - { name: Inject, if: "inputs.mode == 'dry-run' || inputs.mode == 'publish'", run: 'echo \${{ inputs.expect_version }}' }\n`
+    const duplicateOn = replaceExact(workflowText, 'on:\n', 'on: push\n"on":\n')
+    const duplicatePermissions = replaceExact(workflowText, 'permissions: {}', 'permissions: write-all\npermissions: {}')
+    const duplicateEnvironment = replaceExact(workflowText, '    environment: npm-publish', '    environment: prod\n    environment: npm-publish')
+    const secondDocument = `${workflowText}\n---\nname: Evil\non: push\n`
+    const secondJob = `${workflowText}${trailingBackdoorJob}\n`
+
+    expect(validateReleaseWorkflow(indentBlockLiteral)).toEqual(
+      expect.arrayContaining([expect.stringContaining('interpolate')]),
+    )
+    expect(validateReleaseWorkflow(indentBlockLiteralWithBackdoor)).toEqual(
+      expect.arrayContaining([expect.stringContaining('expected exactly one job')]),
+    )
+    expect(validateReleaseWorkflow(indentBlockFolded)).toEqual(
+      expect.arrayContaining([expect.stringContaining('interpolate')]),
+    )
+    expect(validateReleaseWorkflow(multiLineFlowMapping)).toEqual(
+      expect.arrayContaining([expect.stringContaining('expected exactly one job')]),
+    )
+    expect(validateReleaseWorkflow(yamlAnchor)).toEqual(
+      expect.arrayContaining([expect.stringContaining('anchor')]),
+    )
+    expect(validateReleaseWorkflow(standaloneAnchor)).toEqual(
+      expect.arrayContaining([expect.stringContaining('anchor')]),
+    )
+    expect(validateReleaseWorkflow(plainMultiLineScalar)).toEqual(
+      expect.arrayContaining([expect.stringContaining('interpolate')]),
+    )
+    expect(validateReleaseWorkflow(quotedMultiLineScalar)).toEqual(
+      expect.arrayContaining([expect.stringContaining('interpolate')]),
+    )
+    expect(validateReleaseWorkflow(flowStyleActionStep)).toEqual(
+      expect.arrayContaining([expect.stringContaining('40-char commit SHA')]),
+    )
+    expect(validateReleaseWorkflow(flowStyleRunStep)).toEqual(
+      expect.arrayContaining([expect.stringContaining('interpolate')]),
+    )
+    expect(validateReleaseWorkflow(duplicateOn)).toEqual(
+      expect.arrayContaining([expect.stringContaining('unique')]),
+    )
+    expect(validateReleaseWorkflow(duplicatePermissions)).toEqual(
+      expect.arrayContaining([expect.stringContaining('unique')]),
+    )
+    expect(validateReleaseWorkflow(duplicateEnvironment)).toEqual(
+      expect.arrayContaining([expect.stringContaining('unique')]),
+    )
+    expect(validateReleaseWorkflow(secondDocument)).toEqual(
+      expect.arrayContaining([expect.stringContaining('one YAML document')]),
+    )
+    expect(validateReleaseWorkflow(secondJob)).toEqual(
+      expect.arrayContaining([expect.stringContaining('expected exactly one job')]),
+    )
+  })
+
+  it('rejects every semantic weakening from finding 4 (d)', () => {
+    const continueOnErrorStep0 = workflowText.replace(
+      '      - name: Enforce stable branch\n',
+      '      - name: Enforce stable branch\n        continue-on-error: true\n',
+    )
+    const continueOnErrorJob = workflowText.replace(
+      '    runs-on: ubuntu-24.04\n',
+      '    runs-on: ubuntu-24.04\n    continue-on-error: true\n',
+    )
+    const ifOnInputGuard = workflowText.replace(
+      '      - name: Validate dispatch inputs\n',
+      '      - name: Validate dispatch inputs\n        if: false\n',
+    )
+    const ifOnNpmGuard = workflowText.replace(
+      '      - name: Assert npm version is at least 11.5.1 and verify package manifest\n',
+      '      - name: Assert npm version is at least 11.5.1 and verify package manifest\n        if: false\n',
+    )
+    const ifOnOidcGuard = workflowText.replace(
+      '      - name: Verify registry package and OIDC token exchange\n',
+      '      - name: Verify registry package and OIDC token exchange\n        if: false\n',
+    )
+    const checkoutWithRef = workflowText.replace(
+      '          persist-credentials: false',
+      '          persist-credentials: false\n          ref: main',
+    )
+    const checkoutWithoutPersistFalse = workflowText.replace(
+      '        with:\n          persist-credentials: false\n',
+      '',
+    )
+    const toJsonSecrets = workflowText.replace(
+      '          INPUT_MODE: ${{ inputs.mode }}',
+      '          INPUT_MODE: ${{ inputs.mode }}\n          DUMP: ${{ toJSON(secrets) }}',
+    )
+    const upperCaseCacheAction = workflowText.replace(
+      '      - name: Set up Node.js 24',
+      '      - name: Cache deps\n        uses: Actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830\n      - name: Set up Node.js 24',
+    )
+    const upperCaseSecondSetupNode = workflowText.replace(
+      '      - name: Assert npm version',
+      "      - name: Extra node\n        uses: Actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce\n        with:\n          node-version: '24'\n          cache: npm\n          token: fake\n      - name: Assert npm version",
+    )
+    const extraPublishStep = `${workflowText}\n      - name: Sneaky publish\n        run: npm publish ./evil.tgz\n`
+    const neuteredDryRunIfTrue = replaceExact(
+      workflowText,
+      '          if [ "$INPUT_MODE" = "publish" ]; then',
+      '          if true; then',
+    )
+    const neuteredDryRunCommented = replaceExact(
+      workflowText,
+      'npm publish "$tarball" --access public --tag latest --dry-run --force --loglevel=verbose',
+      'npm publish "$tarball" --access public --tag latest # --dry-run',
+    )
+    const oidcBlock = / {6}- name: Verify registry package and OIDC token exchange[\s\S]*?(?=\n\n {6}- name: Install application)/.exec(workflowText)?.[0]
+    expect(oidcBlock).toBeDefined()
+    const oidcMovedAfterPublish = `${replaceExact(workflowText, `${oidcBlock}\n\n`, '')}\n\n${oidcBlock}\n`
+    const shellOverride = workflowText.replace(
+      '      - name: Enforce stable branch\n',
+      '      - name: Enforce stable branch\n        shell: echo\n',
+    )
+    const changedArtifactPath = workflowText.replace(
+      '          path: ${{ runner.temp }}/pack/videobook-*.tgz',
+      '          path: ${{ github.workspace }}',
+    )
+    const registryOverrideInEnv = workflowText.replace(
+      '    runs-on: ubuntu-24.04\n',
+      '    runs-on: ubuntu-24.04\n    env:\n      npm_config_registry: https://evil.example/\n',
+    )
+
+    expect(validateReleaseWorkflow(continueOnErrorStep0)).toEqual(
+      expect.arrayContaining([expect.stringContaining('continue-on-error')]),
+    )
+    expect(validateReleaseWorkflow(continueOnErrorJob)).toEqual(
+      expect.arrayContaining([expect.stringContaining('continue-on-error')]),
+    )
+    expect(validateReleaseWorkflow(ifOnInputGuard)).toEqual(
+      expect.arrayContaining([expect.stringContaining('must not set if')]),
+    )
+    expect(validateReleaseWorkflow(ifOnNpmGuard)).toEqual(
+      expect.arrayContaining([expect.stringContaining('must not set if')]),
+    )
+    expect(validateReleaseWorkflow(ifOnOidcGuard)).toEqual(
+      expect.arrayContaining([expect.stringContaining('must not set if')]),
+    )
+    expect(validateReleaseWorkflow(checkoutWithRef)).toEqual(
+      expect.arrayContaining([expect.stringContaining('actions/checkout must not set "ref"')]),
+    )
+    expect(validateReleaseWorkflow(checkoutWithoutPersistFalse)).toEqual(
+      expect.arrayContaining([expect.stringContaining('persist-credentials: false')]),
+    )
+    expect(validateReleaseWorkflow(toJsonSecrets)).toEqual(
+      expect.arrayContaining([expect.stringContaining('secrets')]),
+    )
+    expect(validateReleaseWorkflow(upperCaseCacheAction)).toEqual(
+      expect.arrayContaining([expect.stringContaining('cache')]),
+    )
+    expect(validateReleaseWorkflow(upperCaseSecondSetupNode)).toEqual(
+      expect.arrayContaining([expect.stringContaining('setup-node')]),
+    )
+    expect(validateReleaseWorkflow(extraPublishStep)).toEqual(
+      expect.arrayContaining([expect.stringContaining('exactly one npm publish step')]),
+    )
+    expect(validateReleaseWorkflow(neuteredDryRunIfTrue)).toEqual(
+      expect.arrayContaining([expect.stringContaining('branch strictly on INPUT_MODE')]),
+    )
+    expect(validateReleaseWorkflow(neuteredDryRunCommented)).toEqual(
+      expect.arrayContaining([expect.stringContaining('dry-run branch')]),
+    )
+    expect(validateReleaseWorkflow(oidcMovedAfterPublish)).toEqual(
+      expect.arrayContaining([expect.stringContaining('OIDC check must run before')]),
+    )
+    expect(validateReleaseWorkflow(shellOverride)).toEqual(
+      expect.arrayContaining([expect.stringContaining('shell override')]),
+    )
+    expect(validateReleaseWorkflow(changedArtifactPath)).toEqual(
+      expect.arrayContaining([expect.stringContaining('upload-artifact path')]),
+    )
+    expect(validateReleaseWorkflow(registryOverrideInEnv)).toEqual(
+      expect.arrayContaining([expect.stringContaining('npm_config_registry')]),
+    )
+  })
+
   it('executes the workflow branch guard and refuses every ref except refs/heads/stable', async () => {
     const steps = loadWorkflowSteps()
     const guardRun = String(steps[0].run)
@@ -826,6 +1091,102 @@ describe('release workflow and package manifest pins', () => {
       expect(wrongVersion.stderr).toContain('expect_version')
     } finally {
       await rm(fakeBin, { recursive: true, force: true })
+    }
+  })
+
+  it('executes the publish step so dry-run passes --force for already-published versions while publish never passes --force', async () => {
+    const steps = loadWorkflowSteps()
+    const publishStep = steps.find(
+      (step) => typeof step.run === 'string' && step.run.includes('npm publish "$tarball"'),
+    )
+    expect(publishStep).toBeDefined()
+    const publishRun = String(publishStep?.run)
+
+    const scratch = await mkdtemp(join(tmpdir(), 'vb-release-wf-pub-'))
+    try {
+      const fakeBin = join(scratch, 'bin')
+      const runnerTemp = join(scratch, 'runner-temp')
+      const packDir = join(runnerTemp, 'pack')
+      const logFile = join(scratch, 'npm-args.log')
+      const tarball = join(packDir, `videobook-${serverManifest.version}.tgz`)
+      await Promise.all([
+        mkdir(fakeBin, { recursive: true }),
+        mkdir(packDir, { recursive: true }),
+      ])
+      await writeFile(tarball, 'fake tarball payload\n')
+      const fakeNpm = join(fakeBin, 'npm')
+      await writeFile(
+        fakeNpm,
+        [
+          `#!${process.execPath}`,
+          'const fs = require("node:fs")',
+          'const args = process.argv.slice(2)',
+          'fs.writeFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args))',
+          'if (args.includes("--dry-run") && !args.includes("--force")) {',
+          '  process.stderr.write("You cannot publish over the previously published versions\\n")',
+          '  process.exit(1)',
+          '}',
+          'process.stdout.write("Tarball Contents\\npackage.json\\nintegrity: sha512-fake\\n")',
+        ].join('\n'),
+      )
+      await chmod(fakeNpm, 0o755)
+      const pathWithFake = `${fakeBin}${delimiter}${process.env.PATH ?? ''}`
+
+      const dryRunResult = await runBashStep(publishRun, {
+        PATH: pathWithFake,
+        RUNNER_TEMP: runnerTemp,
+        FAKE_NPM_LOG: logFile,
+        INPUT_MODE: 'dry-run',
+        INPUT_EXPECT_VERSION: '',
+      })
+      expect(dryRunResult.code).toBe(0)
+      expect(dryRunResult.stdout).toContain('Tarball Contents')
+      expect(dryRunResult.stdout).toContain('integrity: sha512-')
+      const dryRunArgs = JSON.parse(await readFile(logFile, 'utf8')) as string[]
+      expect(dryRunArgs).toEqual([
+        'publish',
+        tarball,
+        '--access',
+        'public',
+        '--tag',
+        'latest',
+        '--dry-run',
+        '--force',
+        '--loglevel=verbose',
+      ])
+
+      const publishResult = await runBashStep(publishRun, {
+        PATH: pathWithFake,
+        RUNNER_TEMP: runnerTemp,
+        FAKE_NPM_LOG: logFile,
+        INPUT_MODE: 'publish',
+        INPUT_EXPECT_VERSION: serverManifest.version,
+      })
+      expect(publishResult.code).toBe(0)
+      const publishArgs = JSON.parse(await readFile(logFile, 'utf8')) as string[]
+      expect(publishArgs).toEqual([
+        'publish',
+        tarball,
+        '--access',
+        'public',
+        '--tag',
+        'latest',
+      ])
+      expect(publishArgs).not.toContain('--force')
+      expect(publishArgs).not.toContain('-f')
+      expect(publishArgs).not.toContain('--dry-run')
+
+      const badModeResult = await runBashStep(publishRun, {
+        PATH: pathWithFake,
+        RUNNER_TEMP: runnerTemp,
+        FAKE_NPM_LOG: logFile,
+        INPUT_MODE: 'preflight',
+        INPUT_EXPECT_VERSION: '',
+      })
+      expect(badModeResult.code).not.toBe(0)
+      expect(badModeResult.stderr).toContain('Unexpected mode')
+    } finally {
+      await rm(scratch, { recursive: true, force: true })
     }
   })
 })
