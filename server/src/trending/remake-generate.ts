@@ -9,7 +9,6 @@ import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.
 import { deriveImageVariants } from "../jobs/process-image.js";
 import { processVideoFiles } from "../jobs/process-video.js";
 import type { ProviderOutput } from "../media/adapters/types.js";
-import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
 import type { JobHandlerContext, LeaseToken } from "../queue.js";
 import {
   audioProvenanceFields,
@@ -18,7 +17,8 @@ import {
   primaryVideoFilePath,
   replaceTakeAudioWithSource,
 } from "./remake-audio.js";
-import { REMAKE_EDIT_MODE, REMAKE_EDIT_OPTIONS, REMAKE_FRAME_OPTIONS } from "./remake-cells.js";
+import { waitForRemakeKieOutput } from "./remake-kie.js";
+import { remakeModelOptions, type RemakeModel } from "./remake-models.js";
 import type { TrendingRemakeAudioRecord } from "./types.js";
 
 const RECEIPT = "trending-remake-completed";
@@ -32,6 +32,7 @@ interface StepTarget {
   generatorCellId: string;
   artifactId: string;
   prompt: string;
+  model: RemakeModel;
   signal: AbortSignal;
 }
 
@@ -43,6 +44,8 @@ export interface FrameStep extends StepTarget {
 export interface EditStep extends StepTarget {
   workingArtifactId: string;
   frameArtifactId: string;
+  audioArtifactId: string;
+  durationSeconds: number;
 }
 
 function inlineContext(signal: AbortSignal): JobHandlerContext {
@@ -66,10 +69,10 @@ async function outputBytes(output: ProviderOutput, signal: AbortSignal): Promise
   const response = await fetch(output.url, { signal: AbortSignal.any([signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]) });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`Flow2API output download failed: ${response.status} ${response.statusText}`);
+    throw new Error(`Remake output download failed: ${response.status} ${response.statusText}`);
   }
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length === 0) throw new Error("Flow2API output download was empty");
+  if (bytes.length === 0) throw new Error("Remake output download was empty");
   return { bytes, extension: response.headers.get("content-type")?.split(";")[0]?.split("/")[1]?.trim() ?? null };
 }
 
@@ -94,7 +97,7 @@ async function saveFrame(step: FrameStep, taskId: string, output: ProviderOutput
   const { engine, bookId, artifactId, signal } = step;
   const downloaded = await outputBytes(output, signal);
   const dimensions = await probeImage(downloaded.bytes).catch(() => ({ width: 0, height: 0 }));
-  if (dimensions.width <= 0 || dimensions.height <= 0) throw new Error("Nano Banana 3 returned an unreadable image");
+  if (dimensions.width <= 0 || dimensions.height <= 0) throw new Error(`${step.model.name} returned an unreadable image`);
   const extension = imageExtension(downloaded.extension);
   const written = await engine.files.write(artifactId, `original${extension}`, downloaded.bytes);
   if (!written.ok) throw new Error(written.error.message);
@@ -103,7 +106,7 @@ async function saveFrame(step: FrameStep, taskId: string, output: ProviderOutput
     bookId,
     extension,
     provenance: {
-      model: FLOW2API_DEFAULT_IMAGE_MODEL,
+      model: step.model.model,
       prompt: step.prompt,
       source_images: [step.firstFrameArtifactId, step.characterArtifactId],
       generated_at: new Date().toISOString(),
@@ -114,13 +117,13 @@ async function saveFrame(step: FrameStep, taskId: string, output: ProviderOutput
 }
 
 async function replaceSoundtrack(step: EditStep, bytes: Buffer, scratch: string): Promise<TrendingRemakeAudioRecord> {
-  const sourceWindowPath = await primaryVideoFilePath(step.engine, step.workingArtifactId);
-  if (!sourceWindowPath) throw new Error(`Remake source window video missing for ${step.workingArtifactId}`);
+  const sourceWindowPath = await primaryVideoFilePath(step.engine, step.audioArtifactId);
+  if (!sourceWindowPath) throw new Error(`Remake source audio video missing for ${step.audioArtifactId}`);
   const providerPath = join(scratch, "provider.mp4");
   await writeFile(providerPath, bytes);
   const probe = await probeVideo(providerPath, { signal: step.signal });
   if (!probe.videoCodec || probe.width <= 0 || probe.height <= 0 || probe.duration <= 0) {
-    throw new Error("Omni 1.2 Flash returned an unplayable video");
+    throw new Error(`${step.model.name} returned an unplayable video`);
   }
   const replaced = await replaceTakeAudioWithSource({
     takeVideoPath: providerPath,
@@ -130,7 +133,7 @@ async function replaceSoundtrack(step: EditStep, bytes: Buffer, scratch: string)
   });
   return {
     source: "source-window",
-    sourceArtifactId: step.workingArtifactId,
+    sourceArtifactId: step.audioArtifactId,
     hasAudio: replaced.hasAudio,
     fit: replaced.fit,
     takeDurationSeconds: replaced.takeDurationSeconds,
@@ -166,7 +169,7 @@ async function saveEdit(step: EditStep, taskId: string, output: ProviderOutput):
     assetDir: manifest.value.path,
     bookId,
     provenance: {
-      model: FLOW2API_DEFAULT_VIDEO_MODEL,
+      model: step.model.model,
       prompt: step.prompt,
       source_videos: [step.workingArtifactId],
       source_images: [step.frameArtifactId],
@@ -181,17 +184,35 @@ async function saveEdit(step: EditStep, taskId: string, output: ProviderOutput):
   return audio;
 }
 
-async function runStep(
+type SaveOutput = (taskId: string, output: ProviderOutput) => Promise<void>;
+
+function pendingKieTask(step: StepTarget): string | null {
+  if (step.model.provider !== "kie") return null;
+  const pending = step.engine.jobs.pending.read(step.artifactId);
+  return pending.ok && pending.value?.meta.trendingRemake === true ? pending.value.taskId : null;
+}
+
+async function finishKieTask(step: StepTarget, taskId: string, save: SaveOutput): Promise<void> {
+  try {
+    await save(taskId, await waitForRemakeKieOutput(taskId, step.model.name, step.signal));
+  } catch (error) {
+    if (!step.signal.aborted) await step.engine.jobs.pending.delete(step.artifactId, taskId);
+    throw error;
+  }
+  await step.engine.jobs.pending.delete(step.artifactId, taskId);
+}
+
+async function submitStep(
   step: StepTarget,
   job: Omit<GenerateMediaJob, "type" | "notebookId" | "cellId" | "bookId" | "assetId" | "assetDir" | "prompt">,
-  save: (taskId: string, output: ProviderOutput) => Promise<void>,
-): Promise<void> {
+  save: SaveOutput,
+): Promise<Record<string, unknown>> {
   const artifact = step.engine.artifacts.get(step.artifactId);
   if (!artifact.ok) throw new Error(artifact.error.message);
   const cleared = await step.engine.jobs.failures.clear(step.artifactId);
   if (!cleared.ok) throw new Error(cleared.error.message);
   const ctx = inlineContext(step.signal);
-  await withLocalLease(step.engine, step.artifactId, ctx, "generate", () => runGenerateMedia(step.engine, {
+  return withLocalLease(step.engine, step.artifactId, ctx, "generate", () => runGenerateMedia(step.engine, {
     ...job,
     type: "generate_media",
     notebookId: step.notebookId,
@@ -208,24 +229,35 @@ async function runStep(
   }, ctx, save));
 }
 
+async function runStep(
+  step: StepTarget,
+  job: Omit<GenerateMediaJob, "type" | "notebookId" | "cellId" | "bookId" | "assetId" | "assetDir" | "prompt">,
+  save: SaveOutput,
+): Promise<void> {
+  const resumed = pendingKieTask(step);
+  if (resumed) return finishKieTask(step, resumed, save);
+  const result = await submitStep(step, job, save);
+  if (result.status === "pending") await finishKieTask(step, String(result.taskId), save);
+}
+
 export async function generateRemakeFrame(step: FrameStep): Promise<void> {
   await runStep(step, {
-    model: FLOW2API_DEFAULT_IMAGE_MODEL,
+    model: step.model.model,
     refs: { image: [step.firstFrameArtifactId, step.characterArtifactId] },
-    options: { ...REMAKE_FRAME_OPTIONS },
+    options: remakeModelOptions(step.model, 0),
   }, (taskId, output) => saveFrame(step, taskId, output));
 }
 
 export async function generateRemakeEdit(step: EditStep): Promise<TrendingRemakeAudioRecord> {
   let audio: TrendingRemakeAudioRecord | undefined;
   await runStep(step, {
-    model: FLOW2API_DEFAULT_VIDEO_MODEL,
-    mode: REMAKE_EDIT_MODE,
+    model: step.model.model,
+    ...(step.model.mode ? { mode: step.model.mode } : {}),
     refs: { video: [step.workingArtifactId], image: [step.frameArtifactId] },
-    options: { ...REMAKE_EDIT_OPTIONS },
+    options: remakeModelOptions(step.model, step.durationSeconds),
   }, async (taskId, output) => {
     audio = await saveEdit(step, taskId, output);
   });
-  if (!audio) throw new Error("Omni 1.2 Flash finished without a saved video");
+  if (!audio) throw new Error(`${step.model.name} finished without a saved video`);
   return audio;
 }

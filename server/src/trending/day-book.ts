@@ -119,7 +119,8 @@ function remakeHeader(remake: TrendingRemakeRecord): string {
   if (clips.length > 0) {
     const frames = clips.filter((clip) => clip.frame.stage === "completed").length;
     const edits = clips.filter((clip) => clip.edit.stage === "completed").length;
-    parts.push(`Flow2API: ${clips.length} clips, ${frames} Nano Banana 3 frames, ${edits} Omni edits`);
+    const paid = clips.filter((clip) => clip.frame.provider === "kie" || clip.edit.provider === "kie").length;
+    parts.push(`${clips.length} clips, ${frames} frames, ${edits} edits${paid > 0 ? `, ${paid} with a Kie fallback` : ""}`);
   }
   if (remake.finished?.postAddress) parts.push(`draft ${remake.finished.postAddress}`);
   if (remake.reason) parts.push(`reason: ${text(remake.reason)}`);

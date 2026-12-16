@@ -39,12 +39,16 @@ export interface TrendingRemakeAudioRecord {
 
 export type TrendingRemakeStepStage = "pending" | "generating" | "completed" | "failed" | "skipped";
 
+export type TrendingRemakeProvider = "flow2api" | "kie";
+
 export interface TrendingRemakeStepRecord {
   stage: TrendingRemakeStepStage;
   generatorCellId: string;
   cellId: string;
   artifactId: string;
   attempts: number;
+  provider?: TrendingRemakeProvider;
+  fallbackAttempts?: number;
   startedAt?: string;
   completedAt?: string;
   reason?: string;

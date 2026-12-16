@@ -1,12 +1,8 @@
 import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
 import { NOTEBOOK_GRID_ROW_COUNT } from "videobook-engine/notebook-grid";
-import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
 import { mutateNotebook } from "../notebook-mutations.js";
+import { remakeModelOptions, stepModel, type RemakeModel, type RemakeStepKind } from "./remake-models.js";
 import type { TrendingRemakeClipRecord } from "./types.js";
-
-export const REMAKE_FRAME_OPTIONS = { aspect_ratio: "9:16", image_size: "2K" } as const;
-export const REMAKE_EDIT_OPTIONS = { aspect_ratio: "9:16" } as const;
-export const REMAKE_EDIT_MODE = "v2v";
 
 const COLUMN = { source: 0, trim: 1, firstFrame: 2, frameGenerator: 3, frame: 4, editGenerator: 5, edit: 6 } as const;
 
@@ -67,7 +63,7 @@ function sourceCells(engine: Engine, clip: TrendingRemakeClipRecord, text: ClipC
     cells.push(engine.notebooks.createCell({
       id: clip.workingCellId,
       type: "video",
-      label: `Trim ${start}s-${end}s`,
+      label: `Trim ${start}s-${end}s · muted`,
       slot: { row, column: COLUMN.trim },
       outputArtifactId: clip.workingArtifactId,
       inputs: {
@@ -75,6 +71,7 @@ function sourceCells(engine: Engine, clip: TrendingRemakeClipRecord, text: ClipC
         sourceArtifactId: clip.sourceArtifactId,
         sourceOperation: "trim_video",
         keepRanges: [{ startSeconds: start, endSeconds: end }],
+        removeAudio: true,
         state: "completed",
         ...tags("trending-remake-trim"),
       },
@@ -101,22 +98,35 @@ function sourceCells(engine: Engine, clip: TrendingRemakeClipRecord, text: ClipC
   return { cells, edges };
 }
 
+function generatorInputs(model: RemakeModel, clip: TrendingRemakeClipRecord, resolvedPrompt: string): Record<string, unknown> {
+  return {
+    ...(model.mode ? { generationMode: model.mode } : {}),
+    generationSettings: remakeModelOptions(model, clip.plan.durationSeconds),
+    resolvedPrompt,
+  };
+}
+
+function modelFields(model: RemakeModel, prompt: string): Pick<NotebookCell, "prompt" | "provider" | "model" | "tool"> {
+  return { prompt, provider: model.provider, model: model.model, tool: model.tool };
+}
+
 function frameCells(engine: Engine, clip: TrendingRemakeClipRecord, text: ClipCellText, row: number): ClipCells {
   const tags = (role: string) => roleInputs(text.scheduleId, role, clip.videoId);
-  const shared = { prompt: text.framePrompt, provider: "flow2api", model: FLOW2API_DEFAULT_IMAGE_MODEL, tool: "generate_image" };
+  const model = stepModel("frame", clip.frame);
+  const shared = modelFields(model, text.framePrompt);
   const generator = engine.notebooks.createCell({
     id: clip.frame.generatorCellId,
     type: "generate_image",
-    label: `Nano Banana 3 · ${text.label}`,
+    label: `${model.name} · ${text.label}`,
     slot: { row, column: COLUMN.frameGenerator },
     ...shared,
-    operation: "edit_image",
-    inputs: { generationSettings: { ...REMAKE_FRAME_OPTIONS }, resolvedPrompt: text.frameResolvedPrompt, ...tags("trending-remake-frame-generator") },
+    operation: model.operation,
+    inputs: { ...generatorInputs(model, clip, text.frameResolvedPrompt), ...tags("trending-remake-frame-generator") },
   });
   const output = engine.notebooks.createCell({
     id: clip.frame.cellId,
     type: "image",
-    label: `Nano Banana 3 frame · ${text.label}`,
+    label: `${model.name} frame · ${text.label}`,
     slot: { row, column: COLUMN.frame },
     ...shared,
     outputArtifactId: clip.frame.artifactId,
@@ -145,25 +155,21 @@ function frameCells(engine: Engine, clip: TrendingRemakeClipRecord, text: ClipCe
 
 function editCells(engine: Engine, clip: TrendingRemakeClipRecord, text: ClipCellText, row: number): ClipCells {
   const tags = (role: string) => roleInputs(text.scheduleId, role, clip.videoId);
-  const shared = { prompt: text.editPrompt, provider: "flow2api", model: FLOW2API_DEFAULT_VIDEO_MODEL, tool: "generate_video" };
+  const model = stepModel("edit", clip.edit);
+  const shared = modelFields(model, text.editPrompt);
   const generator = engine.notebooks.createCell({
     id: clip.edit.generatorCellId,
     type: "generate_video",
-    label: `Omni 1.2 Flash · ${text.label}`,
+    label: `${model.name} · ${text.label}`,
     slot: { row, column: COLUMN.editGenerator },
     ...shared,
-    operation: "edit_video",
-    inputs: {
-      generationMode: REMAKE_EDIT_MODE,
-      generationSettings: { ...REMAKE_EDIT_OPTIONS },
-      resolvedPrompt: text.editResolvedPrompt,
-      ...tags("trending-remake-edit-generator"),
-    },
+    operation: model.operation,
+    inputs: { ...generatorInputs(model, clip, text.editResolvedPrompt), ...tags("trending-remake-edit-generator") },
   });
   const output = engine.notebooks.createCell({
     id: clip.edit.cellId,
     type: "video",
-    label: `Omni 1.2 Flash edit · ${text.label}`,
+    label: `${model.name} edit · ${text.label}`,
     slot: { row, column: COLUMN.edit },
     ...shared,
     outputArtifactId: clip.edit.artifactId,
@@ -259,6 +265,52 @@ export async function setRemakeCellState(
       if (cell.id !== cellId) return cell;
       const { error: _previous, ...rest } = cell.inputs ?? {};
       return { ...cell, inputs: { ...rest, state, ...(error ? { error } : {}) } };
+    }),
+  }));
+  if (!written.ok) throw new Error(written.error.message);
+}
+
+export interface RemakeCellModel {
+  kind: RemakeStepKind;
+  model: RemakeModel;
+  label: string;
+  prompt: string;
+  resolvedPrompt: string;
+}
+
+function generatorWithModel(cell: NotebookCell, clip: TrendingRemakeClipRecord, next: RemakeCellModel): NotebookCell {
+  const { generationMode: _mode, ...rest } = cell.inputs ?? {};
+  return {
+    ...cell,
+    ...modelFields(next.model, next.prompt),
+    label: `${next.model.name} · ${next.label}`,
+    operation: next.model.operation,
+    inputs: { ...rest, ...generatorInputs(next.model, clip, next.resolvedPrompt) },
+  };
+}
+
+function outputWithModel(cell: NotebookCell, next: RemakeCellModel): NotebookCell {
+  return {
+    ...cell,
+    ...modelFields(next.model, next.prompt),
+    label: `${next.model.name} ${next.kind} · ${next.label}`,
+    inputs: { ...cell.inputs, resolvedPrompt: next.resolvedPrompt },
+  };
+}
+
+export async function setRemakeCellModel(
+  engine: Engine,
+  notebookId: string,
+  clip: TrendingRemakeClipRecord,
+  next: RemakeCellModel,
+): Promise<void> {
+  const step = clip[next.kind];
+  const written = await mutateNotebook(engine, notebookId, "trending-remake-cell-model", (notebook) => ({
+    ...notebook,
+    cells: notebook.cells.map((cell) => {
+      if (cell.id === step.generatorCellId) return generatorWithModel(cell, clip, next);
+      if (cell.id === step.cellId) return outputWithModel(cell, next);
+      return cell;
     }),
   }));
   if (!written.ok) throw new Error(written.error.message);

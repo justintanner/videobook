@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BOOK_AUTOMATION_PAUSED_KEY, type Engine, type NotebookCell } from "videobook-engine";
 import { BookManager } from "../../server/src/book-manager.js";
-import { AUDIO_OPTS, runFfmpeg } from "../../server/src/ffmpeg.js";
+import { AUDIO_OPTS, probeVideo, runFfmpeg } from "../../server/src/ffmpeg.js";
 import { sourceCredit } from "../../server/src/graphics/credit.js";
 import { configureProviderEndpoints } from "../../server/src/media/endpoints.js";
 import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../../server/src/media/flow2api-config.js";
@@ -56,8 +56,10 @@ interface FlowStub {
 
 const NB3_PATH = "/v1beta/models/nano-banana-3:generateContent";
 const OMNI_PATH = "/v1beta/models/omni-1.2-flash:generateContent";
-const FRAME_TEXT = "exactly same as reference image 1 but replace the main person with the man in the green shirt reference image 2, realistic, matches frame";
-const EDIT_TEXT = "exactly like the source video but replace the main person with the man in the green shirt from reference image 1";
+const FRAME_TEXT = "exactly same as reference image 1 but replace the main person with the man in the green shirt reference image 2 and add monitor lizards to the scene, realistic, matches frame";
+const EDIT_TEXT = "exactly like the source video but replace the main person with the man in the green shirt from reference image 1 and keep the monitor lizards from reference image 1";
+const SUNBURST_MODEL = "gpt-image-2-6/sunburst-image-to-image";
+const MINIMAX_MODEL = "minimax-h3/reference-to-video";
 
 function readBody(request: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -119,6 +121,79 @@ async function startFlowStub(frame: Buffer, edit: Buffer): Promise<FlowStub> {
   return stub;
 }
 
+interface KieTask {
+  model: string;
+  input: Record<string, unknown>;
+}
+
+interface KieStub {
+  baseURL: string;
+  tasks: KieTask[];
+  uploads: number;
+  failures: Map<number, string>;
+  running: { number: number; polled: () => void } | null;
+  reset(): void;
+  close(): Promise<void>;
+}
+
+async function startKieStub(frame: Buffer, video: Buffer): Promise<KieStub> {
+  const stub: KieStub = {
+    baseURL: "",
+    tasks: [],
+    uploads: 0,
+    failures: new Map(),
+    running: null,
+    reset() {
+      this.tasks.length = 0;
+      this.uploads = 0;
+      this.failures.clear();
+      this.running = null;
+    },
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+  const success = (data: unknown) => ({ code: 200, msg: "success", data });
+  const taskRecord = (number: number) => {
+    if (stub.running?.number === number) {
+      stub.running.polled();
+      return { taskId: `kie-${number}`, state: "generating" };
+    }
+    const failure = stub.failures.get(number);
+    if (failure) return { taskId: `kie-${number}`, state: "fail", failCode: "500", failMsg: failure };
+    const file = stub.tasks[number - 1]!.model === SUNBURST_MODEL ? "frame.png" : "video.mp4";
+    return { taskId: `kie-${number}`, state: "success", resultJson: JSON.stringify({ resultUrls: [`${stub.baseURL}/files/${file}`] }) };
+  };
+  const server: Server = createServer(async (request, response) => {
+    const body = await readBody(request);
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    if (url.pathname === "/files/frame.png") {
+      response.writeHead(200, { "content-type": "image/png" });
+      return void response.end(frame);
+    }
+    if (url.pathname === "/files/video.mp4") {
+      response.writeHead(200, { "content-type": "video/mp4" });
+      return void response.end(video);
+    }
+    if (url.pathname === "/api/file-stream-upload") {
+      stub.uploads += 1;
+      return sendJson(response, success({ downloadUrl: `${stub.baseURL}/files/upload-${stub.uploads}` }));
+    }
+    if (url.pathname === "/api/v1/jobs/createTask") {
+      stub.tasks.push(JSON.parse(body.toString()) as KieTask);
+      return sendJson(response, success({ taskId: `kie-${stub.tasks.length}` }));
+    }
+    if (url.pathname === "/api/v1/jobs/recordInfo") {
+      return sendJson(response, success(taskRecord(Number(url.searchParams.get("taskId")?.replace("kie-", "")))));
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  stub.baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return stub;
+}
+
 async function makeClip(path: string, seconds: number, size: string, color: string, audio: string | null): Promise<Buffer> {
   await runFfmpeg([
     "-y",
@@ -159,10 +234,12 @@ describe("nightly Flow2API remake", () => {
   let edit12: Buffer;
   let characterPng: Buffer;
   let stub: FlowStub;
+  let kie: KieStub;
   let root = "";
   let books: BookManager;
   let restoreEndpoints: (() => void) | undefined;
   const savedKey = process.env.FLOW2API_API_KEY;
+  const savedKieKey = process.env.KIE_API_KEY;
   const savedHar = process.env.VIDEOBOOK_HAR_CAPTURE;
 
   beforeAll(async () => {
@@ -186,21 +263,27 @@ describe("nightly Flow2API remake", () => {
       await library.close();
     }
     stub = await startFlowStub(characterPng, edit12);
+    kie = await startKieStub(characterPng, edit12);
   }, testBudget(90_000));
 
   afterAll(async () => {
     await stub?.close();
+    await kie?.close();
     if (fixturesDir) await rm(fixturesDir, { recursive: true, force: true });
   });
 
   beforeEach(async () => {
     stub.reset();
+    kie.reset();
+    delete process.env.KIE_API_KEY;
     root = await mkdtemp(join(tmpdir(), "trending-remake-"));
     for (const id of [template.controlId, template.dayId]) await cp(join(template.dir, id), join(root, id), { recursive: true });
     books = new BookManager({ libraryDir: root });
     process.env.FLOW2API_API_KEY = "offline-flow-remake-key";
     process.env.VIDEOBOOK_HAR_CAPTURE = "off";
-    restoreEndpoints = configureProviderEndpoints({ flow2apiBaseURL: stub.baseURL, timeoutMs: testBudget(15_000) });
+    restoreEndpoints = configureProviderEndpoints({
+      flow2apiBaseURL: stub.baseURL, kieBaseURL: kie.baseURL, kieUploadBaseURL: kie.baseURL, pollIntervalMs: 10, timeoutMs: testBudget(15_000),
+    });
   });
 
   afterEach(async () => {
@@ -209,6 +292,8 @@ describe("nightly Flow2API remake", () => {
     await books?.close();
     if (savedKey === undefined) delete process.env.FLOW2API_API_KEY;
     else process.env.FLOW2API_API_KEY = savedKey;
+    if (savedKieKey === undefined) delete process.env.KIE_API_KEY;
+    else process.env.KIE_API_KEY = savedKieKey;
     if (savedHar === undefined) delete process.env.VIDEOBOOK_HAR_CAPTURE;
     else process.env.VIDEOBOOK_HAR_CAPTURE = savedHar;
     if (root) await rm(root, { recursive: true, force: true, maxRetries: 3 });
@@ -299,7 +384,7 @@ describe("nightly Flow2API remake", () => {
     });
   }
 
-  it("makes a Nano Banana 3 frame and an Omni edit for every clip that passes, on Flow2API only, and drafts the first finished edit", async () => {
+  it("makes a Nano Banana 3 frame and an Omni edit from a muted first-15s trim for each clip that passes, on Flow2API, and drafts the first finished edit", async () => {
     const { control, day, run } = await seedNight({
       delivered: [
         { video: rankedVideo("7712855322238429101", 1, "boxy"), bytes: square },
@@ -319,20 +404,25 @@ describe("nightly Flow2API remake", () => {
     }
 
     expect(result?.stage, result?.reason).toBe("completed");
-    expect(result?.reason).toBe("2 of 2 Nano Banana 3 frames and 2 Omni edits finished");
+    expect(result?.reason).toBe("2 of 2 frames and 2 edits finished");
     expect(result?.candidates.map((entry) => [entry.rank, entry.outcome])).toEqual([[1, "rejected"], [2, "selected"], [5, "selected"]]);
     expect(result?.candidates[0]?.reason).toContain("is not near 9:16");
     const [street, market] = result!.clips!;
-    expect(street).toMatchObject({ rank: 2, source: "delivered", newSourceCell: false });
+    expect(street).toMatchObject({ rank: 2, source: "delivered", newSourceCell: false, plan: { trimStartSeconds: 0 } });
     expect(street!.plan.durationSeconds).toBeCloseTo(15, 0);
-    expect(street!.plan.trimStartSeconds).toBeUndefined();
-    expect(street!.workingArtifactId).toBe(street!.sourceArtifactId);
     expect(market).toMatchObject({ rank: 5, source: "ranked", newSourceCell: true, plan: { durationSeconds: 15, trimStartSeconds: 0, trimEndSeconds: 15 } });
-    expect(market!.workingArtifactId).not.toBe(market!.sourceArtifactId);
     for (const clip of [street!, market!]) {
+      expect(clip.workingArtifactId).not.toBe(clip.sourceArtifactId);
+      const trim = await probeVideo(join((await day.engine.files.manifest(clip.workingArtifactId) as { ok: true; value: { path: string } }).value.path, "original.mp4"));
+      expect(trim.hasAudio).toBe(false);
+      expect(trim.duration).toBeCloseTo(15, 0);
       expect(clip.frame).toMatchObject({ stage: "completed", attempts: 1 });
-      expect(clip.edit).toMatchObject({ stage: "completed", attempts: 1, audio: { source: "source-window", sourceArtifactId: clip.workingArtifactId, hasAudio: true } });
+      expect(clip.frame.provider).toBeUndefined();
+      expect(clip.edit).toMatchObject({ stage: "completed", attempts: 1, audio: { source: "source-window", sourceArtifactId: clip.sourceArtifactId, hasAudio: true } });
+      const edited = await probeVideo(join((await day.engine.files.manifest(clip.edit.artifactId) as { ok: true; value: { path: string } }).value.path, "original.mp4"));
+      expect(edited.hasAudio).toBe(true);
     }
+    expect(kie.tasks).toEqual([]);
 
     expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, NB3_PATH, OMNI_PATH]);
     for (const request of stub.requests.filter((entry) => entry.path === NB3_PATH)) {
@@ -355,11 +445,11 @@ describe("nightly Flow2API remake", () => {
         .map((id) => byId.get(id)?.slot)).toEqual([2, 3, 4, 5, 6].map((column) => ({ row, column })));
       expect(byId.get(clip.frame.generatorCellId)).toMatchObject({
         type: "generate_image", model: FLOW2API_DEFAULT_IMAGE_MODEL, provider: "flow2api",
-        prompt: "exactly same as @image1 but replace the main person with the man in the green shirt @image2, realistic, matches frame",
+        prompt: "exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards to the scene, realistic, matches frame",
       });
       expect(byId.get(clip.edit.generatorCellId)).toMatchObject({
         type: "generate_video", model: FLOW2API_DEFAULT_VIDEO_MODEL, provider: "flow2api",
-        prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1",
+        prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1",
         inputs: { generationMode: "v2v" },
       });
       expect(byId.get(clip.frame.cellId)?.inputs?.state).toBe("completed");
@@ -379,14 +469,16 @@ describe("nightly Flow2API remake", () => {
       `${market!.frame.cellId}>${market!.edit.generatorCellId}:image`,
       `${market!.edit.generatorCellId}>${market!.edit.cellId}:media`,
       `${character}>${street!.frame.generatorCellId}:image_2`,
+      `${street!.sourceCellId}>${street!.workingCellId}:segment`,
     ]));
+    expect(byId.get(street!.workingCellId)).toMatchObject({ label: "Trim 0s-15s · muted", inputs: { removeAudio: true } });
 
     expect(result?.finished).toMatchObject({ videoId: street!.videoId, takeArtifactId: street!.edit.artifactId, attempts: 1 });
     expect(cellsWithRole(cells, "trending-remake-finished")).toHaveLength(1);
     expect(listPosts(day.engine).map((post) => [post.runtime.status, post.definition.caption])).toEqual([["draft", street!.plan.captionTh]]);
     expect(await sourceCredit(day.engine, street!.edit.artifactId)).toMatchObject({ handle: "street" });
     const summary = cells.find((cell) => cell.inputs?.workflowRole === "trending-summary")?.prompt ?? "";
-    expect(summary).toContain(`Remake: completed; Flow2API: 2 clips, 2 Nano Banana 3 frames, 2 Omni edits; draft ${result!.finished!.postAddress}`);
+    expect(summary).toContain(`Remake: completed; 2 clips, 2 frames, 2 edits; draft ${result!.finished!.postAddress}`);
     expect(summary).toContain("Remake skipped: #1 boxy (rejected:");
 
     expect(await remakeTrending(control.engine, books, date, { now, automatic: true })).toMatchObject({ stage: "completed" });
@@ -406,13 +498,13 @@ describe("nightly Flow2API remake", () => {
     expect(result?.stage, result?.reason).toBe("completed");
     const [first, second] = result!.clips!;
     expect(first!.frame).toMatchObject({ stage: "failed", attempts: 4, reason: expect.stringMatching(/Google's safety filter.*\(gave up after 4 attempts\)$/) });
-    expect(first!.edit).toMatchObject({ stage: "skipped", reason: "No Nano Banana 3 frame to edit from" });
+    expect(first!.edit).toMatchObject({ stage: "skipped", reason: "No frame to edit from" });
     expect(second!.edit.stage).toBe("completed");
     expect(result?.finished?.videoId).toBe(second!.videoId);
     expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, NB3_PATH, NB3_PATH, NB3_PATH, OMNI_PATH]);
     const cells = new Map(notebookCells(day.engine, run.notebookId!).map((cell) => [cell.id, cell]));
     expect(cells.get(first!.frame.cellId)?.inputs).toMatchObject({ state: "error", error: expect.stringContaining("safety filter") });
-    expect(cells.get(first!.edit.cellId)?.inputs).toMatchObject({ state: "error", error: "No Nano Banana 3 frame to edit from" });
+    expect(cells.get(first!.edit.cellId)?.inputs).toMatchObject({ state: "error", error: "No frame to edit from" });
   }, testBudget(90_000));
 
   it("tries a refused Omni edit again and keeps the attempt that Google accepts", async () => {
@@ -504,7 +596,7 @@ describe("nightly Flow2API remake", () => {
     const gaveUp = await remakeTrending(control.engine, books, date, { now, automatic: true });
     expect(gaveUp?.stage).toBe("failed");
     expect(gaveUp?.clips?.[0]?.edit).toMatchObject({
-      stage: "failed", attempts: 4, reason: "Interrupted before Flow2API answered (gave up after 4 attempts)",
+      stage: "failed", attempts: 4, reason: "Interrupted before Omni 1.2 Flash answered (gave up after 4 attempts)",
     });
     expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH]);
   }, testBudget(90_000));
@@ -528,6 +620,96 @@ describe("nightly Flow2API remake", () => {
     expect(resumed?.clips?.[0]?.edit).toMatchObject({ stage: "completed", attempts: 2 });
     expect(resumed?.finished?.postCellId).toBeTruthy();
   }, testBudget(90_000));
+
+  it("falls back to GPT Image 2.6 Sunburst after two refused frames and to MiniMax H3 as soon as Flow2API takes no videos", async () => {
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control, day, run } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429471", 1, "first"), bytes: clip21 }] });
+    for (const number of [1, 2]) stub.answers.set(number, { status: 400, message: "生成失败: PUBLIC_ERROR_UNSAFE_GENERATION" });
+    stub.answers.set(3, { status: 503, message: "No available token" });
+    const result = await remakeTrending(control.engine, books, date, { now, automatic: true });
+
+    expect(result?.stage, result?.reason).toBe("completed");
+    expect(result?.outageWaits).toBeUndefined();
+    const [clip] = result!.clips!;
+    expect(clip!.frame).toMatchObject({ stage: "completed", provider: "kie", attempts: 2, fallbackAttempts: 1 });
+    expect(clip!.edit).toMatchObject({ stage: "completed", provider: "kie", attempts: 1, fallbackAttempts: 1, audio: { sourceArtifactId: clip!.sourceArtifactId, hasAudio: true } });
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, OMNI_PATH]);
+    expect(kie.tasks.map((task) => task.model)).toEqual([SUNBURST_MODEL, MINIMAX_MODEL]);
+    expect(kie.tasks[0]!.input).toMatchObject({ aspect_ratio: "9:16", resolution: "2K", prompt: FRAME_TEXT });
+    expect(kie.tasks[0]!.input.input_urls).toHaveLength(2);
+    expect(kie.tasks[1]!.input).toMatchObject({ aspect_ratio: "9:16", resolution: "2K", duration: 15, prompt: `${EDIT_TEXT} as frame one` });
+    expect(kie.tasks[1]!.input.reference_video_urls).toHaveLength(1);
+    expect(kie.tasks[1]!.input.reference_image_urls).toHaveLength(1);
+    expect(day.engine.usage.recent(20).map((row) => row.provider).sort()).toEqual(["flow2api", "flow2api", "flow2api", "kie", "kie"]);
+
+    const cells = new Map(notebookCells(day.engine, run.notebookId!).map((cell) => [cell.id, cell]));
+    expect(cells.get(clip!.frame.generatorCellId)).toMatchObject({ provider: "kie", model: `kie:${SUNBURST_MODEL}`, label: "GPT Image 2.6 Sunburst · #1 first" });
+    expect(cells.get(clip!.frame.cellId)).toMatchObject({ provider: "kie", model: `kie:${SUNBURST_MODEL}`, inputs: { state: "completed" } });
+    const generator = cells.get(clip!.edit.generatorCellId)!;
+    expect(generator).toMatchObject({
+      provider: "kie", model: `kie:${MINIMAX_MODEL}`, operation: "reference_to_video", label: "MiniMax H3 · #1 first",
+      prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 as frame one",
+      inputs: { generationSettings: { aspect_ratio: "9:16", resolution: "2K", duration: 15 } },
+    });
+    expect(generator.inputs?.generationMode).toBeUndefined();
+    expect(cells.get(clip!.edit.cellId)).toMatchObject({ label: "MiniMax H3 edit · #1 first", inputs: { state: "completed" } });
+    expect(cellsWithRole([...cells.values()], "trending-remake-finished")[0]?.label).toBe("MiniMax H3 edit — first — Graphics");
+    const summary = [...cells.values()].find((cell) => cell.inputs?.workflowRole === "trending-summary")?.prompt ?? "";
+    expect(summary).toContain("1 clips, 1 frames, 1 edits, 1 with a Kie fallback");
+  }, testBudget(120_000));
+
+  it("fails a step only after two Flow2API and two Kie attempts", async () => {
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429481", 1, "first"), bytes: clip15 }] });
+    for (const number of [1, 2]) stub.answers.set(number, { status: 400, message: "生成失败: PUBLIC_ERROR_UNSAFE_GENERATION" });
+    for (const number of [1, 2]) kie.failures.set(number, "content policy violation");
+    const result = await remakeTrending(control.engine, books, date, { now, automatic: true });
+
+    expect(result?.stage, result?.reason).toBe("failed");
+    expect(result?.clips?.[0]?.frame).toMatchObject({
+      stage: "failed", provider: "kie", attempts: 2, fallbackAttempts: 2,
+      reason: expect.stringMatching(/\(gave up after 2 Flow2API and 2 GPT Image 2\.6 Sunburst attempts\)$/),
+    });
+    expect(result?.clips?.[0]?.edit).toMatchObject({ stage: "skipped", reason: "No frame to edit from" });
+    expect(stub.requests).toHaveLength(2);
+    expect(kie.tasks).toHaveLength(2);
+  }, testBudget(90_000));
+
+  it("picks a Kie job up again after a restart instead of submitting a second one", async () => {
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429485", 1, "first"), bytes: clip15 }] });
+    for (const number of [1, 2]) stub.answers.set(number, { status: 400, message: "生成失败: PUBLIC_ERROR_UNSAFE_GENERATION" });
+    let polled!: () => void;
+    const reached = new Promise<void>((resolve) => { polled = resolve; });
+    kie.running = { number: 1, polled };
+    const controller = new AbortController();
+    const running = remakeTrending(control.engine, books, date, { now, automatic: true }, controller.signal);
+    await reached;
+    controller.abort();
+    await expect(running).rejects.toThrow();
+    kie.running = null;
+    expect(readRuns(control.engine).find((entry) => entry.date === date)!.remake!.clips?.[0]?.frame)
+      .toMatchObject({ stage: "generating", provider: "kie", fallbackAttempts: 1 });
+
+    const resumed = await remakeTrending(control.engine, books, date, { now, automatic: true });
+    expect(resumed?.stage, resumed?.reason).toBe("completed");
+    expect(resumed?.clips?.[0]?.frame).toMatchObject({ stage: "completed", provider: "kie", fallbackAttempts: 2 });
+    expect(kie.tasks.map((task) => task.model)).toEqual([SUNBURST_MODEL]);
+  }, testBudget(120_000));
+
+  it("stops after three finished videos and leaves the rest of the ranked clips alone", async () => {
+    const { control } = await seedNight({
+      delivered: [1, 2, 3, 4, 5].map((rank) => ({ video: rankedVideo(`771285532223842949${rank}`, rank, `clip${rank}`), bytes: rank === 2 ? square : clip15 })),
+    });
+    const result = await remakeTrending(control.engine, books, date, { now, automatic: true });
+
+    expect(result?.stage, result?.reason).toBe("completed");
+    expect(result?.reason).toBe("3 of 3 frames and 3 edits finished");
+    expect(result?.candidates.map((entry) => [entry.rank, entry.outcome])).toEqual([[1, "selected"], [2, "rejected"], [3, "selected"], [4, "selected"]]);
+    expect(result?.clips?.map((clip) => clip.edit.stage)).toEqual(["completed", "completed", "completed"]);
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, OMNI_PATH, NB3_PATH, OMNI_PATH, NB3_PATH, OMNI_PATH]);
+    expect(result?.finished?.videoId).toBe("7712855322238429491");
+  }, testBudget(120_000));
 
   it("stops without Flow2API settings and starts again on demand once they are set", async () => {
     delete process.env.FLOW2API_API_KEY;
@@ -640,6 +822,7 @@ describe("nightly Flow2API remake", () => {
     expect(status.remake).toEqual({
       config: remake,
       flow: { configured: true, imageModel: FLOW2API_DEFAULT_IMAGE_MODEL, videoModel: FLOW2API_DEFAULT_VIDEO_MODEL },
+      fallback: { configured: false, imageModel: `kie:${SUNBURST_MODEL}`, videoModel: `kie:${MINIMAX_MODEL}` },
       characterAvailable: true,
       lastRun: null,
     });

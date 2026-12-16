@@ -6,13 +6,12 @@ import { v7 as uuidv7 } from "uuid";
 import { BOOK_AUTOMATION_PAUSED_KEY, findPrimaryMediaFile, type Engine } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
 import { appendDiagnostic } from "../diagnostics.js";
-import { AUDIO_OPTS, h264VisuallyLossless, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { h264VisuallyLossless, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { sourceCredit } from "../graphics/credit.js";
 import { bookWatermarkProfile } from "../graphics/service.js";
 import { deriveImageVariants } from "../jobs/process-image.js";
 import { processVideoFiles } from "../jobs/process-video.js";
 import { resolveModel } from "../media/descriptor.js";
-import { FLOW2API_DEFAULT_IMAGE_MODEL, FLOW2API_DEFAULT_VIDEO_MODEL } from "../media/flow2api-config.js";
 import { applyPromptDialect } from "../media/prompt-dialects.js";
 import { copyLibraryAsset } from "../media-library.js";
 import { createPost } from "../posts/post-store.js";
@@ -22,7 +21,15 @@ import { normalizeHandle } from "../watermark-config.js";
 import { syncDayBookDownloads } from "./day-book.js";
 import { readRemakePool, readRuns, readSchedule, remadeVideoIds, updateRun } from "./ledger.js";
 import { primaryVideoFilePath } from "./remake-audio.js";
-import { ensureCharacterCell, hasRemakeRow, NotebookFullError, setRemakeCellState, writeClipCells, type ClipCellText } from "./remake-cells.js";
+import {
+  ensureCharacterCell,
+  hasRemakeRow,
+  NotebookFullError,
+  setRemakeCellModel,
+  setRemakeCellState,
+  writeClipCells,
+  type ClipCellText,
+} from "./remake-cells.js";
 import {
   checkRemakeCharacter,
   flowConfigured,
@@ -33,14 +40,9 @@ import {
 } from "./remake-config.js";
 import { generateRemakeEdit, generateRemakeFrame, readStepReceipt } from "./remake-generate.js";
 import { buildRemakeGraphicsDocument, renderRemakeGraphics } from "./remake-graphics.js";
-import {
-  DEFAULT_REMAKE_CHARACTER_DESCRIPTION,
-  planRemakeClip,
-  REMAKE_MAX_SECONDS,
-  remakeEditPrompt,
-  remakeFramePrompt,
-} from "./remake-plan.js";
-import { checkRemakeAspectRatio, detectRemakeSceneCuts } from "./remake-preflight.js";
+import { kieConfigured, remakeModel, stepModel, type RemakeModel, type RemakeStepKind } from "./remake-models.js";
+import { DEFAULT_REMAKE_CHARACTER_DESCRIPTION, planRemakeClip } from "./remake-plan.js";
+import { checkRemakeAspectRatio } from "./remake-preflight.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
 import type {
   RankedVideo,
@@ -60,6 +62,9 @@ const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 const OUTAGE_RETRY_MS = 30 * 60_000;
 const MAX_OUTAGE_WAITS = 16;
 const MAX_STEP_ATTEMPTS = 4;
+const FLOW_ATTEMPTS_BEFORE_FALLBACK = 2;
+const MAX_FALLBACK_ATTEMPTS = 2;
+const MAX_REMAKE_VIDEOS = 3;
 const MAX_FINISH_ATTEMPTS = 3;
 const MAX_FREE_STEP_FAILURES = 3;
 const FLOW_OUTAGE = /Flow2API \S+ failed \((?:401|403|429|502|503|504)\)|code=40[13]\b|HTTP Error 40[13]\b|User is not authenticated|登录认证失败|未返回已登录账号|No available token|没有可用的Token|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/iu;
@@ -103,10 +108,11 @@ interface RemakeSession {
   character: string;
   record: TrendingRemakeRecord;
   notebookFull: boolean;
+  fallback: boolean;
   videoBlocked?: string;
 }
 
-type StepKind = "frame" | "edit";
+type StepKind = RemakeStepKind;
 
 type CheckedCandidate = { ok: true; artifactId: string; plan: TrendingRemakePlan } | { ok: false; entry: TrendingRemakeCandidateRecord };
 
@@ -296,8 +302,7 @@ async function inspectCandidate(session: RemakeSession, candidate: RemakeCandida
   }
   const aspect = checkRemakeAspectRatio(probe);
   if (!aspect.ok) return { ok: false, entry: candidateEntry(candidate, "rejected", aspect.reason, now) };
-  const cuts = await detectRemakeSceneCuts(path, probe.duration, session.signal);
-  const planned = planRemakeClip(candidate.video, probe.duration, cuts);
+  const planned = planRemakeClip(candidate.video, probe.duration);
   if (!planned.ok) return { ok: false, entry: candidateEntry(candidate, "rejected", planned.reason, now) };
   return { ok: true, artifactId, plan: planned.plan };
 }
@@ -345,7 +350,6 @@ async function planClip(session: RemakeSession, candidate: RemakeCandidate, chec
   const label = `#${candidate.video.rank} ${candidate.video.author.handle}`;
   const existingCell = researchCellId(session, checked.artifactId);
   const sourceCellId = existingCell ?? uuidv7();
-  const trimmed = checked.plan.trimStartSeconds !== undefined;
   const clip: TrendingRemakeClipRecord = {
     videoId: candidate.video.videoId,
     rank: candidate.video.rank,
@@ -356,12 +360,12 @@ async function planClip(session: RemakeSession, candidate: RemakeCandidate, chec
     sourceArtifactId: checked.artifactId,
     sourceCellId,
     newSourceCell: existingCell === undefined,
-    workingArtifactId: trimmed ? await createArtifact(day, "video", `Remake trim · ${label}`) : checked.artifactId,
-    workingCellId: trimmed ? uuidv7() : sourceCellId,
+    workingArtifactId: await createArtifact(day, "video", `Remake trim · ${label}`),
+    workingCellId: uuidv7(),
     firstFrameArtifactId: await createArtifact(day, "image", `First frame · ${label}`),
     firstFrameCellId: uuidv7(),
-    frame: await stepRecord(day, `Nano Banana 3 frame · ${label}`, "image"),
-    edit: await stepRecord(day, `Omni 1.2 Flash edit · ${label}`, "video"),
+    frame: await stepRecord(day, `Remake frame · ${label}`, "image"),
+    edit: await stepRecord(day, `Remake edit · ${label}`, "video"),
   };
   const entry = candidateEntry(candidate, "selected", "Passed the local checks", session.now());
   return persistClip(session, clip, { candidates: [...session.record.candidates, entry] });
@@ -382,8 +386,8 @@ async function writeTrim(session: RemakeSession, clip: TrendingRemakeClipRecord)
     const trimmedPath = join(scratch, "trimmed.mp4");
     await runFfmpeg([
       "-y", "-ss", String(clip.plan.trimStartSeconds ?? 0), "-i", sourcePath,
-      "-t", String(Math.min(REMAKE_MAX_SECONDS, clip.plan.durationSeconds)),
-      "-map", "0:v:0", "-map", "0:a:0?", ...h264VisuallyLossless(probe), ...AUDIO_OPTS,
+      "-t", String(clip.plan.durationSeconds),
+      "-map", "0:v:0", "-an", ...h264VisuallyLossless(probe),
       "-movflags", "+faststart", trimmedPath,
     ], { signal });
     const written = await day.files.writeFromPath(clip.workingArtifactId, "original.mp4", trimmedPath);
@@ -399,7 +403,7 @@ async function writeTrim(session: RemakeSession, clip: TrendingRemakeClipRecord)
     assetId: clip.workingArtifactId,
     assetDir: manifest.value.path,
     bookId: dayBookId,
-    provenance: { origin: "trim", source_artifact_id: clip.sourceArtifactId, transcribe: false },
+    provenance: { origin: "trim", source_artifact_id: clip.sourceArtifactId, audio: "removed", transcribe: false },
     skipDownstreamJobs: true,
     cacheOnlyTagging: true,
   }, signal);
@@ -427,24 +431,34 @@ async function writeFirstFrame(session: RemakeSession, clip: TrendingRemakeClipR
   });
 }
 
+function stepRefs(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): { image: string[]; video?: string[] } {
+  return kind === "frame"
+    ? { image: [clip.firstFrameArtifactId, session.record.characterArtifactId!] }
+    : { video: [clip.workingArtifactId], image: [clip.frame.artifactId] };
+}
+
+function promptText(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, model: RemakeModel): { prompt: string; resolvedPrompt: string } {
+  const prompt = model.prompt(session.character);
+  return { prompt, resolvedPrompt: applyPromptDialect(resolveModel(model.model).entry.dialect, prompt, stepRefs(session, clip, kind)) };
+}
+
+function clipLabel(clip: TrendingRemakeClipRecord): string {
+  return `#${clip.rank} ${clip.handle}`;
+}
+
 function cellText(session: RemakeSession, clip: TrendingRemakeClipRecord, video: RankedVideo | undefined): ClipCellText {
-  const framePrompt = remakeFramePrompt(session.character);
-  const editPrompt = remakeEditPrompt(session.character);
+  const frame = promptText(session, clip, "frame", stepModel("frame", clip.frame));
+  const edit = promptText(session, clip, "edit", stepModel("edit", clip.edit));
   return {
     scheduleId: session.schedule.scheduleId,
-    label: `#${clip.rank} ${clip.handle}`,
+    label: clipLabel(clip),
     sourceUrl: video?.url ?? "",
     characterCellId: session.record.characterCellId!,
     characterArtifactId: session.record.characterArtifactId!,
-    framePrompt,
-    frameResolvedPrompt: applyPromptDialect(resolveModel(FLOW2API_DEFAULT_IMAGE_MODEL).entry.dialect, framePrompt, {
-      image: [clip.firstFrameArtifactId, session.record.characterArtifactId!],
-    }),
-    editPrompt,
-    editResolvedPrompt: applyPromptDialect(resolveModel(FLOW2API_DEFAULT_VIDEO_MODEL).entry.dialect, editPrompt, {
-      video: [clip.workingArtifactId],
-      image: [clip.frame.artifactId],
-    }),
+    framePrompt: frame.prompt,
+    frameResolvedPrompt: frame.resolvedPrompt,
+    editPrompt: edit.prompt,
+    editResolvedPrompt: edit.resolvedPrompt,
   };
 }
 
@@ -454,9 +468,7 @@ function rankedVideo(session: RemakeSession, videoId: string): RankedVideo | und
 }
 
 async function prepareClip(session: RemakeSession, clip: TrendingRemakeClipRecord): Promise<TrendingRemakeClipRecord> {
-  if (clip.workingArtifactId !== clip.sourceArtifactId && !await hasPrimaryFile(session.day, clip.workingArtifactId, "video")) {
-    await writeTrim(session, clip);
-  }
+  if (!await hasPrimaryFile(session.day, clip.workingArtifactId, "video")) await writeTrim(session, clip);
   if (!await hasPrimaryFile(session.day, clip.firstFrameArtifactId, "image")) await writeFirstFrame(session, clip);
   await writeClipCells(session.day, session.notebookId, clip, cellText(session, clip, rankedVideo(session, clip.videoId)));
   return persistClip(session, { ...clip, prepared: true });
@@ -483,33 +495,49 @@ async function settleStep(
 async function interruptedStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
   const receipt = await readStepReceipt(session.day, clip[kind].artifactId);
   if (receipt) return settleStep(session, clip, kind, "completed", kind === "edit" && receipt.audio ? { audio: receipt.audio } : {});
-  return withStep(clip, kind, { stage: "pending", reason: "Interrupted before Flow2API answered" });
+  return withStep(clip, kind, { stage: "pending", reason: `Interrupted before ${stepModel(kind, clip[kind]).name} answered` });
+}
+
+function onFallback(clip: TrendingRemakeClipRecord, kind: StepKind): boolean {
+  return clip[kind].provider === "kie";
+}
+
+async function switchToFallback(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, reason: string): Promise<TrendingRemakeClipRecord> {
+  const model = remakeModel(kind, "kie");
+  await setRemakeCellModel(session.day, session.notebookId, clip, { kind, model, label: clipLabel(clip), ...promptText(session, clip, kind, model) });
+  await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "pending");
+  return persistClip(session, withStep(clip, kind, { stage: "pending", provider: "kie", fallbackAttempts: 0, startedAt: undefined, reason }));
+}
+
+async function flowUnavailable(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, message: string): Promise<TrendingRemakeClipRecord> {
+  if (session.fallback) return switchToFallback(session, clip, kind, message);
+  await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "pending");
+  await persistClip(session, withStep(clip, kind, { stage: "pending", attempts: clip[kind].attempts - 1, startedAt: undefined, reason: message }));
+  throw new FlowUnavailableError(message);
 }
 
 async function failedAttempt(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, error: unknown): Promise<TrendingRemakeClipRecord> {
   if (isAbortError(error, session.signal)) throw error;
   const message = errorMessage(error);
-  if (isFlowOutage(error)) {
-    await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "pending");
-    await persistClip(session, withStep(clip, kind, { stage: "pending", attempts: clip[kind].attempts - 1, startedAt: undefined, reason: message }));
-    throw new FlowUnavailableError(message);
-  }
+  if (!onFallback(clip, kind) && isFlowOutage(error)) return flowUnavailable(session, clip, kind, message);
   return persistClip(session, withStep(clip, kind, { stage: "pending", reason: providerRefusal(error)?.message ?? message }));
 }
 
 async function generateStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<Partial<TrendingRemakeEditRecord>> {
+  const model = stepModel(kind, clip[kind]);
   const target = {
     engine: session.day,
     bookId: session.dayBookId,
     notebookId: session.notebookId,
     generatorCellId: clip[kind].generatorCellId,
     artifactId: clip[kind].artifactId,
+    prompt: model.prompt(session.character),
+    model,
     signal: session.signal,
   };
   if (kind === "frame") {
     await generateRemakeFrame({
       ...target,
-      prompt: remakeFramePrompt(session.character),
       firstFrameArtifactId: clip.firstFrameArtifactId,
       characterArtifactId: session.record.characterArtifactId!,
     });
@@ -517,18 +545,25 @@ async function generateStep(session: RemakeSession, clip: TrendingRemakeClipReco
   }
   const audio = await generateRemakeEdit({
     ...target,
-    prompt: remakeEditPrompt(session.character),
     workingArtifactId: clip.workingArtifactId,
     frameArtifactId: clip.frame.artifactId,
+    audioArtifactId: clip.sourceArtifactId,
+    durationSeconds: clip.plan.durationSeconds,
   });
   return { audio };
+}
+
+function countedAttempt(clip: TrendingRemakeClipRecord, kind: StepKind): Partial<TrendingRemakeStepRecord> {
+  return onFallback(clip, kind)
+    ? { fallbackAttempts: (clip[kind].fallbackAttempts ?? 0) + 1 }
+    : { attempts: clip[kind].attempts + 1 };
 }
 
 async function attemptStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
   assertAutomation(session);
   await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "generating");
   const started = await persistClip(session, withStep(clip, kind, {
-    stage: "generating", attempts: clip[kind].attempts + 1, startedAt: session.now().toISOString(), reason: undefined,
+    stage: "generating", ...countedAttempt(clip, kind), startedAt: session.now().toISOString(), reason: undefined,
   }));
   let extra: Partial<TrendingRemakeEditRecord>;
   try {
@@ -544,14 +579,29 @@ function isSettled(clip: TrendingRemakeClipRecord, kind: StepKind): boolean {
   return stage === "completed" || stage === "failed" || stage === "skipped";
 }
 
+function gaveUpReason(clip: TrendingRemakeClipRecord, kind: StepKind): string {
+  const step = clip[kind];
+  const model = stepModel(kind, step);
+  const reason = step.reason ?? `${model.name} did not finish this generation`;
+  if (!onFallback(clip, kind)) return `${reason} (gave up after ${step.attempts} attempts)`;
+  return `${reason} (gave up after ${step.attempts} Flow2API and ${step.fallbackAttempts ?? 0} ${model.name} attempts)`;
+}
+
+async function exhaustedStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord | null> {
+  const step = clip[kind];
+  if (onFallback(clip, kind)) {
+    if ((step.fallbackAttempts ?? 0) < MAX_FALLBACK_ATTEMPTS) return null;
+    return settleStep(session, clip, kind, "failed", { reason: gaveUpReason(clip, kind) });
+  }
+  if (step.attempts < (session.fallback ? FLOW_ATTEMPTS_BEFORE_FALLBACK : MAX_STEP_ATTEMPTS)) return null;
+  if (session.fallback) return switchToFallback(session, clip, kind, step.reason ?? "Flow2API did not finish this generation");
+  return settleStep(session, clip, kind, "failed", { reason: gaveUpReason(clip, kind) });
+}
+
 async function runStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
   let current = clip[kind].stage === "generating" ? await interruptedStep(session, clip, kind) : clip;
   while (!isSettled(current, kind)) {
-    if (current[kind].attempts >= MAX_STEP_ATTEMPTS) {
-      const reason = `${current[kind].reason ?? "Flow2API did not finish this generation"} (gave up after ${MAX_STEP_ATTEMPTS} attempts)`;
-      return settleStep(session, current, kind, "failed", { reason });
-    }
-    current = await attemptStep(session, current, kind);
+    current = await exhaustedStep(session, current, kind) ?? await attemptStep(session, current, kind);
   }
   return current;
 }
@@ -562,6 +612,10 @@ async function resolveOwnHandle(session: RemakeSession): Promise<string | null> 
   const control = normalizeHandle((await bookWatermarkProfile(session.control, "tiktok")).handle);
   if (control) return control;
   return normalizeHandle((await bookWatermarkProfile(session.day, "tiktok")).handle);
+}
+
+function finishedLabel(clip: TrendingRemakeClipRecord): string {
+  return `${stepModel("edit", clip.edit).name} edit — ${clip.handle} — Graphics`;
 }
 
 async function renderFinishedGraphics(session: RemakeSession, clip: TrendingRemakeClipRecord, graphicsArtifactId: string, requestId: string) {
@@ -575,7 +629,7 @@ async function renderFinishedGraphics(session: RemakeSession, clip: TrendingRema
     notebookId: session.notebookId,
     scheduleId: session.schedule.scheduleId,
     sourceArtifactId: clip.edit.artifactId,
-    label: `Omni 1.2 Flash edit — ${clip.handle} — Graphics`,
+    label: finishedLabel(clip),
     document: buildRemakeGraphicsDocument({ creditLine, ownHandle }),
     outputArtifactId: graphicsArtifactId,
     requestId,
@@ -588,7 +642,7 @@ async function finishSteps(session: RemakeSession, clip: TrendingRemakeClipRecor
   let finished = session.record.finished!;
   if (!finished.finishedCellId) {
     const graphicsArtifactId = finished.graphicsArtifactId
-      ?? await createArtifact(session.day, "video", `Omni 1.2 Flash edit — ${clip.handle} — Graphics`);
+      ?? await createArtifact(session.day, "video", finishedLabel(clip));
     finished = { ...finished, graphicsArtifactId };
     await persist(session, { finished });
     const rendered = await renderFinishedGraphics(session, clip, graphicsArtifactId, finished.graphicsRequestId);
@@ -642,7 +696,7 @@ async function processClip(session: RemakeSession, clip: TrendingRemakeClipRecor
   if (!prepared.prepared) return;
   const framed = await runStep(session, prepared, "frame");
   if (framed.frame.stage !== "completed") {
-    if (framed.edit.stage === "pending") await settleStep(session, framed, "edit", "skipped", { reason: "No Nano Banana 3 frame to edit from" });
+    if (framed.edit.stage === "pending") await settleStep(session, framed, "edit", "skipped", { reason: "No frame to edit from" });
     return;
   }
   const edited = await runEditUnlessBlocked(session, framed);
@@ -692,11 +746,17 @@ function notebookHasRow(session: RemakeSession): boolean {
   return hasRemakeRow(notebook.value);
 }
 
+function countedVideos(session: RemakeSession): number {
+  return (session.record.clips ?? [])
+    .filter((clip) => clip.edit.stage === "completed" || (!isSettled(clip, "edit") && clip.frame.stage !== "failed")).length;
+}
+
 async function walkCandidates(session: RemakeSession): Promise<void> {
   const pool = readRemakePool(session.control, session.run.date);
   const candidates = buildCandidates(session.run, session.day, pool, remadeVideoIds(session.control, session.run.date));
   for (const candidate of candidates) {
     session.signal.throwIfAborted();
+    if (countedVideos(session) >= MAX_REMAKE_VIDEOS) return;
     if (session.record.candidates.some((entry) => entry.videoId === candidate.video.videoId)) continue;
     if (!notebookHasRow(session)) {
       session.notebookFull = true;
@@ -729,7 +789,7 @@ function settledReason(session: RemakeSession): { stage: "completed" | "skipped"
   ];
   const suffix = notes.length > 0 ? `. ${notes.join(". ")}` : "";
   if (clips.length === 0) return { stage: "skipped", reason: `No clip passed the local checks${suffix}` };
-  const summary = `${frames} of ${clips.length} Nano Banana 3 frames and ${edits} Omni edits finished`;
+  const summary = `${frames} of ${clips.length} frames and ${edits} edits finished`;
   return { stage: edits > 0 ? "completed" : "failed", reason: `${summary}${suffix}` };
 }
 
@@ -809,6 +869,7 @@ async function openSession(
     character: config.character.description?.trim() || DEFAULT_REMAKE_CHARACTER_DESCRIPTION,
     record: base,
     notebookFull: false,
+    fallback: kieConfigured(),
   };
 }
 

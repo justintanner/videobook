@@ -1,11 +1,7 @@
 import type { ProbeResult } from "../ffmpeg.js";
-import { DEFAULT_SCENE_MIN_SCORE, selectSceneCuts } from "../scene-cuts.js";
-import { contrastCuts, detectSceneSamples } from "../scene-detect.js";
 
 const TARGET_PORTRAIT_ASPECT = 9 / 16;
 const MAX_PORTRAIT_ASPECT_DEVIATION = 0.15;
-const SCENE_CUT_EDGE_MARGIN_SECONDS = 0.5;
-const SCENE_CUT_STRONG_RAW_SCORE = 12;
 
 const COMMON_ASPECT_LABELS: ReadonlyArray<{ ratio: number; label: string }> = [
   { ratio: 1, label: "1:1" },
@@ -37,11 +33,6 @@ export interface AspectRatioCheckFail {
 }
 
 export type AspectRatioCheckResult = AspectRatioCheckPass | AspectRatioCheckFail;
-
-export interface CutFreeWindow {
-  startSeconds: number;
-  endSeconds: number;
-}
 
 function formatAspectLabel(width: number, height: number): string {
   const ratio = width / height;
@@ -88,60 +79,4 @@ export function checkRemakeAspectRatio(
     };
   }
   return { ok: true, displayWidth, displayHeight, aspect };
-}
-
-export function extractRemakeSceneCuts(
-  samples: readonly { t: number; score: number }[],
-  durationSeconds: number,
-): number[] {
-  if (samples.length < 3 || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return [];
-  const rawCuts = contrastCuts([...samples]);
-  const qualified = rawCuts.filter((cut) => {
-    if (cut.score >= DEFAULT_SCENE_MIN_SCORE) return true;
-    const peakRaw = samples.reduce((max, sample) => (
-      Math.abs(sample.t - cut.t) <= 0.2 ? Math.max(max, sample.score) : max
-    ), 0);
-    return peakRaw >= SCENE_CUT_STRONG_RAW_SCORE;
-  });
-  if (qualified.length === 0) return [];
-  const selected = selectSceneCuts(
-    {
-      assetId: "",
-      durationSeconds,
-      fps: 30,
-      cuts: qualified,
-      settles: [],
-      filmstrip: null,
-    },
-    { minScore: 0, minSceneSeconds: SCENE_CUT_EDGE_MARGIN_SECONDS },
-  );
-  return selected.map((t) => Number(t.toFixed(2)));
-}
-
-export async function detectRemakeSceneCuts(
-  videoPath: string,
-  durationSeconds: number,
-  signal?: AbortSignal,
-): Promise<number[]> {
-  const samples = await detectSceneSamples(videoPath, { signal });
-  return extractRemakeSceneCuts(samples, durationSeconds);
-}
-
-export function cutFreeWindows(
-  cuts: readonly number[],
-  durationSeconds: number,
-): CutFreeWindow[] {
-  const validCuts = cuts
-    .filter((t) => Number.isFinite(t) && t > 0 && t < durationSeconds)
-    .sort((left, right) => left - right);
-  const boundaries = [0, ...validCuts, durationSeconds];
-  const spans: CutFreeWindow[] = [];
-  for (let index = 0; index < boundaries.length - 1; index += 1) {
-    const startSeconds = Number(boundaries[index]!.toFixed(2));
-    const endSeconds = Number(boundaries[index + 1]!.toFixed(2));
-    if (endSeconds > startSeconds) {
-      spans.push({ startSeconds, endSeconds });
-    }
-  }
-  return spans;
 }
