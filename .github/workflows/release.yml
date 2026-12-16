@@ -1,0 +1,264 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Release workflow mode
+        required: true
+        type: choice
+        default: preflight
+        options:
+          - preflight
+          - dry-run
+          - publish
+      expect_sha:
+        description: Expected 40-character commit SHA on stable (required for publish)
+        required: false
+        type: string
+        default: ''
+      expect_version:
+        description: Expected server/package.json version (required for publish)
+        required: false
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: release-npm-publish
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release videobook to npm
+    runs-on: ubuntu-24.04
+    environment: npm-publish
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Enforce stable branch
+        env:
+          ACTUAL_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$ACTUAL_REF" != "refs/heads/stable" ]; then
+            echo "Refusing to run release workflow on ref '$ACTUAL_REF' (expected refs/heads/stable)." >&2
+            exit 1
+          fi
+
+      - name: Validate dispatch inputs
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_EXPECT_SHA: ${{ inputs.expect_sha }}
+          INPUT_EXPECT_VERSION: ${{ inputs.expect_version }}
+          ACTUAL_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$INPUT_MODE" =~ ^(preflight|dry-run|publish)$ ]]; then
+            echo "Invalid mode input." >&2
+            exit 1
+          fi
+          if [ -n "$INPUT_EXPECT_SHA" ]; then
+            if [[ ! "$INPUT_EXPECT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Invalid expect_sha input (expected 40 lowercase hex characters)." >&2
+              exit 1
+            fi
+            if [ "$ACTUAL_SHA" != "$INPUT_EXPECT_SHA" ]; then
+              echo "Commit $ACTUAL_SHA does not match expect_sha $INPUT_EXPECT_SHA." >&2
+              exit 1
+            fi
+          elif [ "$INPUT_MODE" = "publish" ]; then
+            echo "expect_sha is required when mode is publish." >&2
+            exit 1
+          fi
+          if [ -n "$INPUT_EXPECT_VERSION" ]; then
+            if [[ ! "$INPUT_EXPECT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid expect_version input (expected semver)." >&2
+              exit 1
+            fi
+          elif [ "$INPUT_MODE" = "publish" ]; then
+            echo "expect_version is required when mode is publish." >&2
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+
+      - name: Assert npm version is at least 11.5.1 and verify package manifest
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_EXPECT_VERSION: ${{ inputs.expect_version }}
+        run: |
+          set -euo pipefail
+          npm_version="$(npm --version)"
+          echo "node $(node --version), npm $npm_version"
+          NPM_VERSION="$npm_version" node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const npmVersion = process.env.NPM_VERSION || "";
+            const match = /^(\d+)\.(\d+)\.(\d+)/.exec(npmVersion);
+            if (!match) {
+              console.error(`Unrecognized npm version: ${npmVersion}`);
+              process.exit(1);
+            }
+            const [major, minor, patch] = match.slice(1).map(Number);
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+            if (!ok) {
+              console.error(`npm ${npmVersion} is older than required 11.5.1 for OIDC trusted publishing.`);
+              process.exit(1);
+            }
+            const manifest = JSON.parse(readFileSync("server/package.json", "utf8"));
+            if (manifest.name !== "videobook") {
+              console.error(`Unexpected package name: ${manifest.name}`);
+              process.exit(1);
+            }
+            if (manifest.repository?.url !== "git+https://github.com/justintanner/videobook.git") {
+              console.error(`Unexpected repository.url: ${manifest.repository?.url}`);
+              process.exit(1);
+            }
+            const expectedVersion = process.env.INPUT_EXPECT_VERSION || "";
+            if (process.env.INPUT_MODE === "publish" && !expectedVersion) {
+              console.error("expect_version is required when mode is publish.");
+              process.exit(1);
+            }
+            if (expectedVersion && manifest.version !== expectedVersion) {
+              console.error(`server/package.json version ${manifest.version} does not match expect_version ${expectedVersion}.`);
+              process.exit(1);
+            }
+            console.log(`manifest ok: ${manifest.name}@${manifest.version}`);
+          '
+
+      - name: Verify registry package and OIDC token exchange
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const manifest = JSON.parse(readFileSync("server/package.json", "utf8"));
+            const pkg = manifest.name;
+            const registry = "https://registry.npmjs.org";
+
+            const regRes = await fetch(`${registry}/${encodeURIComponent(pkg)}`, {
+              headers: { Accept: "application/vnd.npm.install-v1+json" },
+            });
+            if (regRes.status !== 200) {
+              console.error(`Registry lookup for ${pkg} returned HTTP ${regRes.status}.`);
+              process.exit(1);
+            }
+            const regData = await regRes.json();
+            const latest = regData["dist-tags"]?.latest ?? "(none)";
+            console.log(`registry: ${pkg} present (latest=${latest})`);
+
+            const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+            const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+            if (!requestUrl || !requestToken) {
+              console.error("GitHub OIDC request environment variables are missing (id-token: write required).");
+              process.exit(1);
+            }
+
+            const idUrl = new URL(requestUrl);
+            idUrl.searchParams.set("audience", "npm:registry.npmjs.org");
+            const idRes = await fetch(idUrl, {
+              headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${requestToken}`,
+              },
+            });
+            if (!idRes.ok) {
+              console.error(`GitHub OIDC token request failed with HTTP ${idRes.status}.`);
+              process.exit(1);
+            }
+            const idPayload = await idRes.json();
+            if (typeof idPayload?.value !== "string" || idPayload.value.length === 0) {
+              console.error("GitHub OIDC response did not contain an ID token.");
+              process.exit(1);
+            }
+
+            const exchangeRes = await fetch(
+              `${registry}/-/npm/v1/oidc/token/exchange/package/${encodeURIComponent(pkg)}`,
+              {
+                method: "POST",
+                headers: {
+                  Accept: "application/json",
+                  Authorization: `Bearer ${idPayload.value}`,
+                },
+              },
+            );
+            if (exchangeRes.status !== 201) {
+              let message = "";
+              try {
+                const errBody = await exchangeRes.json();
+                if (typeof errBody?.message === "string") message = ` (${errBody.message})`;
+              } catch {}
+              console.error(`npm OIDC token exchange for ${pkg} returned HTTP ${exchangeRes.status}${message}.`);
+              process.exit(1);
+            }
+            const exchangePayload = await exchangeRes.json();
+            if (typeof exchangePayload?.token !== "string" || exchangePayload.token.length === 0) {
+              console.error("npm OIDC token exchange returned HTTP 201 without a token.");
+              process.exit(1);
+            }
+            console.log(`oidc exchange: ${pkg} HTTP 201 (expires=${exchangePayload.expires ?? "unknown"})`);
+          '
+
+      - name: Install application and server workspace dependencies
+        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'
+        run: node scripts/ci-install.mjs
+
+      - name: Build web UI and server
+        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'
+        run: npm run build:package
+
+      - name: Pack, install globally, and smoke-test the CLI under npm 12
+        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'
+        env:
+          FFMPEG_BIN: ${{ github.workspace }}/node_modules/ffmpeg-static/ffmpeg
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/pack"
+          npm run test:pack-install -- --npm12 --artifact-dir "$RUNNER_TEMP/pack"
+
+      - name: Publish package tarball via npm trusted publishing
+        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_EXPECT_VERSION: ${{ inputs.expect_version }}
+        run: |
+          set -euo pipefail
+          version="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; console.log(JSON.parse(readFileSync("server/package.json", "utf8")).version)')"
+          if [ -n "$INPUT_EXPECT_VERSION" ] && [ "$version" != "$INPUT_EXPECT_VERSION" ]; then
+            echo "Package version $version does not match expect_version $INPUT_EXPECT_VERSION." >&2
+            exit 1
+          fi
+          tarball="$RUNNER_TEMP/pack/videobook-${version}.tgz"
+          if [ ! -f "$tarball" ]; then
+            echo "Expected tested tarball not found at $tarball." >&2
+            exit 1
+          fi
+          if [ "$INPUT_MODE" = "publish" ]; then
+            npm publish "$tarball" --access public --tag latest
+          elif [ "$INPUT_MODE" = "dry-run" ]; then
+            npm publish "$tarball" --access public --tag latest --dry-run --loglevel=verbose
+          else
+            echo "Unexpected mode for publish step: $INPUT_MODE" >&2
+            exit 1
+          fi
+
+      - name: Upload tested package artifact
+        if: inputs.mode == 'dry-run' || inputs.mode == 'publish'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: videobook-npm-package
+          path: ${{ runner.temp }}/pack/videobook-*.tgz
+          if-no-files-found: error

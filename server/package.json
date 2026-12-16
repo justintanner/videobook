@@ -14,6 +14,11 @@
   ],
   "license": "MIT",
   "homepage": "https://www.npmjs.com/package/videobook",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/justintanner/videobook.git",
+    "directory": "server"
+  },
   "type": "module",
   "bin": {
     "videobook": "bin/videobook.js"
