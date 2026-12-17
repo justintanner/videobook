@@ -1,6 +1,9 @@
-import { access, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { access, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { afterEach, describe, expect, it } from 'vitest'
+import { runFfmpeg } from '../../server/src/ffmpeg.js'
 import { availablePort } from './e2e-harness.js'
 import { callTool } from './mcp-http-test-server.js'
 import { cleanupCli, connectMcp, runCli, spawnCli, stopCli, tempDir, waitForHealth } from './cli-harness.js'
@@ -100,6 +103,71 @@ describe('videobook run, tools and gc-books', () => {
     }
     expect(await stopCli(owner)).toBe(0)
   }, testBudget(180_000))
+
+  it('reads arguments from files and saves the picture a tool returns', async () => {
+    const work = await tempDir()
+    const home = join(work, 'home')
+    const port = await availablePort()
+    const base = `http://127.0.0.1:${port}`
+    const owner = spawnCli(['serve', '--headless', '--port', String(port), '--home', home])
+    await waitForHealth(base, owner)
+    const created = await runCli(['run', 'create_book', 'name=file-args', '--home', home])
+    const book = JSON.parse(created.stdout) as { bookId: string }
+
+    const clip = join(work, 'clip.mp4')
+    await runFfmpeg([
+      '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30:duration=3,noise=alls=40:allf=t',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '8M', '-pix_fmt', 'yuv420p', clip,
+    ])
+    const clipBytes = await readFile(clip)
+    expect(clipBytes.length).toBeGreaterThan(2_000_000)
+    const uploaded = await runCli(
+      ['run', 'upload_file', `book_id=${book.bookId}`, 'filename=clip.mp4', '--base64', `data=${clip}`, '--timeout', '200', '--home', home],
+      undefined,
+      testBudget(200_000),
+    )
+    expect(uploaded.code, uploaded.stdout + uploaded.stderr).toBe(0)
+    const asset = JSON.parse(uploaded.stdout.split('\n')[0]!) as { assetId: string }
+    const stored = Buffer.from(await (await fetch(`${base}/files/${book.bookId}/${asset.assetId}/original.mp4`)).arrayBuffer())
+    expect(createHash('sha256').update(stored).digest('hex')).toBe(createHash('sha256').update(clipBytes).digest('hex'))
+
+    const zooms = join(work, 'zooms.json')
+    await writeFile(zooms, `${JSON.stringify([{ start_seconds: 0.5, end_seconds: 2, scale: 1.5 }], null, 2)}\n`)
+    const sheetPath = join(work, 'preview.jpg')
+    const preview = await runCli([
+      'run', 'zoom_video', `book_id=${book.bookId}`, `asset_id=${asset.assetId}`, 'preview=true', '--file', `zooms=${zooms}`, '--out', sheetPath, '--home', home,
+    ])
+    expect(preview.code, preview.stdout + preview.stderr).toBe(0)
+    const answer = JSON.parse(preview.stdout) as { status: string; zooms: Array<{ scale: number }>; sheet: { width: number; height: number } }
+    expect(answer).toMatchObject({ status: 'preview', zooms: [{ scale: 1.5 }] })
+    expect(preview.stderr).toContain(`Picture saved to ${sheetPath}`)
+    const saved = await sharp(sheetPath).metadata()
+    expect([saved.format, saved.width, saved.height]).toEqual(['jpeg', answer.sheet.width, answer.sheet.height])
+
+    const sheet = await runCli(['run', 'contact_sheet', `book_id=${book.bookId}`, `asset_id=${asset.assetId}`, 'count=4', '--home', home])
+    expect(sheet.code, sheet.stdout + sheet.stderr).toBe(0)
+    expect(JSON.parse(sheet.stdout)).toMatchObject({ asset_id: asset.assetId, frames: [{ seconds: 0 }, {}, {}, {}] })
+    const temporary = /Picture saved to (.+\.jpg)/u.exec(sheet.stderr)?.[1]
+    expect(temporary).toBeDefined()
+    expect((await stat(temporary!)).size).toBeGreaterThan(1_000)
+    await rm(temporary!, { force: true })
+
+    const plain = await runCli(['run', 'list_books', '--out', join(work, 'unused.jpg'), '--home', home])
+    expect(plain.code).toBe(0)
+    expect(plain.stderr).toContain('No picture came back, so --out was not used.')
+    await expect(access(join(work, 'unused.jpg'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await stopCli(owner)).toBe(0)
+  }, testBudget(300_000))
+
+  it('says which file it could not read and calls nothing', async () => {
+    const home = join(await tempDir(), 'home')
+    const missing = join(home, 'missing.jpg')
+    const result = await runCli(['run', 'upload_file', 'book_id=none', 'filename=missing.jpg', '--base64', `data=${missing}`, '--home', home])
+    expect(result.code).toBe(1)
+    expect(result.stdout).toBe('')
+    expect(result.stderr).toContain(`Cannot read ${missing} for the argument "data": no such file`)
+    await expect(access(join(home, 'books'))).rejects.toMatchObject({ code: 'ENOENT' })
+  }, testBudget(60_000))
 
   it('lists tools without opening the library', async () => {
     const home = join(await tempDir(), 'home')

@@ -13,6 +13,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - `zoom_video preview=true` changes nothing and returns each zoom's visible area with a picture of the whole frame and the held frames, so the framing can be checked before the encode. `sound_volume` (0 to 100, default 70) sets the volume of a zoom's sounds.
 - `zoom_video` and `apply_builtin_sfx` take `output: "new"`, which keeps the source and edits a copy placed beside it (`name` labels the copy).
 - A tool result can carry pictures. MCP clients receive them as image content after the text.
+- `videobook run` saves each picture a tool returns to a file and prints `Picture saved to <path>`; `--out <path>` chooses the file.
+- `videobook run` reads an argument from a file: `--file key=path` (JSON when it parses, else text) and `--base64 key=path`, so `upload_file` takes a file without building base64 in the shell, where a command line stops near 1 MB.
+- `generate_image`, `generate_video` and `generate_audio` take `retries` (0 to 3): the same request is sent again after a passing failure such as a timeout or a dropped connection, never after a refusal. It applies to providers that do not charge for an attempt (`flow2api`); the failed attempts are recorded on the asset as `generation-attempts`.
+- `download_video use_chrome_profile=true` downloads a TikTok post that needs a signed-in viewer with the configured Chrome profile on the first try, instead of failing first and needing `retry_job`.
 - `/mute @a3` makes a copy of a video cell with no audio track in a new cell beside it, wired to the source, which keeps its audio. It is also on a video cell's menu as "Make muted copy". Behind it, `trim_video` takes `audio: "remove"` with `output: "new"`; with no range it copies the whole picture unchanged, and with a range it trims as usual and drops the audio. The copy starts no transcription, analysis or tagging.
 
 ### Changed
@@ -39,6 +43,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `videobook run` and `videobook mcp` no longer fail with "fetch failed" when one tool call or wait takes more than five minutes. The server answers a tool call when the tool finishes, and Node's fetch gives up waiting for response headers after 300 s; both commands now reach the server without that limit.
 - `restore_asset_version` on a deleted video or audio asset registers its media streams again. Before, `plan_sequence_edit` refused the restored asset with "Wait for the current source media to finish processing" for good.
 - A Flow2API generation that took more than 5 minutes failed with "fetch failed" even when Google Flow finished it, because Node's `fetch` stops waiting for response headers after 300 seconds and Flow2API answers only when the media is ready. Flow2API calls now wait until Videobook's own limit (25 minutes for a video, 5 for an image).
 - Flow2API image models (Nano Banana 3, Nano Banana 2.1, Nano Banana 2 Lite and Nano Banana Pro) now describe `image_size` as `1K/2K: Free+; 4K: Ult or Ultra; 8K: Ultra` instead of `4K: Plus+`, which Flow2API refuses on Plus accounts.

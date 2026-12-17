@@ -18,6 +18,15 @@ export interface ServeFlags extends GlobalFlags {
 export interface RunFlags extends GlobalFlags {
   wait: boolean;
   timeoutSeconds: number;
+  out?: string;
+}
+
+export type FileArgEncoding = "text" | "base64";
+
+export interface FileArg {
+  key: string;
+  path: string;
+  encoding: FileArgEncoding;
 }
 
 export interface DoctorFlags extends GlobalFlags {
@@ -55,7 +64,7 @@ export type HarAction = "list" | "export";
 export type ParsedCli =
   | { command: "serve"; flags: ServeFlags }
   | { command: "mcp"; flags: GlobalFlags }
-  | { command: "run"; flags: RunFlags; tool: string; toolArgs: Record<string, unknown> }
+  | { command: "run"; flags: RunFlags; tool: string; toolArgs: Record<string, unknown>; fileArgs: FileArg[] }
   | { command: "tools"; flags: GlobalFlags }
   | { command: "gc-books"; flags: GlobalFlags }
   | { command: "doctor"; flags: DoctorFlags }
@@ -75,7 +84,7 @@ export class CliUsageError extends Error {
   }
 }
 
-type OptionSpec = { type: "string" | "boolean"; short?: string };
+type OptionSpec = { type: "string" | "boolean"; short?: string; multiple?: boolean };
 
 const LOG_LEVELS: ReadonlySet<string> = new Set(["silent", "error", "warn", "info", "debug"]);
 const COMMANDS: ReadonlySet<string> = new Set(["serve", "mcp", "run", "tools", "gc-books", "doctor", "setup", "config", "har", "export-book", "import-book", "version", "help"]);
@@ -96,7 +105,14 @@ const GLOBAL_OPTIONS: Record<string, OptionSpec> = {
 const COMMAND_OPTIONS: Record<CommandName, Record<string, OptionSpec>> = {
   serve: { headless: { type: "boolean" }, "no-ui": { type: "boolean" }, open: { type: "boolean" } },
   mcp: {},
-  run: { wait: { type: "boolean" }, "no-wait": { type: "boolean" }, timeout: { type: "string" } },
+  run: {
+    wait: { type: "boolean" },
+    "no-wait": { type: "boolean" },
+    timeout: { type: "string" },
+    file: { type: "string", multiple: true },
+    base64: { type: "string", multiple: true },
+    out: { type: "string" },
+  },
   tools: {},
   "gc-books": {},
   doctor: { json: { type: "boolean" } },
@@ -107,7 +123,8 @@ const COMMAND_OPTIONS: Record<CommandName, Record<string, OptionSpec>> = {
   "import-book": { json: { type: "boolean" } },
 };
 
-type ParsedValues = Record<string, string | boolean | undefined>;
+type ParsedValue = string | boolean | string[] | undefined;
+type ParsedValues = Record<string, ParsedValue>;
 
 function splitCommand(argv: string[]): { command: string; rest: string[] } {
   const [first, ...rest] = argv;
@@ -116,27 +133,27 @@ function splitCommand(argv: string[]): { command: string; rest: string[] } {
   return { command: first, rest };
 }
 
-function parsePort(raw: string | boolean | undefined): number | undefined {
+function parsePort(raw: ParsedValue): number | undefined {
   if (typeof raw !== "string") return undefined;
   const port = Number(raw);
   if (!/^\d+$/u.test(raw) || port > 65535) throw new CliUsageError(`--port must be an integer from 0 to 65535, got "${raw}".`);
   return port;
 }
 
-function parseLogLevel(raw: string | boolean | undefined): LogLevelName | undefined {
+function parseLogLevel(raw: ParsedValue): LogLevelName | undefined {
   if (typeof raw !== "string") return undefined;
   if (!LOG_LEVELS.has(raw)) throw new CliUsageError(`--log-level must be one of silent, error, warn, info, debug; got "${raw}".`);
   return raw as LogLevelName;
 }
 
-function parseTimeout(raw: string | boolean | undefined): number {
+function parseTimeout(raw: ParsedValue): number {
   if (typeof raw !== "string") return DEFAULT_RUN_TIMEOUT_SECONDS;
   const seconds = Number(raw);
   if (!Number.isFinite(seconds) || seconds <= 0) throw new CliUsageError(`--timeout must be a positive number of seconds, got "${raw}".`);
   return seconds;
 }
 
-function stringValue(raw: string | boolean | undefined): string | undefined {
+function stringValue(raw: ParsedValue): string | undefined {
   return typeof raw === "string" && raw.trim() !== "" ? raw : undefined;
 }
 
@@ -153,7 +170,7 @@ function globalFlags(values: ParsedValues): GlobalFlags {
   return flags;
 }
 
-function parseValue(raw: string): unknown {
+export function parseArgValue(raw: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {
@@ -166,9 +183,28 @@ export function parseToolArgs(pairs: string[]): Record<string, unknown> {
   for (const pair of pairs) {
     const eq = pair.indexOf("=");
     if (eq <= 0) throw new CliUsageError(`Invalid tool argument "${pair}". Use key=value.`);
-    args[pair.slice(0, eq)] = parseValue(pair.slice(eq + 1));
+    args[pair.slice(0, eq)] = parseArgValue(pair.slice(eq + 1));
   }
   return args;
+}
+
+function fileArgsFrom(raw: ParsedValue, flag: string, encoding: FileArgEncoding): FileArg[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((pair) => {
+    const eq = pair.indexOf("=");
+    if (eq <= 0 || eq === pair.length - 1) throw new CliUsageError(`Invalid --${flag} "${pair}". Use --${flag} key=path.`);
+    return { key: pair.slice(0, eq), path: pair.slice(eq + 1), encoding };
+  });
+}
+
+function runFileArgs(values: ParsedValues, toolArgs: Record<string, unknown>): FileArg[] {
+  const fileArgs = [...fileArgsFrom(values.file, "file", "text"), ...fileArgsFrom(values.base64, "base64", "base64")];
+  const seen = new Set(Object.keys(toolArgs));
+  for (const { key } of fileArgs) {
+    if (seen.has(key)) throw new CliUsageError(`The argument "${key}" is given more than once. Give it as key=value, --file or --base64, once.`);
+    seen.add(key);
+  }
+  return fileArgs;
 }
 
 function parseCommandArgs(command: CommandName, rest: string[]): { values: ParsedValues; positionals: string[] } {
@@ -267,7 +303,15 @@ function buildCommand(command: CommandName, values: ParsedValues, positionals: s
     case "run": {
       const [tool, ...pairs] = positionals;
       if (!tool) throw new CliUsageError("run needs a tool name, for example: videobook run list_books");
-      return { command, tool, toolArgs: parseToolArgs(pairs), flags: { ...flags, wait: values["no-wait"] !== true, timeoutSeconds: parseTimeout(values.timeout) } };
+      const toolArgs = parseToolArgs(pairs);
+      const out = stringValue(values.out);
+      return {
+        command,
+        tool,
+        toolArgs,
+        fileArgs: runFileArgs(values, toolArgs),
+        flags: { ...flags, wait: values["no-wait"] !== true, timeoutSeconds: parseTimeout(values.timeout), ...(out === undefined ? {} : { out }) },
+      };
     }
     case "doctor":
       return { command, flags: { ...flags, json: values.json === true } };
@@ -342,8 +386,10 @@ export function helpText(): string {
     "  --open             serve: open the web UI in a browser",
     "  --no-wait          run: do not wait for queued jobs",
     "  --timeout <s>      run: seconds to wait for jobs (default 600)",
+    "  --file <k=path>    run: read argument k from a file, as JSON when it parses, else as text",
+    "  --base64 <k=path>  run: read argument k from a file as base64, for example upload_file data",
     "  --json             Print machine-readable doctor, config, har or book archive results",
-    "  --out <path>       export-book: archive file; har export: directory or .tar.gz/.tgz",
+    "  --out <path>       export-book: archive file; har export: directory or .tar.gz/.tgz; run: where to save a picture a tool returns",
     "  --since <date>     har: only calls at or after this ISO date or time",
     "  --failures         har: only failed calls",
     "  --provider <p>     har: only these providers, comma separated",

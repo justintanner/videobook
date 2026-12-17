@@ -20,6 +20,7 @@ import { resolveGenerationSource } from "../media/generation-source.js";
 import { adapterFor } from "../media/adapters/index.js";
 import type { ProviderOutput } from "../media/adapters/types.js";
 import { completeMediaGeneration } from "../media/complete.js";
+import { submitWithRetries, type FailedAttempt } from "../media/transient-failure.js";
 import type { FieldRefs, MediaRefs, ResolvedModel } from "../media/types.js";
 
 export type GenerateMediaJob = {
@@ -44,8 +45,12 @@ export type GenerateMediaJob = {
   skipAssetTagging?: boolean;
   noProviderRetry?: boolean;
   trendingRemake?: boolean;
+  retries?: number;
   quotedEstimate?: CostEstimate;
 };
+
+const RETRY_DELAY_MS = 2_000;
+const FAILED_ATTEMPTS_KEY = "generation-attempts";
 
 function storedPayload(model: ResolvedModel, request: Record<string, unknown>): Record<string, unknown> {
   return model.provider === "fal" ? { endpoint_id: model.apiId, input: request } : request;
@@ -104,6 +109,15 @@ function generationMeta(job: GenerateMediaJob, model: ResolvedModel, refs: Resol
 
 type CompleteInline = (taskId: string, output: ProviderOutput) => Promise<void>;
 
+function attemptRecorder(engine: Engine, assetId: string): (failed: FailedAttempt) => Promise<void> {
+  const failures: FailedAttempt[] = [];
+  return async (failed) => {
+    failures.push(failed);
+    const written = await engine.metadata.artifacts.write(assetId, FAILED_ATTEMPTS_KEY, { failed: failures });
+    if (!written.ok) throw new Error(written.error.message);
+  };
+}
+
 async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext, completeInline?: CompleteInline): Promise<Record<string, unknown>> {
   const model = resolveModel(job.model);
   const adapter = adapterFor(model);
@@ -142,16 +156,20 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
     ...(job.mode ? { mode: job.mode } : {}),
     ...(job.noProviderRetry ? { creativeRetries: 0 } : {}),
   });
-  const result = job.quotedEstimate
-    ? await withQuotedEstimate(job.quotedEstimate, submit)
-    : await submit();
+  const { value: result, attempts } = await submitWithRetries({
+    retries: job.retries ?? 0,
+    delayMs: RETRY_DELAY_MS,
+    signal: ctx.signal,
+    submit: () => job.quotedEstimate ? withQuotedEstimate(job.quotedEstimate, submit) : submit(),
+    onFailedAttempt: attemptRecorder(engine, job.assetId),
+  });
   if (result.kind === "done" && completeInline) {
     if (!result.outputs[0]) throw new Error(`Provider returned no ${model.media}`);
     await completeInline(result.taskId, result.outputs[0]);
   } else if (result.kind === "done") {
     await completeMediaGeneration({ engine, assetId: job.assetId, assetDir: job.assetDir, bookId: job.bookId, meta, outputs: result.outputs, signal: ctx.signal });
   }
-  return { success: true, model: model.id, taskId: result.taskId, status: result.kind };
+  return { success: true, model: model.id, taskId: result.taskId, status: result.kind, ...(attempts > 1 ? { attempts } : {}) };
 }
 
 export async function runGenerateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHandlerContext, completeInline?: CompleteInline): Promise<Record<string, unknown>> {

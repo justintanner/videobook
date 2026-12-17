@@ -7,6 +7,7 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
+import { longCallFetch } from "./long-call-fetch.js";
 
 const RELAYED_CALL_TIMEOUT_MS = 30 * 60_000;
 
@@ -34,7 +35,7 @@ export async function connectUpstream(mcpUrl: string): Promise<UpstreamConnectio
     supportedProtocolVersions: [MCP_PROTOCOL_VERSION],
     versionNegotiation: { mode: { pin: MCP_PROTOCOL_VERSION } },
   });
-  await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl), { fetch: longCallFetch }));
   return { url: mcpUrl, client, tools: await listAllTools(client), close: () => client.close() };
 }
 
