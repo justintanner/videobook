@@ -23,13 +23,16 @@ const PUBLISH_STEP_NAME = 'Publish package tarball via npm trusted publishing'
 const PUBLISH_RUN_TITLE = 'Release (publish)'
 const PREFLIGHT_RUN_TITLE = 'Release (preflight)'
 const DRY_RUN_TITLE = 'Release (dry-run)'
+const TOKEN_PUBLISHED_MARKER = 'token-published'
 
 const DISPATCH_WAIT_MINUTES = 2
 const PREFLIGHT_WAIT_MINUTES = 20
 const PUBLISH_WAIT_MINUTES = 90
 const REGISTRY_WAIT_MINUTES = 30
+const TEST_OVERRIDES_ENABLED = process.env.VIDEOBOOK_RELEASE_TEST_OVERRIDES === '1'
 
 function envNonNegativeInt(name, fallback) {
+  if (!TEST_OVERRIDES_ENABLED) return fallback
   const raw = process.env[name]
   if (raw === undefined || raw.trim() === '') return fallback
   const value = Number.parseInt(raw, 10)
@@ -37,6 +40,7 @@ function envNonNegativeInt(name, fallback) {
 }
 
 function envPositiveInt(name, fallback) {
+  if (!TEST_OVERRIDES_ENABLED) return fallback
   const raw = process.env[name]
   if (raw === undefined || raw.trim() === '') return fallback
   const value = Number.parseInt(raw, 10)
@@ -68,7 +72,7 @@ function usage() {
     `runs the ${WORKFLOW} preflight there, and dispatches its publish run; npm then holds`,
     'the tarball that workflow packed and tested. After stable is pushed a release only',
     'goes forward: a rerun resumes without the gates if a run failed before publishing,',
-    'or waits for the registry if a publish run already completed.',
+    'or waits for the registry if a publish run or token upload already started.',
     '',
     'Without the environment (HTTP 404), without --push, or when a completed preflight',
     'run fails the OIDC exchange, the release publishes the tarball its gates tested with',
@@ -197,17 +201,19 @@ async function fastForwardStable(commit) {
   await run('git', ['branch', '--force', STABLE, commit])
 }
 
+async function queryPublishedIntegrity(version) {
+  try {
+    const value = await output('npm', ['view', `${PACKAGE}@${version}`, 'dist.integrity', '--registry', REGISTRY])
+    if (!value) fail(`npm view ${PACKAGE}@${version} dist.integrity returned no integrity.`)
+    return value
+  } catch (error) {
+    if (isNpmNotFound(error)) return null
+    throw error
+  }
+}
+
 async function publishedIntegrity(version) {
-  return await retryRead(`npm view ${PACKAGE}@${version}`, async () => {
-    try {
-      const value = await output('npm', ['view', `${PACKAGE}@${version}`, 'dist.integrity', '--registry', REGISTRY])
-      if (!value) fail(`npm view ${PACKAGE}@${version} dist.integrity returned no integrity.`)
-      return value
-    } catch (error) {
-      if (isNpmNotFound(error)) return null
-      throw error
-    }
-  })
+  return await retryRead(`npm view ${PACKAGE}@${version}`, () => queryPublishedIntegrity(version))
 }
 
 async function localTag(version) {
@@ -264,10 +270,17 @@ async function verifyNpmCredential() {
   log(`npm credential from ${SECRET_REFERENCE} authenticates as ${account}`)
 }
 
-async function publishTarball(tarball, dryRun) {
+function tokenPublishRecord(artifactDir) {
+  return join(artifactDir, TOKEN_PUBLISHED_MARKER)
+}
+
+async function publishTarball(tarball, dryRun, markerPath = null) {
   await withNpmCredential(async (npmrc) => {
     log(`publishing as ${await npmAccount(npmrc)}`)
     const args = ['publish', tarball, '--access', 'public', '--tag', 'latest', '--userconfig', npmrc, '--registry', REGISTRY]
+    if (!dryRun && markerPath) {
+      await writeFile(markerPath, `${await tarballIntegrity(tarball)}\n`)
+    }
     await run('npm', dryRun ? [...args, '--dry-run'] : args)
   })
 }
@@ -348,16 +361,20 @@ function assertNoActiveWorkflowRun(runs, commit) {
   fail(`A Release workflow run is already ${active.status} for ${commit}: ${runUrl(active.databaseId)}. Wait for it to finish before rerunning; no second publish was started.`)
 }
 
-async function isCompletedPublishRun(entry) {
-  if (entry.status !== 'completed' || entry.conclusion !== 'success') return false
-  if (entry.displayTitle === PUBLISH_RUN_TITLE) return true
-  if (entry.displayTitle === PREFLIGHT_RUN_TITLE || entry.displayTitle === DRY_RUN_TITLE) return false
-  const view = await viewWorkflowRun(entry.databaseId)
-  if (view.displayTitle === PUBLISH_RUN_TITLE) return true
-  if (view.displayTitle === PREFLIGHT_RUN_TITLE || view.displayTitle === DRY_RUN_TITLE) return false
+function publishStepMayHaveRun(view) {
   return (view.jobs ?? [])
     .flatMap((job) => job.steps ?? [])
-    .some((step) => step.name === PUBLISH_STEP_NAME && step.conclusion === 'success')
+    .some((step) => step.name === PUBLISH_STEP_NAME && step.conclusion !== 'skipped')
+}
+
+async function isCompletedPublishRun(entry) {
+  if (entry.status !== 'completed') return false
+  if (entry.displayTitle === PREFLIGHT_RUN_TITLE || entry.displayTitle === DRY_RUN_TITLE) return false
+  if (entry.displayTitle === PUBLISH_RUN_TITLE && entry.conclusion === 'success') return true
+  const view = await viewWorkflowRun(entry.databaseId)
+  if (view.displayTitle === PREFLIGHT_RUN_TITLE || view.displayTitle === DRY_RUN_TITLE) return false
+  if (view.displayTitle === PUBLISH_RUN_TITLE && view.conclusion === 'success') return true
+  return publishStepMayHaveRun(view)
 }
 
 async function findCompletedPublishRun(runs) {
@@ -422,7 +439,7 @@ async function runWorkflow(mode, commit, version, minutes, maxPolls) {
     const completed = await findCompletedPublishRun(existingRuns)
     if (completed) {
       log(`found completed publish run ${runUrl(completed.databaseId)} for ${commit}; skipping second publish dispatch`)
-      return { status: 'passed', id: completed.databaseId, conclusion: 'success', failedStep: null, summary: `the publish run ${runUrl(completed.databaseId)} already passed` }
+      return { status: 'passed', id: completed.databaseId, conclusion: completed.conclusion ?? 'unknown', failedStep: null, summary: `the publish run ${runUrl(completed.databaseId)} already reached the publish step` }
     }
   }
   const before = existingRuns.map((entry) => entry.databaseId)
@@ -442,19 +459,56 @@ async function downloadArtifact(id, version, artifactDir) {
   })
 }
 
-async function priorWorkflowTarball(version, commit, artifactDir) {
+async function localPriorPublish(version, artifactDir) {
   const localWorkflowTarball = join(artifactDir, 'workflow', `${PACKAGE}-${version}.tgz`)
   if (existsSync(localWorkflowTarball)) {
-    await recordedCommit(artifactDir, commit)
-    log(`found downloaded workflow artifact ${localWorkflowTarball}; skipping publish and waiting for the registry`)
-    return localWorkflowTarball
+    return {
+      kind: 'workflow',
+      recordPath: localWorkflowTarball,
+      tarball: localWorkflowTarball,
+      expectedIntegrity: await tarballIntegrity(localWorkflowTarball),
+    }
   }
+  const tokenRecord = tokenPublishRecord(artifactDir)
+  if (existsSync(tokenRecord)) {
+    const expectedIntegrity = (await readFile(tokenRecord, 'utf8')).trim()
+    if (!/^sha512-[A-Za-z0-9+/=]+$/.test(expectedIntegrity)) {
+      fail(`The token publish record ${tokenRecord} does not hold a valid sha512 integrity.`)
+    }
+    const tested = join(artifactDir, `${PACKAGE}-${version}.tgz`)
+    if (existsSync(tested)) {
+      const testedIntegrity = await tarballIntegrity(tested)
+      if (testedIntegrity !== expectedIntegrity) {
+        fail(`The tested tarball ${tested} (${testedIntegrity}) does not match the recorded token publish ${expectedIntegrity}.`)
+      }
+    }
+    return {
+      kind: 'token',
+      recordPath: tokenRecord,
+      tarball: existsSync(tested) ? tested : null,
+      expectedIntegrity,
+    }
+  }
+  return null
+}
+
+async function priorWorkflowPublish(version, commit, artifactDir) {
   const runs = await workflowRuns(commit)
   assertNoActiveWorkflowRun(runs, commit)
   const completedPublish = await findCompletedPublishRun(runs)
   if (!completedPublish) return null
-  log(`found completed publish run ${runUrl(completedPublish.databaseId)} for ${commit}; skipping publish and waiting for the registry`)
-  return await downloadArtifact(completedPublish.databaseId, version, artifactDir)
+  if (completedPublish.conclusion === 'success') {
+    log(`found completed publish run ${runUrl(completedPublish.databaseId)} for ${commit}; skipping publish and waiting for the registry`)
+  } else {
+    log(`found completed publish run ${runUrl(completedPublish.databaseId)} (${completedPublish.conclusion ?? 'unknown'}) for ${commit} that reached the publish step; skipping publish and waiting for the registry`)
+  }
+  const tarball = await downloadArtifact(completedPublish.databaseId, version, artifactDir)
+  return {
+    kind: 'workflow',
+    recordPath: tarball,
+    tarball,
+    expectedIntegrity: await tarballIntegrity(tarball),
+  }
 }
 
 async function assertSafeToTokenPublish(commit) {
@@ -462,7 +516,10 @@ async function assertSafeToTokenPublish(commit) {
   assertNoActiveWorkflowRun(runs, commit)
   const completedPublish = await findCompletedPublishRun(runs)
   if (completedPublish) {
-    fail(`A completed publish run ${runUrl(completedPublish.databaseId)} already exists for ${commit}; refusing to publish again with the npm token.`)
+    if (completedPublish.conclusion === 'success') {
+      fail(`A completed publish run ${runUrl(completedPublish.databaseId)} already exists for ${commit}; refusing to publish again with the npm token.`)
+    }
+    fail(`A completed publish run ${runUrl(completedPublish.databaseId)} (${completedPublish.conclusion ?? 'unknown'}) already reached the publish step for ${commit}; refusing to publish again with the npm token.`)
   }
 }
 
@@ -473,14 +530,14 @@ async function publishThroughWorkflow(version, commit, artifactDir, tested) {
   if (preflight.status === 'missing-environment') {
     await assertSafeToTokenPublish(commit)
     log(`publish path: npm token, because ${preflight.summary}`)
-    await publishTarball(tested, false)
+    await publishTarball(tested, false, tokenPublishRecord(artifactDir))
     return tested
   }
   if (preflight.status === 'failed') {
     if (preflight.conclusion === 'failure' && preflight.failedStep === OIDC_STEP_NAME) {
       await assertSafeToTokenPublish(commit)
       log(`publish path: npm token, because ${preflight.summary}`)
-      await publishTarball(tested, false)
+      await publishTarball(tested, false, tokenPublishRecord(artifactDir))
       return tested
     }
     fail(`The release stopped without falling back to the npm token: ${preflight.summary}.`)
@@ -507,18 +564,23 @@ async function publishFromStable(version, commit, artifactDir, tested) {
   }
 }
 
-async function publishFromBox(reason, commit, tested) {
+async function publishFromBox(reason, commit, artifactDir, tested) {
   await assertSafeToTokenPublish(commit)
   log(`publish path: npm token, because ${reason}`)
   await fastForwardStable(commit)
-  await publishTarball(tested, false)
+  await publishTarball(tested, false, tokenPublishRecord(artifactDir))
   return tested
 }
 
 async function waitForRegistry(version, expected, push) {
   log('waiting for the registry; npm can take several minutes to process a publish')
   for (let attempt = 0; attempt < REGISTRY_POLL_ATTEMPTS; attempt += 1) {
-    const integrity = await publishedIntegrity(version)
+    let integrity = null
+    try {
+      integrity = await queryPublishedIntegrity(version)
+    } catch (error) {
+      log(`npm view ${PACKAGE}@${version} failed while waiting for the registry (poll ${attempt + 1}/${REGISTRY_POLL_ATTEMPTS}), retrying: ${firstLine(errorDetail(error))}`)
+    }
     if (integrity === expected) return
     if (integrity) fail(`The registry has ${PACKAGE}@${version} with integrity ${integrity}, not the tested ${expected}.`)
     if (attempt + 1 < REGISTRY_POLL_ATTEMPTS) await pause(REGISTRY_POLL_MS)
@@ -646,9 +708,32 @@ async function dryRunRelease(version, commit, artifactDir) {
   log(`dry run complete: ${tarball} (${await tarballIntegrity(tarball)}) passed every gate and was not published`)
 }
 
+async function finishPriorPublish(options, commit, artifactDir, prior) {
+  const releaseCommit = await recordedCommit(artifactDir, commit)
+  await verifyStableFastForward(releaseCommit)
+  await waitForRegistry(options.version, prior.expectedIntegrity, options.push)
+  await installFromRegistry(options.version)
+  await fastForwardStable(releaseCommit)
+  await tagRelease(options.version, releaseCommit)
+  if (options.push) await pushRelease(options.version, prior.tarball)
+  printNextSteps(options.version, options.push)
+}
+
 async function release(options) {
   const commit = await verifyRepository(options.version)
   const artifactDir = join(root, '.artifacts', `release-${options.version}`)
+  if (!options.dryRun) {
+    const localPrior = await localPriorPublish(options.version, artifactDir)
+    if (localPrior) {
+      if (localPrior.kind === 'workflow') {
+        log(`found downloaded workflow artifact ${localPrior.recordPath}; skipping publish and waiting for the registry`)
+      } else {
+        log(`found recorded token publish ${localPrior.recordPath}; skipping publish and waiting for the registry`)
+      }
+      await finishPriorPublish(options, commit, artifactDir, localPrior)
+      return
+    }
+  }
   const published = await publishedIntegrity(options.version)
   if (published) {
     await finishPublishedRelease(options, commit, artifactDir, published)
@@ -656,18 +741,14 @@ async function release(options) {
   }
   const remoteStable = await verifyStableFastForward(commit)
   if (options.dryRun) {
+    const localPrior = await localPriorPublish(options.version, artifactDir)
+    if (localPrior) fail(`${PACKAGE}@${options.version} already has a recorded publish in ${artifactDir}; refusing to dry-run.`)
     await dryRunRelease(options.version, commit, artifactDir)
     return
   }
-  const existingTarball = await priorWorkflowTarball(options.version, commit, artifactDir)
-  if (existingTarball) {
-    const releaseCommit = await recordedCommit(artifactDir, commit)
-    await waitForRegistry(options.version, await tarballIntegrity(existingTarball), options.push)
-    await installFromRegistry(options.version)
-    await fastForwardStable(releaseCommit)
-    await tagRelease(options.version, releaseCommit)
-    if (options.push) await pushRelease(options.version, existingTarball)
-    printNextSteps(options.version, options.push)
+  const existingWorkflow = await priorWorkflowPublish(options.version, commit, artifactDir)
+  if (existingWorkflow) {
+    await finishPriorPublish(options, commit, artifactDir, existingWorkflow)
     return
   }
   const route = await publishRoute(options.push)
@@ -676,7 +757,7 @@ async function release(options) {
   const tested = await gatedTarball(options.version, commit, artifactDir, resumable)
   const tarball = route.workflow
     ? await publishFromStable(options.version, commit, artifactDir, tested)
-    : await publishFromBox(route.reason, commit, tested)
+    : await publishFromBox(route.reason, commit, artifactDir, tested)
   await waitForRegistry(options.version, await tarballIntegrity(tarball), options.push)
   await installFromRegistry(options.version)
   await tagRelease(options.version, commit)

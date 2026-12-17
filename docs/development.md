@@ -176,28 +176,41 @@ inputs, guards and modes are pinned by `tests/v2/release-workflow.test.ts`.
 
 The script never dispatches anything while the environment is missing: a run
 that names a missing environment makes GitHub create it without protection,
-and only the repository owner creates it. Without the environment, without
-`--push`, or when the preflight fails, the script publishes exactly the
-tarball its own gates tested with the npm token, the credential Apicity and
-the engine use, `op://apicity/NPM_TOKEN/password`. It reads the token into a
-temporary npmrc and deletes it afterwards; the token never goes into `.env`
-or GitHub. It then checks the registry's integrity against that tarball. One
+and only the repository owner creates it. Without the environment (HTTP 404),
+without `--push`, or when a completed preflight run fails at the OIDC step
+(`Verify registry package and OIDC token exchange`), the script publishes
+exactly the tarball its own gates tested with the npm token, the credential
+Apicity and the engine use, `op://apicity/NPM_TOKEN/password`. A cancelled
+preflight, a failure at any other step, a timeout, or a GitHub read error stops
+without falling back to the token. Before calling `npm publish`, the token path
+writes `.artifacts/release-<version>/token-published` with the tarball's sha512
+so a rerun never uploads twice. It reads the token into a temporary npmrc and
+deletes it afterwards; the token never goes into `.env` or GitHub. It then
+checks the registry's integrity against that tarball. One
 `release: publish path:` line says which path it took and why. The token is
 checked before the gates, except when the environment exists and
 `release.yml` is already on `stable`: then a refused token is reported and
 the release depends on the workflow.
 
-On the workflow path `stable` is pushed before the publish, so from that push
-on a release only goes forward. A rerun of the same command finishes a
-version npm already shows (from the tested tarball or the workflow artifact,
-downloaded again if the clone lost it), waits up to 30 minutes without
-re-publishing when a workflow artifact or completed publish run already exists,
-and otherwise resumes without the gates and dispatches the same commit again.
-It never uploads a version npm already shows, never dispatches while another
-run for the same commit is active, never bumps the version, and never resets
-`stable`. If a published version does not appear on npm within 30 minutes, it
-is likely held or staged on npm: do not upload or dispatch again. The Release
-check workflow reruns the gates and the npm 12 smoke for every pushed `v*` tag.
+On the workflow path `stable` is pushed before the publish, and on the token
+path `npm publish` happens before any push, so once a publish starts a release
+only goes forward. Before uploading, only `E404` from `npm view` means the
+version is unpublished; any other registry error stops without uploading. After
+an upload, `npm view` errors other than `E404` are treated as "not visible yet"
+while polling until the 30-minute deadline. A rerun of the same command
+finishes a version npm already shows (from `token-published`, the tested
+tarball, or the workflow artifact, downloaded again if the clone lost it),
+waits up to 30 minutes without re-publishing when a local `token-published`
+record, a downloaded workflow artifact, or a completed publish-mode run that
+reached the publish step (any publish-step conclusion other than `skipped`, or
+none, including a run cancelled during the publish step or failed in a post-job
+step) already exists, and otherwise resumes without the gates and dispatches
+the same commit again. It never uploads a version npm already shows, never
+dispatches while another run for the same commit is active, never bumps the
+version, and never resets `stable`. If a published version does not appear on
+npm within 30 minutes, it is likely held or staged on npm: do not upload or
+dispatch again. The Release check workflow reruns the gates and the npm 12
+smoke for every pushed `v*` tag.
 
 A release published through the workflow carries an npm provenance
 attestation, which npm creates for every trusted publish; a release published

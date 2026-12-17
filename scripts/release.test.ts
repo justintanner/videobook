@@ -20,7 +20,7 @@ const FAKE_PRELUDE = String.raw`
 const { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
 const { createHash } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
-const { join } = require('node:path')
+const { dirname, join } = require('node:path')
 const state = process.env.FAKE_STATE
 const args = process.argv.slice(2)
 const flag = (name) => {
@@ -60,6 +60,9 @@ record('npm')
 const registry = join(state, 'registry')
 if (args[0] === 'view') {
   const failKind = shouldFailSpec('npm-view-fail', process.env.FAKE_NPM_VIEW_FAILURES)
+    || (existsSync(join(state, 'publish-attempted'))
+      ? shouldFailSpec('npm-post-view-fail', process.env.FAKE_NPM_POST_PUBLISH_VIEW_FAILURES)
+      : null)
   if (failKind === '503') {
     process.stderr.write('npm error code E503\nnpm error 503 Service Unavailable\n')
     process.exit(1)
@@ -94,8 +97,20 @@ if (args[0] === 'view') {
 } else if (args[0] === 'whoami') {
   process.stdout.write('release-bot\n')
 } else if (args[0] === 'publish') {
-  if (!args.includes('--dry-run') && process.env.FAKE_NPM_PUBLISH_SKIP_REGISTRY !== '1') {
-    writeFileSync(registry, integrity(args[1]))
+  if (!args.includes('--dry-run')) {
+    const markerPath = join(dirname(args[1]), 'token-published')
+    writeFileSync(
+      join(state, 'token-marker-before-publish'),
+      existsSync(markerPath) ? readFileSync(markerPath, 'utf8').trim() : 'MISSING',
+    )
+    writeFileSync(join(state, 'publish-attempted'), '1')
+    if (process.env.FAKE_NPM_PUBLISH_FAIL === '1') {
+      process.stderr.write('npm error code E503\n')
+      process.exit(1)
+    }
+    if (process.env.FAKE_NPM_PUBLISH_SKIP_REGISTRY !== '1') {
+      writeFileSync(registry, integrity(args[1]))
+    }
   }
 } else if (args[0] === 'install') {
   if (process.env.FAKE_NPM_INSTALL === 'fail') process.exit(1)
@@ -147,6 +162,8 @@ if (args[0] === 'api' && args[1].endsWith('/environments/npm-publish')) {
   const delayListPolls = Number(process.env['FAKE_GH_' + upper + '_LIST_DELAY_POLLS'] || process.env.FAKE_GH_DISPATCH_DELAY_POLLS || '0')
   const conclusion = process.env['FAKE_GH_' + upper] || 'success'
   const customStep = process.env['FAKE_GH_' + upper + '_FAILED_STEP']
+  const customStepsRaw = process.env['FAKE_GH_' + upper + '_STEPS']
+  const customSteps = customStepsRaw ? JSON.parse(customStepsRaw) : null
   const run = {
     id: 9001 + runs.length,
     mode,
@@ -155,17 +172,21 @@ if (args[0] === 'api' && args[1].endsWith('/environments/npm-publish')) {
     version: field('expect_version'),
     conclusion,
     failedStep: customStep !== undefined ? customStep : defaultFailedStep[mode],
+    steps: customSteps,
     pendingStates,
     neverCompletes,
     listDelaysRemaining: delayListPolls,
     status: neverCompletes ? 'in_progress' : pendingStates.length > 0 ? pendingStates[0] : 'completed',
   }
   writeFileSync(runsFile, JSON.stringify([...runs, run]))
-  if (mode === 'publish' && run.conclusion === 'success' && !neverCompletes) {
+  const reachedPublish = run.conclusion === 'success'
+    || (Array.isArray(customSteps) && customSteps.some((step) => step.name === 'Publish package tarball via npm trusted publishing' && step.conclusion !== 'skipped'))
+    || run.failedStep === 'Publish package tarball via npm trusted publishing'
+  if (mode === 'publish' && reachedPublish && !neverCompletes) {
     mkdirSync(artifactDir(run.id), { recursive: true })
     const tarball = join(artifactDir(run.id), 'videobook-' + run.version + '.tgz')
     writeFileSync(tarball, 'runner tarball ' + run.version + '\n')
-    if (process.env.FAKE_GH_SKIP_REGISTRY !== '1') {
+    if (run.conclusion === 'success' && process.env.FAKE_GH_SKIP_REGISTRY !== '1') {
       writeFileSync(join(state, 'registry'), process.env.FAKE_GH_REGISTRY || integrity(tarball))
     }
   }
@@ -228,9 +249,11 @@ if (args[0] === 'api' && args[1].endsWith('/environments/npm-publish')) {
   } else {
     run.status = 'completed'
     writeFileSync(runsFile, JSON.stringify(runs))
-    const steps = run.conclusion === 'success'
-      ? (run.mode === 'publish' ? [{ name: 'Publish package tarball via npm trusted publishing', conclusion: 'success' }] : [])
-      : (run.failedStep ? [{ name: run.failedStep, conclusion: 'failure' }] : [])
+    const steps = Array.isArray(run.steps)
+      ? run.steps
+      : run.conclusion === 'success'
+        ? (run.mode === 'publish' ? [{ name: 'Publish package tarball via npm trusted publishing', conclusion: 'success' }] : [])
+        : (run.failedStep ? [{ name: run.failedStep, conclusion: 'failure' }] : [])
     process.stdout.write(JSON.stringify({ status: 'completed', conclusion: run.conclusion, displayTitle: run.displayTitle, jobs: [{ steps }] }))
   }
 } else if (args[0] === 'run' && args[1] === 'download') {
@@ -344,7 +367,7 @@ async function runRelease(
   overrides: NodeJS.ProcessEnv = {},
   cliArgs: string[] = [VERSION, '--push'],
 ): Promise<ReleaseRun> {
-  const env = {
+  const rawEnv: Record<string, string | undefined> = {
     ...gitFreeEnv(),
     PATH: [join(root, 'bin'), process.env.PATH ?? ''].join(delimiter),
     TMPDIR: join(root, 'tmp'),
@@ -352,12 +375,16 @@ async function runRelease(
     FAKE_ORIGIN: join(root, 'origin.git'),
     FAKE_GH_NOTES: join(root, 'notes.md'),
     FAKE_GH_STATUS: '0',
+    VIDEOBOOK_RELEASE_TEST_OVERRIDES: '1',
     VIDEOBOOK_RELEASE_DISPATCH_POLL_MS: '1',
     VIDEOBOOK_RELEASE_RUN_POLL_MS: '1',
     VIDEOBOOK_RELEASE_REGISTRY_POLL_MS: '1',
     VIDEOBOOK_RELEASE_RETRY_BASE_MS: '1',
     ...overrides,
   }
+  const env = Object.fromEntries(
+    Object.entries(rawEnv).filter((entry): entry is [string, string] => entry[1] !== undefined),
+  )
   const before = (await recordedCalls(root)).length
   const result = await execFileAsync(process.execPath, ['scripts/release.mjs', ...cliArgs], { cwd: repo, env, timeout: testBudget(20_000) })
     .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }))
@@ -1001,4 +1028,320 @@ describe('SHOULD-FIX 6: polling loops, artifact download retries, dry-run, and n
     expect(await gitOutput(local.repo, 'rev-parse', 'stable')).toBe(localCommit)
     expect(await gitOutput(local.repo, 'rev-parse', `v${VERSION}^{commit}`)).toBe(localCommit)
   })
+})
+
+describe('SF-1: token publish record and post-upload registry wait', () => {
+  it('keeps polling past post-upload npm view 503 errors to the 30-minute deadline, records token-published before publish, and publishes only once across reruns (scratch case C)', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const first = await runRelease(release, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_PUBLISH_SKIP_REGISTRY: '1',
+      FAKE_NPM_POST_PUBLISH_VIEW_FAILURES: '503:5',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '3',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '7',
+    })
+    expect(first.code).toBe(1)
+    expect(first.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+    expect(first.stderr).toContain('Do not upload again and do not dispatch again')
+    expect(first.stderr).toContain('held or staged')
+    expect(first.stderr).toContain('mail the mayor')
+    expect(first.stderr).not.toContain('failed after 3 attempts')
+    expect(npmCalls(first.calls, 'publish')).toHaveLength(1)
+    expect(npmCalls(first.calls, 'view')).toHaveLength(8)
+
+    const expectedIntegrity = integrityOf(BOX_TARBALL)
+    const markerBeforePublish = await readFile(join(release.root, 'state', 'token-marker-before-publish'), 'utf8')
+    expect(markerBeforePublish).toBe(expectedIntegrity)
+    const markerPath = join(release.repo, '.artifacts', `release-${VERSION}`, 'token-published')
+    expect((await readFile(markerPath, 'utf8')).trim()).toBe(expectedIntegrity)
+
+    const rerunStillHidden = await runRelease(release, {
+      FAKE_OP: 'ok',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+    })
+    expect(rerunStillHidden.code).toBe(1)
+    expect(rerunStillHidden.stdout).toContain(`found recorded token publish ${markerPath}; skipping publish and waiting for the registry`)
+    expect(rerunStillHidden.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+    expect(npmCalls(rerunStillHidden.calls, 'run')).toEqual([])
+    expect(npmCalls(rerunStillHidden.calls, 'publish')).toEqual([])
+    expect(dispatches(rerunStillHidden.calls)).toEqual([])
+
+    const allPublishesAfterSecond = npmCalls(await recordedCalls(release.root), 'publish')
+    expect(allPublishesAfterSecond).toHaveLength(1)
+
+    await rm(join(release.root, 'state', 'count-npm-post-view-fail'), { force: true })
+    await writeFile(join(release.root, 'state', 'registry'), expectedIntegrity)
+    const rerunFinish = await runRelease(release, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_POST_PUBLISH_VIEW_FAILURES: '503:2',
+      FAKE_NPM_REGISTRY_E404_POLLS: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '5',
+    })
+    expect(rerunFinish).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(rerunFinish.stdout).toContain(`found recorded token publish ${markerPath}; skipping publish and waiting for the registry`)
+    expect(npmCalls(rerunFinish.calls, 'run')).toEqual([])
+    expect(npmCalls(rerunFinish.calls, 'publish')).toEqual([])
+    expect(dispatches(rerunFinish.calls)).toEqual([])
+    expect(releaseAsset(rerunFinish.calls)).toBe(join(release.repo, '.artifacts', `release-${VERSION}`, `videobook-${VERSION}.tgz`))
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+    expect(npmCalls(await recordedCalls(release.root), 'publish')).toHaveLength(1)
+  })
+
+  it('recovers from transient post-upload npm view 503 errors on the first run and does not write token-published before credential verification', async () => {
+    const recovered = await fixture('first-release')
+    const commit = await gitOutput(recovered.repo, 'rev-parse', 'HEAD')
+    const run = await runRelease(recovered, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_POST_PUBLISH_VIEW_FAILURES: '503:5',
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '2',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '7',
+    })
+    expect(run).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(npmCalls(run.calls, 'publish')).toHaveLength(1)
+    expect(npmCalls(run.calls, 'view')).toHaveLength(7)
+    expect(await remoteRefs(recovered)).toEqual({ stable: commit, main: commit, tag: commit })
+
+    const noToken = await fixture('later-release')
+    const noTokenRun = await runRelease(noToken, { FAKE_GH_ENVIRONMENT: 'present', FAKE_GH_PREFLIGHT: 'failure' })
+    expect(noTokenRun.code).toBe(1)
+    expect(noTokenRun.stderr).toContain('Sign in to the 1Password CLI')
+    const noTokenFiles = await readdir(join(noToken.repo, '.artifacts', `release-${VERSION}`))
+    expect(noTokenFiles).not.toContain('token-published')
+
+    const failedPublish = await fixture('first-release')
+    const failedCommit = await gitOutput(failedPublish.repo, 'rev-parse', 'HEAD')
+    const failedRun = await runRelease(failedPublish, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_PUBLISH_FAIL: '1',
+    })
+    expect(failedRun.code).toBe(1)
+    expect(npmCalls(failedRun.calls, 'publish')).toHaveLength(1)
+    const dryRunBlocked = await runRelease(failedPublish, { FAKE_OP: 'ok' }, [VERSION, '--dry-run'])
+    expect(dryRunBlocked.code).toBe(1)
+    expect(dryRunBlocked.stderr).toContain('already has a recorded publish')
+    await writeFile(join(failedPublish.root, 'state', 'registry'), integrityOf(BOX_TARBALL))
+    const recoveredAfterPublishFail = await runRelease(failedPublish, { FAKE_OP: 'ok' })
+    expect(recoveredAfterPublishFail).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(npmCalls(recoveredAfterPublishFail.calls, 'publish')).toEqual([])
+    expect(npmCalls(recoveredAfterPublishFail.calls, 'run')).toEqual([])
+    expect(await remoteRefs(failedPublish)).toEqual({ stable: failedCommit, main: failedCommit, tag: failedCommit })
+  })
+})
+
+describe('SF-3: completed publish runs that reached the publish step never re-dispatch or token-publish', () => {
+  it('waits for the registry without re-dispatching or token-publishing after a publish run fails at the publish step (scratch case A)', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const first = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PUBLISH: 'failure',
+      FAKE_GH_PUBLISH_FAILED_STEP: 'Publish package tarball via npm trusted publishing',
+      FAKE_GH_SKIP_REGISTRY: '1',
+    })
+    expect(first.code).toBe(1)
+    expect(first.stderr).toContain('ended failure at the step "Publish package tarball via npm trusted publishing"')
+    expect(dispatches(first.calls).map((call) => field(call, 'mode'))).toEqual(['preflight', 'publish'])
+
+    const rerunWaiting = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+    })
+    expect(rerunWaiting.code).toBe(1)
+    expect(rerunWaiting.stdout).toContain(`found completed publish run ${RUN_URL}9002 (failure) for ${commit} that reached the publish step`)
+    expect(rerunWaiting.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+    expect(rerunWaiting.stderr).toContain('Do not upload again and do not dispatch again')
+    expect(rerunWaiting.stderr).toContain('held or staged')
+    expect(dispatches(rerunWaiting.calls)).toEqual([])
+    expect(npmCalls(rerunWaiting.calls, 'publish')).toEqual([])
+    expect(npmCalls(rerunWaiting.calls, 'run')).toEqual([])
+
+    await writeFile(join(release.root, 'state', 'registry'), integrityOf(RUNNER_TARBALL))
+    const rerunFinish = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+    })
+    expect(rerunFinish).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(dispatches(rerunFinish.calls)).toEqual([])
+    expect(npmCalls(rerunFinish.calls, 'publish')).toEqual([])
+    expect(npmCalls(rerunFinish.calls, 'run')).toEqual([])
+    expect(await readFile(releaseAsset(rerunFinish.calls) ?? '', 'utf8')).toBe(RUNNER_TARBALL)
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+
+  it('waits for the registry without re-dispatching or token-publishing when the publish step succeeded and a post-job step failed (scratch case B)', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    const postJobFailureSteps = JSON.stringify([
+      { name: 'Upload tested package artifact', conclusion: 'success' },
+      { name: 'Publish package tarball via npm trusted publishing', conclusion: 'success' },
+      { name: 'Post Check out repository', conclusion: 'failure' },
+    ])
+    const first = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PUBLISH: 'failure',
+      FAKE_GH_PUBLISH_STEPS: postJobFailureSteps,
+      FAKE_GH_SKIP_REGISTRY: '1',
+    })
+    expect(first.code).toBe(1)
+    expect(first.stderr).toContain('ended failure at the step "Post Check out repository"')
+
+    const rerunWaiting = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+    })
+    expect(rerunWaiting.code).toBe(1)
+    expect(rerunWaiting.stdout).toContain(`found completed publish run ${RUN_URL}9002 (failure) for ${commit} that reached the publish step`)
+    expect(rerunWaiting.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+    expect(dispatches(rerunWaiting.calls)).toEqual([])
+    expect(npmCalls(rerunWaiting.calls, 'publish')).toEqual([])
+    expect(npmCalls(rerunWaiting.calls, 'run')).toEqual([])
+
+    await writeFile(join(release.root, 'state', 'registry'), integrityOf(RUNNER_TARBALL))
+    const rerunFinish = await runRelease(release, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+    })
+    expect(rerunFinish).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(dispatches(rerunFinish.calls)).toEqual([])
+    expect(npmCalls(rerunFinish.calls, 'publish')).toEqual([])
+    expect(await readFile(releaseAsset(rerunFinish.calls) ?? '', 'utf8')).toBe(RUNNER_TARBALL)
+    expect(await remoteRefs(release)).toEqual({ stable: commit, main: commit, tag: commit })
+  })
+
+  it('treats a publish run cancelled during the publish step (conclusion cancelled or null) as may-have-published, while still retrying when the publish step was skipped', async () => {
+    for (const stepConclusion of ['cancelled', null] as const) {
+      const release = await fixture('first-release')
+      const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+      const cancelledSteps = JSON.stringify([
+        { name: 'Upload tested package artifact', conclusion: 'success' },
+        { name: 'Publish package tarball via npm trusted publishing', conclusion: stepConclusion },
+      ])
+      const first = await runRelease(release, {
+        FAKE_GH_ENVIRONMENT: 'present',
+        FAKE_OP: 'ok',
+        FAKE_GH_PUBLISH: 'cancelled',
+        FAKE_GH_PUBLISH_STEPS: cancelledSteps,
+        FAKE_GH_SKIP_REGISTRY: '1',
+      })
+      expect(first.code).toBe(1)
+      expect(first.stderr).toContain('ended cancelled')
+
+      const rerunWorkflow = await runRelease(release, {
+        FAKE_GH_ENVIRONMENT: 'present',
+        FAKE_OP: 'ok',
+        VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+      })
+      expect(rerunWorkflow.code).toBe(1)
+      expect(rerunWorkflow.stdout).toContain(`found completed publish run ${RUN_URL}9002 (cancelled) for ${commit} that reached the publish step`)
+      expect(rerunWorkflow.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+      expect(dispatches(rerunWorkflow.calls)).toEqual([])
+      expect(npmCalls(rerunWorkflow.calls, 'publish')).toEqual([])
+      expect(npmCalls(rerunWorkflow.calls, 'run')).toEqual([])
+
+      await rm(join(release.repo, '.artifacts', `release-${VERSION}`, 'workflow'), { recursive: true, force: true })
+      const rerunTokenPath = await runRelease(release, {
+        FAKE_OP: 'ok',
+        VIDEOBOOK_RELEASE_REGISTRY_POLLS: '3',
+      })
+      expect(rerunTokenPath.code).toBe(1)
+      expect(rerunTokenPath.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+      expect(dispatches(rerunTokenPath.calls)).toEqual([])
+      expect(npmCalls(rerunTokenPath.calls, 'publish')).toEqual([])
+    }
+
+    const skippedPublish = await fixture('first-release')
+    const skippedCommit = await gitOutput(skippedPublish.repo, 'rev-parse', 'HEAD')
+    const prePublishCancelledSteps = JSON.stringify([
+      { name: 'Pack, install globally, and smoke-test the CLI under npm 12', conclusion: 'cancelled' },
+      { name: 'Upload tested package artifact', conclusion: 'skipped' },
+      { name: 'Publish package tarball via npm trusted publishing', conclusion: 'skipped' },
+    ])
+    const firstSkipped = await runRelease(skippedPublish, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PUBLISH: 'cancelled',
+      FAKE_GH_PUBLISH_STEPS: prePublishCancelledSteps,
+    })
+    expect(firstSkipped.code).toBe(1)
+
+    const retried = await runRelease(skippedPublish, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+    })
+    expect(retried).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(npmCalls(retried.calls, 'run')).toEqual([])
+    expect(dispatches(retried.calls).map((call) => field(call, 'mode'))).toEqual(['preflight', 'publish'])
+    expect(await remoteRefs(skippedPublish)).toEqual({ stable: skippedCommit, main: skippedCommit, tag: skippedCommit })
+  })
+
+  it('refuses token publish in assertSafeToTokenPublish when a completed publish run whose publish step did not skip appears before token upload', async () => {
+    const release = await fixture('first-release')
+    const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
+    await writeFile(
+      join(release.root, 'state', 'runs.json'),
+      JSON.stringify([
+        {
+          id: 9201,
+          mode: 'publish',
+          displayTitle: 'Release (publish)',
+          sha: commit,
+          version: VERSION,
+          status: 'completed',
+          conclusion: 'failure',
+          steps: [
+            { name: 'Upload tested package artifact', conclusion: 'success' },
+            { name: 'Publish package tarball via npm trusted publishing', conclusion: 'failure' },
+          ],
+          listDelaysRemaining: 1,
+        },
+      ]),
+    )
+    const run = await runRelease(release, { FAKE_OP: 'ok' })
+    expect(run.code).toBe(1)
+    expect(run.stderr).toContain(`A completed publish run ${RUN_URL}9201 (failure) already reached the publish step for ${commit}; refusing to publish again with the npm token.`)
+    expect(npmCalls(run.calls, 'publish')).toEqual([])
+  })
+})
+
+describe('NOTE-3: test timing knobs require explicit test flag', () => {
+  it('ignores stray test timing knobs unless VIDEOBOOK_RELEASE_TEST_OVERRIDES=1 is set', async () => {
+    const retryCase = await publishedRepository()
+    const retryRun = await runRelease(retryCase, {
+      FAKE_NPM_VIEW_FAILURES: '503:1',
+      VIDEOBOOK_RELEASE_TEST_OVERRIDES: undefined,
+      VIDEOBOOK_RELEASE_RETRY_ATTEMPTS: '1',
+      VIDEOBOOK_RELEASE_RETRY_BASE_MS: '1',
+    })
+    expect(retryRun).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(npmCalls(retryRun.calls, 'view')).toHaveLength(2)
+
+    const registryCase = await fixture('first-release')
+    const commit = await gitOutput(registryCase.repo, 'rev-parse', 'HEAD')
+    const registryRun = await runRelease(registryCase, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_REGISTRY_E404_POLLS: '1',
+      VIDEOBOOK_RELEASE_TEST_OVERRIDES: '0',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLL_MS: '1',
+    })
+    expect(registryRun).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
+    expect(npmCalls(registryRun.calls, 'view').length).toBeGreaterThanOrEqual(3)
+    expect(await remoteRefs(registryCase)).toEqual({ stable: commit, main: commit, tag: commit })
+
+    const explicitFlagCase = await fixture('first-release')
+    const explicitFlagRun = await runRelease(explicitFlagCase, {
+      FAKE_OP: 'ok',
+      FAKE_NPM_REGISTRY_E404_POLLS: '1',
+      VIDEOBOOK_RELEASE_TEST_OVERRIDES: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLLS: '1',
+      VIDEOBOOK_RELEASE_REGISTRY_POLL_MS: '1',
+    })
+    expect(explicitFlagRun.code).toBe(1)
+    expect(explicitFlagRun.stderr).toContain(`videobook@${VERSION} did not appear on the registry within 30 minutes.`)
+  }, testBudget(30_000))
 })

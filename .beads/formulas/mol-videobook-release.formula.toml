@@ -16,13 +16,18 @@ The publish goes through the Release workflow (`.github/workflows/release.yml`)
 by npm trusted publishing when it is ready: the GitHub environment
 `npm-publish` exists (only the operator creates it) and the workflow's
 `preflight` run passes on `stable`. The script then pushes `stable` before the
-publish, so after that push a release only goes forward: recovery is a second
-dispatch of the same commit, never a second version and never a reset of
-`stable`. When the environment is missing the script dispatches nothing; when
-the preflight fails it publishes with the `NPM_TOKEN` item in the `apicity`
-1Password vault (`op://apicity/NPM_TOKEN/password`) through a temporary npm
-user config that it deletes afterwards. Either way it prints one
-`release: publish path:` line that names the path and the reason. The token
+publish, so after that push a release only goes forward: recovery is a rerun
+of the same commit, never a second version and never a reset of `stable`. When
+the environment is missing (HTTP 404), the script dispatches nothing and
+publishes with the `NPM_TOKEN` item in the `apicity` 1Password vault
+(`op://apicity/NPM_TOKEN/password`) through a temporary npm user config that it
+deletes afterwards, uploading before any push and recording
+`.artifacts/release-<version>/token-published` before calling `npm publish`.
+When the environment exists, only a completed `preflight` run that fails at the
+OIDC step (`Verify registry package and OIDC token exchange`) falls back to the
+token; a cancelled preflight, a failure at any other step, a timeout, or a
+GitHub read error stops without falling back to the token. Either way it prints
+one `release: publish path:` line that names the path and the reason. The token
 path stays until the operator deletes the token.
 
 ## Variables
@@ -186,26 +191,40 @@ the exit file live in `/gc/.videobook-npm-release`, on the persistent `/gc`
 volume. A session restart can wipe `/tmp`, and a city redeploy rebuilds the
 container, which wipes `/root` (`$HOME`) as well. Until the final push, the
 clone holds the only copy of `.artifacts/release-{{version}}` (the tested
-tarball, the recorded release commit and the workflow's artifact), and until
-`stable` is pushed also the only copy of the local release commit. Finishing
-or resuming a release needs both. A clone whose recorded release commit is
-already on `origin/stable` must never be replaced: a new release commit could
-not fast-forward `stable`.
+tarball, the recorded release commit, any `token-published` record, and the
+workflow's artifact), and until `stable` is pushed also the only copy of the
+local release commit. On the token path, the upload happens before any push
+(`stable`, `main`, and the tag are pushed only at the end). Finishing or
+resuming a release needs those local files. A clone that holds a gated tarball,
+a `token-published` record, a downloaded workflow artifact, or a release commit
+already on `origin/stable` must never be replaced: a new clone would lose the
+tested tarball and release commit, could not fast-forward `stable`, or could
+attempt a second upload.
 
 ```bash
 work=/gc/.videobook-npm-release/v{{version}}
+artifacts="$work/.artifacts/release-{{version}}"
 if [ -d "$work" ] && ! npm view "videobook@{{version}}" version 2>&1 | grep -q E404; then
   echo "KEEP $work: npm has videobook@{{version}} or did not answer" >&2
   exit 1
 fi
-gated="$work/.artifacts/release-{{version}}/release-commit"
-if [ -f "$gated" ]; then
+if [ -f "$artifacts/token-published" ]; then
+  echo "KEEP $work: token publish was already recorded ($artifacts/token-published)" >&2
+  exit 1
+fi
+if [ -f "$artifacts/workflow/videobook-{{version}}.tgz" ]; then
+  echo "KEEP $work: downloaded workflow artifact exists ($artifacts/workflow/videobook-{{version}}.tgz)" >&2
+  exit 1
+fi
+if [ -f "$artifacts/videobook-{{version}}.tgz" ] || [ -f "$artifacts/release-commit" ]; then
   remote_stable=$(git -C "$work" ls-remote --exit-code origin refs/heads/stable) \
-    || { echo "KEEP $work: origin/stable could not be read" >&2; exit 1; }
-  if [ "${remote_stable%%[[:space:]]*}" = "$(cat "$gated")" ]; then
+    || { echo "KEEP $work: gated release artifacts exist and origin/stable could not be read" >&2; exit 1; }
+  if [ -f "$artifacts/release-commit" ] && [ "${remote_stable%%[[:space:]]*}" = "$(cat "$artifacts/release-commit")" ]; then
     echo "KEEP $work: origin/stable already holds the gated release commit" >&2
     exit 1
   fi
+  echo "KEEP $work: gated release tarball or commit record exists in $artifacts" >&2
+  exit 1
 fi
 rm -rf "$work"
 mkdir -p /gc/.videobook-npm-release
@@ -218,31 +237,63 @@ npm ci
 **After a session restart or a city redeploy,** recreate nothing but the
 session: `/gc/.videobook-npm-release` survives both. Ask npm with
 `npm view "videobook@{{version}}" version`, then run the block above:
-  - It fails with E404 and the block replaces the clone: nothing was
-    published or pushed. Go on from there.
-  - It fails with E404 and the block prints `KEEP ... gated release commit`:
-    the script had pushed `stable` and was publishing through the Release
-    workflow, which keeps running on GitHub without the session. Find its
-    runs with
+  - It fails with E404 and the block replaces the clone (no gated tarball,
+    `release-commit`, `token-published`, or workflow artifact existed): the
+    previous run stopped before finishing the gates, so nothing was published
+    or pushed. Go on from there.
+  - It fails with E404 and the block prints `KEEP ... token publish was already
+    recorded`: on the token path, `npm publish` runs before any push (`stable`,
+    `main`, and the tag are pushed only at the end). Do not remove the clone.
+    Check `/gc/.videobook-npm-release/v{{version}}.log`, run the credential
+    check (step 5 below), then skip to sub-step 4 and rerun its command with
+    both test overrides in that clone: the script sees `token-published`, skips
+    the gates and upload, waits up to 30 minutes for npm to show
+    `videobook@{{version}}`, and finishes the tag, pushes, and GitHub release.
+    If npm still does not show `videobook@{{version}}` after 30 minutes, do not
+    upload again: the version is held or staged (check npm Staged Packages /
+    automated scan); STOP and mail the mayor with the log line and
+    `token-published` record (the token path has no workflow run URL) and keep
+    the clone.
+  - It fails with E404 and the block prints `KEEP ... downloaded workflow
+    artifact exists` or `KEEP ... origin/stable already holds the gated release
+    commit`: the script had pushed `stable` and was publishing through the
+    Release workflow, which keeps running on GitHub without the session. Find
+    its runs with
     `gh run list --repo justintanner/videobook --workflow release.yml --branch stable --limit 5`
     and wait for one that is still running (`gh run watch <run id>`). Read the
     run's steps:
-      - If the run failed before its publish step (including the artifact
-        upload), run the credential check (step 5 below), then skip to sub-step
-        4 and rerun its command in that clone: the script resumes without the
-        gates and dispatches the same commit again.
-      - If the run reached its publish step, give npm up to 30 minutes to show
-        the version. When npm shows it, follow the next case. If npm still does
+      - If the run failed or was cancelled before its publish step (so the
+        publish step was `skipped`, or never started), run the credential check
+        (step 5 below), then skip to sub-step 4 and rerun its command in that
+        clone: the script resumes without the gates and dispatches the same
+        commit again.
+      - If the run reached its publish step (any conclusion other than
+        `skipped`, or none, including a run cancelled during the publish step
+        or one that failed in a post-job step), give npm up to 30 minutes to
+        show the version (rerunning the command in that clone skips gates,
+        dispatch, and token publish, downloads the artifact, and waits for the
+        registry). When npm shows it, follow the next case. If npm still does
         not show `videobook@{{version}}` after 30 minutes, do not upload again
         and do not dispatch again: the version is held or staged (check npm
         Staged Packages / automated scan); STOP and mail the mayor with the run
         URL and keep the clone.
+  - It fails with E404 and the block prints `KEEP ... gated release tarball or
+    commit record exists`: the gates produced
+    `.artifacts/release-{{version}}/videobook-{{version}}.tgz` or
+    `release-commit` before `stable` was pushed or `token-published` was
+    written. Read `/gc/.videobook-npm-release/v{{version}}.log` before touching
+    the clone. On the token path, an upload happens before any push, so never
+    delete the clone blindly; if the log confirms it stopped before any publish
+    attempt (for example a GitHub read error after the gates, or a failed
+    `--dry-run`), run the credential check (step 5) and rerun sub-step 4 in
+    that clone (or remove the clone only after confirming it was a failed
+    `--dry-run` that you intend to discard).
   - It prints {{version}}: the publish happened, and the block above keeps
     the clone. Run the credential check (step 5 below), then skip to
     sub-step 4 and rerun its command with both test overrides in that clone:
-    the release script takes the finish-published path from the tested
-    tarball or the Release workflow's artifact (downloaded again from the
-    run if the clone lost it) and the recorded release commit.
+    the release script finishes from `token-published`, the tested tarball, or
+    the Release workflow's artifact (downloaded again from the run if the clone
+    lost it) and the recorded release commit.
   - It fails another way: npm did not answer. Ask again. Never remove the
     clone by hand.
 
@@ -273,10 +324,13 @@ fi
 
 The dispatch prints the run's URL. Watch that run with
 `gh run watch <run id> --repo justintanner/videobook --exit-status`. A
-passed preflight means the release will publish through the workflow. A
-failed preflight is not a STOP: the script falls back to the token by
-itself, so check the token with the same `op read` line and name the
-failed run in the release bead's notes.
+passed preflight means the release will publish through the workflow. Only a
+completed preflight that fails at the OIDC step (`Verify registry package and
+OIDC token exchange`) falls back to the token: in that case, check the token
+with the same `op read` line and name the failed run in the release bead's
+notes. A cancelled preflight, a failure at any other step, a timeout, or a
+GitHub read error is a STOP (the script also stops without falling back to the
+token): mail the mayor with the run URL.
 
 If `gh auth status` or a token check that this block needs fails, STOP.
 Everything after this is wasted if the publish or the push cannot
@@ -377,13 +431,22 @@ the GitHub environment `npm-publish` exists and:
     `dist.integrity` equals that artifact's sha512, installs the release back
     from npm, tags `v{{version}}`, pushes the tag and `main`, and creates the
     GitHub release with the artifact as its asset.
-  - When the preflight fails: it says so in its `publish path:` line and
-    publishes the tarball its own gates tested with the npm token. `stable`
-    is already pushed; the rest is the same, with that tarball as the asset.
-  - When the environment is missing: it dispatches nothing and releases as
-    before the workflow existed: fast-forward `stable` locally, publish the
-    tested tarball with the token, wait for the registry, install back, tag,
-    then push `stable`, the tag and `main`.
+  - When a completed preflight fails at the OIDC step (`Verify registry package
+    and OIDC token exchange`): it says so in its `publish path:` line, writes
+    `.artifacts/release-{{version}}/token-published` before calling
+    `npm publish`, and publishes the tarball its own gates tested with the npm
+    token. `stable` is already pushed; the rest is the same, with that tarball
+    as the asset. A cancelled preflight, a failure at any other step, a
+    timeout, or a GitHub read error stops without falling back to the token.
+  - When the environment is missing (HTTP 404): it dispatches nothing,
+    fast-forwards `stable` locally, records
+    `.artifacts/release-{{version}}/token-published` before calling
+    `npm publish`, publishes the tested tarball with the token, waits up to 30
+    minutes for the registry (treating transient `npm view` errors as not
+    visible yet), installs back, tags, then pushes `stable`, the tag and
+    `main`. On this path, the upload happens before any push; a rerun that
+    finds `token-published` skips the gates and upload and only waits for the
+    registry and finishes.
 
 Before starting, ask the other owner lanes by gc mail to hold full-suite runs
 and pushes to `main` until this release finishes. The workflow path keeps the
@@ -421,36 +484,98 @@ script and keeps the release directory, but a workflow run it had dispatched
 goes on on GitHub: follow the restart steps under **Make a fresh release
 clone** in sub-step 1, which name both the clone and the workflow run.
 
-After the script pushes `stable`, a release only goes forward: never reset
-`stable`, never bump the version to get around a failure, and never upload a
-version that npm already shows. Recovery is a rerun of the same command in
-the same clone, which dispatches the same commit again.
+After the script pushes `stable` or writes `token-published`, a release only
+goes forward: never reset `stable`, never bump the version to get around a
+failure, and never upload a version that npm already shows. Recovery is a rerun
+of the same command in the same clone, which resumes without the gates if a
+workflow run failed before its publish step, or only waits for the registry and
+finishes if a publish step or token upload already started.
 
 On a non-zero exit:
-  - A gate failed before publishing: nothing is on npm and nothing is pushed.
-    File a bug bead with the failing output, `discovered-from` the release
-    bead, and STOP.
-  - The publish run failed (`release: The release stopped: the publish run
-    <url> ended ...`; `stable` is pushed): read the failed step in that run.
-    If it failed before its publish step (including the artifact upload), rerun
-    the same command once: it resumes without the gates and dispatches the same
-    commit again. If the rerun fails too, STOP and mail the mayor with both run
-    URLs; keep the clone. If the run reached its publish step, wait up to 30
-    minutes for npm to show the version; once npm shows it, rerun the same
-    command to finish. If npm still does not show `videobook@{{version}}` after
-    30 minutes, do not upload again and do not dispatch again: the version is
-    held or staged; STOP and mail the mayor with the run URL and keep the
-    clone.
+  - A gate failed before publishing (`npm run <gate> exited with ...`, before
+    `stable` is pushed and before `token-published` exists): nothing is on npm
+    and nothing is pushed. File a bug bead with the failing output,
+    `discovered-from` the release bead, and STOP.
+  - A pre-upload registry check or GitHub read failed after retries (`npm view
+    videobook@{{version}} failed after 4 attempts`, `GitHub environment
+    npm-publish check failed after 4 attempts`, `GitHub release.yml run list
+    failed after 4 attempts`, `GitHub run <id> status check failed after 4
+    attempts`, `GitHub artifact download for run <id> failed after 4 attempts`,
+    or `GitHub videobook-npm-package artifact list failed after 4 attempts`):
+    the script stopped fail-closed rather than assuming unpublished or falling
+    back to the token. Check the log to see whether `stable` was pushed or a
+    workflow run already started. If nothing was pushed and no workflow run or
+    `token-published` exists, rerun the same command once the transient error
+    clears. If `stable` was pushed or an artifact download failed, keep the
+    clone, check `gh run list --repo justintanner/videobook --workflow
+    release.yml --branch stable --limit 5`, wait for any active run, and rerun
+    the same command; if it still fails, STOP and mail the mayor with the log
+    line and run URL (if any).
+  - A Release workflow run is already active (`A Release workflow run is
+    already <status> for <commit>: <url>`): wait for that run to finish
+    (`gh run watch <run id>`), inspect its steps, and then rerun the same
+    command in the same clone. Do not dispatch a second run or publish with the
+    token.
+  - Preflight stopped without falling back to the npm token (`The release
+    stopped without falling back to the npm token: ...`, `gh workflow run ...
+    exited with ...`, `GitHub listed no new release.yml run ... within 2
+    minutes`, or `The preflight run <url> did not finish within 20 minutes`;
+    `stable` is pushed): only a completed preflight failing at the OIDC step
+    falls back to the token; a cancelled preflight, a failure at any other
+    step, a dispatch/list error, or a timeout stops. Keep the clone, check the
+    run URL (if any), and STOP and mail the mayor with the run URL and log line
+    (or rerun once without the gates only if the run completed without reaching
+    a publish step and the cause is resolved).
+  - The publish run failed, was cancelled, or timed out (`The release stopped:
+    the publish run <url> ended ...` or `The publish run <url> did not finish
+    within 90 minutes`; `stable` is pushed): if the run is still active, watch
+    it to completion first. Read its steps:
+      - If it failed or was cancelled before its publish step (the publish step
+        is `skipped` or never ran), rerun the same command once: it resumes
+        without the gates and dispatches the same commit again. If the rerun
+        fails too, STOP and mail the mayor with both run URLs; keep the clone.
+      - If the run reached its publish step (any conclusion other than
+        `skipped`, or none, including a run cancelled during the publish step
+        or failed in a post-job step), it may have published: wait up to 30
+        minutes for npm to show the version (rerunning the same command skips
+        gates, dispatch, and token publish, downloads the artifact, and waits
+        for the registry). Once npm shows it, rerun the same command to finish.
+        If npm still does not show `videobook@{{version}}` after 30 minutes, do
+        not upload again and do not dispatch again: the version is held or
+        staged; STOP and mail the mayor with the run URL and keep the clone.
+  - Refusing to publish again with the npm token (`A completed publish run
+    <url> ...; refusing to publish again with the npm token`, or `npm already
+    shows videobook@{{version}} ..., so it is not uploaded again`): a workflow
+    publish run already reached the publish step or npm already shows the
+    version. Keep the clone and do not upload again; wait for npm if needed,
+    then rerun the same command to finish, or STOP and mail the mayor with the
+    run URL if npm still does not show the version after 30 minutes.
+  - Token `npm publish` exited non-zero (`npm publish ... exited with ...`)
+    after `.artifacts/release-{{version}}/token-published` was written: npm may
+    have accepted the upload before the error. Keep the clone and do not delete
+    `token-published` or upload again; rerun the same command (it finds
+    `token-published` and only waits up to 30 minutes for the registry, never
+    calling `npm publish` again). If npm still does not show
+    `videobook@{{version}}` after 30 minutes, STOP and mail the mayor with the
+    log output (the token path has no workflow run URL).
   - `git push origin main` failed after publishing (main moved): merge the
     new `main` and rerun, as described next.
-  - The registry wait timed out after 30 minutes: do not upload again and do
+  - The registry wait timed out after 30 minutes (`videobook@{{version}} did
+    not appear on the registry within 30 minutes`): do not upload again and do
     not dispatch again; the version is held or staged. STOP and mail the mayor
-    with the run URL and keep the clone. Once npm shows the version (for
+    with the run URL on the workflow path, or with the `release: publish path:`
+    line and `.artifacts/release-{{version}}/token-published` on the token path
+    (which has no run URL), and keep the clone. Once npm shows the version (for
     example after operator approval under Staged Packages), rerun the exact
     command with `--push` to finish.
   - The registry shows an integrity other than the tested tarball's or the
-    artifact's: STOP and mail the mayor with the log line. Do not publish
-    again.
+    artifact's, or the local publish record/tarball/tag/commit does not match
+    (`The registry has videobook@{{version}} with integrity ...`, `already on
+    npm with ..., which matches neither ...`, `token publish record ... does
+    not hold a valid sha512`, `tested tarball ... does not match the recorded
+    token publish`, `The tested tarball came from ..., which is not an ancestor
+    of HEAD`, or `Tag v{{version}} already points at ...`): STOP and mail the
+    mayor with the log line. Do not publish again and keep the clone.
 
 **When main moved.** The script pushes `stable` and the `v{{version}}` tag
 at the tested release commit before it pushes `main`. Merge the new `main`
@@ -499,7 +624,9 @@ commit, pushes the merge to `main`, and creates the GitHub release.
 **When `dry_run` = true.** The release stops here and the release bead stays
 open. A dry run's result is its log; nothing reads the clone afterwards. A
 failed dry run (a non-zero exit, above) keeps the clone, the log and the exit
-file for diagnosis, and the next run of {{version}} replaces all three. After
+file for diagnosis (if it stopped before packing a tarball, the next run
+replaces the clone automatically; if it already packed a tarball, inspect the
+log as in the restart block before removing the clone). After
 a successful dry run, remove the clone and the exit file and keep only the
 log, `/gc/.videobook-npm-release/v{{version}}.log`. The block removes nothing
 unless the exit file holds `0` and the log has the script's
