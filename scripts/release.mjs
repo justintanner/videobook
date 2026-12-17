@@ -18,7 +18,7 @@ const GITHUB_REPOSITORY = 'justintanner/videobook'
 const WORKFLOW = 'release.yml'
 const ENVIRONMENT = 'npm-publish'
 const ARTIFACT = 'videobook-npm-package'
-const OIDC_STEP_NAME = 'Verify registry package and OIDC token exchange'
+const TRUSTED_PUBLISHER_STEP_NAME = 'Require an npm trusted publisher'
 const PUBLISH_STEP_NAME = 'Publish package tarball via npm trusted publishing'
 const PUBLISH_RUN_TITLE = 'Release (publish)'
 const PREFLIGHT_RUN_TITLE = 'Release (preflight)'
@@ -75,7 +75,8 @@ function usage() {
     'or waits for the registry if a publish run or token upload already started.',
     '',
     'Without the environment (HTTP 404), without --push, or when a completed preflight',
-    'run fails the OIDC exchange, the release publishes the tarball its gates tested with',
+    `run fails at its "${TRUSTED_PUBLISHER_STEP_NAME}" step (the OIDC exchange answered`,
+    '401, 403 or 404), the release publishes the tarball its gates tested with',
     `the npm token, read from ${SECRET_REFERENCE} with the 1Password CLI into a temporary`,
     'npmrc that is deleted afterwards. It is never written to .env.',
     '',
@@ -534,7 +535,7 @@ async function publishThroughWorkflow(version, commit, artifactDir, tested) {
     return tested
   }
   if (preflight.status === 'failed') {
-    if (preflight.conclusion === 'failure' && preflight.failedStep === OIDC_STEP_NAME) {
+    if (preflight.conclusion === 'failure' && preflight.failedStep === TRUSTED_PUBLISHER_STEP_NAME) {
       await assertSafeToTokenPublish(commit)
       log(`publish path: npm token, because ${preflight.summary}`)
       await publishTarball(tested, false, tokenPublishRecord(artifactDir))

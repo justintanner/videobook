@@ -172,19 +172,38 @@ uploads it as an artifact, and publishes that tarball. The script checks the
 registry's `dist.integrity` against the artifact's sha512, installs the
 release back from npm, tags `v<version>`, pushes the tag and `main`, and
 creates the GitHub release with the artifact attached. The workflow's own
-inputs, guards and modes are pinned by `tests/v2/release-workflow.test.ts`.
+inputs, guards and modes are pinned by `tests/v2/release-workflow.test.ts`: the
+file's SHA-256, and behind it a validator that allowlists the workflow's job,
+step and action-input keys, pins the concurrency group and the three action
+commits, rejects any npm, pnpm or yarn publish or stage call outside the one
+publish step, and runs the OIDC step against a local fake registry.
+
+A lane can change `release.yml` and that pinned hash in one commit with no
+second reader, so the release is where a second reader looks. Before the
+script pushes `stable`, the `mol-videobook-release` formula compares
+`release.yml` between `origin/stable` and the release commit. When they differ,
+also when `origin/stable` has no such file yet, the release stops, the lane
+mails the mayor the diff stat and both hashes, and the release continues only
+when its bead carries the mayor's note
+`release.yml change read: <new sha256>`.
 
 The script never dispatches anything while the environment is missing: a run
 that names a missing environment makes GitHub create it without protection,
 and only the repository owner creates it. Without the environment (HTTP 404),
-without `--push`, or when a completed preflight run fails at the OIDC step
-(`Verify registry package and OIDC token exchange`), the script publishes
-exactly the tarball its own gates tested with the npm token, the credential
-Apicity and the engine use, `op://apicity/NPM_TOKEN/password`. A cancelled
-preflight, a failure at any other step, a timeout, or a GitHub read error stops
-without falling back to the token. Before calling `npm publish`, the token path
-writes `.artifacts/release-<version>/token-published` with the tarball's sha512
-so a rerun never uploads twice. It reads the token into a temporary npmrc and
+without `--push`, or when a completed preflight run fails at the step
+`Require an npm trusted publisher`, the script publishes exactly the tarball
+its own gates tested with the npm token, the credential Apicity and the engine
+use, `op://apicity/NPM_TOKEN/password`. That step fails only when the step
+before it, `Verify registry package and OIDC token exchange`, reports that
+npm's OIDC exchange answered 401, 403 or 404: npm has no trusted publisher for
+the workflow. The OIDC step tries each registry, GitHub and npm request up to
+five times while it gets 5xx, 429 or a network error; an error that outlasts
+the retries fails that step, and the script stops there instead of falling
+back. A cancelled preflight, a failure at any other step, a timeout, or a
+GitHub read error also stops without falling back to the token. Before calling
+`npm publish`, the token path writes
+`.artifacts/release-<version>/token-published` with the tarball's sha512 so a
+rerun never uploads twice. It reads the token into a temporary npmrc and
 deletes it afterwards; the token never goes into `.env` or GitHub. It then
 checks the registry's integrity against that tarball. One
 `release: publish path:` line says which path it took and why. The token is

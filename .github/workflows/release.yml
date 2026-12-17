@@ -142,24 +142,68 @@ jobs:
           '
 
       - name: Verify registry package and OIDC token exchange
+        id: oidc
         run: |
           set -euo pipefail
           node --input-type=module -e '
-            import { readFileSync } from "node:fs";
+            import { appendFileSync, readFileSync } from "node:fs";
+            const registry = "https://registry.npmjs.org";
+            const retryBaseMs = 2000;
+            const maxAttempts = 5;
             const manifest = JSON.parse(readFileSync("server/package.json", "utf8"));
             const pkg = manifest.name;
-            const registry = "https://registry.npmjs.org";
-
-            const regRes = await fetch(`${registry}/${encodeURIComponent(pkg)}`, {
-              headers: { Accept: "application/vnd.npm.install-v1+json" },
-            });
-            if (regRes.status !== 200) {
-              console.error(`Registry lookup for ${pkg} returned HTTP ${regRes.status}.`);
+            const outputFile = process.env.GITHUB_OUTPUT;
+            if (!outputFile) {
+              console.error("GITHUB_OUTPUT is not set, so the trusted publisher result cannot be reported.");
               process.exit(1);
             }
-            const regData = await regRes.json();
-            const latest = regData["dist-tags"]?.latest ?? "(none)";
-            console.log(`registry: ${pkg} present (latest=${latest})`);
+
+            const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const isTransient = (status) => status === 429 || status >= 500;
+            const parseJson = (text) => {
+              try {
+                return JSON.parse(text);
+              } catch {
+                return null;
+              }
+            };
+
+            async function request(label, url, init) {
+              for (let attempt = 1; ; attempt += 1) {
+                const delay = retryBaseMs * 2 ** (attempt - 1);
+                let response;
+                let text;
+                try {
+                  response = await fetch(url, { ...init, signal: AbortSignal.timeout(30000) });
+                  text = await response.text();
+                } catch (error) {
+                  const reason = error?.cause?.code ?? error?.name ?? "network error";
+                  if (attempt >= maxAttempts) {
+                    console.error(`${label} failed after ${maxAttempts} attempts: ${reason}.`);
+                    process.exit(1);
+                  }
+                  console.log(`${label}: ${reason}, retrying in ${delay} ms (attempt ${attempt} of ${maxAttempts}).`);
+                  await pause(delay);
+                  continue;
+                }
+                if (!isTransient(response.status)) return { status: response.status, body: parseJson(text) };
+                if (attempt >= maxAttempts) {
+                  console.error(`${label} returned HTTP ${response.status} after ${maxAttempts} attempts.`);
+                  process.exit(1);
+                }
+                console.log(`${label}: HTTP ${response.status}, retrying in ${delay} ms (attempt ${attempt} of ${maxAttempts}).`);
+                await pause(delay);
+              }
+            }
+
+            const lookup = await request(`Registry lookup for ${pkg}`, `${registry}/${encodeURIComponent(pkg)}`, {
+              headers: { Accept: "application/vnd.npm.install-v1+json" },
+            });
+            if (lookup.status !== 200) {
+              console.error(`Registry lookup for ${pkg} returned HTTP ${lookup.status}.`);
+              process.exit(1);
+            }
+            console.log(`registry: ${pkg} present (latest=${lookup.body?.["dist-tags"]?.latest ?? "(none)"})`);
 
             const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
             const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
@@ -167,51 +211,63 @@ jobs:
               console.error("GitHub OIDC request environment variables are missing (id-token: write required).");
               process.exit(1);
             }
-
             const idUrl = new URL(requestUrl);
             idUrl.searchParams.set("audience", "npm:registry.npmjs.org");
-            const idRes = await fetch(idUrl, {
+            const identity = await request("GitHub OIDC token request", idUrl, {
               headers: {
                 Accept: "application/json",
                 Authorization: `Bearer ${requestToken}`,
               },
             });
-            if (!idRes.ok) {
-              console.error(`GitHub OIDC token request failed with HTTP ${idRes.status}.`);
+            if (identity.status < 200 || identity.status > 299) {
+              console.error(`GitHub OIDC token request failed with HTTP ${identity.status}.`);
               process.exit(1);
             }
-            const idPayload = await idRes.json();
-            if (typeof idPayload?.value !== "string" || idPayload.value.length === 0) {
+            const idToken = identity.body?.value;
+            if (typeof idToken !== "string" || idToken.length === 0) {
               console.error("GitHub OIDC response did not contain an ID token.");
               process.exit(1);
             }
 
-            const exchangeRes = await fetch(
+            const exchange = await request(
+              `npm OIDC token exchange for ${pkg}`,
               `${registry}/-/npm/v1/oidc/token/exchange/package/${encodeURIComponent(pkg)}`,
               {
                 method: "POST",
                 headers: {
                   Accept: "application/json",
-                  Authorization: `Bearer ${idPayload.value}`,
+                  Authorization: `Bearer ${idToken}`,
                 },
               },
             );
-            if (exchangeRes.status !== 201) {
-              let message = "";
-              try {
-                const errBody = await exchangeRes.json();
-                if (typeof errBody?.message === "string") message = ` (${errBody.message})`;
-              } catch {}
-              console.error(`npm OIDC token exchange for ${pkg} returned HTTP ${exchangeRes.status}${message}.`);
+            const detail = typeof exchange.body?.message === "string" ? ` (${exchange.body.message})` : "";
+            if (exchange.status === 401 || exchange.status === 403 || exchange.status === 404) {
+              console.log(`npm OIDC token exchange for ${pkg} returned HTTP ${exchange.status}${detail}: npm has no trusted publisher for this workflow.`);
+              appendFileSync(outputFile, "publisher=missing\n");
+              process.exit(0);
+            }
+            if (exchange.status !== 201) {
+              console.error(`npm OIDC token exchange for ${pkg} returned HTTP ${exchange.status}${detail}.`);
               process.exit(1);
             }
-            const exchangePayload = await exchangeRes.json();
-            if (typeof exchangePayload?.token !== "string" || exchangePayload.token.length === 0) {
+            if (typeof exchange.body?.token !== "string" || exchange.body.token.length === 0) {
               console.error("npm OIDC token exchange returned HTTP 201 without a token.");
               process.exit(1);
             }
-            console.log(`oidc exchange: ${pkg} HTTP 201 (expires=${exchangePayload.expires ?? "unknown"})`);
+            appendFileSync(outputFile, "publisher=present\n");
+            console.log(`oidc exchange: ${pkg} HTTP 201 (expires=${exchange.body.expires ?? "unknown"})`);
           '
+
+      - name: Require an npm trusted publisher
+        env:
+          OIDC_PUBLISHER: ${{ steps.oidc.outputs.publisher }}
+        run: |
+          set -euo pipefail
+          if [ "$OIDC_PUBLISHER" != "present" ]; then
+            echo "The OIDC token exchange step reported publisher=$OIDC_PUBLISHER: npm has no trusted publisher for this repository and workflow (HTTP 401, 403 or 404)." >&2
+            exit 1
+          fi
+          echo "npm trusted publisher: present"
 
       - name: Install application and server workspace dependencies
         if: inputs.mode == 'dry-run' || inputs.mode == 'publish'

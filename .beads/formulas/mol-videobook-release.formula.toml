@@ -24,11 +24,21 @@ publishes with the `NPM_TOKEN` item in the `apicity` 1Password vault
 deletes afterwards, uploading before any push and recording
 `.artifacts/release-<version>/token-published` before calling `npm publish`.
 When the environment exists, only a completed `preflight` run that fails at the
-OIDC step (`Verify registry package and OIDC token exchange`) falls back to the
-token; a cancelled preflight, a failure at any other step, a timeout, or a
-GitHub read error stops without falling back to the token. Either way it prints
-one `release: publish path:` line that names the path and the reason. The token
-path stays until the operator deletes the token.
+step `Require an npm trusted publisher` falls back to the token: the step
+before it (`Verify registry package and OIDC token exchange`) retries 5xx, 429
+and network errors, and reports "no publisher" only when npm's OIDC exchange
+answers 401, 403 or 404. A failure at the OIDC step itself (a registry, GitHub
+or npm error that outlasted the retries), a cancelled preflight, a failure at
+any other step, a timeout, or a GitHub read error stops without falling back
+to the token. Either way it prints one `release: publish path:` line that names
+the path and the reason. The token path stays until the operator deletes the
+token.
+
+A lane can change `.github/workflows/release.yml` and the SHA-256 that
+`tests/v2/release-workflow.test.ts` pins in one commit, with no second reader.
+So before the script pushes `stable`, sub-step 4 compares `release.yml` between
+`origin/stable` and the release commit, and the release stops until the mayor
+has read any change.
 
 ## Variables
 
@@ -325,12 +335,14 @@ fi
 The dispatch prints the run's URL. Watch that run with
 `gh run watch <run id> --repo justintanner/videobook --exit-status`. A
 passed preflight means the release will publish through the workflow. Only a
-completed preflight that fails at the OIDC step (`Verify registry package and
-OIDC token exchange`) falls back to the token: in that case, check the token
-with the same `op read` line and name the failed run in the release bead's
-notes. A cancelled preflight, a failure at any other step, a timeout, or a
-GitHub read error is a STOP (the script also stops without falling back to the
-token): mail the mayor with the run URL.
+completed preflight that fails at the step `Require an npm trusted publisher`
+(npm's OIDC exchange answered 401, 403 or 404: no trusted publisher) falls back
+to the token: in that case, check the token with the same `op read` line and
+name the failed run in the release bead's notes. A failure at `Verify registry
+package and OIDC token exchange` (a transient registry, GitHub or npm error
+that outlasted the step's retries), a cancelled preflight, a failure at any
+other step, a timeout, or a GitHub read error is a STOP (the script also stops
+without falling back to the token): mail the mayor with the run URL.
 
 If `gh auth status` or a token check that this block needs fails, STOP.
 Everything after this is wasted if the publish or the push cannot
@@ -431,13 +443,16 @@ the GitHub environment `npm-publish` exists and:
     `dist.integrity` equals that artifact's sha512, installs the release back
     from npm, tags `v{{version}}`, pushes the tag and `main`, and creates the
     GitHub release with the artifact as its asset.
-  - When a completed preflight fails at the OIDC step (`Verify registry package
-    and OIDC token exchange`): it says so in its `publish path:` line, writes
+  - When a completed preflight fails at the step `Require an npm trusted
+    publisher` (npm's OIDC exchange answered 401, 403 or 404): it says so in
+    its `publish path:` line, writes
     `.artifacts/release-{{version}}/token-published` before calling
     `npm publish`, and publishes the tarball its own gates tested with the npm
     token. `stable` is already pushed; the rest is the same, with that tarball
-    as the asset. A cancelled preflight, a failure at any other step, a
-    timeout, or a GitHub read error stops without falling back to the token.
+    as the asset. A failure at `Verify registry package and OIDC token
+    exchange` (an error that outlasted the step's retries), a cancelled
+    preflight, a failure at any other step, a timeout, or a GitHub read error
+    stops without falling back to the token.
   - When the environment is missing (HTTP 404): it dispatches nothing,
     fast-forwards `stable` locally, records
     `.artifacts/release-{{version}}/token-published` before calling
@@ -454,6 +469,52 @@ hold through both workflow runs, an estimated 15 to 30 minutes longer than a
 token release; say so in the mail. If `main` moves during the run, the final
 `git push origin main` fails after publishing and tagging; recover with a
 merge as described below.
+
+Every run, rerun and restart of the release command with `--push` first
+compares `.github/workflows/release.yml` between `origin/stable` and the
+release commit, because the script pushes `stable` and then runs that file
+with the power to publish. A lane can change the file and the hash its pin
+test holds in one commit with no second reader, so the release is where a
+second reader looks. When the two differ, also when `origin/stable` has no
+such file yet, the block below STOPs: mail the mayor its diff stat and both
+hashes, and continue only when the release bead carries the mayor's note
+`release.yml change read: <new sha256>` (in its notes or a comment). Never
+write that note yourself. After `stable` holds the release commit the two
+files are equal and the block passes.
+
+```bash
+cd /gc/.videobook-npm-release/v{{version}}
+release_bead="{{release_bead}}"
+if [ -z "$release_bead" ]; then
+  release_bead=$(bd list --title-contains "Release Videobook v{{version}}" --limit 0 --json 2>/dev/null | jq -r '.[0].id // empty')
+fi
+[ -n "$release_bead" ] || { echo "STOP: could not resolve the release bead" >&2; exit 1; }
+wf=.github/workflows/release.yml
+git fetch origin stable
+git cat-file -e "HEAD:$wf" || { echo "STOP: the release commit has no $wf" >&2; exit 1; }
+new_sha=$(git show "HEAD:$wf" | sha256sum | cut -d' ' -f1)
+old_sha="none (origin/stable has no $wf)"
+if git cat-file -e "origin/stable:$wf" 2>/dev/null; then
+  old_sha=$(git show "origin/stable:$wf" | sha256sum | cut -d' ' -f1)
+fi
+if [ "{{dry_run}}" != "true" ] && [ "$old_sha" != "$new_sha" ]; then
+  ack="release.yml change read: $new_sha"
+  if { bd show "$release_bead" --json | jq -r '(if type == "array" then .[0] else . end).notes // ""'
+       bd comments "$release_bead" --json | jq -r '.[].text // empty'; } | grep -qF "$ack"; then
+    echo "release.yml change read by the mayor: $old_sha -> $new_sha"
+  else
+    echo "STOP: $wf differs between origin/stable ($old_sha) and the release commit ($new_sha)" >&2
+    git diff --stat origin/stable HEAD -- "$wf" >&2
+    exit 1
+  fi
+else
+  echo "release.yml: origin/stable $old_sha, release commit $new_sha"
+fi
+```
+
+If it prints `STOP`, nothing was pushed or published: mail the mayor the
+`STOP` line, the diff stat and both hashes, and wait for the note. A dry run
+pushes nothing, so the block passes for it.
 
 Vitest reads its scale once at config load, before the suite adds load: with
 two workers a quiet box reads about 1.1, then load rises to 14–18. The first
@@ -520,9 +581,11 @@ On a non-zero exit:
     stopped without falling back to the npm token: ...`, `gh workflow run ...
     exited with ...`, `GitHub listed no new release.yml run ... within 2
     minutes`, or `The preflight run <url> did not finish within 20 minutes`;
-    `stable` is pushed): only a completed preflight failing at the OIDC step
-    falls back to the token; a cancelled preflight, a failure at any other
-    step, a dispatch/list error, or a timeout stops. Keep the clone, check the
+    `stable` is pushed): only a completed preflight failing at the step
+    `Require an npm trusted publisher` falls back to the token; a failure at
+    `Verify registry package and OIDC token exchange` (an error that outlasted
+    its retries), a cancelled preflight, a failure at any other step, a
+    dispatch/list error, or a timeout stops. Keep the clone, check the
     run URL (if any), and STOP and mail the mayor with the run URL and log line
     (or rerun once without the gates only if the run completed without reaching
     a publish step and the cause is resolved).

@@ -128,7 +128,7 @@ const runsFile = join(state, 'runs.json')
 const runs = existsSync(runsFile) ? JSON.parse(readFileSync(runsFile, 'utf8')) : []
 const field = (name) => args.find((arg, index) => args[index - 1] === '-f' && arg.startsWith(name + '='))?.slice(name.length + 1)
 const artifactDir = (id) => join(state, 'artifacts', String(id))
-const defaultFailedStep = { preflight: 'Verify registry package and OIDC token exchange', publish: 'Pack, install globally, and smoke-test the CLI under npm 12' }
+const defaultFailedStep = { preflight: 'Require an npm trusted publisher', publish: 'Pack, install globally, and smoke-test the CLI under npm 12' }
 
 if (args[0] === 'api' && args[1].endsWith('/environments/npm-publish')) {
   const envCall = nextCount('gh-env')
@@ -548,12 +548,12 @@ describe('release --push publish paths', () => {
     expect(await remoteRefs(release)).toEqual({ stable: commit, main: before.main, tag: null })
   })
 
-  it('falls back to the npm token after stable is pushed when a completed preflight fails the OIDC exchange', async () => {
+  it('falls back to the npm token after stable is pushed when a completed preflight finds no npm trusted publisher', async () => {
     const release = await fixture('first-release')
     const commit = await gitOutput(release.repo, 'rev-parse', 'HEAD')
     const run = await runRelease(release, { FAKE_GH_ENVIRONMENT: 'present', FAKE_OP: 'ok', FAKE_GH_PREFLIGHT: 'failure' })
     expect(run).toMatchObject({ code: 0, notes: NOTES, leftovers: [] })
-    expect(run.stdout).toContain(`publish path: npm token, because the preflight run ${RUN_URL}9001 ended failure at the step "Verify registry package and OIDC token exchange"`)
+    expect(run.stdout).toContain(`publish path: npm token, because the preflight run ${RUN_URL}9001 ended failure at the step "Require an npm trusted publisher"`)
     expect(dispatches(run.calls).map((call) => field(call, 'mode'))).toEqual(['preflight'])
     const tested = join(release.repo, '.artifacts', `release-${VERSION}`, `videobook-${VERSION}.tgz`)
     const publishes = npmCalls(run.calls, 'publish')
@@ -735,7 +735,7 @@ describe('MUST-FIX 1: no spurious token fallback and no double publish', () => {
     expect(npmCalls(viewErrRun.calls, 'publish')).toEqual([])
   })
 
-  it('stops without falling back to the npm token when preflight is cancelled or fails at a non-OIDC step', async () => {
+  it('stops without falling back to the npm token when preflight is cancelled or fails before the trusted publisher step', async () => {
     const cancelled = await fixture('first-release')
     const cancelledRun = await runRelease(cancelled, {
       FAKE_GH_ENVIRONMENT: 'present',
@@ -757,6 +757,24 @@ describe('MUST-FIX 1: no spurious token fallback and no double publish', () => {
     expect(infraRun.stderr).toContain('stopped without falling back to the npm token')
     expect(infraRun.stderr).toContain('Check out repository')
     expect(npmCalls(infraRun.calls, 'publish')).toEqual([])
+
+    const transientOidc = await fixture('first-release')
+    const transientCommit = await gitOutput(transientOidc.repo, 'rev-parse', 'HEAD')
+    const transientBefore = await remoteRefs(transientOidc)
+    const transientRun = await runRelease(transientOidc, {
+      FAKE_GH_ENVIRONMENT: 'present',
+      FAKE_OP: 'ok',
+      FAKE_GH_PREFLIGHT: 'failure',
+      FAKE_GH_PREFLIGHT_FAILED_STEP: 'Verify registry package and OIDC token exchange',
+    })
+    expect(transientRun.code).toBe(1)
+    expect(transientRun.stderr).toContain(`The release stopped without falling back to the npm token: the preflight run ${RUN_URL}9001 ended failure at the step "Verify registry package and OIDC token exchange".`)
+    expect(transientRun.stderr).toContain(`rerun npm run release -- ${VERSION} --push to resume without the gates`)
+    expect(transientRun.stdout).not.toContain('publish path: npm token')
+    expect(dispatches(transientRun.calls).map((call) => field(call, 'mode'))).toEqual(['preflight'])
+    expect(npmCalls(transientRun.calls, 'publish')).toEqual([])
+    expect(await readdir(join(transientOidc.repo, '.artifacts', `release-${VERSION}`))).not.toContain('token-published')
+    expect(await remoteRefs(transientOidc)).toEqual({ stable: transientCommit, main: transientBefore.main, tag: null })
   })
 
   it('enforces the second environmentExists guard before dispatch if npm-publish disappears with HTTP 404', async () => {
