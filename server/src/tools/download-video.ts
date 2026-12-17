@@ -22,7 +22,7 @@ const SOURCE_PREFIX_MAP: Record<string, string> = {
   "dailymotion.com": "dm",
 };
 
-function sourcePrefix(url: string): string {
+export function sourcePrefix(url: string): string {
   try {
     const hostname = new URL(url).hostname.replace(/^www\./, "");
     if (SOURCE_PREFIX_MAP[hostname]) return SOURCE_PREFIX_MAP[hostname];

@@ -1,4 +1,5 @@
 import { trendingResearchDef } from "./trending-research.js";
+import { remakeVideoDef } from "./remake-video.js";
 import { bookArchiveDefs } from "./book-archive.js";
 import { setHarCaptureDef } from "./set-har-capture.js";
 import type { McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
@@ -257,6 +258,7 @@ export function getAllToolDefs(
   const rawDefs: ToolDef[] = [
     ...bookArchiveDefs(books),
     trendingResearchDef(books),
+    remakeVideoDef(engine, books),
     apiStatusDef(),
     listChatModelsDef(),
     providerKeyStatusDef(),

@@ -4,6 +4,7 @@ import { registerTrendingRetryJob } from "./trending-retry.js";
 import { registerTrendingRetentionJob } from "./trending-retention.js";
 import { registerTrendingPostScanJob } from "./trending-post-scan.js";
 import { registerTrendingRemakeJob } from "./trending-remake.js";
+import { registerRemakeLinkJob } from "./remake-link.js";
 import { registerPostRecordJobs } from "./post-record.js";
 import type { Engine } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
@@ -96,6 +97,7 @@ export function registerAllJobHandlers(
   registerTrendingRetentionJob(books);
   registerTrendingPostScanJob(books);
   registerTrendingRemakeJob(books);
+  registerRemakeLinkJob(books);
   registerTranscribeJob(engine);
   registerTranslateTranscriptJob(engine);
   registerDownloadVideoJob(engine);
