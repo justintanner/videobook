@@ -45,7 +45,7 @@ async function runCommand(parsed: RunnableCli): Promise<number> {
     }
     case "run": {
       const { runToolCommand } = await import("./run-command.js");
-      return runToolCommand(parsed.flags, parsed.tool, parsed.toolArgs);
+      return runToolCommand(parsed.flags, parsed.tool, parsed.toolArgs, parsed.fileArgs);
     }
     case "tools": {
       const { runToolsCommand } = await import("./run-command.js");

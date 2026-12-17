@@ -1,7 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { Client, StreamableHTTPClientTransport, type CallToolResult, type Tool } from "@modelcontextprotocol/client";
-import type { RunFlags } from "./args.js";
+import type { FileArg, RunFlags } from "./args.js";
+import { readFileArgs } from "./file-args.js";
 import { onePasswordWarnings } from "./key-report.js";
+import { longCallFetch } from "./long-call-fetch.js";
+import { savePictures } from "./result-pictures.js";
 import { gcLibraryCatalogs } from "../catalog-gc.js";
 import { bookManager, scopedEngine } from "../engine.js";
 import { MCP_PROTOCOL_VERSION, SERVER_VERSION } from "../mcp-server-info.js";
@@ -44,7 +47,7 @@ function newClient(): Client {
 
 async function connect(mcpUrl: string): Promise<Client> {
   const client = newClient();
-  await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl), { fetch: longCallFetch }));
   return client;
 }
 
@@ -78,7 +81,25 @@ async function openOwnerSession(): Promise<OwnerSession> {
 }
 
 function textOf(result: CallToolResult): string[] {
-  return result.content.flatMap((item) => item.type === "text" ? [item.text] : [JSON.stringify(item)]);
+  return result.content.flatMap((item) => {
+    if (item.type === "text") return [item.text];
+    return item.type === "image" ? [] : [JSON.stringify(item)];
+  });
+}
+
+async function reportPictures(result: CallToolResult, flags: RunFlags, tool: string): Promise<void> {
+  const paths = await savePictures(result, { tool, cwd: process.cwd(), ...(flags.out === undefined ? {} : { out: flags.out }) });
+  for (const path of paths) process.stderr.write(`Picture saved to ${path}\n`);
+  if (paths.length === 0 && flags.out !== undefined) process.stderr.write("No picture came back, so --out was not used.\n");
+}
+
+async function toolArguments(args: Record<string, unknown>, fileArgs: readonly FileArg[]): Promise<Record<string, unknown> | null> {
+  try {
+    return { ...args, ...await readFileArgs(fileArgs, process.cwd()) };
+  } catch (error) {
+    process.stderr.write(`videobook run: ${error instanceof Error ? error.message : String(error)}\n`);
+    return null;
+  }
 }
 
 function parseJsonObject(text: string | undefined): Record<string, unknown> | null {
@@ -189,7 +210,9 @@ async function callOnce(
   }
 }
 
-export async function runToolCommand(flags: RunFlags, tool: string, args: Record<string, unknown>): Promise<number> {
+export async function runToolCommand(flags: RunFlags, tool: string, inlineArgs: Record<string, unknown>, fileArgs: readonly FileArg[]): Promise<number> {
+  const args = await toolArguments(inlineArgs, fileArgs);
+  if (!args) return 1;
   const session = await openOwnerSession();
   try {
     const result = await callOnce(session, flags, tool, args);
@@ -198,6 +221,7 @@ export async function runToolCommand(flags: RunFlags, tool: string, args: Record
     const stream = result.isError ? process.stderr : process.stdout;
     for (const line of lines) stream.write(`${line}\n`);
     if (result.isError) return 1;
+    await reportPictures(result, flags, tool);
     return await waitForOutcome(session, flags, args, parseJsonObject(lines[0]));
   } finally {
     await session.close();

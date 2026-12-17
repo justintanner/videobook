@@ -12,6 +12,7 @@ import { resolveGenerationSource } from "../media/generation-source.js";
 import { providerEnvKey } from "../media/adapters/index.js";
 import { flow2apiBaseURL } from "../media/flow2api-config.js";
 import { listModels, modelListing } from "../media/listing.js";
+import { MAX_GENERATION_RETRIES, retriesRefusal } from "../media/transient-failure.js";
 import { OPERATIONS_BY_MEDIA, REF_ROLES, type FieldRefs, type Media, type MediaRefs, type Operation, type ResolvedModel } from "../media/types.js";
 import type { GenerateMediaJob } from "../jobs/generate-media.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
@@ -104,6 +105,10 @@ function optionalString(raw: unknown): string | undefined {
   return typeof raw === "string" && raw.trim() !== "" ? raw : undefined;
 }
 
+function retriesOf(raw: unknown): number {
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 ? Math.min(raw, MAX_GENERATION_RETRIES) : 0;
+}
+
 export interface MediaGenerationOverrides {
   label?: string;
   metadata?: Record<string, Record<string, unknown>>;
@@ -116,6 +121,8 @@ export type EnqueueMediaResult =
 
 export async function validateMediaGeneration(engine: Engine, model: ResolvedModel, args: Record<string, unknown>, refs: MediaRefs): Promise<string | null> {
   if (model.retired) return model.retired;
+  const retries = retriesRefusal(model.provider, retriesOf(args.retries));
+  if (retries) return retries;
   const envKey = providerEnvKey(model);
   if (!process.env[envKey]) return `${envKey} environment variable is not set`;
   if (model.provider === "flow2api" && !flow2apiBaseURL()) return "FLOW2API_BASE_URL environment variable is not set";
@@ -180,6 +187,7 @@ export async function enqueueMediaGeneration(
     ...(optionalString(args.replace_audio_with) ? { replaceAudioWith: optionalString(args.replace_audio_with)! } : {}),
     ...(overrides?.quotedEstimate ? { quotedEstimate: overrides.quotedEstimate } : {}),
     ...(model.media === "video" && args.transcribe === false ? { transcribe: false as const } : {}),
+    ...(retriesOf(args.retries) > 0 ? { retries: retriesOf(args.retries) } : {}),
   };
   await queue.enqueue(jobId, job);
   return { ok: true, assetId: artifactId, jobId, model: model.id };
@@ -216,6 +224,8 @@ function generateDef(engine: Engine, media: Media): ToolDef {
       mode: z.string().optional().describe("Input mode id for models with several (for example i2v or r2v)"),
       operation: z.enum(OPERATIONS_BY_MEDIA[media]).optional().describe("Optional check that the model supports this operation"),
       options: z.record(z.string(), z.unknown()).optional().describe("Model options from list_generation_models"),
+      retries: z.number().int().min(0).max(MAX_GENERATION_RETRIES).optional()
+        .describe("Times to send the same request again after a passing failure (a timeout, a dropped connection, a busy provider), never after a refusal. Only for providers that do not charge for an attempt (flow2api). Default 0"),
       ...(media === "video" ? {
         replace_audio_with: z.string().optional().describe("Audio artifact to splice over the generated video"),
         transcribe: z.boolean().optional().describe("false skips the automatic speech-to-text pass on the generated video, for footage with no speech"),

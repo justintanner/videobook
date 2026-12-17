@@ -6,6 +6,23 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `remake_video` remakes one video the way the nightly TikTok remake does, on Flow2API only: `videobook run remake_video book_id=<id> url=<link>`, or `asset_id=` for a video already in the book. It runs the same checks, muted 15 s trim, Nano Banana 3 frame, Omni 1.2 Flash edit, source sound, credit graphics and TikTok draft Post, with up to four attempts for each generation and no paid fallback. The character and own handle come from the research schedule's saved remake setting unless `character_asset_id` is given. `op=status` reports the steps, a remake that stopped on a Flow2API outage goes on when the call is repeated, and `retry_failed=true` starts failed steps again.
+- `contact_sheet` returns one picture of a video's frames between `start` and `end`, each labelled with its time, to find the moment for a cut, a sound or a zoom. Give `interval` or `count`; `grid=true` draws tenths of the frame for reading `focus_x` and `focus_y`. It is read-only and saves nothing in the book.
+- `audio_levels` measures how loud a video or audio asset is: its overall level, its peak and a level for each time window, in dBFS. With `before_commit` or `before_asset_id` it lines the two versions up and lists what an edit added, each span with its level against the audio that was already there.
+- `zoom_video preview=true` changes nothing and returns each zoom's visible area with a picture of the whole frame and the held frames, so the framing can be checked before the encode. `sound_volume` (0 to 100, default 70) sets the volume of a zoom's sounds.
+- `zoom_video` and `apply_builtin_sfx` take `output: "new"`, which keeps the source and edits a copy placed beside it (`name` labels the copy).
+- A tool result can carry pictures. MCP clients receive them as image content after the text.
+- `videobook run` saves each picture a tool returns to a file and prints `Picture saved to <path>`; `--out <path>` chooses the file.
+- `videobook run` reads an argument from a file: `--file key=path` (JSON when it parses, else text) and `--base64 key=path`, so `upload_file` takes a file without building base64 in the shell, where a command line stops near 1 MB.
+- `generate_image`, `generate_video` and `generate_audio` take `retries` (0 to 3): the same request is sent again after a passing failure such as a timeout or a dropped connection, never after a refusal. It applies to providers that do not charge for an attempt (`flow2api`); the failed attempts are recorded on the asset as `generation-attempts`.
+- `download_video use_chrome_profile=true` downloads a TikTok post that needs a signed-in viewer with the configured Chrome profile on the first try, instead of failing first and needing `retry_job`.
+
+### Fixed
+
+- `videobook run` and `videobook mcp` no longer fail with "fetch failed" when one tool call or wait takes more than five minutes. The server answers a tool call when the tool finishes, and Node's fetch gives up waiting for response headers after 300 s; both commands now reach the server without that limit.
+
 ## [0.11.3] - 2026-12-17
 
 ### Added

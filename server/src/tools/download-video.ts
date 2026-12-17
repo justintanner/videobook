@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { queue } from "../queue.js";
 import { isTikTokUrl } from "../download-recovery.js";
 import { parseTime } from "../time-parse.js";
+import { ytdlpChromeProfile } from "../ytdlp-binary.js";
 import type { ToolDef } from "./tool-def.js";
 
 const SOURCE_PREFIX_MAP: Record<string, string> = {
@@ -21,7 +22,7 @@ const SOURCE_PREFIX_MAP: Record<string, string> = {
   "dailymotion.com": "dm",
 };
 
-function sourcePrefix(url: string): string {
+export function sourcePrefix(url: string): string {
   try {
     const hostname = new URL(url).hostname.replace(/^www\./, "");
     if (SOURCE_PREFIX_MAP[hostname]) return SOURCE_PREFIX_MAP[hostname];
@@ -35,7 +36,7 @@ function sourcePrefix(url: string): string {
 export function downloadVideoDef(engine: Engine): ToolDef {
   return {
     name: "download_video",
-    description: "Download a video or requested time range from a URL (YouTube, Twitter/X, etc.) into a Videobook as original.mp4. Supports auto-exports in 16:9 and 9:16.",
+    description: "Download a video or requested time range from a URL (YouTube, Twitter/X, etc.) into a Videobook as original.mp4. Supports auto-exports in 16:9 and 9:16. use_chrome_profile downloads a TikTok post that needs a signed-in viewer with the server's configured Chrome profile.",
     schema: {
       url: z.string().describe("Video URL (YouTube, Twitter/X, Instagram, TikTok, etc.)"),
       start_time: z.union([z.string(), z.number()]).optional().describe("Range start in seconds or timestamp notation (e.g. '30', '1:30', '2m20s')"),
@@ -43,11 +44,12 @@ export function downloadVideoDef(engine: Engine): ToolDef {
       book_id: z.string().describe("Book UUID"),
       export_videos: z.boolean().optional().default(false).describe("Auto-export 16:9 and 9:16 versions (default: off)"),
       full: z.boolean().optional().default(false).describe("Deprecated; omit start_time and end_time to keep the full source"),
+      use_chrome_profile: z.boolean().optional().describe("Use the server's configured Chrome profile for this TikTok download, for posts TikTok shows only to signed-in viewers"),
     },
     handler: async (args) => {
-      const { url, start_time, end_time, book_id, export_videos } = args as {
+      const { url, start_time, end_time, book_id, export_videos, use_chrome_profile } = args as {
         url: string; start_time?: string | number; end_time?: string | number;
-        book_id: string; export_videos?: boolean; full?: boolean;
+        book_id: string; export_videos?: boolean; full?: boolean; use_chrome_profile?: boolean;
       };
       let startSecs: number | undefined;
       let endSecs: number | undefined;
@@ -81,6 +83,13 @@ export function downloadVideoDef(engine: Engine): ToolDef {
         : undefined;
 
       const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+      const useChromeProfile = use_chrome_profile === true;
+      if (useChromeProfile && !(isTikTokUrl(normalizedUrl) && ytdlpChromeProfile())) {
+        return {
+          isError: true as const,
+          content: [{ type: "text" as const, text: "Downloading with Chrome needs a TikTok URL and a configured Chrome profile (VIDEOBOOK_YTDLP_CHROME_PROFILE)." }],
+        };
+      }
       const prefix = sourcePrefix(normalizedUrl);
       const title = new URL(normalizedUrl).pathname.split("/").filter(Boolean).pop() ?? "video";
       const assetName = `${prefix} ${title}`;
@@ -112,6 +121,7 @@ export function downloadVideoDef(engine: Engine): ToolDef {
         full: true,
         sourcePrefix: prefix,
         ...(isTikTokUrl(normalizedUrl) ? { userAddedLink: true } : {}),
+        ...(useChromeProfile ? { useChromeProfile } : {}),
         ...(requestedRange ? { requestedRange } : {}),
       } as unknown as Record<string, unknown>);
 

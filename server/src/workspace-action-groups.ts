@@ -2,7 +2,7 @@ import type { ActionGroup } from "./workspace-action-contract.js";
 
 export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string[]>> = {
   Workspace: [
-    "trending_research",
+    "trending_research", "remake_video",
     "list_books", "create_book", "rename_book", "delete_book", "get_book", "get_book_usage",
     "book_archive", "set_book_automation", "reopen_books",
     "slash_commands", "list_workspace_actions", "chat", "chain",
@@ -29,7 +29,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   Video: [
     "trim_video", "split_video",
     "pad_video", "animate_keywords", "caption_video", "video_graphics",
-    "detect_scenes", "suggest_cuts",
+    "detect_scenes", "contact_sheet", "suggest_cuts",
     "change_video_speed", "zoom_video", "remove_video_graphics", "reverse_video", "inject_first_frame",
     "extract_frame",
     "splice_video", "preview_splice", "smooth_scene_concat",
@@ -37,7 +37,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "apply_watermark", "get_watermark_config", "dub_video",
   ],
   Audio: [
-    "trim_audio", "suggest_sfx", "apply_sfx", "apply_builtin_sfx", "sync_video_to_audio", "audio_boost",
+    "trim_audio", "suggest_sfx", "apply_sfx", "apply_builtin_sfx", "sync_video_to_audio", "audio_boost", "audio_levels",
     "audio_mix", "extract_audio", "make_cover_song",
     "extend_audio_asset", "remove_sound", "replace_video_audio", "transcribe",
     "read_transcript", "translate_subtitles", "isolate_vocals", "clean_video_audio",

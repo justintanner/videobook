@@ -1,4 +1,5 @@
 import { trendingResearchDef } from "./trending-research.js";
+import { remakeVideoDef } from "./remake-video.js";
 import { bookArchiveDefs } from "./book-archive.js";
 import { setHarCaptureDef } from "./set-har-capture.js";
 import type { McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
@@ -6,7 +7,7 @@ import type { Engine } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
 import { withBookContext } from "../book-context.js";
 import { bookManager } from "../engine.js";
-import { isVisibleTo, type ToolDef } from "./tool-def.js";
+import { isVisibleTo, toMcpToolResult, type ToolDef } from "./tool-def.js";
 import type { ToolAudience } from "../mcp-server-info.js";
 import { videobookDomainDefs } from "./videobook-domain.js";
 import { semanticSearchDefs } from "./semantic-search.js";
@@ -47,6 +48,7 @@ import { zoomVideoDef } from "./zoom-video.js";
 import { removeVideoGraphicsDef } from "./remove-video-graphics.js";
 import { syncVideoToAudioDef } from "./sync-video-to-audio.js";
 import { audioBoostDef } from "./audio-boost.js";
+import { audioLevelsDef } from "./audio-levels.js";
 import { audioMixDef } from "./audio-mix.js";
 import { reverseVideoDef } from "./reverse-video.js";
 import { injectFirstFrameDef } from "./inject-first-frame.js";
@@ -94,6 +96,7 @@ import { getRenderSettingsDef } from "./render-settings.js";
 import { imageSubjectDefs } from "./image-subjects.js";
 
 import { detectScenesDef } from "./detect-scenes.js";
+import { contactSheetDef } from "./contact-sheet.js";
 import { suggestCutsDef } from "./suggest-cuts.js";
 import { suggestSfxDef } from "./suggest-sfx.js";
 import { applyBuiltinSfxDef } from "./apply-builtin-sfx.js";
@@ -128,6 +131,7 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     captionVideoDef(engine),
     videoGraphicsDef(engine, books),
     detectScenesDef(engine),
+    contactSheetDef(engine),
     suggestCutsDef(engine),
     suggestSfxDef(engine),
     applySfxDef(engine),
@@ -137,6 +141,7 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     removeVideoGraphicsDef(engine),
     syncVideoToAudioDef(engine),
     audioBoostDef(engine),
+    audioLevelsDef(engine),
     audioMixDef(engine),
     reverseVideoDef(engine),
     injectFirstFrameDef(engine),
@@ -242,7 +247,7 @@ export function registerAllTools(
       description: def.description,
       inputSchema,
       ...(def.annotations ? { annotations: def.annotations } : {}),
-    }, (args: Record<string, unknown>) => def.handler(args, { audience }));
+    }, async (args: Record<string, unknown>) => toMcpToolResult(await def.handler(args, { audience })));
   }
 }
 
@@ -253,6 +258,7 @@ export function getAllToolDefs(
   const rawDefs: ToolDef[] = [
     ...bookArchiveDefs(books),
     trendingResearchDef(books),
+    remakeVideoDef(engine, books),
     apiStatusDef(),
     listChatModelsDef(),
     providerKeyStatusDef(),

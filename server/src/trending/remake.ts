@@ -94,22 +94,31 @@ interface RemakeCandidate {
 }
 
 interface RemakeSession {
-  control: Engine;
   books: BookManager;
-  schedule: TrendingSchedule;
-  run: TrendingRunRecord;
   config: TrendingRemakeConfig;
   day: Engine;
   dayBookId: string;
   notebookId: string;
   signal: AbortSignal;
   now: () => Date;
-  downloadRunnerUp: RunnerUpDownloader;
   character: string;
   record: TrendingRemakeRecord;
   notebookFull: boolean;
   fallback: boolean;
   videoBlocked?: string;
+  tag: string;
+  postRequestId: string;
+  handleBooks: readonly Engine[];
+  save: (record: TrendingRemakeRecord) => Promise<void>;
+  guard: () => void;
+  sourceUrl: (videoId: string) => string;
+}
+
+interface NightlySession extends RemakeSession {
+  control: Engine;
+  schedule: TrendingSchedule;
+  run: TrendingRunRecord;
+  downloadRunnerUp: RunnerUpDownloader;
 }
 
 type StepKind = RemakeStepKind;
@@ -164,10 +173,16 @@ async function saveRecord(control: Engine, date: string, record: TrendingRemakeR
 
 async function persist(session: RemakeSession, patch: Partial<TrendingRemakeRecord>): Promise<TrendingRemakeRecord> {
   session.record = { ...session.record, ...patch, updatedAt: session.now().toISOString() };
-  await saveRecord(session.control, session.run.date, session.record);
-  const latest = readRuns(session.control).find((entry) => entry.date === session.run.date);
-  if (latest) await syncDayBookDownloads(session.day, session.schedule, latest);
+  await session.save(session.record);
   return session.record;
+}
+
+function nightlySave(control: Engine, day: Engine, schedule: TrendingSchedule, date: string): RemakeSession["save"] {
+  return async (record) => {
+    await saveRecord(control, date, record);
+    const latest = readRuns(control).find((entry) => entry.date === date);
+    if (latest) await syncDayBookDownloads(day, schedule, latest);
+  };
 }
 
 async function persistClip(session: RemakeSession, clip: TrendingRemakeClipRecord, patch: Partial<TrendingRemakeRecord> = {}): Promise<TrendingRemakeClipRecord> {
@@ -186,10 +201,12 @@ function remakeAutomationOn(control: Engine, day?: Engine): boolean {
     && day?.settings.get(BOOK_AUTOMATION_PAUSED_KEY) !== true;
 }
 
-function assertAutomation(session: RemakeSession): void {
-  if (!remakeAutomationOn(session.control, session.day)) {
-    throw new AutomationPausedError("Waiting for remake automation to be enabled and unpaused");
-  }
+function nightlyGuard(control: Engine, day: Engine): RemakeSession["guard"] {
+  return () => {
+    if (!remakeAutomationOn(control, day)) {
+      throw new AutomationPausedError("Waiting for remake automation to be enabled and unpaused");
+    }
+  };
 }
 
 function buildCandidates(
@@ -257,7 +274,7 @@ const defaultDownloadRunnerUp: RunnerUpDownloader = async ({ day, dayBookId, sch
   }, DOWNLOAD_TIMEOUT_MS);
 };
 
-async function downloadCandidate(session: RemakeSession, candidate: RemakeCandidate): Promise<string> {
+async function downloadCandidate(session: NightlySession, candidate: RemakeCandidate): Promise<string> {
   const { day, run, schedule } = session;
   const created = await day.artifacts.create("video", `#${candidate.video.rank} ${candidate.video.author.handle}`);
   if (!created.ok) throw new Error(created.error.message);
@@ -287,7 +304,7 @@ async function downloadCandidate(session: RemakeSession, candidate: RemakeCandid
   return artifactId;
 }
 
-async function candidateArtifact(session: RemakeSession, candidate: RemakeCandidate): Promise<string> {
+async function candidateArtifact(session: NightlySession, candidate: RemakeCandidate): Promise<string> {
   if (candidate.artifactId) return candidate.artifactId;
   return await existingDownload(session.day, candidate.video.videoId) ?? downloadCandidate(session, candidate);
 }
@@ -307,7 +324,7 @@ async function inspectCandidate(session: RemakeSession, candidate: RemakeCandida
   return { ok: true, artifactId, plan: planned.plan };
 }
 
-async function checkCandidate(session: RemakeSession, candidate: RemakeCandidate): Promise<CheckedCandidate> {
+async function checkCandidate(session: NightlySession, candidate: RemakeCandidate): Promise<CheckedCandidate> {
   let artifactId: string;
   try {
     artifactId = await candidateArtifact(session, candidate);
@@ -455,13 +472,13 @@ function clipLabel(clip: TrendingRemakeClipRecord): string {
   return `#${clip.rank} ${clip.handle}`;
 }
 
-function cellText(session: RemakeSession, clip: TrendingRemakeClipRecord, video: RankedVideo | undefined): ClipCellText {
+function cellText(session: RemakeSession, clip: TrendingRemakeClipRecord): ClipCellText {
   const frame = promptText(session, clip, "frame", stepModel("frame", clip.frame));
   const edit = promptText(session, clip, "edit", stepModel("edit", clip.edit));
   return {
-    scheduleId: session.schedule.scheduleId,
+    scheduleId: session.tag,
     label: clipLabel(clip),
-    sourceUrl: video?.url ?? "",
+    sourceUrl: session.sourceUrl(clip.videoId),
     characterCellId: session.record.characterCellId!,
     characterArtifactId: session.record.characterArtifactId!,
     framePrompt: frame.prompt,
@@ -471,15 +488,17 @@ function cellText(session: RemakeSession, clip: TrendingRemakeClipRecord, video:
   };
 }
 
-function rankedVideo(session: RemakeSession, videoId: string): RankedVideo | undefined {
-  const pool = readRemakePool(session.control, session.run.date);
-  return [...session.run.videos, ...(session.run.runnersUp ?? []), ...pool].find((video) => video.videoId === videoId);
+function nightlySourceUrl(control: Engine, run: TrendingRunRecord): RemakeSession["sourceUrl"] {
+  return (videoId) => {
+    const pool = readRemakePool(control, run.date);
+    return [...run.videos, ...(run.runnersUp ?? []), ...pool].find((video) => video.videoId === videoId)?.url ?? "";
+  };
 }
 
 async function prepareClip(session: RemakeSession, clip: TrendingRemakeClipRecord): Promise<TrendingRemakeClipRecord> {
   if (!await hasPrimaryFile(session.day, clip.workingArtifactId, "video")) await writeTrim(session, clip);
   if (!await hasPrimaryFile(session.day, clip.firstFrameArtifactId, "image")) await writeFirstFrame(session, clip);
-  await writeClipCells(session.day, session.notebookId, clip, cellText(session, clip, rankedVideo(session, clip.videoId)));
+  await writeClipCells(session.day, session.notebookId, clip, cellText(session, clip));
   return persistClip(session, { ...clip, prepared: true });
 }
 
@@ -569,7 +588,7 @@ function countedAttempt(clip: TrendingRemakeClipRecord, kind: StepKind): Partial
 }
 
 async function attemptStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
-  assertAutomation(session);
+  session.guard();
   await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "generating");
   const started = await persistClip(session, withStep(clip, kind, {
     stage: "generating", ...countedAttempt(clip, kind), startedAt: session.now().toISOString(), reason: undefined,
@@ -618,9 +637,11 @@ async function runStep(session: RemakeSession, clip: TrendingRemakeClipRecord, k
 async function resolveOwnHandle(session: RemakeSession): Promise<string | null> {
   const configured = session.config.ownHandle ? normalizeHandle(session.config.ownHandle) : null;
   if (configured) return configured;
-  const control = normalizeHandle((await bookWatermarkProfile(session.control, "tiktok")).handle);
-  if (control) return control;
-  return normalizeHandle((await bookWatermarkProfile(session.day, "tiktok")).handle);
+  for (const book of session.handleBooks) {
+    const handle = normalizeHandle((await bookWatermarkProfile(book, "tiktok")).handle);
+    if (handle) return handle;
+  }
+  return null;
 }
 
 function finishedLabel(clip: TrendingRemakeClipRecord): string {
@@ -636,7 +657,7 @@ async function renderFinishedGraphics(session: RemakeSession, clip: TrendingRema
     engine: session.day,
     bookId: session.dayBookId,
     notebookId: session.notebookId,
-    scheduleId: session.schedule.scheduleId,
+    scheduleId: session.tag,
     sourceArtifactId: clip.edit.artifactId,
     label: finishedLabel(clip),
     document: buildRemakeGraphicsDocument({ creditLine, ownHandle }),
@@ -660,7 +681,7 @@ async function finishSteps(session: RemakeSession, clip: TrendingRemakeClipRecor
   }
   if (finished.postCellId) return;
   const post = await createPost(session.day, {
-    requestId: `trending-remake:${session.schedule.scheduleId}:${session.run.date}`,
+    requestId: session.postRequestId,
     notebookId: session.notebookId,
     sourceCellId: finished.finishedCellId!,
     platform: "tiktok",
@@ -673,7 +694,7 @@ async function finishFirstEdit(session: RemakeSession, clip: TrendingRemakeClipR
   const current = session.record.finished;
   if (clip.edit.stage !== "completed") return;
   if (current && (current.videoId !== clip.videoId || current.postCellId || current.attempts >= MAX_FINISH_ATTEMPTS)) return;
-  assertAutomation(session);
+  session.guard();
   const finished = current ?? { videoId: clip.videoId, takeArtifactId: clip.edit.artifactId, graphicsRequestId: randomUUID(), attempts: 0 };
   await persist(session, { finished: { ...finished, attempts: finished.attempts + 1 } });
   try {
@@ -729,7 +750,7 @@ async function ensureCharacter(session: RemakeSession): Promise<void> {
   const artifactId = character.bookId === session.dayBookId
     ? character.artifactId
     : await copiedCharacter(session, character.bookId, character.artifactId, character.description);
-  const cellId = await ensureCharacterCell(session.day, session.notebookId, session.schedule.scheduleId, artifactId,
+  const cellId = await ensureCharacterCell(session.day, session.notebookId, session.tag, artifactId,
     character.description?.trim() || "Remake character");
   await persist(session, { characterArtifactId: artifactId, characterCellId: cellId });
 }
@@ -760,7 +781,7 @@ function countedVideos(session: RemakeSession): number {
     .filter((clip) => clip.edit.stage === "completed" || (!isSettled(clip, "edit") && clip.frame.stage !== "failed")).length;
 }
 
-async function walkCandidates(session: RemakeSession): Promise<void> {
+async function walkCandidates(session: NightlySession): Promise<void> {
   const pool = readRemakePool(session.control, session.run.date);
   const candidates = buildCandidates(session.run, session.day, pool, remadeVideoIds(session.control, session.run.date));
   for (const candidate of candidates) {
@@ -771,7 +792,7 @@ async function walkCandidates(session: RemakeSession): Promise<void> {
       session.notebookFull = true;
       return;
     }
-    assertAutomation(session);
+    session.guard();
     const checked = await checkCandidate(session, candidate);
     if (!checked.ok) {
       await persist(session, { candidates: [...session.record.candidates, checked.entry] });
@@ -811,7 +832,7 @@ async function waitForFlow(session: RemakeSession, message: string): Promise<Tre
   return persist(session, { stage: "waiting", outageWaits: waits, nextPollAt, reason: `Flow2API is unavailable; trying again at ${nextPollAt}: ${message}` });
 }
 
-async function driveRemake(session: RemakeSession): Promise<TrendingRemakeRecord> {
+async function driveRemake(session: NightlySession): Promise<TrendingRemakeRecord> {
   await persist(session, { stage: "generating", reason: undefined, nextPollAt: undefined, completedAt: undefined, clips: session.record.clips ?? [] });
   try {
     await ensureCharacter(session);
@@ -858,7 +879,7 @@ async function openSession(
   existing: TrendingRemakeRecord | undefined,
   options: RemakeTrendingOptions,
   signal: AbortSignal,
-): Promise<RemakeSession | TrendingRemakeRecord | undefined> {
+): Promise<NightlySession | TrendingRemakeRecord | undefined> {
   const now = options.now ?? (() => new Date());
   const config = resolveRemakeConfig(schedule);
   const base = existing ?? freshRecord(now());
@@ -879,7 +900,138 @@ async function openSession(
     record: base,
     notebookFull: false,
     fallback: kieConfigured(),
+    tag: schedule.scheduleId,
+    postRequestId: `trending-remake:${schedule.scheduleId}:${run.date}`,
+    handleBooks: [control, day],
+    save: nightlySave(control, day, schedule, run.date),
+    guard: nightlyGuard(control, day),
+    sourceUrl: nightlySourceUrl(control, run),
   };
+}
+
+export interface OneClipRemake {
+  books: BookManager;
+  day: Engine;
+  bookId: string;
+  notebookId: string;
+  sourceArtifactId: string;
+  sourceUrl: string;
+  handle: string;
+  caption: string;
+  config: TrendingRemakeConfig;
+  tag: string;
+  existing?: TrendingRemakeRecord;
+  retryFailed?: boolean;
+  save: (record: TrendingRemakeRecord) => Promise<void>;
+  signal: AbortSignal;
+  now?: () => Date;
+}
+
+function oneClipCandidate(request: OneClipRemake, at: Date): RemakeCandidate {
+  const seenAt = at.toISOString();
+  return {
+    source: "delivered",
+    artifactId: request.sourceArtifactId,
+    video: {
+      platform: "tiktok",
+      videoId: request.sourceArtifactId,
+      url: request.sourceUrl,
+      author: { handle: request.handle },
+      caption: request.caption,
+      createdAt: seenAt,
+      metrics: { views: 0, likes: 0 },
+      source: "link",
+      sourceRank: 1,
+      observedAt: seenAt,
+      rank: 1,
+      sources: ["link"],
+      fallback: false,
+    },
+  };
+}
+
+function reopenedStep<Step extends TrendingRemakeStepRecord>(step: Step): Step {
+  if (step.stage !== "failed" && step.stage !== "skipped") return step;
+  return { ...step, stage: "pending", attempts: 0, fallbackAttempts: undefined, reason: undefined, startedAt: undefined, completedAt: undefined };
+}
+
+function reopenedRecord(record: TrendingRemakeRecord): TrendingRemakeRecord {
+  const finished = record.finished && !record.finished.postCellId
+    ? { ...record.finished, attempts: 0, reason: undefined }
+    : record.finished;
+  return {
+    ...record,
+    candidates: record.candidates.filter((entry) => entry.outcome === "selected"),
+    clips: (record.clips ?? []).map((clip) => ({ ...clip, frame: reopenedStep(clip.frame), edit: reopenedStep(clip.edit) })),
+    ...(finished ? { finished } : {}),
+  };
+}
+
+async function selectOneClip(session: RemakeSession, request: OneClipRemake): Promise<TrendingRemakeClipRecord | null> {
+  const [planned] = session.record.clips ?? [];
+  if (planned) return planned;
+  if (session.record.candidates.length > 0) return null;
+  const candidate = oneClipCandidate(request, session.now());
+  const checked = await inspectCandidate(session, candidate, request.sourceArtifactId);
+  if (checked.ok) return planClip(session, candidate, checked);
+  await persist(session, { candidates: [checked.entry] });
+  return null;
+}
+
+function oneClipOutcome(session: RemakeSession): { stage: "completed" | "skipped" | "failed"; reason: string } {
+  const [clip] = session.record.clips ?? [];
+  if (!clip) return { stage: "skipped", reason: session.record.candidates[0]?.reason ?? "The clip did not pass the local checks" };
+  if (clip.edit.stage !== "completed") {
+    return { stage: "failed", reason: clip.frame.stage === "completed" ? clip.edit.reason ?? "The video edit did not finish" : clip.frame.reason ?? "The frame did not finish" };
+  }
+  const finished = session.record.finished;
+  if (finished?.postCellId) return { stage: "completed", reason: "The remake is finished and its TikTok draft is saved" };
+  if (session.notebookFull) return { stage: "completed", reason: "The video is made; the notebook has no free row for its graphics and draft" };
+  return { stage: "completed", reason: `The video is made; its graphics and draft are not: ${finished?.reason ?? "not started"}` };
+}
+
+function oneClipSession(request: OneClipRemake, now: () => Date): RemakeSession {
+  const base = request.existing ?? freshRecord(now());
+  return {
+    books: request.books,
+    config: request.config,
+    day: request.day,
+    dayBookId: request.bookId,
+    notebookId: request.notebookId,
+    signal: request.signal,
+    now,
+    character: request.config.character?.description?.trim() || DEFAULT_REMAKE_CHARACTER_DESCRIPTION,
+    record: request.retryFailed ? reopenedRecord(base) : base,
+    notebookFull: false,
+    fallback: false,
+    tag: request.tag,
+    postRequestId: `link-remake:${request.tag}`,
+    handleBooks: [request.day],
+    save: request.save,
+    guard: () => undefined,
+    sourceUrl: () => request.sourceUrl,
+  };
+}
+
+async function waitingForFlow(session: RemakeSession, message: string): Promise<TrendingRemakeRecord> {
+  return persist(session, { stage: "waiting", nextPollAt: undefined, reason: `Flow2API is unavailable; run the remake again to go on: ${message}` });
+}
+
+export async function remakeOneClip(request: OneClipRemake): Promise<TrendingRemakeRecord> {
+  const now = request.now ?? (() => new Date());
+  const session = oneClipSession(request, now);
+  await persist(session, { stage: "generating", reason: undefined, nextPollAt: undefined, completedAt: undefined, clips: session.record.clips ?? [] });
+  try {
+    await ensureCharacter(session);
+    const clip = await selectOneClip(session, request);
+    if (clip) await processClip(session, clip);
+  } catch (error) {
+    if (error instanceof FlowUnavailableError) return waitingForFlow(session, error.message);
+    if (!(error instanceof NotebookFullError)) throw error;
+    session.notebookFull = true;
+  }
+  if (session.videoBlocked) return waitingForFlow(session, session.videoBlocked);
+  return persist(session, { ...oneClipOutcome(session), completedAt: now().toISOString(), nextPollAt: undefined });
 }
 
 function newerCut(runs: readonly TrendingRunRecord[], date: string): boolean {

@@ -97,8 +97,8 @@ describe("chat routing catalog", () => {
   it("routes a zoom on existing footage to the free local zoom_video", () => {
     const prompt = buildChatRoutingPrompt("my-book", buildRoutableTools(definitions));
     expect(prompt).toContain("- To zoom in on part of an existing video use zoom_video, which is local and free; never generate a new video for a zoom on existing footage.");
-    expect(prompt).toContain("Each zooms entry is {start_seconds, end_seconds, scale, focus_x, focus_y, ramp_in_seconds, ramp_out_seconds, sound, return_sound}");
-    expect(prompt).toMatch(/- zoom_video: [^\n]*Local and free[^\n]*\(asset_id\*, zooms\*\)/u);
+    expect(prompt).toContain("Each zooms entry is {start_seconds, end_seconds, scale, focus_x, focus_y, ramp_in_seconds, ramp_out_seconds, sound, return_sound, sound_volume}");
+    expect(prompt).toMatch(/- zoom_video: [^\n]*Local and free[^\n]*\(asset_id\*, zooms\*, preview, output="in_place"\|"new", name\)/u);
     expect(NESTED_TIMESTAMP_PARAMS.zoom_video).toEqual({ zooms: ["start_seconds", "end_seconds"] });
   });
 

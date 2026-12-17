@@ -118,6 +118,15 @@ describe("zoom job planning", () => {
     expect(zoomMixCues(zoomPlanFor(source({}), zooms), zooms).map((cue) => [cue.sound, cue.gain])).toEqual([["zoom_in", 0.7], ["zoom_out", 0.7]]);
   });
 
+  it("mixes each zoom's sounds at that zoom's own volume, in time order", () => {
+    const zooms: ZoomInput[] = [
+      { start_seconds: 2.5, end_seconds: 3.5, sound: "ding", sound_volume: 100 },
+      { start_seconds: 0.5, end_seconds: 1.5, sound: "zoom_in", return_sound: "zoom_out", sound_volume: 35 },
+    ];
+    expect(zoomMixCues(zoomPlanFor(source({}), zooms), zooms).map((cue) => [cue.sound, cue.gain]))
+      .toEqual([["zoom_in", 0.35], ["zoom_out", 0.35], ["ding", 1]]);
+  });
+
   it("treats a source as variable frame rate when its average rate is more than 1% off", () => {
     expect(hasVariableFrameRate(source({ avgFps: 29.9 }))).toBe(false);
     expect(hasVariableFrameRate(source({ avgFps: 24 }))).toBe(true);

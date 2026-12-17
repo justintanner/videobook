@@ -34,10 +34,41 @@ describe("parseCli", () => {
       command: "run",
       tool: "create_book",
       toolArgs: { name: "demo", count: 3, tags: ["a"] },
+      fileArgs: [],
       flags: { wait: true, timeoutSeconds: 600 },
     });
     expect(parseCli(["run", "list_books", "--no-wait", "--timeout", "30"]))
       .toMatchObject({ command: "run", tool: "list_books", flags: { wait: false, timeoutSeconds: 30 } });
+  });
+
+  it("takes run arguments from files, as text or base64, and a place for a returned picture", () => {
+    expect(parseCli([
+      "run", "upload_file", "book_id=b1", "filename=liz.jpg",
+      "--base64", "data=./liz.jpg", "--file", "notes=notes.txt", "--file", "document=/tmp/a=b.json", "--out", "sheet.jpg",
+    ])).toEqual({
+      command: "run",
+      tool: "upload_file",
+      toolArgs: { book_id: "b1", filename: "liz.jpg" },
+      fileArgs: [
+        { key: "notes", path: "notes.txt", encoding: "text" },
+        { key: "document", path: "/tmp/a=b.json", encoding: "text" },
+        { key: "data", path: "./liz.jpg", encoding: "base64" },
+      ],
+      flags: { wait: true, timeoutSeconds: 600, out: "sheet.jpg" },
+    });
+    expect(parseCli(["run", "contact_sheet", "asset_id=@a1"])).toMatchObject({ toolArgs: { asset_id: "@a1" }, fileArgs: [] });
+  });
+
+  it.each([
+    [["run", "upload_file", "--base64", "data"], 'Invalid --base64 "data". Use --base64 key=path.'],
+    [["run", "upload_file", "--file", "=x.json"], 'Invalid --file "=x.json". Use --file key=path.'],
+    [["run", "upload_file", "--file", "document="], 'Invalid --file "document=". Use --file key=path.'],
+    [["run", "upload_file", "data=abc", "--base64", "data=x.jpg"], 'The argument "data" is given more than once'],
+    [["run", "video_graphics", "--file", "document=a.json", "--base64", "document=a.json"], 'The argument "document" is given more than once'],
+    [["tools", "--file", "a=b"], "Unknown option '--file'"],
+  ])("rejects %j", (argv, message) => {
+    expect(() => parseCli(argv)).toThrow(CliUsageError);
+    expect(() => parseCli(argv)).toThrow(message);
   });
 
   it("parses setup 1password with its vault and token flags", () => {

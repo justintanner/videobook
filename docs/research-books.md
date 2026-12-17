@@ -66,3 +66,21 @@ Run or resume a remake on demand with `op=remake`, which uses the latest cut unl
 ```bash
 videobook run trending_research op=remake date=2026-12-14
 ```
+
+## Remake one link
+
+`remake_video` runs the same recipe on one video, in any book, without a schedule or a cut. It uses Flow2API only and never falls back to a paid model:
+
+```bash
+videobook run create_book name=one-remake
+videobook run remake_video book_id=<book id> url=https://vt.tiktok.com/<code>/
+```
+
+It downloads the link into the book, runs the same local checks, cuts the muted trim of the first 15 seconds, makes the Nano Banana 3 frame and the Omni 1.2 Flash edit (up to four attempts each), puts the source's sound back, burns the credit line and saves the TikTok draft Post. The character and your handle come from the research schedule's saved remake setting. Without one, or to use another character, pass an image in the book:
+
+```bash
+videobook run upload_file book_id=<book id> filename=character.jpg --base64 data=./character.jpg
+videobook run remake_video book_id=<book id> url=<link> character_asset_id=<image id> character_description="the man in the green shirt" own_handle=jtbkk
+```
+
+`asset_id=@a1` remakes a video that is already in the book, and `use_chrome_profile=true` downloads a TikTok post that needs a signed-in viewer. The call returns once the source is in the book and the remake is queued; `videobook run` then waits for the job. `op=status` shows each step with its attempts and the finished video and draft. If Flow2API is unavailable the remake stops as `waiting`: run the same command again to go on. `retry_failed=true` starts failed steps again.

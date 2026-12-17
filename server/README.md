@@ -63,6 +63,8 @@ videobook serve --headless     # MCP and HTTP API only
 videobook mcp                  # MCP over stdio for agent hosts
 videobook run list_books       # call one MCP tool and print its result
 videobook run create_book name=demo
+videobook run upload_file book_id=<id> filename=photo.jpg --base64 data=./photo.jpg
+videobook run zoom_video book_id=<id> asset_id=@a1 preview=true --file zooms=./zooms.json --out preview.jpg
 videobook tools                # list tools and their parameters
 videobook gc-books             # reclaim catalog storage in every book
 videobook doctor               # check Node, binaries, native modules and keys
@@ -77,11 +79,18 @@ videobook --version
 
 Every command accepts `--port <n>` (default 3001), `--library <dir>`,
 `--home <dir>` and `--log-level <silent|error|warn|info|debug>`. Tool
-arguments are `key=value`; values that parse as JSON are passed as JSON. When
+arguments are `key=value`; values that parse as JSON are passed as JSON.
+`--file key=path` reads an argument from a file (as JSON when it parses, else
+as text) and `--base64 key=path` reads it as base64; `run` reads the file
+itself, so the server never opens a path a caller names. When a tool returns a
+picture, `run` saves it and prints `Picture saved to <path>` on stderr;
+`--out <path>` chooses the file. When
 a tool queues a job, `run` waits for it to finish, up to `--timeout <s>`
 (default 600), and exits 1 if the job fails. `--no-wait` returns at once,
 except on a server that `run` started for itself, which stops when `run`
-exits. Exit codes are 0 for success, 1 for a failure and 2 for a usage error.
+exits. A single tool call may run longer than five minutes: `run` and `mcp`
+reach the server without the 300 s limit Node's fetch puts on response
+headers. Exit codes are 0 for success, 1 for a failure and 2 for a usage error.
 
 ## Agent hosts
 
