@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -431,7 +431,7 @@ function releaseAsset(calls: Call[]): string | null {
 }
 
 beforeAll(async () => {
-  suiteRoot = await mkdtemp(join(tmpdir(), 'vb-release-'))
+  suiteRoot = await realpath(await mkdtemp(join(tmpdir(), 'vb-release-')))
   await Promise.all((['published', 'first-release', 'later-release'] as const).map((kind) => seedRepository(join(suiteRoot, kind), kind)))
 }, testBudget(30_000))
 
