@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { probeVideo, runFfmpeg, type ProbeResult } from "../ffmpeg.js";
 import { testBudget } from "../test-budget.js";
-import { planRemakeClip, remakeEditPrompt, remakeFramePrompt, remakeReferencePrompt } from "./remake-plan.js";
+import { planRemakeClip, remakeEditPrompt, remakeFramePrompt, remakeReferencePrompt, remakeTrimArgs, trimWithinPlan } from "./remake-plan.js";
 import { checkRemakeAspectRatio } from "./remake-preflight.js";
 import type { RankedVideo } from "./types.js";
 
@@ -105,6 +105,32 @@ describe("nightly remake local checks", () => {
       expect(planRemakeClip(makeCandidateVideo(), 7.126)).toMatchObject({ ok: true, plan: { durationSeconds: 7.13, trimEndSeconds: 7.13 } });
       expect(planRemakeClip(makeCandidateVideo(), 4)).toMatchObject({ ok: false, reason: "Shorter than 5s" });
     });
+
+    it("cuts a silent clip of at most 15 s from a longer clip with sound, at 23.976, 29.97 and 30 fps (real ffmpeg)", async () => {
+      for (const rate of ["24000/1001", "30000/1001", "30"]) {
+        const name = rate.replace("/", "_");
+        const sourcePath = join(scratch, `source-${name}.mp4`);
+        await runFfmpeg([
+          "-y",
+          "-f", "lavfi", "-i", `testsrc2=s=180x320:r=${rate}:d=16`,
+          "-f", "lavfi", "-i", "sine=frequency=440:duration=16",
+          "-shortest", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
+          sourcePath,
+        ]);
+        const probe = await probeVideo(sourcePath);
+        expect(probe.hasAudio).toBe(true);
+        const planned = planRemakeClip(makeCandidateVideo(), probe.duration);
+        if (!planned.ok) throw new Error(planned.reason);
+        expect(planned.plan.durationSeconds).toBe(15);
+
+        const outputPath = join(scratch, `trim-${name}.mp4`);
+        await runFfmpeg(remakeTrimArgs({ sourcePath, outputPath, startSeconds: 0, durationSeconds: planned.plan.durationSeconds, probe }));
+        const trimmed = await probeVideo(outputPath);
+        expect(trimmed.hasAudio).toBe(false);
+        expect(trimmed.duration).toBeGreaterThan(14.9);
+        expect(trimWithinPlan(trimmed.duration, 15)).toBe(true);
+      }
+    }, testBudget(120_000));
 
     it("skips captions about children, pets, lip sync, cosplay or lyrics and writes a Thai caption with the clip's hashtags", () => {
       for (const caption of ["น้องหมาแสนรู้", "baby laughing", "lip sync battle", "เด็กน้อยเต้น"]) {

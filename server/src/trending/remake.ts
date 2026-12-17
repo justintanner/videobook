@@ -6,7 +6,7 @@ import { v7 as uuidv7 } from "uuid";
 import { BOOK_AUTOMATION_PAUSED_KEY, findPrimaryMediaFile, type Engine } from "videobook-engine";
 import type { BookManager } from "../book-manager.js";
 import { appendDiagnostic } from "../diagnostics.js";
-import { h264VisuallyLossless, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { sourceCredit } from "../graphics/credit.js";
 import { bookWatermarkProfile } from "../graphics/service.js";
 import { deriveImageVariants } from "../jobs/process-image.js";
@@ -41,7 +41,7 @@ import {
 import { generateRemakeEdit, generateRemakeFrame, readStepReceipt } from "./remake-generate.js";
 import { buildRemakeGraphicsDocument, renderRemakeGraphics } from "./remake-graphics.js";
 import { kieConfigured, remakeModel, stepModel, type RemakeModel, type RemakeStepKind } from "./remake-models.js";
-import { DEFAULT_REMAKE_CHARACTER_DESCRIPTION, planRemakeClip } from "./remake-plan.js";
+import { DEFAULT_REMAKE_CHARACTER_DESCRIPTION, planRemakeClip, remakeTrimArgs, trimWithinPlan, type RemakeTrimInput } from "./remake-plan.js";
 import { checkRemakeAspectRatio } from "./remake-preflight.js";
 import { hasUnsettledDownloads } from "./scheduler.js";
 import type {
@@ -376,6 +376,20 @@ async function hasPrimaryFile(day: Engine, artifactId: string, kind: "video" | "
   return manifest.ok && Boolean(findPrimaryMediaFile(manifest.value.files, kind));
 }
 
+// Flow and Kie get a silent clip no longer than the plan; an encode that still runs
+// over (a variable frame rate) is cut again by the overshoot, then refused.
+async function encodeTrim(input: RemakeTrimInput, signal: AbortSignal): Promise<void> {
+  let durationSeconds = input.durationSeconds;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await runFfmpeg(remakeTrimArgs({ ...input, durationSeconds }), { signal });
+    const trimmed = await probeVideo(input.outputPath, { signal });
+    if (trimmed.hasAudio) throw new Error("The remake trim kept an audio track");
+    if (trimWithinPlan(trimmed.duration, input.durationSeconds)) return;
+    durationSeconds -= trimmed.duration - input.durationSeconds + 0.001;
+  }
+  throw new Error(`The remake trim runs past ${input.durationSeconds}s`);
+}
+
 async function writeTrim(session: RemakeSession, clip: TrendingRemakeClipRecord): Promise<void> {
   const { day, dayBookId, signal } = session;
   const sourcePath = await primaryVideoFilePath(day, clip.sourceArtifactId);
@@ -384,12 +398,7 @@ async function writeTrim(session: RemakeSession, clip: TrendingRemakeClipRecord)
   const scratch = await mkdtemp(join(tmpdir(), "videobook-remake-trim-"));
   try {
     const trimmedPath = join(scratch, "trimmed.mp4");
-    await runFfmpeg([
-      "-y", "-ss", String(clip.plan.trimStartSeconds ?? 0), "-i", sourcePath,
-      "-t", String(clip.plan.durationSeconds),
-      "-map", "0:v:0", "-an", ...h264VisuallyLossless(probe),
-      "-movflags", "+faststart", trimmedPath,
-    ], { signal });
+    await encodeTrim({ sourcePath, outputPath: trimmedPath, startSeconds: clip.plan.trimStartSeconds ?? 0, durationSeconds: clip.plan.durationSeconds, probe }, signal);
     const written = await day.files.writeFromPath(clip.workingArtifactId, "original.mp4", trimmedPath);
     if (!written.ok) throw new Error(written.error.message);
   } finally {
