@@ -19,6 +19,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - `generate_image`, `generate_video` and `generate_audio` take `retries` (0 to 3): the same request is sent again after a passing failure such as a timeout or a dropped connection, never after a refusal. It applies to providers that do not charge for an attempt (`flow2api`); the failed attempts are recorded on the asset as `generation-attempts`.
 - `download_video use_chrome_profile=true` downloads a TikTok post that needs a signed-in viewer with the configured Chrome profile on the first try, instead of failing first and needing `retry_job`.
 
+### Changed
+
+- The nightly TikTok remake no longer switches a frame or an edit to its paid Kie model as soon as Flow2API is unavailable (a signed-out account, no available token, a connection error). With `KIE_API_KEY` set it now waits 30 minutes and tries Flow2API again, as it does without the key, and uses Kie for an outage only when Flow2API is still unavailable after the sixteenth wait in a row. A step still falls back to Kie after two failed Flow2API attempts.
+
 ### Fixed
 
 - `videobook run` and `videobook mcp` no longer fail with "fetch failed" when one tool call or wait takes more than five minutes. The server answers a tool call when the tool finishes, and Node's fetch gives up waiting for response headers after 300 s; both commands now reach the server without that limit.

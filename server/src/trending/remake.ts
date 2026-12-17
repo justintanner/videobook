@@ -517,7 +517,8 @@ async function settleStep(
   const cellState = stage === "completed" ? "completed" : "error";
   await setRemakeCellState(session.day, session.notebookId, step.cellId, cellState, stage === "completed" ? undefined : extra.reason);
   const next = withStep(clip, kind, { ...extra, stage, completedAt: session.now().toISOString(), ...(stage === "completed" ? { reason: undefined } : {}) });
-  return persistClip(session, next, stage === "completed" ? { outageWaits: undefined } : {});
+  const flowAnswered = stage === "completed" && !onFallback(clip, kind);
+  return persistClip(session, next, flowAnswered ? { outageWaits: undefined } : {});
 }
 
 async function interruptedStep(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind): Promise<TrendingRemakeClipRecord> {
@@ -537,8 +538,12 @@ async function switchToFallback(session: RemakeSession, clip: TrendingRemakeClip
   return persistClip(session, withStep(clip, kind, { stage: "pending", provider: "kie", fallbackAttempts: 0, startedAt: undefined, reason }));
 }
 
+function outageWaitsUsedUp(session: RemakeSession): boolean {
+  return (session.record.outageWaits ?? 0) >= MAX_OUTAGE_WAITS;
+}
+
 async function flowUnavailable(session: RemakeSession, clip: TrendingRemakeClipRecord, kind: StepKind, message: string): Promise<TrendingRemakeClipRecord> {
-  if (session.fallback) return switchToFallback(session, clip, kind, message);
+  if (session.fallback && outageWaitsUsedUp(session)) return switchToFallback(session, clip, kind, message);
   await setRemakeCellState(session.day, session.notebookId, clip[kind].cellId, "pending");
   await persistClip(session, withStep(clip, kind, { stage: "pending", attempts: clip[kind].attempts - 1, startedAt: undefined, reason: message }));
   throw new FlowUnavailableError(message);

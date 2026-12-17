@@ -36,30 +36,32 @@ Retention runs once a day after the cutoff. It deletes day books older than `ret
 
 ## Nightly remake on Flow2API
 
-The optional remake swaps your character into every suitable clip of the night, using Google Flow credits through Flow2API only. It has no USD budget and no cap on generations. The server needs `FLOW2API_BASE_URL` and `FLOW2API_API_KEY`, and the schedule needs a character image:
+The optional remake swaps your character into the night's ranked clips until three videos are finished. It runs on Google Flow credits through Flow2API and has no USD budget. The server needs `FLOW2API_BASE_URL` and `FLOW2API_API_KEY`, and the schedule needs a character image:
 
 ```bash
 videobook run trending_research op=schedule country=TH 'remake={"enabled":true,"character":{"bookId":"<book id>","artifactId":"<image id>","description":"the man in the green shirt"},"ownHandle":"jtbkk"}'
 ```
 
-`op=status` shows `remake.flow` (whether Flow2API is configured and the two models), whether the character is available, and the last remake.
+With `KIE_API_KEY` set, a frame or an edit that fails on Flow2API falls back to a paid Kie model: GPT Image 2.6 Sunburst for the frame and MiniMax H3 for the video. `op=status` shows `remake.flow` and `remake.fallback` (whether each is configured, and its two models), whether the character is available, and the last remake.
 
-Once the night's downloads settle, the remake walks the ranked clips in rank order: delivered clips first, then substitution runners-up, then the rest of the cut's ranked pool, downloading clips as it goes. It skips any clip an earlier night's remake used. Free local checks reject a clip when:
+Once the night's downloads settle, the remake walks the ranked clips in rank order: delivered clips first, then substitution runners-up, then the rest of the cut's ranked pool, downloading clips as it goes. It skips any clip an earlier night's remake used, and takes no more clips once three have a finished video or a video still to make. Free local checks reject a clip when:
 
 - its picture is not near 9:16;
 - its caption mentions children, pets, lip sync, cosplay or lyrics;
-- it has no stretch of at least 5 seconds without a scene cut.
+- it is shorter than 5 seconds.
 
 Every clip that passes gets its own notebook row:
 
-1. The source clip, and a trim of its longest cut-free stretch (up to 15 seconds) when the whole clip does not fit.
+1. The source clip, and a muted trim of its first 15 seconds (all of a shorter clip).
 2. The trim's first frame.
-3. A Nano Banana 3 cell (2K, 9:16) with the first frame as `@image1` and the character as `@image2`: "exactly same as @image1 but replace the main person with the man in the green shirt @image2, realistic, matches frame".
-4. An Omni 1.2 Flash video edit of the trim, from that frame: "exactly like @video1 but replace the main person with the man in the green shirt from @image1".
+3. A Nano Banana 3 cell (2K, 9:16) with the first frame as `@image1` and the character as `@image2`: "exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards to the scene, realistic, matches frame".
+4. An Omni 1.2 Flash video edit of the trim, from that frame: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1".
 
-Each finished edit keeps the trim's own soundtrack. The first finished edit also gets burned graphics with creator credit and a TikTok draft Post with a locally written Thai caption; review it before posting. The other edits stay in the notebook, ready to finish by hand. The day book summary counts the clips, frames and edits and lists the clips the checks turned down.
+Each finished edit gets the source clip's own sound for the seconds it covers. The first finished edit also gets burned graphics with creator credit and a TikTok draft Post with a locally written Thai caption; review it before posting. The other edits stay in the notebook, ready to finish by hand. The day book summary counts the clips, frames and edits, says how many clips used a Kie fallback, and lists the clips the checks turned down.
 
-Each frame and each edit gets up to four attempts. Google refuses some swaps on one try and accepts them on the next (for example "Google refused to edit speech in this clip"), so a refusal or other failure is tried again; after the fourth attempt only that clip fails, and a clip whose frame failed skips its edit. A generation that a server restart interrupted counts as one of those attempts. When Flow2API itself is unavailable (a signed-out Google account, no available token, or a connection error), the remake waits 30 minutes and continues where it stopped, up to 16 times and never past the next cut. When only videos are unavailable, it first makes the Nano Banana 3 frames for the rest of the night's clips and edits them once videos work again.
+Each frame and each edit gets up to four Flow2API attempts. Google refuses some swaps on one try and accepts them on the next (for example "Google refused to edit speech in this clip"), so a refusal or other failure is tried again. With `KIE_API_KEY` set, a step gets two Flow2API attempts and then two on its Kie model. After the last attempt only that clip fails, and a clip whose frame failed skips its edit. A generation that a server restart interrupted counts as one of those attempts.
+
+When Flow2API itself is unavailable (a signed-out Google account, no available token, or a connection error), no attempt is counted and no Kie model is used. The remake waits 30 minutes and continues where it stopped, up to 16 times in a row and never past the next cut. When only videos are unavailable, it first makes the Nano Banana 3 frames for the night's clips and edits them once videos work again. If Flow2API is still unavailable after the sixteenth wait, the remake stops; with `KIE_API_KEY` set it makes the waiting frames and edits on Kie instead.
 
 Run or resume a remake on demand with `op=remake`, which uses the latest cut unless you pass a date. A remake that stopped, for example because Flow2API was not configured, starts again from where it stopped:
 

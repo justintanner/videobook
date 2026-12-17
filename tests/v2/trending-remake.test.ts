@@ -512,26 +512,26 @@ describe("nightly Flow2API remake", () => {
     expect(resumed?.finished?.postCellId).toBeTruthy();
   }, testBudget(90_000));
 
-  it("falls back to GPT Image 2.6 Sunburst after two refused frames and to MiniMax H3 as soon as Flow2API takes no videos", async () => {
+  it("falls back to GPT Image 2.6 Sunburst after two refused frames and to MiniMax H3 after two refused edits", async () => {
     process.env.KIE_API_KEY = "offline-kie-remake-key";
     const { control, day, run } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429471", 1, "first"), bytes: clip21 }] });
     for (const number of [1, 2]) stub.answers.set(number, { status: 400, message: "生成失败: PUBLIC_ERROR_UNSAFE_GENERATION" });
-    stub.answers.set(3, { status: 503, message: "No available token" });
+    for (const number of [3, 4]) stub.answers.set(number, { status: 502, message: "视频生成失败: Flow 上游拒绝视频生成：PUBLIC_ERROR_SPEECH_EDIT，请重试" });
     const result = await remakeTrending(control.engine, books, date, { now, automatic: true });
 
     expect(result?.stage, result?.reason).toBe("completed");
     expect(result?.outageWaits).toBeUndefined();
     const [clip] = result!.clips!;
     expect(clip!.frame).toMatchObject({ stage: "completed", provider: "kie", attempts: 2, fallbackAttempts: 1 });
-    expect(clip!.edit).toMatchObject({ stage: "completed", provider: "kie", attempts: 1, fallbackAttempts: 1, audio: { sourceArtifactId: clip!.sourceArtifactId, hasAudio: true } });
-    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, OMNI_PATH]);
+    expect(clip!.edit).toMatchObject({ stage: "completed", provider: "kie", attempts: 2, fallbackAttempts: 1, audio: { sourceArtifactId: clip!.sourceArtifactId, hasAudio: true } });
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, OMNI_PATH, OMNI_PATH]);
     expect(kie.tasks.map((task) => task.model)).toEqual([SUNBURST_MODEL, MINIMAX_MODEL]);
     expect(kie.tasks[0]!.input).toMatchObject({ aspect_ratio: "9:16", resolution: "2K", prompt: FRAME_TEXT });
     expect(kie.tasks[0]!.input.input_urls).toHaveLength(2);
     expect(kie.tasks[1]!.input).toMatchObject({ aspect_ratio: "9:16", resolution: "2K", duration: 15, prompt: `${EDIT_TEXT} as frame one` });
     expect(kie.tasks[1]!.input.reference_video_urls).toHaveLength(1);
     expect(kie.tasks[1]!.input.reference_image_urls).toHaveLength(1);
-    expect(day.engine.usage.recent(20).map((row) => row.provider).sort()).toEqual(["flow2api", "flow2api", "flow2api", "kie", "kie"]);
+    expect(day.engine.usage.recent(20).map((row) => row.provider).sort()).toEqual(["flow2api", "flow2api", "flow2api", "flow2api", "kie", "kie"]);
 
     const cells = new Map(notebookCells(day.engine, run.notebookId!).map((cell) => [cell.id, cell]));
     expect(cells.get(clip!.frame.generatorCellId)).toMatchObject({ provider: "kie", model: `kie:${SUNBURST_MODEL}`, label: "GPT Image 2.6 Sunburst · #1 first" });
@@ -547,6 +547,47 @@ describe("nightly Flow2API remake", () => {
     expect(cellsWithRole([...cells.values()], "trending-remake-finished")[0]?.label).toBe("MiniMax H3 edit — first — Graphics");
     const summary = [...cells.values()].find((cell) => cell.inputs?.workflowRole === "trending-summary")?.prompt ?? "";
     expect(summary).toContain("1 clips, 1 frames, 1 edits, 1 with a Kie fallback");
+  }, testBudget(120_000));
+
+  it("waits for Flow2API instead of using Kie while it is unavailable, and finishes on Flow2API once it answers", async () => {
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429475", 1, "first"), bytes: clip15 }] });
+    for (const number of [1, 3]) stub.answers.set(number, { status: 503, message: "No available token" });
+
+    const noImages = await remakeTrending(control.engine, books, date, { now, automatic: true });
+    expect(noImages).toMatchObject({ stage: "waiting", outageWaits: 1, nextPollAt: "2026-12-03T01:30:00.000Z" });
+    expect(noImages?.clips?.[0]?.frame).toMatchObject({ stage: "pending", attempts: 0 });
+
+    const noVideos = await remakeTrending(control.engine, books, date, { now: () => new Date("2026-12-03T01:31:00.000Z"), automatic: true });
+    expect(noVideos).toMatchObject({ stage: "waiting", outageWaits: 1, nextPollAt: "2026-12-03T02:01:00.000Z" });
+    expect(noVideos?.clips?.map((clip) => [clip.frame.stage, clip.edit.stage, clip.edit.attempts])).toEqual([["completed", "pending", 0]]);
+
+    const done = await remakeTrending(control.engine, books, date, { now: () => new Date("2026-12-03T02:02:00.000Z"), automatic: true });
+    expect(done?.stage, done?.reason).toBe("completed");
+    expect(done?.clips?.map((clip) => [clip.frame.provider, clip.edit.provider])).toEqual([[undefined, undefined]]);
+    expect(stub.requests.map((request) => request.path)).toEqual([NB3_PATH, NB3_PATH, OMNI_PATH, OMNI_PATH]);
+    expect(kie.tasks).toEqual([]);
+  }, testBudget(90_000));
+
+  it("switches to Kie only when Flow2API is still unavailable after the sixteenth wait", async () => {
+    process.env.KIE_API_KEY = "offline-kie-remake-key";
+    const { control } = await seedNight({ delivered: [{ video: rankedVideo("7712855322238429477", 1, "first"), bytes: clip15 }] });
+    for (let number = 1; number <= 18; number += 1) stub.answers.set(number, { status: 503, message: "No available token" });
+    const at = (wait: number) => () => new Date(now().getTime() + wait * 31 * 60_000);
+
+    for (let wait = 1; wait <= 16; wait += 1) {
+      expect(await remakeTrending(control.engine, books, date, { now: at(wait - 1), automatic: true }))
+        .toMatchObject({ stage: "waiting", outageWaits: wait });
+    }
+    expect(stub.requests.map((request) => request.path)).toEqual(Array(16).fill(NB3_PATH));
+    expect(kie.tasks).toEqual([]);
+
+    const done = await remakeTrending(control.engine, books, date, { now: at(16), automatic: true });
+    expect(done?.stage, done?.reason).toBe("completed");
+    expect(done?.clips?.[0]?.frame).toMatchObject({ stage: "completed", provider: "kie", attempts: 1, fallbackAttempts: 1 });
+    expect(done?.clips?.[0]?.edit).toMatchObject({ stage: "completed", provider: "kie", attempts: 1, fallbackAttempts: 1 });
+    expect(stub.requests.map((request) => request.path)).toEqual([...Array(17).fill(NB3_PATH), OMNI_PATH]);
+    expect(kie.tasks.map((task) => task.model)).toEqual([SUNBURST_MODEL, MINIMAX_MODEL]);
   }, testBudget(120_000));
 
   it("fails a step only after two Flow2API and two Kie attempts", async () => {
