@@ -9,7 +9,7 @@ import { queue, registerJobHandler } from "../queue.js";
 import type { BuiltinSoundId } from "../sound-effects/catalog.js";
 import { buildBuiltinSfxFilter, writeBuiltinSfxFiles, type BuiltinSfxCue } from "../sound-effects/mix.js";
 import { PICTURE_SIDECARS, SOUND_SIDECARS } from "../stale-sidecars.js";
-import { buildZoomVideoFilter, createZoomPlan, zoomSoundCues, type ResolvedZoom, type ZoomInput, type ZoomPlan } from "../zoom.js";
+import { buildZoomVideoFilter, createZoomPlan, zoomSoundCues, zoomSoundGain, type ResolvedZoom, type ZoomInput, type ZoomPlan } from "../zoom.js";
 import { withLockedLocalLease } from "./_lease.js";
 import { replaceArtifactFileFromPath } from "./_persist-output.js";
 
@@ -18,7 +18,6 @@ const execFileAsync = promisify(execFile);
 const LOCK_DURATION_MS = 1_800_000;
 const FRAME_COUNT_TIMEOUT_MS = 600_000;
 const SCRATCH_PREFIX = "videobook-zoom-render-";
-const SOUND_GAIN = 0.7;
 const VARIABLE_RATE_TOLERANCE = 0.01;
 const VARIABLE_RATE_FRAMES = 2;
 
@@ -32,6 +31,7 @@ type ZoomRecord = {
   ramp_out_seconds: number;
   sound?: BuiltinSoundId;
   return_sound?: BuiltinSoundId;
+  sound_volume?: number;
 };
 
 type ZoomSoundRecord = {
@@ -90,8 +90,13 @@ export function zoomPlanFor(source: ProbeResult, zooms: readonly ZoomInput[]): Z
   return createZoomPlan({ sourceDuration: videoDurationOf(source), sourceFps: source.fps, zooms: [...zooms] });
 }
 
+function zoomCuesOf(plan: ZoomPlan, zoom: ResolvedZoom, zooms: readonly ZoomInput[]): BuiltinSfxCue[] {
+  const gain = zoomSoundGain(zooms[zoom.index]!);
+  return zoomSoundCues({ ...plan, zooms: [zoom] }, zooms).map((cue) => ({ ...cue, gain }));
+}
+
 export function zoomMixCues(plan: ZoomPlan, zooms: readonly ZoomInput[]): BuiltinSfxCue[] {
-  return zoomSoundCues(plan, zooms).map((cue) => ({ ...cue, gain: SOUND_GAIN }));
+  return plan.zooms.flatMap((zoom) => zoomCuesOf(plan, zoom, zooms));
 }
 
 function zoomRecord(zoom: ResolvedZoom, request: ZoomInput): ZoomRecord {
@@ -105,6 +110,7 @@ function zoomRecord(zoom: ResolvedZoom, request: ZoomInput): ZoomRecord {
     ramp_out_seconds: rounded(zoom.rampOutSeconds),
     ...(request.sound === undefined ? {} : { sound: request.sound }),
     ...(request.return_sound === undefined ? {} : { return_sound: request.return_sound }),
+    ...(request.sound_volume === undefined ? {} : { sound_volume: request.sound_volume }),
   };
 }
 
@@ -181,7 +187,7 @@ async function videoFrameCount(path: string, signal?: AbortSignal): Promise<numb
   return count;
 }
 
-function displaySize(probe: ProbeResult): { width: number; height: number } {
+export function displaySize(probe: ProbeResult): { width: number; height: number } {
   const quarterTurn = Math.abs(probe.videoStream?.video?.rotationDegrees ?? 0) % 180 === 90;
   return quarterTurn ? { width: probe.height, height: probe.width } : { width: probe.width, height: probe.height };
 }

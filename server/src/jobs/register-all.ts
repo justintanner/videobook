@@ -26,6 +26,8 @@ import { registerApplyBuiltinSfxJob } from "./apply-builtin-sfx.js";
 import { registerApplySfxJob } from "./apply-sfx.js";
 import { registerChangeVideoSpeedJob } from "./change-video-speed.js";
 import { registerZoomVideoJob } from "./zoom-video.js";
+import { registerFrameSheetJobs } from "./frame-sheet.js";
+import { registerAudioLevelsJob } from "./audio-levels.js";
 import { registerRemoveVideoGraphicsJobs } from "./remove-video-graphics.js";
 import { registerSyncVideoToAudioJob } from "./sync-video-to-audio.js";
 import { registerAudioBoostJob } from "./audio-boost.js";
@@ -111,6 +113,8 @@ export function registerAllJobHandlers(
   registerApplyBuiltinSfxJob(engine);
   registerChangeVideoSpeedJob(engine);
   registerZoomVideoJob(engine);
+  registerFrameSheetJobs();
+  registerAudioLevelsJob(engine);
   registerRemoveVideoGraphicsJobs(engine);
   registerSyncVideoToAudioJob(engine);
   registerAudioBoostJob(engine);

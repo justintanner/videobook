@@ -5,6 +5,8 @@ const MIN_SCALE = 1.05;
 const MAX_SCALE = 3;
 const DEFAULT_FOCUS = 0.5;
 const DEFAULT_RAMP_SECONDS = 0.3;
+const DEFAULT_SOUND_VOLUME = 70;
+const MAX_SOUND_VOLUME = 100;
 const MAX_RAMP_SECONDS = 5;
 const MAX_ZOOMS = 8;
 const MIN_ZOOM_FRAMES = 2;
@@ -22,6 +24,7 @@ export type ZoomInput = {
   ramp_out_seconds?: number;
   sound?: BuiltinSoundId;
   return_sound?: BuiltinSoundId;
+  sound_volume?: number;
 };
 
 export type ZoomSoundCue = {
@@ -62,7 +65,7 @@ type ZoomPlanInput = {
 };
 
 type ZoomLimit = {
-  field: "scale" | "focus_x" | "focus_y" | "ramp_in_seconds" | "ramp_out_seconds";
+  field: "scale" | "focus_x" | "focus_y" | "ramp_in_seconds" | "ramp_out_seconds" | "sound_volume";
   fallback: number;
   min: number;
   max: number;
@@ -74,6 +77,7 @@ const FOCUS_X_LIMIT: ZoomLimit = { field: "focus_x", fallback: DEFAULT_FOCUS, mi
 const FOCUS_Y_LIMIT: ZoomLimit = { field: "focus_y", fallback: DEFAULT_FOCUS, min: 0, max: 1, range: "from 0 (top edge) to 1 (bottom edge)" };
 const RAMP_IN_LIMIT: ZoomLimit = { field: "ramp_in_seconds", fallback: DEFAULT_RAMP_SECONDS, min: 0, max: MAX_RAMP_SECONDS, range: `from 0 (a hard cut) to ${MAX_RAMP_SECONDS}` };
 const RAMP_OUT_LIMIT: ZoomLimit = { ...RAMP_IN_LIMIT, field: "ramp_out_seconds" };
+const SOUND_VOLUME_LIMIT: ZoomLimit = { field: "sound_volume", fallback: DEFAULT_SOUND_VOLUME, min: 0, max: MAX_SOUND_VOLUME, range: `from 0 (silent) to ${MAX_SOUND_VOLUME}` };
 
 function zoomName(index: number): string {
   return `Zoom ${index + 1}`;
@@ -134,6 +138,10 @@ function resolveZoom(zoom: ZoomInput, index: number, fps: number, frameCount: nu
   if (zoom.return_sound !== undefined && zoom.end_seconds === undefined) {
     throw new Error(`${zoomName(index)} has a return_sound but no end_seconds, so it never returns. Give it an end_seconds, or leave return_sound out.`);
   }
+  if (zoom.sound_volume !== undefined && zoom.sound === undefined && zoom.return_sound === undefined) {
+    throw new Error(`${zoomName(index)} has a sound_volume but no sound or return_sound. Give it a sound, or leave sound_volume out.`);
+  }
+  limitedValue(zoom, index, SOUND_VOLUME_LIMIT);
   const startFrame = startFrameOf(zoom, index, fps, frameCount);
   const endFrame = endFrameOf(zoom, index, fps, frameCount);
   const frames = (endFrame ?? frameCount) - startFrame;
@@ -250,6 +258,30 @@ function zoomCues(zoom: ResolvedZoom, input: ZoomInput): ZoomSoundCue[] {
     startSeconds: zoom.endSeconds - zoom.rampOutSeconds,
   }];
   return [...wayIn, ...wayBack];
+}
+
+export function zoomSoundGain(zoom: ZoomInput): number {
+  return (zoom.sound_volume ?? DEFAULT_SOUND_VOLUME) / MAX_SOUND_VOLUME;
+}
+
+function holdStartFrame(zoom: ResolvedZoom, fps: number): number {
+  const start = frameAt(zoom.startSeconds, fps);
+  return zoom.rampInSeconds === 0 ? start : Math.ceil(start + zoom.rampInSeconds * fps - FRAME_EPSILON);
+}
+
+function holdEndFrame(zoom: ResolvedZoom, fps: number, frameCount: number): number {
+  if (zoom.endSeconds === null) return frameCount - 1;
+  const end = frameAt(zoom.endSeconds, fps);
+  return zoom.rampOutSeconds === 0 ? end - 1 : Math.floor(end - zoom.rampOutSeconds * fps + FRAME_EPSILON);
+}
+
+export function zoomHold(plan: ZoomPlan, zoom: ResolvedZoom): { startSeconds: number; endSeconds: number } {
+  const lastFrame = plan.frameCount - 1;
+  const first = Math.min(lastFrame, holdStartFrame(zoom, plan.sourceFps));
+  const last = Math.min(lastFrame, holdEndFrame(zoom, plan.sourceFps, plan.frameCount));
+  if (last >= first) return { startSeconds: first / plan.sourceFps, endSeconds: last / plan.sourceFps };
+  const peak = Math.round((first + last) / 2) / plan.sourceFps;
+  return { startSeconds: peak, endSeconds: peak };
 }
 
 export function zoomSoundCues(plan: ZoomPlan, zooms: readonly ZoomInput[]): ZoomSoundCue[] {

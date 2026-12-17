@@ -14,7 +14,9 @@ import {
   buildZoomVideoFilter,
   createZoomPlan,
   zoomScaleAt,
+  zoomHold,
   zoomSoundCues,
+  zoomSoundGain,
   zoomWindowAt,
   type ZoomInput,
   type ZoomPlan,
@@ -171,6 +173,49 @@ describe("zoomSoundCues", () => {
   it("has no cues without sounds", () => {
     const zooms: ZoomInput[] = [{ start_seconds: 1, end_seconds: 2 }];
     expect(zoomSoundCues(plan(zooms), zooms)).toEqual([]);
+  });
+});
+
+describe("zoom sound volume", () => {
+  it("plays a zoom's sounds at 70 unless it gives a volume", () => {
+    expect(zoomSoundGain({ start_seconds: 1, sound: "zoom_in" })).toBe(0.7);
+    expect(zoomSoundGain({ start_seconds: 1, sound: "zoom_in", sound_volume: 100 })).toBe(1);
+    expect(zoomSoundGain({ start_seconds: 1, sound: "zoom_in", sound_volume: 0 })).toBe(0);
+  });
+
+  it.each([
+    [{ start_seconds: 1, sound: "zoom_in" as const, sound_volume: 101 }, "Zoom 1 sound_volume must be from 0 (silent) to 100; got 101"],
+    [{ start_seconds: 1, sound: "zoom_in" as const, sound_volume: -1 }, "Zoom 1 sound_volume must be from 0 (silent) to 100; got -1"],
+    [{ start_seconds: 1, sound_volume: 80 }, "Zoom 1 has a sound_volume but no sound or return_sound. Give it a sound, or leave sound_volume out."],
+  ])("rejects %j", (zoom, message) => {
+    expect(() => plan([zoom])).toThrow(message);
+  });
+});
+
+describe("zoomHold", () => {
+  it("spans the frames at full scale, between the way in and the way back", () => {
+    const eased = plan([{ start_seconds: 1, end_seconds: 3, scale: 2 }]);
+    const hold = zoomHold(eased, eased.zooms[0]!);
+    expect(hold).toEqual({ startSeconds: 39 / FPS, endSeconds: 81 / FPS });
+    expect(zoomWindowAt(eased, hold.startSeconds).scale).toBe(2);
+    expect(zoomWindowAt(eased, hold.endSeconds).scale).toBe(2);
+    expect(zoomWindowAt(eased, hold.startSeconds - 1 / FPS).scale).toBeLessThan(2);
+    expect(zoomWindowAt(eased, hold.endSeconds + 1 / FPS).scale).toBeLessThan(2);
+  });
+
+  it("starts on the first frame of a hard cut and ends on the clip's last frame without an end", () => {
+    const cut = plan([{ start_seconds: 1, end_seconds: 2, ramp_in_seconds: 0, ramp_out_seconds: 0 }]);
+    expect(zoomHold(cut, cut.zooms[0]!)).toEqual({ startSeconds: 1, endSeconds: 59 / FPS });
+    const open = plan([{ start_seconds: 3 }]);
+    expect(zoomHold(open, open.zooms[0]!).endSeconds).toBe((FRAMES - 1) / FPS);
+  });
+
+  it("names the peak frame of a zoom whose ramps leave no hold", () => {
+    const brief = plan([{ start_seconds: 1, end_seconds: 1.2, ramp_in_seconds: 1, ramp_out_seconds: 1 }]);
+    const hold = zoomHold(brief, brief.zooms[0]!);
+    expect(hold.startSeconds).toBe(hold.endSeconds);
+    expect(hold.startSeconds).toBeGreaterThanOrEqual(1);
+    expect(hold.startSeconds).toBeLessThanOrEqual(1.2);
   });
 });
 

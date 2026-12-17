@@ -57,6 +57,39 @@ describe("apply_builtin_sfx tool", () => {
     expect(jobs.some((job) => job.payload.force === true && (job.payload.provenance as Record<string, unknown>)?.origin === "apply_builtin_sfx")).toBe(true);
   }, testBudget(60_000));
 
+  it("mixes into a copy with output new and leaves the source as it was", async () => {
+    await waitForBookQueuesIdleForTests();
+    const manifest = await engine.files.manifest(assetId);
+    if (!manifest.ok) throw new Error(manifest.error.message);
+    const sourcePath = join(manifest.value.path, "original.mp4");
+    const before = await readFile(sourcePath);
+    const versions = engine.history.artifact(assetId, 1_000).length;
+
+    const result = await client.callTool({ name: "apply_builtin_sfx", arguments: { book_id: bookId, asset_id: assetId, output: "new", name: "With a ding", sfx: [{ sound: "ding", timestamp: 1, volume: 100 }] } });
+    expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+    const answer = data(result) as { asset_id: string; source_asset_id: string; output: string; applied: number };
+    expect(answer).toMatchObject({ output: "new", source_asset_id: assetId, applied: 1, status: "completed" });
+    expect(answer.asset_id).not.toBe(assetId);
+    await waitForBookQueuesIdleForTests();
+
+    expect(await readFile(sourcePath)).toEqual(before);
+    expect(engine.history.artifact(assetId, 1_000)).toHaveLength(versions);
+    const copy = engine.artifacts.get(answer.asset_id);
+    expect(copy.ok && copy.value.label).toBe("With a ding");
+    const copyManifest = await engine.files.manifest(answer.asset_id);
+    if (!copyManifest.ok) throw new Error(copyManifest.error.message);
+    expect((await readFile(join(copyManifest.value.path, "original.mp4"))).equals(before)).toBe(false);
+    const jobs = engine.jobs.queue.list({ type: "process_video", artifactId: answer.asset_id });
+    expect(jobs.some((job) => (job.payload.provenance as Record<string, unknown>)?.origin === "apply_builtin_sfx")).toBe(true);
+  }, testBudget(60_000));
+
+  it("leaves no copy behind when every cue is refused", async () => {
+    const assets = engine.artifacts.list().length;
+    const result = await client.callTool({ name: "apply_builtin_sfx", arguments: { book_id: bookId, asset_id: assetId, output: "new", sfx: [{ sound: "pop", timestamp: 2.99 }] } });
+    expect(result.isError).toBe(true);
+    expect(engine.artifacts.list()).toHaveLength(assets);
+  });
+
   it("explains why all cues were dropped", async () => {
     const result = await client.callTool({ name: "apply_builtin_sfx", arguments: { book_id: bookId, asset_id: assetId, sfx: [{ sound: "pop", timestamp: 2.95 }] } });
     expect(result.isError).toBe(true);

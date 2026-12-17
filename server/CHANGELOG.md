@@ -8,6 +8,11 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `contact_sheet` returns one picture of a video's frames between `start` and `end`, each labelled with its time, to find the moment for a cut, a sound or a zoom. Give `interval` or `count`; `grid=true` draws tenths of the frame for reading `focus_x` and `focus_y`. It is read-only and saves nothing in the book.
+- `audio_levels` measures how loud a video or audio asset is: its overall level, its peak and a level for each time window, in dBFS. With `before_commit` or `before_asset_id` it lines the two versions up and lists what an edit added, each span with its level against the audio that was already there.
+- `zoom_video preview=true` changes nothing and returns each zoom's visible area with a picture of the whole frame and the held frames, so the framing can be checked before the encode. `sound_volume` (0 to 100, default 70) sets the volume of a zoom's sounds.
+- `zoom_video` and `apply_builtin_sfx` take `output: "new"`, which keeps the source and edits a copy placed beside it (`name` labels the copy).
+- A tool result can carry pictures. MCP clients receive them as image content after the text.
 - `/mute @a3` makes a copy of a video cell with no audio track in a new cell beside it, wired to the source, which keeps its audio. It is also on a video cell's menu as "Make muted copy". Behind it, `trim_video` takes `audio: "remove"` with `output: "new"`; with no range it copies the whole picture unchanged, and with a range it trims as usual and drops the audio. The copy starts no transcription, analysis or tagging.
 
 ### Changed
