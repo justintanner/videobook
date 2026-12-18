@@ -58,7 +58,8 @@ describe("trending scheduler", () => {
         return { capturedAt: now, sightings: [] };
       },
     });
-    trendingScheduler.start();
+    // Nothing starts research on its own: one pass is asked for, as op=advance does.
+    const pass = trendingScheduler.tick();
     try {
       await expect.poll(() => started, { timeout: testBudget(10_000) }).toBe(true);
       let stopped = false;
@@ -75,6 +76,7 @@ describe("trending scheduler", () => {
     } finally {
       trendingSources.delete("waiting");
       await stopTrendingSchedulerAndQueue();
+      await pass.catch(() => undefined);
     }
   }, testBudget(60_000));
 

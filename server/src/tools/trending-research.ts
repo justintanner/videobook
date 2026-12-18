@@ -21,15 +21,17 @@ import {
   resolveRemakeConfig,
   validateRemakeConfig,
 } from "../trending/remake-config.js";
-import { hasUnsettledDownloads, nextTrendingEvents, trendingCutTime } from "../trending/scheduler.js";
+import { hasUnsettledDownloads, nextTrendingEvents, trendingCutTime, trendingScheduler } from "../trending/scheduler.js";
+import type { TrendingAdvance } from "../trending/scheduler.js";
 import type { TrendingCriteria, TrendingRemakeConfig, TrendingRunRecord, TrendingSchedule } from "../trending/types.js";
 import { researchProxySetting } from "../ytdlp-binary.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
 const countries = new Set("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" "));
 const POST_SCAN_WAIT_MS = 10 * 60_000;
+const SETTLE_WAIT_MS = 10 * 60_000;
 const schema = {
-  op: z.enum(["schedule", "unschedule", "list", "run", "status", "remake", "scan_posts"]).default("run"),
+  op: z.enum(["schedule", "unschedule", "list", "run", "status", "advance", "settle", "retention", "remake", "scan_posts"]).default("run"),
   platform: z.literal("tiktok").optional(),
   country: z.string().refine((value) => countries.has(value.toUpperCase()), "Country must be an ISO alpha-2 code").optional(),
   timezone: z.string().refine((value) => {
@@ -58,9 +60,9 @@ const schema = {
       description: z.string().min(1).max(200).optional(),
     }).nullable().optional(),
     ownHandle: z.string().min(1).max(64).nullable().optional(),
-  }).optional().describe("Nightly person swap (off by default): a Nano Banana 3 frame and an Omni 1.2 Flash edit on Flow2API for ranked clips that pass the local checks, until three videos are finished, with Kie fallbacks when KIE_API_KEY is set"),
+  }).optional().describe("Person swap remake (off by default): a Nano Banana 3 frame and an Omni 1.2 Flash edit on Flow2API for ranked clips that pass the local checks, until three videos are finished, with Kie fallbacks when KIE_API_KEY is set"),
   enabled: z.boolean().optional(),
-  date: z.iso.date().optional().describe("Local date to cut using the current ledger, or existing cut date to remake; omit on run to sample now"),
+  date: z.iso.date().optional().describe("Local date to cut using the current ledger, or the existing cut date to settle, retain up to or remake; omit on run to sample now"),
 };
 
 type Args = z.infer<z.ZodObject<typeof schema>>;
@@ -166,6 +168,41 @@ async function status(
   };
 }
 
+function latestCompletedRun(runs: readonly TrendingRunRecord[], date: string | undefined): TrendingRunRecord | undefined {
+  return date
+    ? runs.find((run) => run.date === date && run.completed)
+    : [...runs].filter((run) => run.completed).sort((a, b) => b.date.localeCompare(a.date))[0];
+}
+
+function downloadCounts(run: TrendingRunRecord): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const download of run.downloads) counts[download.status] = (counts[download.status] ?? 0) + 1;
+  return counts;
+}
+
+/** One retry and substitution pass for a cut's downloads, which only the timer used to reach. */
+async function settle(
+  control: ManagedBook,
+  schedule: TrendingSchedule,
+  date: string | undefined,
+  now: Date,
+  enqueueAndWait: typeof queue.enqueueAndWait,
+) {
+  const run = latestCompletedRun(readRuns(control.engine), date);
+  if (!run) throw new Error(date ? `No completed research cut found for ${date}` : `No completed research cut found for ${schedule.country}`);
+  if (hasUnsettledDownloads(schedule, run, now)) {
+    await enqueueAndWait(`trending-retry:${schedule.scheduleId}:${run.date}:${Math.floor(now.getTime() / 60_000)}`, {
+      type: "trending_retry", bookId: run.dayBookId, controlBookId: control.bookId, date: run.date,
+    }, SETTLE_WAIT_MS);
+  }
+  const after = readRuns(control.engine).find((entry) => entry.date === run.date) ?? run;
+  return {
+    date: after.date, dayBookId: after.dayBookId,
+    settled: !hasUnsettledDownloads(schedule, after, now),
+    downloads: downloadCounts(after),
+  };
+}
+
 async function listSchedules(books: BookManager): Promise<Array<{ book: ManagedBook; schedule: TrendingSchedule }>> {
   const candidates = await books.ensureMatching((flags) => flags.hasTrendingSchedule);
   return candidates.flatMap((book) => {
@@ -177,25 +214,26 @@ async function listSchedules(books: BookManager): Promise<Array<{ book: ManagedB
 function countryFor(op: Args["op"], country: string | undefined, schedules: Array<{ schedule: TrendingSchedule }>): string {
   if (country) return country;
   const only = schedules.length === 1 ? schedules[0] : undefined;
-  if ((op === "list" || op === "run" || op === "status" || op === "remake") && only) return only.schedule.country;
+  if (op !== "schedule" && op !== "unschedule" && op !== "scan_posts" && only) return only.schedule.country;
   return "TH";
 }
 
 export function trendingResearchDef(books: BookManager, options: {
   enqueue?: typeof queue.enqueue;
   enqueueAndWait?: typeof queue.enqueueAndWait;
+  advance?: () => Promise<TrendingAdvance[]>;
   now?: () => Date;
 } = {}): ToolDef {
   return {
     name: "trending_research",
-    description: "Schedule, unschedule, list, run or inspect country TikTok research. Research spends nothing: it samples free feeds and ranks without AI checks. New schedules default to ranking=authentic, which skips clips picked on earlier days, including clips an earlier night's remake used, screens out likely paid reach, promoted and photo posts, posts flagged as AI-generated and posts from other countries, and ranks the rest on earned engagement: like rate times views per day and share, save and comment rates. "
+    description: "Schedule, unschedule, list, run, advance or inspect country TikTok research. Videobook keeps no clock for research: nothing samples, cuts, retries, deletes or remakes until a caller asks. op=advance is the one call an outside scheduler or agent repeats (every few minutes around the cutoff is enough, and a repeat never doubles work): for every schedule that is on, it queues whatever the saved timetable has due since the last pass, in order: missed samples, the day's cut, retention and the post scan once per cut, one retry pass for downloads that have not settled, and the remake when it is switched on, then returns the job keys it queued per schedule. A pass can wait up to 20 minutes on a cut, so give the call a long timeout. op=settle runs one retry and substitution pass for a cut's downloads and reports whether they have settled. op=retention applies the retention rule for a date now. Research spends nothing: it samples free feeds and ranks without AI checks. New schedules default to ranking=authentic, which skips clips picked on earlier days, including clips an earlier night's remake used, screens out likely paid reach, promoted and photo posts, posts flagged as AI-generated and posts from other countries, and ranks the rest on earned engagement: like rate times views per day and share, save and comment rates. "
       + "The optional criteria object sets minViews (minimum views, default 100,000), maxAgeDays (maximum days since posting, default 30) and maxDurationSeconds (maximum clip length, default 60). Status shows the effective criteria. "
       + "With substitute_failures=true, the cut keeps up to four runners-up per clip, and a clip whose download fails for good (after three attempts, or at once when the post is removed, unavailable or shown by TikTok only in its home region, and a runner-up is left) is replaced on the cut's local date by the next runner-up from the same cut, never delivering more than top_n clips. "
       + "When the server sets VIDEOBOOK_RESEARCH_PROXY (an http:// proxy), a ranked clip's download that TikTok refuses with status code 10231 gets one more try through it: first one request through the proxy to Cloudflare's trace page (10 s limit), and only if it answers with the schedule's country, the same yt-dlp request plus --proxy, at least 5 s after the direct try and stopped after 3 minutes. If that delivers the clip, no runner-up is used; otherwise the refusal and substitution stand as without the setting. No other download uses the proxy. Status shows exit (configured, address, lastCheck) and, per download of a run, via (direct or exit) and the exit check. "
-      + "The optional remake setting (default off) needs FLOW2API_BASE_URL, FLOW2API_API_KEY and an image character reference ({ bookId, artifactId, description }), plus an optional ownHandle. It runs on Google Flow credits through Flow2API first and stops once three videos are finished. With KIE_API_KEY set, a step that Flow2API fails twice, or cannot take at all, falls back to a paid Kie model for up to two more attempts: GPT Image 2.6 Sunburst for the frame and MiniMax H3 reference-to-video for the video. Once a day book's downloads settle, it walks the night's ranked clips in rank order: delivered clips, then substitution runners-up, then the rest of the cut's ranked pool, downloading clips on demand and skipping any clip an earlier night's remake used. Free local checks reject sources that are not near 9:16, clips whose caption mentions children, pets, lip sync, cosplay or lyrics, and clips shorter than 5 s. Every clip that passes gets its own notebook row: the source, a muted trim of its first 15 s, the trim's first frame, a frame cell that swaps the character into that frame at 2K 9:16 and adds monitor lizards (\"exactly same as @image1 but replace the main person with <character> @image2 and add monitor lizards to the scene, realistic, matches frame\"), and a video cell that edits the muted trim from that frame (\"exactly like @video1 but replace the main person with <character> from @image1 and keep the monitor lizards from @image1\"). Each finished video gets the source clip's own soundtrack back. The first finished video gets burned graphics with creator credit and a TikTok draft Post; the others stay in the notebook. Without KIE_API_KEY a refused or failed generation is tried up to four times on Flow2API, then fails only its clip, and when Flow2API itself is unavailable (sign-in, token or connection errors) the remake waits 30 minutes and continues where it stopped, up to 16 times and never past the next cut. A step interrupted by a restart counts as one of its attempts. Use op=remake with an existing cut date (or omit date for the latest cut) to run or resume a remake; a stopped remake starts again from where it stopped. "
-      + "The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule disables future automatic runs and preserves research history. After each cutoff, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. "
-      + `After each cutoff a post scan also reads the latest ${TIKTOK_PROFILE_SCAN_LIMIT} videos of the account's public TikTok profile (remake.ownHandle, else the research book's saved TikTok watermark handle) with yt-dlp, at no provider cost. It links each delivered but unlinked TikTok Post in books with automation on to the video whose caption text before the first hashtag matches and that was published after the Post was made (the closest to its delivery when several match), using the video's URL and publication time, and records one observation a night (views, likes, replies as comments, shares, bookmarks as saves; source tiktok) for each linked TikTok Post published in the last 28 days that the listing still shows. Posts whose account names another handle are skipped. op=scan_posts runs the scan now and returns its result; status shows postScan (handle, nextRun, lastRun with listed, linked, measured and errors). `
-      + "Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, and the Endless and TikTok Creative Center feeds. Research downloads never start transcription, translation, analysis or paid tagging. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: daily-life, society, comedy, animals). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, and status use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.",
+      + "The optional remake setting (default off) needs FLOW2API_BASE_URL, FLOW2API_API_KEY and an image character reference ({ bookId, artifactId, description }), plus an optional ownHandle. It runs on Google Flow credits through Flow2API first and stops once three videos are finished. With KIE_API_KEY set, a step that Flow2API fails twice, or cannot take at all, falls back to a paid Kie model for up to two more attempts: GPT Image 2.6 Sunburst for the frame and MiniMax H3 reference-to-video for the video. Once a day book's downloads settle, it walks the night's ranked clips in rank order: delivered clips, then substitution runners-up, then the rest of the cut's ranked pool, downloading clips on demand and skipping any clip an earlier night's remake used. Free local checks reject sources that are not near 9:16, clips whose caption mentions children, pets, lip sync, cosplay or lyrics, and clips shorter than 5 s. Every clip that passes gets its own notebook row: the source, a muted trim of its first 15 s, the trim's first frame, a frame cell that swaps the character into that frame at 2K 9:16 and adds monitor lizards (\"exactly same as @image1 but replace the main person with <character> @image2 and add monitor lizards to the scene, realistic, matches frame\"), and a video cell that edits the muted trim from that frame (\"exactly like @video1 but replace the main person with <character> from @image1 and keep the monitor lizards from @image1\"). Each finished video gets the source clip's own soundtrack back. The first finished video gets burned graphics with creator credit and a TikTok draft Post; the others stay in the notebook. Without KIE_API_KEY a refused or failed generation is tried up to four times on Flow2API, then fails only its clip, and when Flow2API itself is unavailable (sign-in, token or connection errors) the remake waits 30 minutes and continues where it stopped, up to 16 times and never past the next cut. A step interrupted by a restart counts as one of its attempts. Use op=remake with an existing cut date (or omit date for the latest cut) to run or resume a remake; a stopped remake starts again from where it stopped, and a waiting one continues on a later advance. "
+      + "The run operation samples now, or cuts a day book for date using the existing ledger. Unschedule switches the schedule off, so advance skips it, and preserves research history. After each cutoff that advance or retention handles, day books older than retention_days are deleted once their rank list, sources and download outcomes are copied into the control book. Sighting ledgers older than both retention_days and the cut's 8-day read window are pruned. "
+      + `After each cutoff that advance handles, a post scan also reads the latest ${TIKTOK_PROFILE_SCAN_LIMIT} videos of the account's public TikTok profile (remake.ownHandle, else the research book's saved TikTok watermark handle) with yt-dlp, at no provider cost. It links each delivered but unlinked TikTok Post in books with automation on to the video whose caption text before the first hashtag matches and that was published after the Post was made (the closest to its delivery when several match), using the video's URL and publication time, and records one observation a night (views, likes, replies as comments, shares, bookmarks as saves; source tiktok) for each linked TikTok Post published in the last 28 days that the listing still shows. Posts whose account names another handle are skipped. op=scan_posts runs the scan now and returns its result; status shows postScan (handle, nextRun, lastRun with listed, linked, measured and errors). `
+      + "Omitted arguments default to Thailand: platform tiktok, country TH, timezone Asia/Bangkok, cutoff 00:30, four samples a day, top 10, a trending window, promoted videos excluded, 30-day retention, and the Endless and TikTok Creative Center feeds. Research downloads never start transcription, translation, analysis or paid tagging. Omkar is an optional source included only when OMKAR_API_KEY is set and @apicity/omkar is installed. Status reports omkar as not configured when that key is unset. Set options.categories on the omkar source to an array of Explore category names (defaults: daily-life, society, comedy, animals). A sample requests trending first, then each category in order. options.explore=true adds all before the listed categories. Each distinct feed is requested once. Successful feeds contribute clips even if another fails, with failures and unknown categories reported in source health. Monthly request budget = samples per day × (1 + number of distinct Explore categories) × 31, or 620 of 1,000 free requests at the defaults. list, run, status, settle, retention and remake use the only existing schedule when there is exactly one; otherwise they use TH. Other countries require a timezone when first scheduled.",
     scope: "global",
     schema,
     handler: async (input) => {
@@ -203,6 +241,7 @@ export function trendingResearchDef(books: BookManager, options: {
         const parsed = z.object(schema).parse(input);
         const args = { ...parsed, country: parsed.country?.toUpperCase() };
         const now = (options.now ?? (() => new Date()))();
+        if (args.op === "advance") return json({ advanced: await (options.advance ?? trendingScheduler.tick)() });
         const schedules = await listSchedules(books);
         const country = countryFor(args.op, args.country, schedules);
         if (args.op === "list" || args.op === "status") {
@@ -227,6 +266,14 @@ export function trendingResearchDef(books: BookManager, options: {
           return json(await (options.enqueueAndWait ?? queue.enqueueAndWait)(`trending-post-scan:${previous.scheduleId}:manual:${uuidv7()}`, {
             type: "trending_post_scan", bookId: selected.value.bookId,
           }, POST_SCAN_WAIT_MS));
+        }
+        if (args.op === "settle") return json(await settle(selected.value, previous, args.date, now, options.enqueueAndWait ?? queue.enqueueAndWait));
+        if (args.op === "retention") {
+          const date = args.date ?? localDate(now, previous.timezone);
+          const result = await (options.enqueueAndWait ?? queue.enqueueAndWait)(`trending-retention:${previous.scheduleId}:${date}`, {
+            type: "trending_retention", bookId: selected.value.bookId, date,
+          }, SETTLE_WAIT_MS);
+          return json({ date, result, retention: readRetention(selected.value.engine) ?? null });
         }
         if (args.op === "unschedule") {
           const schedule = { ...previous, enabled: false };

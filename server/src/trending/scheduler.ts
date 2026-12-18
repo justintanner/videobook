@@ -7,7 +7,22 @@ import { isAutomaticRemakeCut, isRemakeResumable } from "./remake-config.js";
 import { awaitsSubstitution, isFinalFailure } from "./substitution.js";
 import type { TrendingRunRecord, TrendingSchedule } from "./types.js";
 
+// Nothing in Videobook owns a clock for research. This module works out what a
+// schedule has due (samples, the daily cut, retention, the post scan, download
+// retries, the remake) and queues it when asked: trending_research op=advance
+// runs one pass. Whoever wants research to happen on time calls that op on
+// their own cadence. A pass is safe to repeat: every job key is deterministic.
 const CUT_WAIT_MS = 20 * 60_000;
+
+/** What one pass queued for one research schedule. */
+export interface TrendingAdvance {
+  bookId: string;
+  scheduleId: string;
+  country: string;
+  skipped?: "paused" | "disabled" | "not-due";
+  jobs: string[];
+  error?: string;
+}
 
 function unsettled(
   schedule: TrendingSchedule, run: TrendingRunRecord, download: TrendingRunRecord["downloads"][number], today: boolean,
@@ -71,24 +86,34 @@ export function createTrendingScheduler(options: {
   enqueueAndWait?: typeof queue.enqueueAndWait;
   enqueue?: typeof queue.enqueue;
 } = {}) {
-  let timer: NodeJS.Timeout | undefined;
-  let running: Promise<void> | undefined;
+  let running: Promise<TrendingAdvance[]> | undefined;
   let stopped = false;
-  const wait = options.enqueueAndWait ?? queue.enqueueAndWait;
-  const enqueue = options.enqueue ?? queue.enqueue;
-  const collect = async () => {
+  const waitFor = options.enqueueAndWait ?? queue.enqueueAndWait;
+  const enqueueNow = options.enqueue ?? queue.enqueue;
+  const collect = async (): Promise<TrendingAdvance[]> => {
+    const advanced: TrendingAdvance[] = [];
     const now = (options.now ?? (() => new Date()))();
     const engines = options.engines
       ? await options.engines()
       : await listBookEngines({ purpose: "trending-scheduler" });
     for (const engine of engines) {
-      if (stopped) return;
+      if (stopped) return advanced;
       const paused = engine.settings.get(BOOK_AUTOMATION_PAUSED_KEY) === true;
       const savedSchedule = readSchedule(engine);
       const schedule = savedSchedule?.remake?.enabled && !savedSchedule.remake.enabledAt
         ? await initializeRemakeEnabledAt(engine, now) : savedSchedule;
       if (!schedule) continue;
       const bookId = engine.book.get().bookId;
+      const record: TrendingAdvance = { bookId, scheduleId: schedule.scheduleId, country: schedule.country, jobs: [] };
+      advanced.push(record);
+      const wait = (key: string, payload: Parameters<typeof waitFor>[1], timeoutMs?: number) => {
+        record.jobs.push(key);
+        return waitFor(key, payload, timeoutMs);
+      };
+      const enqueue = (key: string, payload: Parameters<typeof enqueueNow>[1]) => {
+        record.jobs.push(key);
+        return enqueueNow(key, payload);
+      };
       const cursorKey = `trending.scheduler.${schedule.scheduleId}`;
       const cursor = engine.settings.get<string>(cursorKey);
       const from = cursor ? Date.parse(cursor) + 60_000 : Date.parse(schedule.createdAt);
@@ -99,10 +124,13 @@ export function createTrendingScheduler(options: {
           if (remake.nextPollAt && Date.parse(remake.nextPollAt) > now.getTime()) continue;
           await enqueue(`trending-remake:${schedule.scheduleId}:${run.date}`, { type: "trending_remake", bookId, date: run.date });
         }
-        if (paused || !schedule.enabled || (cursor && from > now.getTime())) continue;
+        if (paused || !schedule.enabled || (cursor && from > now.getTime())) {
+          record.skipped = paused ? "paused" : schedule.enabled ? "not-due" : "disabled";
+          continue;
+        }
         let cutDate: string | undefined;
         for (const event of dueEvents(schedule, from, now.getTime())) {
-          if (stopped) return;
+          if (stopped) return advanced;
           if (event.type === "sample" && !readLedger(engine, event.date).completedSlots.includes(event.at)) {
             await wait(`trending-sample:${schedule.scheduleId}:${event.at}`, { type: "trending_sample", bookId, slot: event.at });
           }
@@ -140,27 +168,24 @@ export function createTrendingScheduler(options: {
         }
       } catch (error) {
         logger.warn("trending-cut-failed", { bookId, scheduleId: schedule.scheduleId, error });
+        record.error = error instanceof Error ? error.message : String(error);
       }
     }
+    return advanced;
   };
-  const tick = (): Promise<void> => {
+  /** One pass over every research schedule. A pass already under way is shared, not doubled. */
+  const tick = (): Promise<TrendingAdvance[]> => {
     if (running) return running;
+    stopped = false;
     running = collect().finally(() => { running = undefined; });
     return running;
   };
   return {
     tick,
-    start(): void {
-      if (timer) return;
-      stopped = false;
-      timer = setInterval(() => { void tick().catch(() => undefined); }, 60_000).unref();
-      void tick().catch(() => undefined);
-    },
+    /** Ends a pass under way at its next step, for shutdown. */
     async stop(): Promise<void> {
       stopped = true;
-      if (timer) clearInterval(timer);
-      timer = undefined;
-      await running;
+      await running?.catch(() => undefined);
     },
   };
 }

@@ -21,9 +21,9 @@ const CANONICAL_COMMANDS: Command[] = [
     variant: "default",
     chevron: "right",
     params: [
-      { name: "op", type: "string", required: false, description: "schedule, unschedule, list, run, status, or remake. Defaults to run. A leading country code also means run." },
-      { name: "country", type: "string", required: false, description: "ISO alpha-2 country. Defaults to TH. list, run, status, and remake use the only existing schedule when there is exactly one." },
-      { name: "date", type: "string", required: false, description: "Local date to cut or remake (YYYY-MM-DD). Omit on run to sample now." },
+      { name: "op", type: "string", required: false, description: "schedule, unschedule, list, run, status, advance, settle, retention, or remake. Defaults to run. A leading country code also means run. advance queues everything the schedules have due; Videobook never does that on its own." },
+      { name: "country", type: "string", required: false, description: "ISO alpha-2 country. Defaults to TH. list, run, status, settle, retention, and remake use the only existing schedule when there is exactly one." },
+      { name: "date", type: "string", required: false, description: "Local date to cut, settle, retain up to or remake (YYYY-MM-DD). Omit on run to sample now." },
     ],
     mcpTool: { tool: "trending_research", injectParams: { op: "run" } },
   },

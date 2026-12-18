@@ -124,7 +124,6 @@ describe('lazy book open and idle runner lifecycle', () => {
     await hydrationMod.hydrateLibrary(engineMod.bookManager, {
       devFixtures: false,
       startPostMetrics: false,
-      startTrending: false,
     })
 
     expect(engineMod.bookManager.openCount()).toBe(0)
@@ -166,7 +165,6 @@ describe('lazy book open and idle runner lifecycle', () => {
     await hydrationMod.hydrateLibrary(engineMod.bookManager, {
       devFixtures: false,
       startPostMetrics: false,
-      startTrending: false,
     })
 
     expect(engineMod.bookManager.openCount()).toBe(0)
@@ -255,7 +253,6 @@ describe('lazy book open and idle runner lifecycle', () => {
     await hydrationMod.hydrateLibrary(engineMod.bookManager, {
       devFixtures: false,
       startPostMetrics: false,
-      startTrending: false,
     })
 
     expect(engineMod.bookManager.isOpen(busy.bookId)).toBe(true)
@@ -298,7 +295,6 @@ describe('lazy book open and idle runner lifecycle', () => {
     await hydrationMod.hydrateLibrary(engineMod.bookManager, {
       devFixtures: false,
       startPostMetrics: false,
-      startTrending: false,
     })
 
     await expect.poll(() => ranTags, { timeout: testBudget(10_000) }).toEqual(['survived-restart'])
@@ -398,8 +394,10 @@ describe('lazy book open and idle runner lifecycle', () => {
       devFixtures: false,
       startQueue: true,
       startPostMetrics: true,
-      startTrending: true,
     })
+    // Research has no timer of its own: one pass is asked for, as op=advance does.
+    const advanced = await trendingSchedulerMod.trendingScheduler.tick()
+    expect(advanced.map((entry) => entry.bookId)).toEqual([control.bookId])
 
     await expect.poll(() => firedScheduled, { timeout: testBudget(15_000) }).toContain(scheduledBook.bookId)
     await expect.poll(() => firedMetrics, { timeout: testBudget(15_000) }).toContain(metricsBook.bookId)

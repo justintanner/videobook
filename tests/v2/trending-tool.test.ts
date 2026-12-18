@@ -8,7 +8,7 @@ import { enqueueOptions } from "../../server/src/queue.js";
 import { trendingResearchDef } from "../../server/src/tools/trending-research.js";
 import { getCanonicalCommands } from "../../server/src/tools/commands.js";
 import { defaultTrendingSources, omkarSourceAvailability } from "../../server/src/trending/default-sources.js";
-import { readSchedule, updateLedger, writeRun, writeSourceHealth } from "../../server/src/trending/ledger.js";
+import { readRuns, readSchedule, updateLedger, writeRun, writeSourceHealth } from "../../server/src/trending/ledger.js";
 import { nextTrendingEvents, trendingCutTime } from "../../server/src/trending/scheduler.js";
 import { applyInjectedCommandArgs, parseTrendingCommandArgs } from "../../src/lib/command-registry.js";
 import { testBudget } from "../../server/src/test-budget.js";
@@ -170,6 +170,54 @@ describe("trending_research", () => {
     expect(engine.jobs.queue.get(sample.jobs[0].jobId)?.payload).toMatchObject({ type: "trending_sample", bookId, slot: "2026-10-28T03:00:00.000Z" });
     expect(engine.jobs.queue.get(cut.jobs[0].jobId)?.payload).toMatchObject({ type: "trending_cut", bookId, date: "2026-10-26", cutAt: "2026-10-25T17:30:00.000Z" });
     expect(cut.jobs[0].jobKey).toBe(`trending-cut:${readSchedule(engine)!.scheduleId}:2026-10-26`);
+  }, testBudget(60_000));
+
+  it("advances every schedule on request, and settles and retains one cut without a timer", async () => {
+    root = await mkdtemp(join(tmpdir(), "trending-tool-"));
+    books = new BookManager({ libraryDir: root });
+    const waited: Array<{ key: string; payload: Record<string, unknown> }> = [];
+    const settleDownloads = async (payload: Record<string, unknown>) => {
+      if (payload.type !== "trending_retry") return;
+      const engine = control().engine;
+      const run = readRuns(engine).find((entry) => entry.date === payload.date)!;
+      await writeRun(engine, { ...run, downloads: run.downloads.map((download) => ({ ...download, status: "completed" as const })) });
+    };
+    const tool = trendingResearchDef(books, {
+      now: () => new Date("2026-10-28T03:00:00.000Z"),
+      advance: async () => [{ bookId: control().bookId, scheduleId: "th", country: "TH", jobs: ["trending-sample:th:slot"] }],
+      enqueueAndWait: async <T>(key: string, payload: Record<string, unknown>): Promise<T> => {
+        waited.push({ key, payload });
+        await settleDownloads(payload);
+        return { success: true } as T;
+      },
+    });
+    expect((await tool.handler({ op: "settle" })).isError).toBe(true);
+    await tool.handler({ op: "schedule" });
+    const { engine, bookId } = control();
+    const scheduleId = readSchedule(engine)!.scheduleId;
+    expect(JSON.parse((await tool.handler({ op: "advance" })).content[0].text)).toEqual({
+      advanced: [{ bookId, scheduleId: "th", country: "TH", jobs: ["trending-sample:th:slot"] }],
+    });
+    expect((await tool.handler({ op: "settle" })).content[0].text).toContain("No completed research cut found for TH");
+    await writeRun(engine, {
+      date: "2026-10-27", cutAt: "2026-10-26T17:30:00.000Z", dayBookId: "day-book", videos: [], spend: 0, errors: [], completed: true,
+      downloads: [{ videoId: "a", status: "pending" }, { videoId: "b", status: "completed" }],
+    });
+    expect(JSON.parse((await tool.handler({ op: "settle" })).content[0].text)).toEqual({
+      date: "2026-10-27", dayBookId: "day-book", settled: true, downloads: { completed: 2 },
+    });
+    expect(waited).toEqual([{
+      key: `trending-retry:${scheduleId}:2026-10-27:${Math.floor(Date.parse("2026-10-28T03:00:00.000Z") / 60_000)}`,
+      payload: { type: "trending_retry", bookId: "day-book", controlBookId: bookId, date: "2026-10-27" },
+    }]);
+    // A settled cut asks for no second pass.
+    await tool.handler({ op: "settle", date: "2026-10-27" });
+    expect(waited).toHaveLength(1);
+    const retained = JSON.parse((await tool.handler({ op: "retention" })).content[0].text);
+    expect(retained).toMatchObject({ date: "2026-10-28", result: { success: true }, retention: null });
+    expect(waited[1]).toEqual({
+      key: `trending-retention:${scheduleId}:2026-10-28`, payload: { type: "trending_retention", bookId, date: "2026-10-28" },
+    });
   }, testBudget(60_000));
 
   it("reports ledger counts, source failures and next local runs", async () => {

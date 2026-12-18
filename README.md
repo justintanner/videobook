@@ -60,7 +60,7 @@ The [package README](server/README.md) covers install scripts under npm 12, ever
 - **Finish the edit.** Add titles, credits, QR codes and watermarks over a live preview, subtitle and dub into other languages, reframe for 9:16, 1:1 or 16:9, and remove burned-in text on your own machine. See [on-screen graphics](docs/on-screen-graphics.md), [dubbing](docs/dubbing.md) and [removing burned-in graphics](docs/remove-graphics.md).
 - **Find anything.** Search every book by text, by image or by video with local models, and filter by [tags](docs/asset-tags.md).
 - **Publish and measure.** Post to X now or on a schedule, hand a clip to your phone, and track how each post performs. See [posts and results](docs/posts.md).
-- **Research what is trending.** Schedule daily TikTok research that ranks clips, downloads them and files them into dated books. See [research books](docs/research-books.md).
+- **Research what is trending.** Keep a daily TikTok research timetable that ranks clips, downloads them and files them into dated books; your agent or cron decides when it runs. See [research books](docs/research-books.md).
 - **Work by chat or voice.** The command composer has a slash action for everything on the grid, and [voice chat](docs/voice-chat.md) works hands-free. See the [command reference](docs/command-reference.md).
 - **Bring your agent.** Every action is one of more than 200 MCP tools, so Claude Code and other MCP clients work in the notebook you have open in the browser.
 
