@@ -3,7 +3,7 @@ import { resolveModel, UnknownModelError } from "./descriptor.js";
 import { applyPromptDialect } from "./prompt-dialects.js";
 import { buildWireRequest } from "./request.js";
 import { normalizeFieldRefs, normalizeRefParams, normalizeRefs } from "./refs.js";
-import { isAlibabaVideoModel } from "./alibaba.js";
+import { isAlibabaTtsModel, isAlibabaVideoModel } from "./alibaba.js";
 import { googleDotPath } from "./google.js";
 import { flow2apiDotPath } from "./flow2api.js";
 import { hasOpenAiImageSources, openaiImageDotPath } from "./openai.js";
@@ -45,9 +45,9 @@ function providerPath(model: ResolvedModel, request: Record<string, unknown>): s
       if (hasXaiImageSources(request)) return "xai.post.v1.images.edits(request, { otp })";
       return "xai.post.v1.images.generations(request, { otp })";
     case "alibaba":
-      return isAlibabaVideoModel(model.apiId)
-        ? "alibaba.post.api.v1.services.aigc.videoGeneration.videoSynthesis(request)"
-        : "alibaba.post.api.v1.services.aigc.multimodalGeneration.generation(request)";
+      if (isAlibabaVideoModel(model.apiId)) return "alibaba.post.api.v1.services.aigc.videoGeneration.videoSynthesis(request)";
+      if (isAlibabaTtsModel(model.apiId)) return "alibaba.post.api.v1.services.audio.tts.speechSynthesizer(request)";
+      return "alibaba.post.api.v1.services.aigc.multimodalGeneration.generation(request)";
     case "elevenlabs":
       return ELEVENLABS_PATHS[model.apiId] ?? "elevenlabs";
     case "machgen":

@@ -3,22 +3,46 @@ import {
   WaveSpeedAlibabaHappyhorse1p0VideoEditRequestSchema,
   WaveSpeedAlibabaHappyhorse1p1ImageToVideoRequestSchema,
   WaveSpeedAlibabaHappyhorse1p1ReferenceToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanImageToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanMotionControlRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeImageToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeMotionControlRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeReferenceToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeTalkingAvatarRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeTextToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeVideoEditRequestSchema,
+  WaveSpeedAlibabaHappywanPrimeVideoExtendRequestSchema,
+  WaveSpeedAlibabaHappywanReferenceToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanTalkingAvatarRequestSchema,
+  WaveSpeedAlibabaHappywanTextToVideoRequestSchema,
+  WaveSpeedAlibabaHappywanVideoEditRequestSchema,
+  WaveSpeedAlibabaHappywanVideoExtendRequestSchema,
   WaveSpeedAlibabaWan2p7VideoEditRequestSchema,
   WaveSpeedAlibabaWan3p0ImageToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0PrimeImageToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0PrimeReferenceToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0PrimeTextToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0PrimeVideoEditRequestSchema,
+  WaveSpeedAlibabaWan3p0PrimeVideoExtendRequestSchema,
   WaveSpeedAlibabaWan3p0ReferenceToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0TextToVideoRequestSchema,
   WaveSpeedAlibabaWan3p0VideoEditRequestSchema,
+  WaveSpeedAlibabaWan3p0VideoExtendRequestSchema,
   WaveSpeedBlackForestLabsFlux3ImageToVideoRequestSchema,
   WaveSpeedBlackForestLabsFlux3TextToVideoRequestSchema,
+  WaveSpeedBlackForestLabsFlux3p1ImageEditRequestSchema,
+  WaveSpeedBlackForestLabsFlux3p1ImageTextToImageRequestSchema,
+  WaveSpeedBlackForestLabsFlux3p1VideoImageToVideoRequestSchema,
+  WaveSpeedBlackForestLabsFlux3p1VideoReferenceToVideoRequestSchema,
+  WaveSpeedBlackForestLabsFlux3p1VideoTextToVideoRequestSchema,
+  WaveSpeedBlackForestLabsFlux3p1VideoVideoEditRequestSchema,
   WaveSpeedBytedanceSeedance2p0ImageToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p0ReferenceToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p0TextToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p0VideoEditRequestSchema,
   WaveSpeedBytedanceSeedance2p5FlashImageToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p5FlashImageToVideoTurboRequestSchema,
+  WaveSpeedBytedanceSeedance2p5FlashMotionControlRequestSchema,
   WaveSpeedBytedanceSeedance2p5FlashReferenceToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p5ImageToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p5ReferenceToVideoRequestSchema,
@@ -26,6 +50,11 @@ import {
   WaveSpeedBytedanceSeedance2p5VideoEditRequestSchema,
   WaveSpeedBytedanceSeedreamV5p5EditRequestSchema,
   WaveSpeedBytedanceSeedreamV5p5RequestSchema,
+  WaveSpeedElevenlabsElevenV4RequestSchema,
+  WaveSpeedElevenlabsElevenV4TurboRequestSchema,
+  WaveSpeedElevenlabsMusicRequestSchema,
+  WaveSpeedElevenlabsMusicV2RequestSchema,
+  WaveSpeedGoogleGemini3p8FlashTextToSpeechRequestSchema,
   WaveSpeedGoogleGeminiOmni1p1FlashImageToVideoRequestSchema,
   WaveSpeedGoogleGeminiOmni1p1FlashReferenceToVideoRequestSchema,
   WaveSpeedGoogleGeminiOmni1p1FlashTextToVideoRequestSchema,
@@ -33,13 +62,18 @@ import {
   WaveSpeedGoogleGeminiOmni1p2FlashReferenceToVideoRequestSchema,
   WaveSpeedGoogleGeminiOmni1p2FlashTextToVideoRequestSchema,
   WaveSpeedGoogleGeminiOmni1p2FlashVideoEditRequestSchema,
+  WaveSpeedGoogleLyria3ProMusicRequestSchema,
+  WaveSpeedGoogleLyria3p5MusicRequestSchema,
   WaveSpeedGoogleNanoBanana2p1EditRequestSchema,
   WaveSpeedGoogleNanoBanana2p1TextToImageRequestSchema,
   WaveSpeedGoogleNanoBanana3EditRequestSchema,
   WaveSpeedGoogleNanoBanana3TextToImageRequestSchema,
+  WaveSpeedGoogleNanoBanana3UpscaleRequestSchema,
   WaveSpeedHeygenVideo1p0ImageToVideoRequestSchema,
   WaveSpeedHeygenVideo1p0ReferenceToVideoRequestSchema,
   WaveSpeedHeygenVideo1p0TextToVideoRequestSchema,
+  WaveSpeedHeygenVoiceRequestSchema,
+  WaveSpeedHeygenVoiceTurboRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0EditRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0LongImageRequestSchema,
   WaveSpeedKwaivgiKlingImageV4p0TextToImageRequestSchema,
@@ -53,13 +87,27 @@ import {
   WaveSpeedKwaivgiKlingV4p0VideoEditRequestSchema,
   WaveSpeedKwaivgiKlingV4p0VideoExtendRequestSchema,
   WaveSpeedKwaivgiKlingVideoO3ProVideoEditRequestSchema,
+  WaveSpeedMetaMuseVideo2ReferenceToVideoRequestSchema,
+  WaveSpeedMetaMuseVideo2TextToVideoRequestSchema,
+  WaveSpeedMetaMuseVideo2VideoEditRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7TextToImageRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7EditRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7FlashEditRequestSchema,
   WaveSpeedMicrosoftMaiImage2p7FlashTextToImageRequestSchema,
+  WaveSpeedMinimaxH3HighspeedImageToVideoRequestSchema,
+  WaveSpeedMinimaxH3HighspeedReferenceToVideoRequestSchema,
+  WaveSpeedMinimaxH3HighspeedTextToVideoRequestSchema,
   WaveSpeedMinimaxH3ImageToVideoRequestSchema,
+  WaveSpeedMinimaxH3LiteImageToVideoRequestSchema,
+  WaveSpeedMinimaxH3LiteReferenceToVideoRequestSchema,
+  WaveSpeedMinimaxH3LiteTextToVideoRequestSchema,
   WaveSpeedMinimaxH3ReferenceToVideoRequestSchema,
   WaveSpeedMinimaxH3TextToVideoRequestSchema,
+  WaveSpeedMurekaAiMurekaV9GenerateBgmRequestSchema,
+  WaveSpeedMurekaAiMurekaV9GenerateSongRequestSchema,
+  WaveSpeedMurekaAiMurekaV9p5GenerateBgmRequestSchema,
+  WaveSpeedMurekaAiMurekaV9p5GenerateSongRequestSchema,
+  WaveSpeedMurekaAiMurekaV9p5PromptToSongRequestSchema,
   WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema,
   WaveSpeedOpenaiGptImage2p5FlareTextToImageRequestSchema,
   WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema,
@@ -70,6 +118,9 @@ import {
   WaveSpeedOpenaiGptImage2p6SunburstTextToImageRequestSchema,
   WaveSpeedOpenaiGptImage2EditRequestSchema,
   WaveSpeedOpenaiGptImage2TextToImageRequestSchema,
+  WaveSpeedPixversePixverseV7ImageToVideoRequestSchema,
+  WaveSpeedPixversePixverseV7ReferenceToVideoRequestSchema,
+  WaveSpeedPixversePixverseV7TextToVideoRequestSchema,
   WaveSpeedPrunaAiPVideo2ProImageToVideoRequestSchema,
   WaveSpeedRunwaymlAleph2RequestSchema,
   WaveSpeedSandAiMagi2ImageToVideoRequestSchema,
@@ -78,6 +129,11 @@ import {
   WaveSpeedSkyworkAiSkyreelsV4ImageToVideoRequestSchema,
   WaveSpeedSkyworkAiSkyreelsV4ReferenceToVideoRequestSchema,
   WaveSpeedSkyworkAiSkyreelsV4TextToVideoRequestSchema,
+  WaveSpeedWavespeedAiMinimaxH3ImageToVideoRequestSchema,
+  WaveSpeedWavespeedAiMinimaxH3ReferenceToVideoRequestSchema,
+  WaveSpeedWavespeedAiMinimaxH3SingularityImageToVideoRequestSchema,
+  WaveSpeedWavespeedAiMinimaxH3SingularityReferenceToVideoRequestSchema,
+  WaveSpeedWavespeedAiMinimaxH3TextToVideoRequestSchema,
   WaveSpeedWavespeedAiMinimaxH3VideoEditRequestSchema,
   WaveSpeedXAiGrokImagineImageV2p0TextToImageRequestSchema,
   WaveSpeedXAiGrokImagineVideoV1p5ImageToVideoRequestSchema,
@@ -98,7 +154,7 @@ interface WaveSpeedEndpoint {
   operation?: Operation;
   input?: AnyObject;
   wrap?: (input: Record<string, unknown>) => Record<string, unknown>;
-  entry?: Partial<Pick<ModelEntry, "operations" | "itemParams" | "inputLimits" | "refs" | "modes" | "rules" | "defaults" | "pinnedDefaults">>;
+  entry?: Partial<Pick<ModelEntry, "operations" | "itemParams" | "inputLimits" | "refs" | "modes" | "rules" | "defaults" | "pinnedDefaults" | "prompt" | "dialect" | "outputLength" | "title">>;
 }
 
 type EndpointExtras = Omit<WaveSpeedEndpoint, "family" | "dotPath" | "schema">;
@@ -266,6 +322,99 @@ const KLING_4_EDIT: EndpointExtras = {
   entry: { ...KEEP_1080P.entry, rules: { refDurationMs: { audio: KLING_4_AUDIO_CLIPS } } },
 };
 
+const HAPPYWAN_CLIP_WINDOW = { minimum: 2_000, maximum: 45_000, maximumTotal: 45_000 };
+const HAPPYWAN_RULES = { refDurationMs: { video: HAPPYWAN_CLIP_WINDOW, audio: HAPPYWAN_CLIP_WINDOW } };
+const HAPPYWAN_FRAMES: EndpointExtras = {
+  entry: { modes: [{ id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame", "last_frame"] }] },
+};
+const HAPPYWAN_REFERENCES: EndpointExtras = {
+  entry: {
+    modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }],
+    rules: HAPPYWAN_RULES,
+  },
+};
+const HAPPYWAN_EDIT: EndpointExtras = { entry: { outputLength: "video", rules: HAPPYWAN_RULES } };
+const HAPPYWAN_EXTEND: EndpointExtras = { entry: { rules: HAPPYWAN_RULES } };
+const HAPPYWAN_MOTION: EndpointExtras = {
+  operation: "motion_control",
+  entry: { outputLength: "video", rules: { refDurationMs: { video: HAPPYWAN_CLIP_WINDOW } } },
+};
+const HAPPYWAN_AVATAR: EndpointExtras = {
+  operation: "lip_sync",
+  entry: { outputLength: "audio", rules: { refDurationMs: { audio: HAPPYWAN_CLIP_WINDOW } } },
+};
+const HAPPYWAN_PRIME_FRAMES: EndpointExtras = { entry: { ...KEEP_1080P.entry, ...HAPPYWAN_FRAMES.entry } };
+const HAPPYWAN_PRIME_REFERENCES: EndpointExtras = { entry: { ...KEEP_1080P.entry, ...HAPPYWAN_REFERENCES.entry } };
+const HAPPYWAN_PRIME_EDIT: EndpointExtras = { entry: { ...KEEP_1080P.entry, ...HAPPYWAN_EDIT.entry } };
+const HAPPYWAN_PRIME_EXTEND: EndpointExtras = { entry: { ...KEEP_1080P.entry, ...HAPPYWAN_EXTEND.entry } };
+const HAPPYWAN_PRIME_MOTION: EndpointExtras = { operation: "motion_control", entry: { ...KEEP_1080P.entry, ...HAPPYWAN_MOTION.entry } };
+const HAPPYWAN_PRIME_AVATAR: EndpointExtras = { operation: "lip_sync", entry: { ...KEEP_1080P.entry, ...HAPPYWAN_AVATAR.entry } };
+
+const MUSE_2_EDIT: EndpointExtras = {
+  entry: {
+    outputLength: "video",
+    rules: { refDurationMs: { video: { minimum: 4_000, maximum: 30_000, maximumTotal: 30_000 } } },
+  },
+};
+
+const PIXVERSE_V7_CLIPS = { minimum: 3_000, maximum: 30_000, maximumTotal: 30_000 };
+
+function pixverseV7R2vRequest(input: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(input.images)) return input;
+  return {
+    ...input,
+    images: input.images.map((item, index) => (
+      item !== null && typeof item === "object" && !("ref_name" in item)
+        ? { ...(item as Record<string, unknown>), ref_name: `image${index + 1}` }
+        : item
+    )),
+  };
+}
+
+const PIXVERSE_V7_REFERENCES: EndpointExtras = {
+  wrap: pixverseV7R2vRequest,
+  entry: {
+    ...KEEP_1080P.entry,
+    modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] }],
+    rules: { refDurationMs: { video: PIXVERSE_V7_CLIPS, audio: PIXVERSE_V7_CLIPS } },
+  },
+};
+
+const Flux31VideoReferenceInputSchema = WaveSpeedBlackForestLabsFlux3p1VideoReferenceToVideoRequestSchema.superRefine((value, ctx) => {
+  const record = value as Record<string, unknown>;
+  const count = (field: string) => Array.isArray(record[field]) ? record[field].length : 0;
+  if (count("images") + count("videos") + count("audios") > 8) {
+    ctx.addIssue({ code: "custom", path: ["images"], message: "Reference images, videos and audio together can't exceed 8 files" });
+  }
+}) as unknown as AnyObject;
+
+const FLUX_31_VIDEO_REFERENCES: EndpointExtras = {
+  input: Flux31VideoReferenceInputSchema,
+  entry: {
+    ...KEEP_1080P.entry,
+    modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }],
+    inputLimits: [{
+      kind: "max",
+      roles: [{ role: "image" }, { role: "video" }, { role: "audio" }],
+      max: 8,
+      message: "Reference images, videos and audio together can't exceed 8 files",
+    }],
+  },
+};
+
+const MINIMAX_H3_TIER_REFERENCES: EndpointExtras = {
+  entry: { modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] }] },
+};
+
+const MINIMAX_H3_OPEN_REFERENCES: EndpointExtras = {
+  entry: { modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }] },
+};
+
+const SEEDANCE_FLASH_MOTION: EndpointExtras = {
+  operation: "motion_control",
+  entry: { outputLength: "video", rules: { refDurationMs: { video: { minimum: 4_000, maximum: 30_000, maximumTotal: 30_000 } } } },
+};
+
 const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "openai/gpt-image-2.6-sunburst/text-to-image": endpoint("GPT Image 2.6 Sunburst", "openai.gptImage2p6Sunburst.textToImage", WaveSpeedOpenaiGptImage2p6SunburstTextToImageRequestSchema, GPT_IMAGE_26),
   "openai/gpt-image-2.6-sunburst/edit": endpoint("GPT Image 2.6 Sunburst", "openai.gptImage2p6Sunburst.edit", WaveSpeedOpenaiGptImage2p6SunburstEditRequestSchema, GPT_IMAGE_26_EDIT),
@@ -282,13 +431,24 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "kwaivgi/kling-image-v4.0/long-image": endpoint("Kling 4.0 Long Image", "kwaivgi.klingImageV4p0.longImage", WaveSpeedKwaivgiKlingImageV4p0LongImageRequestSchema, KLING_IMAGE_LONG),
   "google/nano-banana-3/text-to-image": endpoint("Nano Banana 3", "google.nanoBanana3.textToImage", WaveSpeedGoogleNanoBanana3TextToImageRequestSchema),
   "google/nano-banana-3/edit": endpoint("Nano Banana 3", "google.nanoBanana3.edit", WaveSpeedGoogleNanoBanana3EditRequestSchema, { input: withoutMaskImage(WaveSpeedGoogleNanoBanana3EditRequestSchema) }),
+  "google/nano-banana-3/upscale": endpoint("Nano Banana 3 Upscale", "google.nanoBanana3.upscale", WaveSpeedGoogleNanoBanana3UpscaleRequestSchema, { operation: "edit_image", entry: { title: "Nano Banana 3 Upscale (WaveSpeed)" } }),
   "google/nano-banana-2.1/text-to-image": endpoint("Nano Banana 2.1", "google.nanoBanana2p1.textToImage", WaveSpeedGoogleNanoBanana2p1TextToImageRequestSchema),
   "google/nano-banana-2.1/edit": endpoint("Nano Banana 2.1", "google.nanoBanana2p1.edit", WaveSpeedGoogleNanoBanana2p1EditRequestSchema),
   "x-ai/grok-imagine-image-v2.0/text-to-image": endpoint("Grok Imagine Image 2.0", "xAi.grokImagineImageV2p0.textToImage", WaveSpeedXAiGrokImagineImageV2p0TextToImageRequestSchema),
   "bytedance/seedream-v5.5": endpoint("Seedream 5.5", "bytedance.seedreamV5p5", WaveSpeedBytedanceSeedreamV5p5RequestSchema, { operation: "text_to_image" }),
   "bytedance/seedream-v5.5/edit": endpoint("Seedream 5.5", "bytedance.seedreamV5p5.edit", WaveSpeedBytedanceSeedreamV5p5EditRequestSchema),
+  "black-forest-labs/flux-3.1-image/text-to-image": endpoint("FLUX 3.1 Image", "blackForestLabs.flux3p1Image.textToImage", WaveSpeedBlackForestLabsFlux3p1ImageTextToImageRequestSchema),
+  "black-forest-labs/flux-3.1-image/edit": endpoint("FLUX 3.1 Image", "blackForestLabs.flux3p1Image.edit", WaveSpeedBlackForestLabsFlux3p1ImageEditRequestSchema, { input: withoutMaskImage(WaveSpeedBlackForestLabsFlux3p1ImageEditRequestSchema) }),
+  "meta/muse-video-2/text-to-video": endpoint("Muse Video 2", "meta.museVideo2.textToVideo", WaveSpeedMetaMuseVideo2TextToVideoRequestSchema),
+  "meta/muse-video-2/reference-to-video": endpoint("Muse Video 2", "meta.museVideo2.referenceToVideo", WaveSpeedMetaMuseVideo2ReferenceToVideoRequestSchema),
+  "meta/muse-video-2/video-edit": endpoint("Muse Video 2", "meta.museVideo2.videoEdit", WaveSpeedMetaMuseVideo2VideoEditRequestSchema, MUSE_2_EDIT),
+  "pixverse/pixverse-v7/text-to-video": endpoint("PixVerse V7", "pixverse.pixverseV7.textToVideo", WaveSpeedPixversePixverseV7TextToVideoRequestSchema, KEEP_1080P),
+  "pixverse/pixverse-v7/image-to-video": endpoint("PixVerse V7", "pixverse.pixverseV7.imageToVideo", WaveSpeedPixversePixverseV7ImageToVideoRequestSchema, KEEP_1080P),
+  "pixverse/pixverse-v7/reference-to-video": endpoint("PixVerse V7", "pixverse.pixverseV7.referenceToVideo", WaveSpeedPixversePixverseV7ReferenceToVideoRequestSchema, PIXVERSE_V7_REFERENCES),
   "bytedance/seedance-2.5/text-to-video": endpoint("Seedance 2.5", "bytedance.seedance2p5.textToVideo", WaveSpeedBytedanceSeedance2p5TextToVideoRequestSchema),
   "bytedance/seedance-2.5-flash/image-to-video": endpoint("Seedance 2.5 Flash", "bytedance.seedance2p5Flash.imageToVideo", WaveSpeedBytedanceSeedance2p5FlashImageToVideoRequestSchema, { input: flashVideoInput(WaveSpeedBytedanceSeedance2p5FlashImageToVideoRequestSchema) }),
+  "bytedance/seedance-2.5-flash/image-to-video-turbo": endpoint("Seedance 2.5 Flash Turbo", "bytedance.seedance2p5Flash.imageToVideoTurbo", WaveSpeedBytedanceSeedance2p5FlashImageToVideoTurboRequestSchema, { operation: "image_to_video" }),
+  "bytedance/seedance-2.5-flash/motion-control": endpoint("Seedance 2.5 Flash", "bytedance.seedance2p5Flash.motionControl", WaveSpeedBytedanceSeedance2p5FlashMotionControlRequestSchema, SEEDANCE_FLASH_MOTION),
   "bytedance/seedance-2.5-flash/reference-to-video": endpoint("Seedance 2.5 Flash", "bytedance.seedance2p5Flash.referenceToVideo", WaveSpeedBytedanceSeedance2p5FlashReferenceToVideoRequestSchema, SEEDANCE_FLASH_REFERENCES),
   "bytedance/seedance-2.5/image-to-video": endpoint("Seedance 2.5", "bytedance.seedance2p5.imageToVideo", WaveSpeedBytedanceSeedance2p5ImageToVideoRequestSchema),
   "bytedance/seedance-2.5/reference-to-video": endpoint("Seedance 2.5", "bytedance.seedance2p5.referenceToVideo", WaveSpeedBytedanceSeedance2p5ReferenceToVideoRequestSchema),
@@ -304,15 +464,42 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "microsoft/mai-image-2.7-flash/edit": endpoint("MAI Image 2.7 Flash", "microsoft.maiImage2p7Flash.edit", WaveSpeedMicrosoftMaiImage2p7FlashEditRequestSchema),
   "minimax/h3/image-to-video": endpoint("MiniMax H3", "minimax.h3.imageToVideo", WaveSpeedMinimaxH3ImageToVideoRequestSchema),
   "minimax/h3/reference-to-video": endpoint("MiniMax H3", "minimax.h3.referenceToVideo", WaveSpeedMinimaxH3ReferenceToVideoRequestSchema),
+  "minimax/h3-highspeed/text-to-video": endpoint("MiniMax H3 Highspeed", "minimax.h3Highspeed.textToVideo", WaveSpeedMinimaxH3HighspeedTextToVideoRequestSchema),
+  "minimax/h3-highspeed/image-to-video": endpoint("MiniMax H3 Highspeed", "minimax.h3Highspeed.imageToVideo", WaveSpeedMinimaxH3HighspeedImageToVideoRequestSchema),
+  "minimax/h3-highspeed/reference-to-video": endpoint("MiniMax H3 Highspeed", "minimax.h3Highspeed.referenceToVideo", WaveSpeedMinimaxH3HighspeedReferenceToVideoRequestSchema, MINIMAX_H3_TIER_REFERENCES),
+  "minimax/h3-lite/text-to-video": endpoint("MiniMax H3 Lite", "minimax.h3Lite.textToVideo", WaveSpeedMinimaxH3LiteTextToVideoRequestSchema),
+  "minimax/h3-lite/image-to-video": endpoint("MiniMax H3 Lite", "minimax.h3Lite.imageToVideo", WaveSpeedMinimaxH3LiteImageToVideoRequestSchema),
+  "minimax/h3-lite/reference-to-video": endpoint("MiniMax H3 Lite", "minimax.h3Lite.referenceToVideo", WaveSpeedMinimaxH3LiteReferenceToVideoRequestSchema, MINIMAX_H3_TIER_REFERENCES),
+  "wavespeed-ai/minimax-h3/text-to-video": endpoint("MiniMax H3 Open", "wavespeedAi.minimaxH3.textToVideo", WaveSpeedWavespeedAiMinimaxH3TextToVideoRequestSchema),
+  "wavespeed-ai/minimax-h3/image-to-video": endpoint("MiniMax H3 Open", "wavespeedAi.minimaxH3.imageToVideo", WaveSpeedWavespeedAiMinimaxH3ImageToVideoRequestSchema),
+  "wavespeed-ai/minimax-h3/reference-to-video": endpoint("MiniMax H3 Open", "wavespeedAi.minimaxH3.referenceToVideo", WaveSpeedWavespeedAiMinimaxH3ReferenceToVideoRequestSchema, MINIMAX_H3_OPEN_REFERENCES),
   "wavespeed-ai/minimax-h3/video-edit": endpoint("MiniMax H3", "wavespeedAi.minimaxH3.videoEdit", WaveSpeedWavespeedAiMinimaxH3VideoEditRequestSchema),
+  "wavespeed-ai/minimax-h3-singularity/image-to-video": endpoint("MiniMax H3 Singularity", "wavespeedAi.minimaxH3Singularity.imageToVideo", WaveSpeedWavespeedAiMinimaxH3SingularityImageToVideoRequestSchema),
+  "wavespeed-ai/minimax-h3-singularity/reference-to-video": endpoint("MiniMax H3 Singularity", "wavespeedAi.minimaxH3Singularity.referenceToVideo", WaveSpeedWavespeedAiMinimaxH3SingularityReferenceToVideoRequestSchema, MINIMAX_H3_OPEN_REFERENCES),
+  "alibaba/happywan/text-to-video": endpoint("HappyWan", "alibaba.happywan.textToVideo", WaveSpeedAlibabaHappywanTextToVideoRequestSchema),
+  "alibaba/happywan/image-to-video": endpoint("HappyWan", "alibaba.happywan.imageToVideo", WaveSpeedAlibabaHappywanImageToVideoRequestSchema, HAPPYWAN_FRAMES),
+  "alibaba/happywan/reference-to-video": endpoint("HappyWan", "alibaba.happywan.referenceToVideo", WaveSpeedAlibabaHappywanReferenceToVideoRequestSchema, HAPPYWAN_REFERENCES),
+  "alibaba/happywan/video-edit": endpoint("HappyWan", "alibaba.happywan.videoEdit", WaveSpeedAlibabaHappywanVideoEditRequestSchema, HAPPYWAN_EDIT),
+  "alibaba/happywan/video-extend": endpoint("HappyWan", "alibaba.happywan.videoExtend", WaveSpeedAlibabaHappywanVideoExtendRequestSchema, HAPPYWAN_EXTEND),
+  "alibaba/happywan/motion-control": endpoint("HappyWan", "alibaba.happywan.motionControl", WaveSpeedAlibabaHappywanMotionControlRequestSchema, HAPPYWAN_MOTION),
+  "alibaba/happywan/talking-avatar": endpoint("HappyWan", "alibaba.happywan.talkingAvatar", WaveSpeedAlibabaHappywanTalkingAvatarRequestSchema, HAPPYWAN_AVATAR),
+  "alibaba/happywan-prime/text-to-video": endpoint("HappyWan Prime", "alibaba.happywanPrime.textToVideo", WaveSpeedAlibabaHappywanPrimeTextToVideoRequestSchema, KEEP_1080P),
+  "alibaba/happywan-prime/image-to-video": endpoint("HappyWan Prime", "alibaba.happywanPrime.imageToVideo", WaveSpeedAlibabaHappywanPrimeImageToVideoRequestSchema, HAPPYWAN_PRIME_FRAMES),
+  "alibaba/happywan-prime/reference-to-video": endpoint("HappyWan Prime", "alibaba.happywanPrime.referenceToVideo", WaveSpeedAlibabaHappywanPrimeReferenceToVideoRequestSchema, HAPPYWAN_PRIME_REFERENCES),
+  "alibaba/happywan-prime/video-edit": endpoint("HappyWan Prime", "alibaba.happywanPrime.videoEdit", WaveSpeedAlibabaHappywanPrimeVideoEditRequestSchema, HAPPYWAN_PRIME_EDIT),
+  "alibaba/happywan-prime/video-extend": endpoint("HappyWan Prime", "alibaba.happywanPrime.videoExtend", WaveSpeedAlibabaHappywanPrimeVideoExtendRequestSchema, HAPPYWAN_PRIME_EXTEND),
+  "alibaba/happywan-prime/motion-control": endpoint("HappyWan Prime", "alibaba.happywanPrime.motionControl", WaveSpeedAlibabaHappywanPrimeMotionControlRequestSchema, HAPPYWAN_PRIME_MOTION),
+  "alibaba/happywan-prime/talking-avatar": endpoint("HappyWan Prime", "alibaba.happywanPrime.talkingAvatar", WaveSpeedAlibabaHappywanPrimeTalkingAvatarRequestSchema, HAPPYWAN_PRIME_AVATAR),
   "alibaba/wan-3.0/text-to-video": endpoint("Wan 3.0", "alibaba.wan3p0.textToVideo", WaveSpeedAlibabaWan3p0TextToVideoRequestSchema),
   "alibaba/wan-3.0/image-to-video": endpoint("Wan 3.0", "alibaba.wan3p0.imageToVideo", WaveSpeedAlibabaWan3p0ImageToVideoRequestSchema),
   "alibaba/wan-3.0/reference-to-video": endpoint("Wan 3.0", "alibaba.wan3p0.referenceToVideo", WaveSpeedAlibabaWan3p0ReferenceToVideoRequestSchema),
   "alibaba/wan-3.0/video-edit": endpoint("Wan 3.0", "alibaba.wan3p0.videoEdit", WaveSpeedAlibabaWan3p0VideoEditRequestSchema),
+  "alibaba/wan-3.0/video-extend": endpoint("Wan 3.0", "alibaba.wan3p0.videoExtend", WaveSpeedAlibabaWan3p0VideoExtendRequestSchema),
   "alibaba/wan-3.0-prime/text-to-video": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.textToVideo", WaveSpeedAlibabaWan3p0PrimeTextToVideoRequestSchema),
   "alibaba/wan-3.0-prime/image-to-video": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.imageToVideo", WaveSpeedAlibabaWan3p0PrimeImageToVideoRequestSchema),
   "alibaba/wan-3.0-prime/reference-to-video": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.referenceToVideo", WaveSpeedAlibabaWan3p0PrimeReferenceToVideoRequestSchema, WAN_PRIME_REFERENCES),
   "alibaba/wan-3.0-prime/video-edit": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.videoEdit", WaveSpeedAlibabaWan3p0PrimeVideoEditRequestSchema),
+  "alibaba/wan-3.0-prime/video-extend": endpoint("Wan 3.0 Prime", "alibaba.wan3p0Prime.videoExtend", WaveSpeedAlibabaWan3p0PrimeVideoExtendRequestSchema),
   "alibaba/wan-2.7/video-edit": endpoint("Wan 2.7", "alibaba.wan2p7.videoEdit", WaveSpeedAlibabaWan2p7VideoEditRequestSchema),
   "alibaba/happyhorse-1.1/image-to-video": endpoint("HappyHorse 1.1", "alibaba.happyhorse1p1.imageToVideo", WaveSpeedAlibabaHappyhorse1p1ImageToVideoRequestSchema),
   "alibaba/happyhorse-1.1/reference-to-video": endpoint("HappyHorse 1.1", "alibaba.happyhorse1p1.referenceToVideo", WaveSpeedAlibabaHappyhorse1p1ReferenceToVideoRequestSchema),
@@ -326,6 +513,10 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "google/gemini-omni-1.2-flash/video-edit": endpoint("Gemini Omni 1.2 Flash", "google.geminiOmni1p2Flash.videoEdit", WaveSpeedGoogleGeminiOmni1p2FlashVideoEditRequestSchema),
   "black-forest-labs/flux-3/text-to-video": endpoint("FLUX 3", "blackForestLabs.flux3.textToVideo", WaveSpeedBlackForestLabsFlux3TextToVideoRequestSchema),
   "black-forest-labs/flux-3/image-to-video": endpoint("FLUX 3", "blackForestLabs.flux3.imageToVideo", WaveSpeedBlackForestLabsFlux3ImageToVideoRequestSchema),
+  "black-forest-labs/flux-3.1-video/text-to-video": endpoint("FLUX 3.1 Video", "blackForestLabs.flux3p1Video.textToVideo", WaveSpeedBlackForestLabsFlux3p1VideoTextToVideoRequestSchema, KEEP_1080P),
+  "black-forest-labs/flux-3.1-video/image-to-video": endpoint("FLUX 3.1 Video", "blackForestLabs.flux3p1Video.imageToVideo", WaveSpeedBlackForestLabsFlux3p1VideoImageToVideoRequestSchema, KEEP_1080P),
+  "black-forest-labs/flux-3.1-video/reference-to-video": endpoint("FLUX 3.1 Video", "blackForestLabs.flux3p1Video.referenceToVideo", WaveSpeedBlackForestLabsFlux3p1VideoReferenceToVideoRequestSchema, FLUX_31_VIDEO_REFERENCES),
+  "black-forest-labs/flux-3.1-video/video-edit": endpoint("FLUX 3.1 Video", "blackForestLabs.flux3p1Video.videoEdit", WaveSpeedBlackForestLabsFlux3p1VideoVideoEditRequestSchema, KEEP_1080P),
   "heygen/video-1.0/text-to-video": endpoint("HeyGen Video", "heygen.video1p0.textToVideo", WaveSpeedHeygenVideo1p0TextToVideoRequestSchema),
   "heygen/video-1.0/image-to-video": endpoint("HeyGen Video", "heygen.video1p0.imageToVideo", WaveSpeedHeygenVideo1p0ImageToVideoRequestSchema),
   "heygen/video-1.0/reference-to-video": endpoint("HeyGen Video", "heygen.video1p0.referenceToVideo", WaveSpeedHeygenVideo1p0ReferenceToVideoRequestSchema),
@@ -349,6 +540,20 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "sand-ai/magi-2/reference-to-video": endpoint("MAGI-2", "sandAi.magi2.referenceToVideo", WaveSpeedSandAiMagi2ReferenceToVideoRequestSchema),
   "kwaivgi/kling-video-o3-pro/video-edit": endpoint("Kling o3 Pro", "kwaivgi.klingVideoO3Pro.videoEdit", WaveSpeedKwaivgiKlingVideoO3ProVideoEditRequestSchema),
   "runwayml/aleph-2": endpoint("Runway Aleph 2", "runwayml.aleph2", WaveSpeedRunwaymlAleph2RequestSchema, ALEPH),
+  "elevenlabs/eleven-v4": endpoint("Eleven v4", "elevenlabs.elevenV4", WaveSpeedElevenlabsElevenV4RequestSchema, { operation: "speech", entry: { defaults: { voice_id: "Alicia" } } }),
+  "elevenlabs/eleven-v4-turbo": endpoint("Eleven v4 Turbo", "elevenlabs.elevenV4Turbo", WaveSpeedElevenlabsElevenV4TurboRequestSchema, { operation: "speech", entry: { defaults: { voice_id: "Alicia" } } }),
+  "google/gemini-3.8-flash/text-to-speech": endpoint("Gemini 3.8 Flash TTS", "google.gemini3p8Flash.textToSpeech", WaveSpeedGoogleGemini3p8FlashTextToSpeechRequestSchema, { operation: "speech", entry: { defaults: { voice: "Kore" } } }),
+  "heygen/voice": endpoint("HeyGen Voice", "heygen.voice", WaveSpeedHeygenVoiceRequestSchema, { operation: "speech", entry: { defaults: { voice: "Jonah" } } }),
+  "heygen/voice/turbo": endpoint("HeyGen Voice Turbo", "heygen.voice.turbo", WaveSpeedHeygenVoiceTurboRequestSchema, { operation: "speech", entry: { defaults: { voice: "Jonah" } } }),
+  "elevenlabs/music": endpoint("Eleven Music", "elevenlabs.music", WaveSpeedElevenlabsMusicRequestSchema, { operation: "music", entry: { defaults: { force_instrumental: true } } }),
+  "elevenlabs/music-v2": endpoint("Eleven Music v2", "elevenlabs.musicV2", WaveSpeedElevenlabsMusicV2RequestSchema, { operation: "music", entry: { defaults: { music_length_ms: 30_000, force_instrumental: true } } }),
+  "google/lyria-3-pro/music": endpoint("Lyria 3 Pro", "google.lyria3Pro.music", WaveSpeedGoogleLyria3ProMusicRequestSchema, { operation: "music" }),
+  "google/lyria-3.5/music": endpoint("Google Lyria 3.5", "google.lyria3p5.music", WaveSpeedGoogleLyria3p5MusicRequestSchema, { operation: "music" }),
+  "mureka-ai/mureka-v9/generate-bgm": endpoint("Mureka V9 Instrumental", "murekaAi.murekaV9.generateBgm", WaveSpeedMurekaAiMurekaV9GenerateBgmRequestSchema, { operation: "music" }),
+  "mureka-ai/mureka-v9/generate-song": endpoint("Mureka V9 Song", "murekaAi.murekaV9.generateSong", WaveSpeedMurekaAiMurekaV9GenerateSongRequestSchema, { operation: "music", entry: { prompt: "lyrics" } }),
+  "mureka-ai/mureka-v9.5/generate-bgm": endpoint("Mureka V9.5 Instrumental", "murekaAi.murekaV9p5.generateBgm", WaveSpeedMurekaAiMurekaV9p5GenerateBgmRequestSchema, { operation: "music" }),
+  "mureka-ai/mureka-v9.5/generate-song": endpoint("Mureka V9.5 Song", "murekaAi.murekaV9p5.generateSong", WaveSpeedMurekaAiMurekaV9p5GenerateSongRequestSchema, { operation: "music", entry: { prompt: "lyrics" } }),
+  "mureka-ai/mureka-v9.5/prompt-to-song": endpoint("Mureka V9.5 Prompt to Song", "murekaAi.murekaV9p5.promptToSong", WaveSpeedMurekaAiMurekaV9p5PromptToSongRequestSchema, { operation: "music" }),
 };
 
 const OPERATION_BY_TASK: Readonly<Record<string, Operation>> = {
@@ -371,8 +576,8 @@ const TITLE_SUFFIX: Readonly<Record<Operation, string>> = {
   edit_video: " Edit",
   extend_video: " Extend",
   upscale_video: "",
-  lip_sync: "",
-  motion_control: "",
+  lip_sync: " Talking Avatar",
+  motion_control: " Motion Control",
   speech: "",
   dialogue: "",
   music: "",
@@ -419,20 +624,33 @@ function field(shape: ZodRawShape, name: string): string | null {
   return name in shape ? name : null;
 }
 
-function refsFor(shape: ZodRawShape): Partial<Record<RefRole, string | null>> {
+function refsFor(shape: ZodRawShape, media: Media): Partial<Record<RefRole, string | null>> {
+  if (media !== "video") {
+    return {
+      first_frame: null,
+      last_frame: null,
+      image: field(shape, "reference_images") ?? field(shape, "images") ?? field(shape, "image"),
+      video: null,
+      audio: field(shape, "reference_audios") ?? field(shape, "audios") ?? field(shape, "reference_audio") ?? field(shape, "audio"),
+      loop: null,
+      keyframe: null,
+    };
+  }
   return {
     first_frame: field(shape, "image") ?? field(shape, "first_frame"),
     last_frame: field(shape, "last_image") ?? field(shape, "last_frame"),
     image: field(shape, "reference_images") ?? field(shape, "images"),
     video: field(shape, "video") ?? field(shape, "reference_videos") ?? field(shape, "ref_videos") ?? field(shape, "videos"),
-    audio: field(shape, "reference_audios") ?? field(shape, "audios"),
+    audio: field(shape, "reference_audios") ?? field(shape, "audios") ?? field(shape, "audio"),
     loop: null,
     keyframe: field(shape, "keyframes"),
   };
 }
 
 function mediaOf(operation: Operation): Media {
-  return (OPERATIONS_BY_MEDIA.image as readonly Operation[]).includes(operation) ? "image" : "video";
+  if ((OPERATIONS_BY_MEDIA.image as readonly Operation[]).includes(operation)) return "image";
+  if ((OPERATIONS_BY_MEDIA.audio as readonly Operation[]).includes(operation)) return "audio";
+  return "video";
 }
 
 function guideFor(apiId: string): PromptGuide | undefined {
@@ -448,8 +666,13 @@ function guideFor(apiId: string): PromptGuide | undefined {
 }
 
 function dialectFor(apiId: string, media: Media, refs: Partial<Record<RefRole, string | null>>): PromptDialect {
+  if (media === "audio") return "plain";
   if (apiId === "kwaivgi/kling-image-v4.0/edit" || apiId === "kwaivgi/kling-image-v4.0/long-image") return "kling_omni";
   if (media === "image") return "natural";
+  if (apiId.startsWith("meta/muse-video-2/")) return "seedance";
+  if (apiId === "pixverse/pixverse-v7/reference-to-video") return "pixverse";
+  if (apiId === "wavespeed-ai/minimax-h3/reference-to-video" || apiId === "wavespeed-ai/minimax-h3-singularity/reference-to-video") return "minimax_picture";
+  if (apiId.startsWith("alibaba/happywan") && (refs.image || refs.video || refs.audio)) return "happywan";
   if (apiId === "bytedance/seedance-2.5-flash/reference-to-video") return "seedance_spaced";
   if (apiId.startsWith("bytedance/")) return "seedance";
   if (apiId.startsWith("kwaivgi/kling-video-o3")) return "kling_omni";
@@ -464,7 +687,7 @@ function dialectFor(apiId: string, media: Media, refs: Partial<Record<RefRole, s
 function wavespeedModel(apiId: string, found: WaveSpeedEndpoint): ModelEntry {
   const operation = operationFor(apiId, found);
   const media = mediaOf(operation);
-  const refs = refsFor((found.input ?? found.schema).shape);
+  const refs = refsFor((found.input ?? found.schema).shape, media);
   const guide = guideFor(apiId);
   return {
     id: `wavespeed:${apiId}`,

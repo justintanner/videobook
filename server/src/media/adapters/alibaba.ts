@@ -1,8 +1,12 @@
-import type { AlibabaMultimodalGenerationRequest, AlibabaVideoSynthesisRequest } from "@apicity/alibaba/zod";
+import type {
+  AlibabaMultimodalGenerationRequest,
+  AlibabaSpeechSynthesizerRequest,
+  AlibabaVideoSynthesisRequest,
+} from "@apicity/alibaba/zod";
 import { createAlibaba } from "../../usage-providers.js";
 import { requireApiKey } from "../../api-key.js";
 import { uploadAssetToAlibaba } from "../../jobs/_alibaba-upload.js";
-import { isAlibabaVideoModel } from "../alibaba.js";
+import { isAlibabaTtsModel, isAlibabaVideoModel } from "../alibaba.js";
 import { providerEndpoints } from "../endpoints.js";
 import { nonEmpty, writePendingTask } from "./pending.js";
 import { MEDIA_TASK_TYPES, type ProviderAdapter, type SubmitContext, type SubmitResult } from "./types.js";
@@ -50,13 +54,36 @@ async function submitVideo(request: Record<string, unknown>, context: SubmitCont
   return { kind: "pending", taskId };
 }
 
+async function submitTts(request: Record<string, unknown>, context: SubmitContext): Promise<SubmitResult> {
+  const hints = { alibabaDeploymentScope: "International" as const, ...context.costHints };
+  await writeCostHints({ ...context, costHints: hints });
+  const baseURL = providerEndpoints().alibabaBaseURL ?? ALIBABA_INTERNATIONAL_BASE_URL;
+  const provider = alibabaProvider(120_000, baseURL);
+  const response = await provider.post.api.v1.services.audio.tts.speechSynthesizer(
+    request as unknown as AlibabaSpeechSynthesizerRequest,
+    context.ctx.signal,
+  );
+  const audio = response.output?.audio;
+  const taskId = response.request_id ?? `${context.model.apiId}-${Date.now()}`;
+  const url = nonEmpty(audio?.url);
+  if (url) return { kind: "done", taskId, outputs: [{ url }] };
+  const data = nonEmpty(audio?.data);
+  if (data) {
+    const input = request.input as { format?: string } | undefined;
+    const format = input?.format === "wav" || input?.format === "opus" ? input.format : "mp3";
+    return { kind: "done", taskId, outputs: [{ bytes: Buffer.from(data, "base64"), extension: format }] };
+  }
+  throw new Error("Alibaba speech synthesis response contained no audio");
+}
+
 export function alibabaAdapterFor(apiId: string): ProviderAdapter {
   const video = isAlibabaVideoModel(apiId);
+  const tts = isAlibabaTtsModel(apiId);
   return {
     provider: "alibaba",
     envKey: "DASHSCOPE_API_KEY",
     upload: (engine, assetId, filename, signal, limits) => uploadAssetToAlibaba(engine, assetId, filename, apiId, signal, limits),
     uploadUrl: async (url) => url,
-    submit: video ? submitVideo : submitImage,
+    submit: video ? submitVideo : tts ? submitTts : submitImage,
   };
 }

@@ -315,20 +315,20 @@ describe("apicity 0.32.0", () => {
     expect(sol({ inputTokens: 300_000, outputTokens: 1000 }).usd).toBeCloseTo(300_000 * 10 / 1e6 + 1000 * 45 / 1e6, 12);
   });
 
-  it("reads the 2026-12-13 video boards, ranks Kling 4.0, MAGI-2 and Nunchux Wan 3.0 Prime and leaves no Nunchux gap", () => {
-    for (const type of ["t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn).toBe("2026-12-13");
+  it("reads the 2026-12-17 video boards, ranks Kling 4.0, MAGI-2 and Nunchux Wan 3.0 Prime and leaves no Nunchux gap", () => {
+    for (const type of ["t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn).toBe("2026-12-17");
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
-    expect(boards("wavespeed:sand-ai/magi-2/text-to-video")).toEqual([["t2v", 10]]);
-    expect(boards("wavespeed:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 3]]);
-    expect(boards("wavespeed:sand-ai/magi-2/reference-to-video")).toEqual([["r2v", 4]]);
+    expect(boards("wavespeed:sand-ai/magi-2/text-to-video")).toEqual([]);
+    expect(boards("wavespeed:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 5]]);
+    expect(boards("wavespeed:sand-ai/magi-2/reference-to-video")).toEqual([["r2v", 8]]);
     for (const id of ["fal:kling/v4/image-to-video", "fal:kling/v4/flash/image-to-video", "wavespeed:kwaivgi/kling-v4.0/image-to-video", "wavespeed:kwaivgi/kling-v4.0-flash/image-to-video", "nunchux:klingai/image-to-video/kling-4.0"]) {
-      expect(boards(id), id).toEqual([["i2v", 7]]);
+      expect(boards(id), id).toEqual([["i2v", 10]]);
     }
     for (const id of ["fal:kling/v4/reference-to-video", "fal:kling/v4/flash/reference-to-video", "wavespeed:kwaivgi/kling-v4.0/reference-to-video", "nunchux:klingai/omni-video/kling-4.0-flash"]) {
-      expect(boards(id), id).toEqual([["r2v", 8]]);
+      expect(boards(id), id).toEqual([["r2v", 10]]);
     }
-    expect(boards("wavespeed:alibaba/wan-3.0-prime/text-to-video")).toEqual([["t2v", 3]]);
-    expect(boards("nunchux:wan3.0-video-prime")).toEqual([["t2v", 3], ["r2v", 1]]);
+    expect(boards("wavespeed:alibaba/wan-3.0-prime/text-to-video")).toEqual([["t2v", 6]]);
+    expect(boards("nunchux:wan3.0-video-prime")).toEqual([["t2v", 6], ["r2v", 4]]);
     expect(Object.keys(FRONTIER_CATALOG_GAPS).filter((key) => key.startsWith("nunchux:"))).toEqual([]);
   });
 });

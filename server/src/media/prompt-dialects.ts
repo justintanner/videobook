@@ -9,6 +9,7 @@ import {
   rewriteKling4ReferenceMentions,
   rewriteKlingOmniReferenceMentions,
   rewriteMiniMaxPictureMentions,
+  rewritePixVerseReferenceMentions,
   rewriteSeedanceAssetMentions,
   rewriteViduReferenceMentions,
   stripRefMentions,
@@ -115,7 +116,13 @@ function rewrite(dialect: PromptDialect, prompt: string, refs: MediaRefs): strin
         audioRefs: refsFor(refs, "audio"),
       });
     case "minimax_picture":
-      return rewriteMiniMaxPictureMentions(prompt, refsFor(refs, "image"));
+      return rewriteMiniMaxPictureMentions(prompt, refsFor(refs, "image"), refsFor(refs, "video"), refsFor(refs, "audio"));
+    case "pixverse":
+      return rewritePixVerseReferenceMentions(prompt, {
+        imageRefs: refsFor(refs, "image"),
+        videoRefs: refsFor(refs, "video"),
+        audioRefs: refsFor(refs, "audio"),
+      });
   }
 }
 

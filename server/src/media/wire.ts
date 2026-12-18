@@ -81,14 +81,40 @@ function kieCreateTaskInput(apiId: string, input: AnyObject): AnyObject {
   return KIE_MINIMAX_H3_IMAGE.has(apiId) ? omitShape(input, MINIMAX_H3_IMAGE_CUSTOM_SIZE) : input;
 }
 
+const KIE_PIXVERSE_V7_R2V = "pixverse-v7/reference-to-video";
+const FAL_PIXVERSE_V7_R2V = "pixverse/v7/reference-to-video";
+
+const PIXVERSE_REF_LISTS: ReadonlyArray<readonly [string, string]> = [
+  ["image_references", "image"],
+  ["video_references", "video"],
+  ["audio_references", "audio"],
+];
+
+function withPixVerseRefNames(input: Record<string, unknown>): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...input };
+  for (const [field, prefix] of PIXVERSE_REF_LISTS) {
+    const items = next[field];
+    if (!Array.isArray(items)) continue;
+    next[field] = items.map((item, index) => (
+      item !== null && typeof item === "object" && !("ref_name" in item)
+        ? { ...(item as Record<string, unknown>), ref_name: `${prefix}${index + 1}` }
+        : item
+    ));
+  }
+  return next;
+}
+
 function kieCreateTaskWire(apiId: string): WireSpec | null {
   kieSchemas ??= kieCreateTaskSchemas();
   const request = kieSchemas.get(apiId);
   if (!request) return null;
+  const wrap = apiId === KIE_PIXVERSE_V7_R2V
+    ? (value: Record<string, unknown>) => ({ model: apiId, input: withPixVerseRefNames(value) })
+    : (value: Record<string, unknown>) => ({ model: apiId, input: value });
   return {
     input: kieCreateTaskInput(apiId, request.shape.input as unknown as AnyObject),
     fixed: {},
-    wrap: (value) => ({ model: apiId, input: value }),
+    wrap,
     request,
   };
 }
@@ -289,10 +315,24 @@ function pricedSeedanceTasks(request: AnyObject): AnyObject {
   return request.extend({ task: request.shape.task instanceof z.ZodDefault ? priced.default("reference") : priced.optional() });
 }
 
+const FLUX_31_REFERENCE = new Set([
+  "blackforestlabs/flux-3.1/reference-to-video",
+  "blackforestlabs/flux-3.1/fast/reference-to-video",
+]);
+
+function flux31ReferenceInput(request: AnyObject): AnyObject {
+  return request.superRefine((value, ctx) => {
+    const record = value as Record<string, unknown>;
+    const total = stringList(record.image_urls).length + stringList(record.video_urls).length + stringList(record.audio_urls).length;
+    if (total > 8) ctx.addIssue({ code: "custom", path: ["image_urls"], message: "Reference images, videos and audio together can't exceed 8 files" });
+  }) as unknown as AnyObject;
+}
+
 function falInput(apiId: string, request: AnyObject): AnyObject {
   if (LUMA_RAY_32.has(apiId)) return lumaRayInput(request);
   if (apiId.startsWith(KLING_4)) return klingHdrInput(request);
   if (SEEDANCE_25_REFERENCE.has(apiId)) return pricedSeedanceTasks(request);
+  if (FLUX_31_REFERENCE.has(apiId)) return flux31ReferenceInput(request);
   if (apiId.startsWith(MAI_IMAGE_27) || apiId === SEEDREAM_55_EDIT) return transparentNeedsAlpha(request);
   if (apiId === GEMINI_OMNI_12_FRAMES) return geminiOmniFramesInput(request);
   return apiId.startsWith(GPT_IMAGE_26) ? markupWithoutMask(request) : request;
@@ -303,7 +343,8 @@ function falWire(apiId: string): WireSpec | null {
   const schema = schemas[apiId];
   if (!schema || !objectShape(schema)) return null;
   const request = apiId.startsWith(GPT_IMAGE_26) ? gptImage26Request(schema as unknown as AnyObject) : schema as unknown as AnyObject;
-  return { input: falInput(apiId, request), fixed: {}, wrap: identity, request };
+  const wrap = apiId === FAL_PIXVERSE_V7_R2V ? withPixVerseRefNames : identity;
+  return { input: falInput(apiId, request), fixed: {}, wrap, request };
 }
 
 export function isXaiImageModel(apiId: string): boolean {

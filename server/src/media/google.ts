@@ -121,6 +121,37 @@ function omniRequest(model: string, value: Value): Value {
   };
 }
 
+const GEMINI_TTS_VOICES = [
+  "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Aoede", "Autonoe", "Callirrhoe", "Charon", "Despina",
+  "Enceladus", "Erinome", "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia", "Leda", "Orus", "Puck",
+  "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi",
+] as const;
+
+const GEMINI_TTS_INPUT = z.object({
+  prompt: z.string().min(1).describe("The text to speak"),
+  voice: z.enum(GEMINI_TTS_VOICES).default("Kore").describe("Prebuilt Gemini voice name"),
+  style: z.string().min(1).optional().describe("Natural-language vocal style for this turn, such as cheerful and friendly"),
+  language_code: z.string().min(1).optional().describe("ISO 639-1 language code, such as en"),
+}) as unknown as AnyObject;
+
+function geminiTtsRequest(value: Value): Value {
+  const style = typeof value.style === "string" && value.style.trim() !== "" ? value.style.trim() : undefined;
+  const languageCode = typeof value.language_code === "string" && value.language_code.trim() !== "" ? value.language_code.trim() : undefined;
+  return {
+    contents: [{
+      role: "user",
+      parts: [{ text: String(value.prompt), ...(style ? { speechMetadata: { style } } : {}) }],
+    }],
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: {
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: String(value.voice) } },
+        ...(languageCode ? { languageCode } : {}),
+      },
+    },
+  };
+}
+
 const OMNI_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
   { id: "r2v", label: "References", roles: ["image", "video"], requireAny: ["image", "video"] },
@@ -189,6 +220,19 @@ const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
     input: omniInput(10),
     wrap: (value) => omniRequest("gemini-omni-1.1-flash-preview", value),
     request: GoogleInteractionCreateRequestSchema,
+  },
+  "gemini-3.8-flash-tts": {
+    interaction: false,
+    entry: {
+      media: "audio",
+      operations: ["speech"],
+      title: "Gemini 3.8 Flash TTS (Google)",
+      family: "Gemini 3.8 Flash TTS",
+      dialect: "plain",
+    },
+    input: GEMINI_TTS_INPUT,
+    wrap: geminiTtsRequest,
+    request: GoogleGenerateContentRequestSchema,
   },
 };
 

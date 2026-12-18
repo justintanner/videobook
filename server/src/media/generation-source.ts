@@ -4,7 +4,7 @@ import { readProviderTaskRecord } from "../provider-task-record.js";
 import { MEDIA_TASK_TYPES } from "./adapters/types.js";
 import { tryResolveModel } from "./descriptor.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
-import { machgenTaskUrl, machgenSourceUpscale, machgenUpscale, machgenUpscaleRequirement, type MachGenUpscaleSpec } from "./machgen.js";
+import { machgenRecast, machgenSourceUpscale, machgenTaskUrl, machgenUpscale, machgenUpscaleRequirement, type MachGenUpscaleSpec } from "./machgen.js";
 import { kieTaskSourceError, kieTaskSourceModel } from "./kie-task-source.js";
 import { isNunchuxSeedance, nunchuxFamily, nunchuxNeedsHttpsImages } from "./nunchux.js";
 import { normalizeRefs, resolveRefInput } from "./refs.js";
@@ -122,6 +122,35 @@ async function resolveMachGenSourceUpscale(engine: Engine, model: ResolvedModel,
   };
 }
 
+async function resolveMachGenRecast(engine: Engine, model: ResolvedModel, refs: MediaRefs): Promise<GenerationSource> {
+  const raws = refs.video ?? [];
+  if (raws.length !== 1) return refused(`${model.title} recasts one connected video`);
+  const raw = raws[0]!;
+  if (/^https?:\/\//u.test(raw)) return refused(`${model.title} needs a video from this book, not a URL, so its length is known`);
+  const assetId = await sourceAssetId(engine, raw);
+  if (typeof assetId !== "string") return assetId;
+  const seconds = await referenceVideoDuration(engine, [assetId]);
+  if (seconds === undefined) return refused(`${raw} has no known duration yet; wait for it to finish`);
+  const pending = engine.jobs.pending.read(assetId);
+  if (pending.ok && pending.value) return refused(`${raw} is still generating; wait for it to finish`);
+  const metadata = await engine.metadata.artifacts.read<{ download_url_content_hash?: string }>(assetId, "original");
+  const originalHash = metadata.ok ? metadata.value.download_url_content_hash : undefined;
+  const file = await sourceFile(engine, raw, assetId);
+  const output = await machgenOutput(engine, assetId);
+  const ownedTaskId = output && (!originalHash || file?.objectHash === originalHash) ? output.taskId : null;
+  if (!ownedTaskId && file && file.sizeBytes >= MACHGEN_UPLOAD_LIMIT_BYTES) {
+    return refused(`${raw} is ${(file.sizeBytes / MEBIBYTE).toFixed(1)} MiB; MachGen uploads take videos under ${MACHGEN_UPLOAD_LIMIT_BYTES / MEBIBYTE} MiB`);
+  }
+  const sourceSeconds = Math.max(1, Math.ceil(seconds));
+  return {
+    ok: true,
+    refs: ownedTaskId ? { ...refs, video: [machgenTaskUrl(ownedTaskId, sourceSeconds)] } : refs,
+    sourceVideoIds: ownedTaskId ? [assetId] : [],
+    costHints: { inputDurationSeconds: seconds, durationSeconds: seconds },
+    options: { source_seconds: sourceSeconds },
+  };
+}
+
 const KIE_IMAGE_UPSCALE = "kie:kie/image-upscale";
 
 function positiveInteger(value: unknown): value is number {
@@ -171,6 +200,7 @@ function externalRefUrl(refs: MediaRefs): string | undefined {
 }
 
 export async function resolveGenerationSource(engine: Engine, model: ResolvedModel, refs: MediaRefs, options: Record<string, unknown> = {}): Promise<GenerationSource> {
+  if (model.provider === "machgen" && machgenRecast(model.apiId)) return resolveMachGenRecast(engine, model, refs);
   if (model.provider === "machgen" && machgenSourceUpscale(model.apiId)) return resolveMachGenSourceUpscale(engine, model, refs, options);
   const upscale = model.provider === "machgen" ? machgenUpscale(model.apiId) : null;
   if (upscale) return resolveMachGenUpscale(engine, model, upscale, refs);
@@ -186,7 +216,7 @@ export async function resolveGenerationSource(engine: Engine, model: ResolvedMod
 }
 
 function sourcedModel(model: ResolvedModel): boolean {
-  if (model.provider === "machgen") return !!machgenUpscale(model.apiId) || machgenSourceUpscale(model.apiId);
+  if (model.provider === "machgen") return !!machgenUpscale(model.apiId) || machgenSourceUpscale(model.apiId) || machgenRecast(model.apiId);
   return kieTaskSourceModel(model.id);
 }
 

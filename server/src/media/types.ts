@@ -51,7 +51,8 @@ export type PromptDialect =
   | "grok"
   | "happyhorse_edit"
   | "happywan"
-  | "minimax_picture";
+  | "minimax_picture"
+  | "pixverse";
 
 export type PromptGuide =
   | "nano_banana"

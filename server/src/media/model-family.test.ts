@@ -110,11 +110,21 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "video:ltx-2-5-pro": ["kie:ltx/2-5-pro-image-to-video", "fal:lightricks/ltx-2.5/image-to-video/pro"],
   "video:flux-3-draft": ["fal:blackforestlabs/flux-3/text-to-video/draft", "fal:blackforestlabs/flux-3/extend-video/draft"],
   "video:minimax-h3-lora": ["fal:minimax/h3/text-to-video/lora"],
+  "video:muse-video-2": ["fal:meta/muse-video-2/text-to-video", "fal:meta/muse-video-2/continue-video", "wavespeed:meta/muse-video-2/reference-to-video"],
+  "video:pixverse-v7": ["kie:pixverse-v7/text-to-video", "fal:pixverse/v7/image-to-video", "wavespeed:pixverse/pixverse-v7/reference-to-video"],
+  "video:happywan": ["kie:happywan/video", "alibaba:happywan", "fal:alibaba/happy-wan/text-to-video", "wavespeed:alibaba/happywan/motion-control"],
+  "video:happywan-prime": ["kie:happywan/video-prime", "alibaba:happywan-prime", "fal:alibaba/happy-wan/prime/text-to-video", "wavespeed:alibaba/happywan-prime/talking-avatar"],
+  "video:flux-3-1-video": ["fal:blackforestlabs/flux-3.1/text-to-video", "wavespeed:black-forest-labs/flux-3.1-video/video-edit"],
+  "video:magi-2": ["fal:sand-ai/magi-2/text-to-video", "wavespeed:sand-ai/magi-2/image-to-video"],
+  "image:flux-3-1-image": ["fal:blackforestlabs/flux-3.1/text-to-image", "wavespeed:black-forest-labs/flux-3.1-image/edit"],
+  "image:mai-image-2-7": ["fal:microsoft/mai-image-2.7/text-to-image", "machgen:MAI-Image-2.7", "wavespeed:microsoft/mai-image-2.7/edit"],
+  "image:mai-image-2-7-flash": ["fal:microsoft/mai-image-2.7/flash/text-to-image", "machgen:MAI-Image-2.7-Flash", "wavespeed:microsoft/mai-image-2.7-flash/edit"],
 };
 
 const VARIANTS: Readonly<Record<string, readonly [string, string]>> = {
   "fal:bytedance/seedance-2.5/us/reference-to-video": ["video:seedance-2-5", "US"],
   "fal:bytedance/seedance-2.0/us/image-to-video": ["video:seedance-2-0", "US"],
+  "fal:alibaba/happy-wan/us/prime/text-to-video": ["video:happywan-prime", "US"],
   "fal:blackforestlabs/flux-3/first-last-frame-to-video": ["video:flux-3", "First/Last Frame"],
   "fal:blackforestlabs/flux-3/keyframes-to-video/draft": ["video:flux-3-draft", "Keyframes"],
   "fal:fal-ai/kling-video/o3/pro/video-to-video/reference": ["video:kling-o3-pro", "Video Reference"],
@@ -124,10 +134,16 @@ const ENDPOINT_VARIANTS: ReadonlySet<string> = new Set(["US", "First/Last Frame"
 
 const LEADERBOARD_TIERS: Readonly<Record<string, string>> = {
   "video:wan-3-0-prime": "video:wan-3-0",
+  "video:happywan-prime": "video:happywan",
   "video:h3-max-turbo": "video:h3-max",
   "video:kling-4-0-flash": "video:kling-4-0",
   "video:minimax-h3-fast": "video:minimax-h3",
+  "video:minimax-h3-highspeed": "video:minimax-h3",
+  "video:minimax-h3-lite": "video:minimax-h3",
+  "video:minimax-h3-open": "video:minimax-h3",
+  "video:minimax-h3-singularity": "video:minimax-h3",
   "image:kling-4-0-long-image": "image:kling-4-0-image",
+  "image:flux-3-1-image-fast": "image:flux-3-1-image",
 };
 
 function familyOf(id: string): ModelFamilyFields {

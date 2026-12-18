@@ -359,6 +359,7 @@ describe('notebook generation actions', () => {
       'machgen:HappyHorse-1.1',
       'machgen:Kling-o3',
       'machgen:Kling-v3',
+      'machgen:Kling-v4',
       'machgen:LTX-2.3-Pro',
       'machgen:MiniMax-H3',
       'machgen:MiniMax-H3-Turbo',
@@ -375,10 +376,11 @@ describe('notebook generation actions', () => {
       'machgen:Veo-3.1-Fast',
     ]
     const textOnly = ['machgen:Grok-Imagine-Video', 'machgen:Veo-3.1', 'machgen:Veo-3.1-Fast']
+    const noTextToVideo = ['machgen:Grok-Imagine-Video-1.5', 'machgen:Kling-v4']
     const withFrames = all.filter((model) => !textOnly.includes(model))
     const withImages = withFrames.filter((model) => model !== 'machgen:Grok-Imagine-Video-1.5')
 
-    expect(machgen([])).toEqual(all.filter((model) => model !== 'machgen:Grok-Imagine-Video-1.5'))
+    expect(machgen([])).toEqual(all.filter((model) => !noTextToVideo.includes(model)))
     expect(machgen([{ kind: 'image', target: 'first_frame' }])).toEqual(withFrames)
     const frames = [
       { kind: 'image' as const, target: 'first_frame' },
@@ -399,6 +401,7 @@ describe('notebook generation actions', () => {
       'machgen:Alibaba-Wan-3.0',
       'machgen:Gemini-Omni-1.2-Flash',
       'machgen:Gemini-Omni-1.2-Flash/upscale',
+      'machgen:Kling-v4',
       'machgen:MiniMax-H3',
       'machgen:MiniMax-H3-Turbo',
       'machgen:MiniMax-H3-Turbo/hyperflow',

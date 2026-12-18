@@ -144,8 +144,28 @@ export function rewriteGrokReferenceMentions(prompt: string, imageRefs: readonly
   return replaceNotebookMentions(prompt, indexedMentions(imageRefs, (index) => `<IMAGE_${index}>`));
 }
 
-export function rewriteMiniMaxPictureMentions(prompt: string, imageRefs: readonly string[]): string {
-  return replaceNotebookMentions(prompt, indexedMentions(imageRefs, (index) => `<Picture ${index + 1}>`));
+export function rewriteMiniMaxPictureMentions(
+  prompt: string,
+  imageRefs: readonly string[],
+  videoRefs: readonly string[] = [],
+  audioRefs: readonly string[] = [],
+): string {
+  return replaceNotebookMentions(prompt, [
+    ...indexedMentions(imageRefs, (index) => `<Picture ${index + 1}>`),
+    ...indexedMentions(videoRefs, (index) => `<Video ${index + 1}>`),
+    ...indexedMentions(audioRefs, (index) => `<Audio ${index + 1}>`),
+  ]);
+}
+
+export function rewritePixVerseReferenceMentions(
+  prompt: string,
+  refs: SeedanceMentionRefs,
+): string {
+  return replaceNotebookMentions(prompt, [
+    ...indexedMentions(refs.imageRefs ?? [], (index) => `@image${index + 1}`),
+    ...indexedMentions(refs.videoRefs ?? [], (index) => `@video${index + 1}`),
+    ...indexedMentions(refs.audioRefs ?? [], (index) => `@audio${index + 1}`),
+  ]);
 }
 
 export function rewriteKling4ReferenceMentions(

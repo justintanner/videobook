@@ -269,7 +269,7 @@ function isBillable(provider: Provider, path: string, method: string): boolean {
     || kieSunoApiId(provider, path) !== undefined;
   if (provider === "fal") return !/\/requests\//u.test(path)
     && (/^\/(fal-ai|alibaba)\//u.test(path) || modelEntry(`fal:${path.slice(1)}`) !== undefined);
-  if (provider === "alibaba") return path.includes("/services/aigc/");
+  if (provider === "alibaba") return path.includes("/services/aigc/") || path.includes("/services/audio/tts/");
   if (provider === "elevenlabs") return /\/(text-to-speech|speech-to-text|speech-to-speech|sound-generation|audio-isolation|music)(\/|$)/u.test(path);
   if (provider === "machgen") return path === "/api/v0/generate";
   if (provider === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");

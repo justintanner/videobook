@@ -154,7 +154,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       const t2v = build(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(AlibabaVideoSynthesisRequestSchema.safeParse(t2v).success).toBe(true);
       expect(refusal(id, { prompt: "x", refUrls: { first_frame: [IMAGE], image: [IMAGE_2] } })).toMatch(/can't be combined/u);
-      expect(boards(id)).toEqual([["t2v", 3], ["v2v", 1], ["r2v", 1]]);
+      expect(boards(id)).toEqual([["t2v", 6], ["v2v", 3], ["r2v", 4]]);
       const priced = await estimate(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(priced.warnings).toEqual([]);
       expect(priced.usd).toBeGreaterThan(0);
@@ -162,7 +162,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
 
     const hh = build("alibaba:happyhorse-1.0-video-edit", { prompt: "make it snow", refUrls: { video: [VIDEO], image: [IMAGE] } });
     expect(AlibabaVideoSynthesisRequestSchema.safeParse(hh).success).toBe(true);
-    expect(boards("alibaba:happyhorse-1.0-video-edit")).toEqual([["v2v", 7]]);
+    expect(boards("alibaba:happyhorse-1.0-video-edit")).toEqual([]);
     const hhPrice = await estimate("alibaba:happyhorse-1.0-video-edit", { prompt: "make it snow", refUrls: { video: [VIDEO] } }, { inputDurationSeconds: 5 });
     expect(hhPrice.warnings).toEqual([]);
     expect(hhPrice.usd).toBeGreaterThan(0);
@@ -173,7 +173,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
       ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
       ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
-      ["openai:gpt-image-2.5-flare", [["t2i", 4], ["i2i", 6]]],
+      ["openai:gpt-image-2.5-flare", [["t2i", 5], ["i2i", 6]]],
       ["openai:gpt-image-2", [["t2i", 7]]],
     ] as const) {
       const model = resolveModel(id);
@@ -225,7 +225,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
     expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "4k" }] });
-    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["v2v", 2]]);
+    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["v2v", 5]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);
@@ -241,7 +241,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       model: "gemini-omni-1.1-flash-preview",
       response_format: [{ aspect_ratio: "9:16", duration: "8s", resolution: "720p" }],
     });
-    expect(boards("google:gemini-omni-1.1-flash-preview")).toEqual([["v2v", 5]]);
+    expect(boards("google:gemini-omni-1.1-flash-preview")).toEqual([["v2v", 9]]);
 
     const savedApi = process.env.GOOGLE_API_KEY;
     const savedSa = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;

@@ -8,6 +8,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Api City 0.33.8 image, video and audio generation models across existing providers: Meta Muse Video 2 (`fal:meta/muse-video-2/*` and `wavespeed:meta/muse-video-2/*`, #1 on `t2v`/`v2v`/`r2v` and #3 on `i2v`), Meta Muse Image (`fal:meta/muse-image/*`), PixVerse V7 on Kie, fal and WaveSpeed, HappyWan and HappyWan Prime on Alibaba, fal and WaveSpeed, FLUX 3.1 Video on fal and WaveSpeed, FLUX 3.1 Image on WaveSpeed, fal MAGI-2, MachGen `Kling-v4`, `MiniMax-H3/recast`, `MAI-Image-2.7` and `MAI-Image-2.7-Flash`, WaveSpeed Wan 3.0/Prime Extend, Seedance 2.5 Flash Turbo & Motion Control and MiniMax H3 tiers, Nano Banana 3 Upscale on Kie and WaveSpeed, and 30 new audio generation models across Kie (Suno V6, Eleven v4/Turbo), fal (ElevenLabs Music, MiniMax Music 2.5+, Lyria 3 Pro/3.5, Mureka, Qwen-Audio-3.1-TTS-Plus, HeyGen Voice), WaveSpeed (14 speech and music endpoints), Alibaba (`qwen-audio-3.1-tts-plus`/`flash`) and Google Vertex (`gemini-3.8-flash-tts`).
 - `remake_video` remakes one video the way the nightly TikTok remake does, on Flow2API only: `videobook run remake_video book_id=<id> url=<link>`, or `asset_id=` for a video already in the book. It runs the same checks, muted 15 s trim, Nano Banana 3 frame, Omni 1.2 Flash edit, source sound, credit graphics and TikTok draft Post, with up to four attempts for each generation and no paid fallback. The character and own handle come from the research schedule's saved remake setting unless `character_asset_id` is given. `op=status` reports the steps, a remake that stopped on a Flow2API outage goes on when the call is repeated, and `retry_failed=true` starts failed steps again.
 - `contact_sheet` returns one picture of a video's frames between `start` and `end`, each labelled with its time, to find the moment for a cut, a sound or a zoom. Give `interval` or `count`; `grid=true` draws tenths of the frame for reading `focus_x` and `focus_y`. It is read-only and saves nothing in the book.
 - `audio_levels` measures how loud a video or audio asset is: its overall level, its peak and a level for each time window, in dBFS. With `before_commit` or `before_asset_id` it lines the two versions up and lists what an edit added, each span with its level against the audio that was already there.
@@ -21,6 +22,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Upgraded all `@apicity/*` dependencies to `^0.33.8` and refreshed the frontier leaderboards to the 2026-12-17 / 2026-12-15 snapshots.
 - The nightly TikTok remake no longer switches a frame or an edit to its paid Kie model as soon as Flow2API is unavailable (a signed-out account, no available token, a connection error). With `KIE_API_KEY` set it now waits 30 minutes and tries Flow2API again, as it does without the key, and uses Kie for an outage only when Flow2API is still unavailable after the sixteenth wait in a row. A step still falls back to Kie after two failed Flow2API attempts.
 
 ### Fixed

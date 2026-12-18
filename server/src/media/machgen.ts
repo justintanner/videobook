@@ -4,8 +4,10 @@ import {
   MACHGEN_IMAGE_SURFACES,
   MACHGEN_VIDEO_GRIDS,
   MACHGEN_VIDEO_MODEL_TASK_TYPES,
+  MACHGEN_VIDEO_RECAST,
   MACHGEN_VIDEO_SHARPEN,
   MACHGEN_VIDEO_UPSCALE,
+  MachGenEditConfigSchema,
   MachGenGenerateRequestSchema,
   type MachGenVideoGrid,
 } from "@apicity/machgen/zod";
@@ -67,6 +69,7 @@ interface MachGenImageSpec {
 
 const DEFAULT_DURATION_SECONDS = 5;
 const MAX_REFERENCE_IMAGES = 9;
+const MAX_REFERENCE_VIDEOS = 3;
 const MAX_SHOTS = 6;
 const MAX_SHOT_PROMPT_CHARS = 512;
 const ALL_TASKS: readonly TaskType[] = ["T2V", "I2V", "R2V"];
@@ -114,6 +117,12 @@ const MACHGEN_MODEL_FACTS: Readonly<Record<string, MachGenModelFacts>> = {
     references: ["image", "video"],
     maxSecondsWithBothFrames: 10,
     operationCaps: { edit: { image: 2, video: 1 }, extend: { video: 1 } },
+  },
+  "Kling-v4": {
+    audioToggle: false,
+    seed: false,
+    promptRequiredFor: ["R2V"],
+    maxPromptChars: 26_000,
   },
 };
 
@@ -260,6 +269,8 @@ export const MACHGEN_IMAGE_SPECS: Readonly<Record<string, MachGenImageSpec>> = {
   "Nano-Banana-2": { ...NANO_BANANA, seed: true },
   "Nano-Banana-2.1": NANO_BANANA,
   "Seedream-5.5": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(SEEDREAM_SIZES), quality: false, seed: false },
+  "MAI-Image-2.7": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(SEEDREAM_SIZES), quality: false, seed: false },
+  "MAI-Image-2.7-Flash": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(SEEDREAM_SIZES), quality: false, seed: false },
 };
 
 const OPTIMIZATION_LEVELS: Readonly<Record<string, string>> = { high: "STANDARD", low: "EXPRESS" };
@@ -384,7 +395,7 @@ function frameFields(spec: MachGenModelSpec): ZodRawShape {
 }
 
 function referenceField(spec: MachGenModelSpec, kind: ReferenceKind): ZodType {
-  const cap = spec.referenceCaps[kind] ?? (kind === "image" ? MAX_REFERENCE_IMAGES : undefined);
+  const cap = spec.referenceCaps[kind] ?? (kind === "image" ? MAX_REFERENCE_IMAGES : kind === "video" ? MAX_REFERENCE_VIDEOS : undefined);
   return cap === undefined ? MachGenGenerateRequestSchema.shape[SOURCE_FIELDS[kind]] : z.array(z.string()).max(cap).optional();
 }
 
@@ -682,6 +693,41 @@ function upscaleRequest(upscale: MachGenUpscaleSpec, value: Record<string, unkno
 export const MACHGEN_TOPAZ_MODELS: readonly string[] = Object.keys(MACHGEN_VIDEO_UPSCALE).filter((apiId) => apiId.startsWith("Topaz-"));
 
 export const MACHGEN_GEMINI_UPSCALE = "Gemini-Omni-1.2-Flash/upscale";
+export const MACHGEN_RECAST = "MiniMax-H3/recast";
+
+export function machgenRecast(apiId: string): boolean {
+  return apiId === MACHGEN_RECAST;
+}
+
+function recastInput(): WireSpec["input"] {
+  const recast = MACHGEN_VIDEO_RECAST["MiniMax-H3"];
+  const minSeconds = recast.durations[0] ?? 1;
+  const maxSeconds = recast.durations[recast.durations.length - 1] ?? 30;
+  return z.object({
+    prompt: z.string().min(1).max(recast.maxPromptChars).describe("How to replace the subject in the source video"),
+    video_url: z.string().min(1).describe("A 1-30 s video from this book to recast"),
+    image_url: z.string().min(1).describe("Reference image of the replacement subject"),
+    scope: MachGenEditConfigSchema.shape.scope.default("person").describe("What to replace in the source video"),
+    target: MachGenEditConfigSchema.shape.target.describe("Optional description of the subject as it appears in the source video"),
+    source_seconds: z.number().int().min(minSeconds).max(maxSeconds).optional().describe("Whole seconds of the source video; filled from the connected book video"),
+  }).superRefine((value, ctx) => {
+    if (value.source_seconds === undefined) addIssue(ctx, "video_url", "connect a video from this book so its length is known");
+  });
+}
+
+function recastRequest(value: Record<string, unknown>): Record<string, unknown> {
+  const source = parseTaskUrl(value.video_url);
+  const target = text(value.target);
+  return {
+    model: "MiniMax-H3",
+    task_type: "RECAST",
+    prompt: String(value.prompt),
+    video_config: { height: MACHGEN_VIDEO_RECAST["MiniMax-H3"].heights[0] ?? 768, duration_secs: value.source_seconds },
+    edit_config: { scope: value.scope, ...(target ? { target } : {}) },
+    ...(source ? { src_task_ids: [source.taskId] } : { src_video_urls: [String(value.video_url)] }),
+    src_image_urls: [String(value.image_url)],
+  };
+}
 
 interface MachGenSourceUpscale {
   model: string;
@@ -739,6 +785,9 @@ const MACHGEN_ADAPTER_VARIANTS: Readonly<Record<string, MachGenAdapterVariant>> 
 export const MACHGEN_ADAPTER_MODELS: readonly string[] = Object.keys(MACHGEN_ADAPTER_VARIANTS);
 
 export function machgenWire(apiId: string): WireSpec | null {
+  if (machgenRecast(apiId)) {
+    return { input: recastInput(), fixed: {}, wrap: recastRequest, request: MachGenGenerateRequestSchema };
+  }
   if (machgenSourceUpscale(apiId)) {
     return { input: topazInput(apiId), fixed: {}, wrap: (value) => topazRequest(apiId, value), request: MachGenGenerateRequestSchema };
   }

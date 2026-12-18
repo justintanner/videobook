@@ -84,5 +84,7 @@
 {"model":"google:gemini-omni-1.1-flash-preview","layout":"odd-names","mode":"t2v","hash":"2c9e04b1900aaa0738a0d1a85cdfb3a4"},
 {"model":"google:gemini-omni-1.1-flash-preview","layout":"odd-names","mode":"r2v","hash":"28fd8162ec12f91985ce1509cbc035bb"},
 {"model":"google:gemini-omni-1.1-flash-preview","layout":"odd-names","mode":"v2v","hash":"1c2aa6c818e907b75c298c21b1ee072e"},
-{"model":"google:gemini-omni-1.1-flash-preview","layout":"odd-names","mode":"unset","hash":"34694a828304ea06439eb95ca9f2e925"}
+{"model":"google:gemini-omni-1.1-flash-preview","layout":"odd-names","mode":"unset","hash":"34694a828304ea06439eb95ca9f2e925"},
+{"model":"google:gemini-3.8-flash-tts","contract":{"modes":[{"id":"default","slots":[],"requiredGroups":[]}]},"refs":[],"options":["voice","style","language_code"],"controls":["voice","style","language_code"]},
+{"model":"google:gemini-3.8-flash-tts","layout":"empty","mode":"default","edges":[],"compatible":true,"inputError":null,"tokens":[],"seededPrompt":"","fingerprint":"1c9acdb660045fc0","definitionFingerprint":"1c9acdb660045fc0","args":{"refs":{},"options":{},"mode":null,"prompt":null,"replaceAudioWith":null},"unresolved":[],"payload":{"error":"google:gemini-3.8-flash-tts requires a prompt"}}
 ]

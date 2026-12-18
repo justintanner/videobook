@@ -15,7 +15,7 @@ import {
   type FalEstimateLike,
   type FalEstimator,
 } from "@apicity/cost";
-import { isAlibabaVideoModel } from "./alibaba.js";
+import { isAlibabaTtsModel, isAlibabaVideoModel } from "./alibaba.js";
 import { buildWireRequest, type WireRequestInput } from "./request.js";
 import type { ResolvedModel } from "./types.js";
 
@@ -209,7 +209,7 @@ async function estimateWireRequest(
 ): Promise<CostEstimate> {
   const payload = costPayload(model, request, input);
   const baseHints = inputVideoLengthHints(model, input, hints) ?? generationCostHints(input, hints);
-  const costHints = model.provider === "alibaba" && isAlibabaVideoModel(model.apiId)
+  const costHints = model.provider === "alibaba" && (isAlibabaVideoModel(model.apiId) || isAlibabaTtsModel(model.apiId))
     ? { alibabaDeploymentScope: "International" as const, ...baseHints }
     : baseHints;
   if (model.provider === "fal") return estimateFalRequest(model.apiId, payload, costHints);

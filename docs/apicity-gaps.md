@@ -2479,3 +2479,120 @@ request, the new usage prices, and Gemini 4 Neon on the express host),
 route forecasts), the media suites moved to the 2026-12-13 ranks and the
 WaveSpeed Nano Banana 3 rates, `tests/v2/generation-frontier.test.ts` and the
 regenerated `docs/generation-models.md`. No provider was called.
+
+## 72. Api City 0.33.8: Muse Video 2, PixVerse V7, HappyWan, FLUX 3.1 Video, audio models and the 2026-12-17 boards (2026-12-18)
+
+Every `@apicity/*` floor is raised from `^0.33.2` to `^0.33.8` in `package.json`
+and `server/package.json` (`vb-75xis`); only the 20 `@apicity/*` packages move
+in `package-lock.json`.
+
+### New image and video models
+
+- **Meta Muse Video 2 (`muse2`)**: five fal endpoints
+  (`fal:meta/muse-video-2/{text-to-video,image-to-video,reference-to-video,video-to-video,continue-video}`)
+  and three WaveSpeed endpoints
+  (`wavespeed:meta/muse-video-2/{text-to-video,reference-to-video,video-edit}`),
+  grouped under family `Muse Video 2` (`video:muse-video-2`) with `@ImageN` /
+  `@VideoN` / `@AudioN` (`seedance`) prompt rewriting.
+- **Meta Muse Image**: `fal:meta/muse-image/text-to-image` and
+  `fal:meta/muse-image/edit` under family `Muse Image`.
+- **PixVerse V7**: `kie:pixverse-v7/*`, `fal:pixverse/v7/*` and
+  `wavespeed:pixverse/pixverse-v7/*` (`text-to-video`, `image-to-video`,
+  `reference-to-video`), pinned to `1080p` default (not 4K), automatic
+  `ref_name` assignment (`image1`, `video1`, `audio1`) in reference requests,
+  and the new `pixverse` prompt dialect (`@image1`, `@video1`, `@audio1`).
+- **HappyWan & HappyWan Prime**: `alibaba:happywan` and `alibaba:happywan-prime`
+  (DashScope International, `extend` mode restricted to `reference_video`),
+  fifteen fal endpoints (`fal:alibaba/happy-wan/*`, `prime/*` and `us/prime/*`
+  with `variant: "US"`), and fourteen non-spicy WaveSpeed endpoints
+  (`wavespeed:alibaba/happywan/*` and `happywan-prime/*`, including
+  `motion-control` with `outputLength: "video"` and `talking-avatar` with
+  `outputLength: "audio"`). Prime tiers pin `1080p`/`1080P` defaults.
+- **FLUX 3.1 Video & Image**: six fal FLUX 3.1 video endpoints
+  (`fal:blackforestlabs/flux-3.1/*` and `fast/*`, defaulting to `1080p` and
+  `duration: 12` so estimates price cleanly), four WaveSpeed FLUX 3.1 video
+  endpoints (`wavespeed:black-forest-labs/flux-3.1-video/*`), and two WaveSpeed
+  FLUX 3.1 image endpoints (`wavespeed:black-forest-labs/flux-3.1-image/{text-to-image,edit}`,
+  with `mask_image` omitted on edit like Nano Banana 3 Edit because it conflicts
+  with `aspect_ratio`). Reference-to-video enforces the combined 8-file cap.
+- **fal MAGI-2**: `fal:sand-ai/magi-2/{text-to-video,image-to-video,reference-to-video}`,
+  closing the remaining fal MAGI-2 frontier gaps.
+- **MachGen**: `machgen:Kling-v4` (`I2V`/`R2V`, pinned `1080p` default),
+  `machgen:MiniMax-H3/recast` (source video by MachGen task id or `@input/`
+  upload, plus reference image and `edit_config.scope`/`target`), and
+  `machgen:MAI-Image-2.7` / `machgen:MAI-Image-2.7-Flash` (up to 5 edit images,
+  token-billed on response usage / billing lookup).
+- **WaveSpeed video & upscale**: `wavespeed:alibaba/wan-3.0/video-extend`,
+  `wavespeed:alibaba/wan-3.0-prime/video-extend`,
+  `wavespeed:bytedance/seedance-2.5-flash/{image-to-video-turbo,motion-control}`,
+  `wavespeed:minimax/{h3-highspeed,h3-lite}/*`,
+  `wavespeed:wavespeed-ai/minimax-h3/{text-to-video,image-to-video,reference-to-video}`
+  (`MiniMax H3 Open`), `wavespeed:wavespeed-ai/minimax-h3-singularity/{image-to-video,reference-to-video}`
+  (with widened `minimax_picture` `<Picture N>` / `<Video N>` / `<Audio N>`
+  mentions), plus `kie:nano-banana-3-upscale` and
+  `wavespeed:google/nano-banana-3/upscale`.
+
+### New audio generation models
+
+- **Kie**: `kie:ai-music-api/generate` (Suno V6, standard $0.06 and
+  `max_mode: true` $0.12), `kie:elevenlabs/text-to-speech-v4` and
+  `kie:elevenlabs/text-to-speech-v4-turbo`.
+- **fal**: `fal:elevenlabs/music/v2`, `fal:fal-ai/elevenlabs/music`,
+  `fal:fal-ai/minimax-music/v2.5`, `fal:google/lyria-3.5`,
+  `fal:fal-ai/lyria3/pro`, `fal:mureka/api/generate/song`,
+  `fal:mureka/api/generate/instrumental`, `fal:alibaba/qwen-audio-3.1-tts/plus`,
+  `fal:heygen/heygen-voice` and `fal:heygen/heygen-voice/turbo`.
+- **WaveSpeed**: all 14 audio generation endpoints
+  (`elevenlabs/eleven-v4`, `elevenlabs/eleven-v4-turbo`,
+  `google/gemini-3.8-flash/text-to-speech`, `heygen/voice`, `heygen/voice/turbo`,
+  `elevenlabs/music`, `elevenlabs/music-v2`, `google/lyria-3-pro/music`,
+  `google/lyria-3.5/music`, `mureka-ai/mureka-v9/{generate-bgm,generate-song}`
+  and `mureka-ai/mureka-v9.5/{generate-bgm,generate-song,prompt-to-song}`).
+- **Alibaba**: `alibaba:qwen-audio-3.1-tts-plus` and
+  `alibaba:qwen-audio-3.1-tts-flash` via DashScope International
+  `/api/v1/services/audio/tts/SpeechSynthesizer` (billable usage path, URL or
+  base64 audio output).
+- **Google Vertex**: `google:gemini-3.8-flash-tts` via `generateContent` with
+  `responseModalities: ["AUDIO"]`, PCM-to-WAV RIFF wrapping before MP3 storage,
+  and audio-token actual cost derivation through `@apicity/cost` `extractActual`.
+
+### Frontier boards
+
+Image `t2i` and all four video boards (`t2v`, `i2v`, `v2v`, `r2v`) are captured
+2026-12-17; `i2i` is captured 2026-12-15. Muse Video 2 debuts at #1 on `t2v`,
+`v2v` and `r2v` and #3 on `i2v`; HappyWan takes #1 on `i2v`, #2 on `v2v` and
+#3 on `t2v`/`r2v`; PixVerse V7 takes #2 on `t2v`/`i2v`/`r2v`; FLUX 3.1 (Quality)
+enters `v2v` at #6; Nano Banana 3 rises to #4 on `t2i` ahead of GPT Image 2.5
+Flare (#5). All nine previously deferred gaps (fal MAGI-2, MachGen MAI Image
+2.7/Flash, WaveSpeed FLUX 3.1 Image, and removed `wan2.7-videoedit` rows) are
+closed; the two new WaveSpeed HappyWan spicy variants are recorded in
+`FRONTIER_CATALOG_GAPS` as intentionally excluded.
+
+### Moved estimates
+
+- `fal:minimax/h3-max-turbo/reference-to-video` moves to the 2026-12-17 rate
+  card: 480P $0.05/s (was $0.025/s), 768P $0.08/s (was $0.04/s), 1080P $0.16/s
+  (was $0.08/s), and reference tokens beyond 4,096 at $0.02 per 1,000 (was
+  $0.024).
+
+### Not adopted
+
+- Non-catalog providers: `@apicity/agnes` (`agnes:agnes-video-3.0-preview`) and
+  `googleflow:*`.
+- WaveSpeed spicy video variants (`happywan`, `happywan-prime`, `wan-3.0`,
+  `wan-3.0-prime`, `seedance-2.5-flash`).
+- Multi-image/layer/vector endpoints (`klingImageV4p0.imageSet`,
+  `seedreamV5p5.layerDecomposition`, `nanoBanana3.layerDecomposition`,
+  `nanoBanana3.textToVector`, `kie:nano-banana-3-layer-decomposition`,
+  `kie:nano-banana-3-segment`).
+- Speech-to-text, voice enrollment, and realtime/live WebSocket endpoints
+  (`elevenlabs.scribeV2`/`scribeV3`, `alibaba:fun-asr-realtime`,
+  `google:gemini-transcribe-live-1`, `xai:grok-voice-3.0`).
+
+Offline checks: `server/src/media/apicity-0338.test.ts` (including local HTTP
+stub end-to-end runs for Alibaba and Google TTS), all 34 `server/src/media/*.test.ts`
+suites, `tests/v2/generation-frontier.test.ts`, `server/src/tools/image-subjects.test.ts`,
+regenerated generation-input goldens and command docs, full `npm run build`,
+`npm run build:server`, `npm run typecheck:test`, `npm run test:ci`,
+`npm run check:dead-code` and `npm run test:pack-install -- --worktree`. No live
+provider was called.

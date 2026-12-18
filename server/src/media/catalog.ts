@@ -2,7 +2,7 @@ import { MiniMaxH3ReferenceClipDurationMs } from "@apicity/kie/zod";
 import { ALIBABA_VIDEO_MODEL_ENTRIES } from "./alibaba.js";
 import { GOOGLE_MODEL_ENTRIES } from "./google.js";
 import { FLOW2API_MODEL_ENTRIES } from "./flow2api.js";
-import { MACHGEN_GEMINI_UPSCALE, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
+import { MACHGEN_GEMINI_UPSCALE, MACHGEN_RECAST, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
 import { OPENAI_IMAGE_MODEL_ENTRIES } from "./openai.js";
 import { WAVESPEED_MODEL_ENTRIES } from "./wavespeed.js";
 import { NUNCHUX_MODEL_ENTRIES } from "./nunchux.js";
@@ -51,6 +51,53 @@ const HAPPYWAN_CLIPS: InputRules = {
     audio: { minimum: 2_000, maximum: 45_000, maximumTotal: 45_000 },
   },
 };
+
+const MUSE_2_CLIPS: InputRules = {
+  refDurationMs: {
+    video: { minimum: 4_000, maximum: 30_000, maximumTotal: 30_000 },
+  },
+};
+
+const PIXVERSE_V7_CLIPS: InputRules = {
+  refDurationMs: {
+    video: { minimum: 3_000, maximum: 30_000, maximumTotal: 30_000 },
+    audio: { minimum: 3_000, maximum: 30_000, maximumTotal: 30_000 },
+  },
+};
+
+const PIXVERSE_V7_R2V_MODES: readonly ModeSpec[] = [
+  { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] },
+];
+
+const FLUX_31_VIDEO_DEFAULTS: Record<string, unknown> = { resolution: "1080p", duration: 12 };
+const FLUX_31_VIDEO_PINNED = ["resolution"] as const;
+const FLUX_31_VIDEO_LIMITS: readonly InputLimit[] = [{
+  kind: "max",
+  roles: [{ role: "image" }, { role: "video" }, { role: "audio" }],
+  max: 8,
+  message: "Reference images, videos and audio together can't exceed 8 files",
+}];
+const FLUX_31_VIDEO_R2V_MODES: readonly ModeSpec[] = [
+  { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
+];
+
+const FAL_HAPPYWAN_FRAME_MODES: readonly ModeSpec[] = [
+  { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame", "last_frame"] },
+];
+
+const FAL_HAPPYWAN_R2V_MODES: readonly ModeSpec[] = [
+  { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
+];
+
+function falHappyWanEntries(prefix: string, family: string, extra: Partial<ModelEntry> = {}): ModelEntry[] {
+  return [
+    { id: `fal:${prefix}/text-to-video`, family, media: "video", operations: ["text_to_video"], ...extra },
+    { id: `fal:${prefix}/image-to-video`, family, media: "video", operations: ["image_to_video"], dialect: "strip_frames", modes: FAL_HAPPYWAN_FRAME_MODES, ...extra },
+    { id: `fal:${prefix}/reference-to-video`, family, media: "video", operations: ["reference_to_video"], dialect: "happywan", modes: FAL_HAPPYWAN_R2V_MODES, rules: HAPPYWAN_CLIPS, ...extra },
+    { id: `fal:${prefix}/edit-video`, family, media: "video", operations: ["edit_video"], dialect: "happywan", refs: { video: ["video_url", "reference_video_urls"] }, rules: HAPPYWAN_CLIPS, outputLength: "video", ...extra },
+    { id: `fal:${prefix}/extend-video`, family, media: "video", operations: ["extend_video"], dialect: "happywan", refs: { video: ["video_url", "reference_video_urls"] }, rules: HAPPYWAN_CLIPS, ...extra },
+  ];
+}
 
 const GEMINI_OMNI_12_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
@@ -307,6 +354,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:minimax-h3/text-to-image", media: "image", operations: ["text_to_image"] },
   { id: "kie:minimax-h3/image-edit", media: "image", operations: ["edit_image"], dialect: "minimax_picture" },
   { id: "kie:kie/image-upscale", media: "image", operations: ["edit_image"] },
+  { id: "kie:nano-banana-3-upscale", family: "Nano Banana 3 Upscale", media: "image", operations: ["edit_image"], title: "Nano Banana 3 Upscale (Kie)", defaults: { resolution: "2K" }, pinnedDefaults: ["resolution"] },
   { id: "alibaba:qwen-image-2.0-pro", media: "image", operations: ["text_to_image"], title: "Qwen Image 2.0 Pro (Alibaba)" },
   { id: "alibaba:qwen-image-edit-plus", media: "image", operations: ["edit_image"], title: "Qwen Image Edit Plus (Alibaba)" },
   { id: "fal:fal-ai/nano-banana", media: "image", operations: ["text_to_image"], guide: "nano_banana", hidden: true },
@@ -354,6 +402,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:bria/guided-remove-background", media: "image", operations: ["edit_image"] },
   { id: "fal:bria/fibo-edit-1.5/expand", media: "image", operations: ["edit_image"] },
   { id: "fal:fal-ai/marigold-v2", media: "image", operations: ["edit_image"] },
+  { id: "fal:meta/muse-image/text-to-image", family: "Muse Image", media: "image", operations: ["text_to_image"] },
+  { id: "fal:meta/muse-image/edit", family: "Muse Image", media: "image", operations: ["edit_image"], dialect: "natural" },
   machgenImage("GPT-Image-2.5-Sunburst", "GPT Image 2.5 Sunburst", "gpt_image"),
   machgenImage("GPT-Image-2.5-Flare", "GPT Image 2.5 Flare", "gpt_image"),
   machgenImage("GPT-Image-2.6-Sunburst", "GPT Image 2.6 Sunburst", "gpt_image_26"),
@@ -362,6 +412,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   machgenImage("Nano-Banana-2.1", "Nano Banana 2.1", "nano_banana"),
   machgenImage("Nano-Banana-2", "Nano Banana 2", "nano_banana"),
   machgenImage("Seedream-5.5", "Seedream 5.5"),
+  machgenImage("MAI-Image-2.7", "MAI Image 2.7"),
+  machgenImage("MAI-Image-2.7-Flash", "MAI Image 2.7 Flash"),
 
   {
     id: "kie:bytedance/seedance-2-5",
@@ -452,6 +504,9 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:vidu-q4/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "natural_kinds" },
   { id: "kie:pixverse-v6-max/text-to-video", media: "video", operations: ["text_to_video"], defaults: { quality: "1080p" } },
   { id: "kie:pixverse-v6-max/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames", defaults: { quality: "1080p" } },
+  { id: "kie:pixverse-v7/text-to-video", family: "PixVerse V7", media: "video", operations: ["text_to_video"], defaults: { quality: "1080p" }, pinnedDefaults: ["quality"] },
+  { id: "kie:pixverse-v7/image-to-video", family: "PixVerse V7", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_urls" }, dialect: "strip_frames", defaults: { quality: "1080p" }, pinnedDefaults: ["quality"] },
+  { id: "kie:pixverse-v7/reference-to-video", family: "PixVerse V7", media: "video", operations: ["reference_to_video"], dialect: "pixverse", modes: PIXVERSE_V7_R2V_MODES, rules: PIXVERSE_V7_CLIPS, defaults: { quality: "1080p" }, pinnedDefaults: ["quality"] },
   { id: "kie:veo3_lite", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3.1 Lite (Kie)" },
   { id: "kie:veo3", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3 (Kie)", retired: KIE_VEO_RETIRED },
   { id: "kie:veo3_fast", media: "video", operations: ["text_to_video", "image_to_video"], title: "Veo 3 Fast (Kie)", retired: KIE_VEO_RETIRED },
@@ -635,6 +690,27 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:fal-ai/heygen/v2/translate/precision", media: "video", operations: ["edit_video"] },
   { id: "fal:fal-ai/heygen/v2/translate/speed", media: "video", operations: ["edit_video"] },
   { id: "fal:fal-ai/heygen/v3/filler-word-removal", media: "video", operations: ["edit_video"] },
+  { id: "fal:meta/muse-video-2/text-to-video", family: "Muse Video 2", media: "video", operations: ["text_to_video"] },
+  { id: "fal:meta/muse-video-2/image-to-video", family: "Muse Video 2", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames" },
+  { id: "fal:meta/muse-video-2/reference-to-video", family: "Muse Video 2", media: "video", operations: ["reference_to_video"], dialect: "seedance", modes: [{ id: "r2v", label: "References", roles: ["image", "audio"], requireAny: ["image", "audio"] }] },
+  { id: "fal:meta/muse-video-2/video-to-video", family: "Muse Video 2", media: "video", operations: ["edit_video"], dialect: "seedance", rules: MUSE_2_CLIPS },
+  { id: "fal:meta/muse-video-2/continue-video", family: "Muse Video 2", media: "video", operations: ["extend_video"], dialect: "seedance", rules: MUSE_2_CLIPS },
+  { id: "fal:pixverse/v7/text-to-video", family: "PixVerse V7", media: "video", operations: ["text_to_video"], ...KEEP_1080P_DEFAULT },
+  { id: "fal:pixverse/v7/image-to-video", family: "PixVerse V7", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames", ...KEEP_1080P_DEFAULT },
+  { id: "fal:pixverse/v7/reference-to-video", family: "PixVerse V7", media: "video", operations: ["reference_to_video"], dialect: "pixverse", modes: PIXVERSE_V7_R2V_MODES, rules: PIXVERSE_V7_CLIPS, ...KEEP_1080P_DEFAULT },
+  ...falHappyWanEntries("alibaba/happy-wan", "HappyWan"),
+  ...falHappyWanEntries("alibaba/happy-wan/prime", "HappyWan Prime", KEEP_1080P_DEFAULT),
+  ...falHappyWanEntries("alibaba/happy-wan/us/prime", "HappyWan Prime", { variant: "US" }),
+  { id: "fal:blackforestlabs/flux-3.1/text-to-video", family: "FLUX 3.1 Video", media: "video", operations: ["text_to_video"], defaults: FLUX_31_VIDEO_DEFAULTS, pinnedDefaults: FLUX_31_VIDEO_PINNED },
+  { id: "fal:blackforestlabs/flux-3.1/image-to-video", family: "FLUX 3.1 Video", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames", defaults: FLUX_31_VIDEO_DEFAULTS, pinnedDefaults: FLUX_31_VIDEO_PINNED },
+  { id: "fal:blackforestlabs/flux-3.1/reference-to-video", family: "FLUX 3.1 Video", media: "video", operations: ["reference_to_video", "edit_video"], dialect: "natural", modes: FLUX_31_VIDEO_R2V_MODES, inputLimits: FLUX_31_VIDEO_LIMITS, defaults: FLUX_31_VIDEO_DEFAULTS, pinnedDefaults: FLUX_31_VIDEO_PINNED },
+  { id: "fal:blackforestlabs/flux-3.1/fast/text-to-video", family: "FLUX 3.1 Video (Fast)", media: "video", operations: ["text_to_video"], defaults: FLUX_31_VIDEO_DEFAULTS, pinnedDefaults: FLUX_31_VIDEO_PINNED },
+  { id: "fal:blackforestlabs/flux-3.1/fast/image-to-video", family: "FLUX 3.1 Video (Fast)", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames", defaults: FLUX_31_VIDEO_DEFAULTS, pinnedDefaults: FLUX_31_VIDEO_PINNED },
+  { id: "fal:blackforestlabs/flux-3.1/fast/reference-to-video", family: "FLUX 3.1 Video (Fast)", media: "video", operations: ["reference_to_video", "edit_video"], dialect: "natural", modes: FLUX_31_VIDEO_R2V_MODES, inputLimits: FLUX_31_VIDEO_LIMITS, defaults: FLUX_31_VIDEO_DEFAULTS, pinnedDefaults: FLUX_31_VIDEO_PINNED },
+  { id: "fal:sand-ai/magi-2/text-to-video", family: "MAGI-2", media: "video", operations: ["text_to_video"] },
+  { id: "fal:sand-ai/magi-2/image-to-video", family: "MAGI-2", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames", modes: FRAME_MODES },
+  { id: "fal:sand-ai/magi-2/reference-to-video", family: "MAGI-2", media: "video", operations: ["reference_to_video"], dialect: "natural", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }] },
+  machgenModel("Kling-v4", "Kling 4.0", { text: false, frames: MACHGEN_FRAME_OR_LAST, references: ["image", "video"] }, { family: "Kling 4.0", ...KEEP_1080P_DEFAULT }),
   machgenModel("MiniMax-H3", "MiniMax H3", { frames: MACHGEN_FRAME_OR_LAST, references: MACHGEN_MEDIA }, { rules: machgenClips(15) }),
   machgenModel("Seedance-2.5", "Seedance 2.5", MACHGEN_REFERENCE_MEDIA, { guide: "seedance25", frameOptions: { aspect_ratio: "adaptive" }, rules: machgenClips(30) }),
   machgenModel("Seedance-2.5-Flash", "Seedance 2.5 Flash", MACHGEN_REFERENCE_MEDIA, { guide: "seedance25", frameOptions: { aspect_ratio: "adaptive" } }),
@@ -681,6 +757,15 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     description: "Sharpen a 1-30 s MiniMax H3 480p or 768p video MachGen generated, keeping its length and height. Connect that video; MachGen bills its length once.",
   },
   {
+    id: `machgen:${MACHGEN_RECAST}`,
+    media: "video",
+    operations: ["edit_video"],
+    title: "MiniMax H3 Recast (MachGen)",
+    family: "MiniMax H3 Recast",
+    dialect: "natural",
+    description: "Replace a person, head, outfit, object or background in a 1-30 s book video using one reference image at 768p.",
+  },
+  {
     id: `machgen:${MACHGEN_GEMINI_UPSCALE}`,
     media: "video",
     operations: ["upscale_video"],
@@ -710,6 +795,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:elevenlabs/sound-effect-v2", media: "audio", operations: ["sfx"] },
   kieElevenLabsTts("kie:elevenlabs/text-to-speech-multilingual-v2", "ElevenLabs Multilingual v2 (Kie)"),
   kieElevenLabsTts("kie:elevenlabs/text-to-speech-turbo-2-5", "ElevenLabs Turbo 2.5 (Kie)"),
+  kieElevenLabsTts("kie:elevenlabs/text-to-speech-v4", "Eleven v4 (Kie)"),
+  kieElevenLabsTts("kie:elevenlabs/text-to-speech-v4-turbo", "Eleven v4 Turbo (Kie)"),
   {
     id: "kie:elevenlabs/text-to-dialogue-v3",
     media: "audio",
@@ -723,15 +810,26 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   kieGeminiClassicTts("kie:google/gemini-3-1-flash-tts", "Gemini 3.1 Flash TTS (Kie)"),
   kieGemini38Tts("kie:google/gemini-3-8-flash-tts", "Gemini 3.8 Flash TTS (Kie)"),
   kieGemini38Tts("kie:google/gemini-3-8-flash-lite-tts", "Gemini 3.8 Flash Lite TTS (Kie)"),
+  { id: "kie:ai-music-api/generate", media: "audio", operations: ["music"], title: "Suno V6 (Kie)", family: "Suno V6", dialect: "plain", defaults: { custom_mode: false, instrumental: true, model: "V6" } },
   { id: "kie:suno/generate", media: "audio", operations: ["music"], title: "Suno (Kie)", defaults: { model: "V5_5", instrumental: true, customMode: false } },
   { id: "kie:suno/sounds-generate", media: "audio", operations: ["sfx"], title: "Suno Sounds (Kie)", defaults: { model: "V5_5" } },
   { id: "fal:elevenlabs/music/v2.5", media: "audio", operations: ["music"], defaults: { force_instrumental: true, output_format: "mp3_48000_192" } },
+  { id: "fal:elevenlabs/music/v2", media: "audio", operations: ["music"], defaults: { force_instrumental: true, output_format: "mp3_48000_192" } },
+  { id: "fal:fal-ai/elevenlabs/music", media: "audio", operations: ["music"], defaults: { force_instrumental: true, output_format: "mp3_44100_128" } },
   { id: "fal:minimax/music-3", media: "audio", operations: ["music"], defaults: { lyrics: "[Instrumental]" } },
+  { id: "fal:fal-ai/minimax-music/v2.5", media: "audio", operations: ["music"], defaults: { is_instrumental: true } },
+  { id: "fal:google/lyria-3.5", media: "audio", operations: ["music"] },
+  { id: "fal:fal-ai/lyria3/pro", media: "audio", operations: ["music"] },
+  { id: "fal:mureka/api/generate/song", media: "audio", operations: ["music"], defaults: { model: "mureka-9.5", output_format: "mp3" } },
+  { id: "fal:mureka/api/generate/instrumental", media: "audio", operations: ["music"], defaults: { model: "mureka-9.5", output_format: "mp3" } },
   { id: "fal:elevenlabs/tts/eleven-v4", media: "audio", operations: ["speech"], defaults: { voice: "Rachel", output_format: "mp3_44100_128" } },
   { id: "fal:elevenlabs/tts/eleven-v4-turbo", media: "audio", operations: ["speech"], defaults: { voice: "Rachel", output_format: "mp3_44100_128" } },
   { id: "fal:google/gemini-3.8-flash-tts", media: "audio", operations: ["speech"], defaults: { voice: "Kore" } },
   { id: "fal:google/gemini-3.8-flash-lite-tts", media: "audio", operations: ["speech"], defaults: { voice: "Kore" } },
   { id: "fal:alibaba/qwen-audio-3-tts", media: "audio", operations: ["speech"], defaults: { voice: "Cherry", language: "Auto" } },
+  { id: "fal:alibaba/qwen-audio-3.1-tts/plus", media: "audio", operations: ["speech"] },
+  { id: "fal:heygen/heygen-voice", media: "audio", operations: ["speech"] },
+  { id: "fal:heygen/heygen-voice/turbo", media: "audio", operations: ["speech"] },
   { id: "fal:fal-ai/bytedance/seed-speech/tts/v2", media: "audio", operations: ["speech"], defaults: { output_format: "mp3" } },
 ];
 

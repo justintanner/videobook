@@ -43,7 +43,45 @@ const OUTPUT_EXTENSIONS: Readonly<Record<string, string>> = {
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/ogg": "ogg",
+  "audio/opus": "opus",
+  "audio/flac": "flac",
 };
+
+function pcmToWav(pcm: Buffer, sampleRate: number): Buffer {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+function googleAudioOutput(mime: string, data: string): { bytes: Buffer; extension: string } | null {
+  const lower = mime.toLowerCase();
+  const base = lower.split(";")[0]?.trim() ?? "";
+  const raw = Buffer.from(data, "base64");
+  if (base === "audio/pcm" || base === "audio/l16") {
+    const rateMatch = /rate=(\d+)/u.exec(lower);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24_000;
+    return { bytes: pcmToWav(raw, Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : 24_000), extension: "wav" };
+  }
+  const extension = OUTPUT_EXTENSIONS[base];
+  return extension ? { bytes: raw, extension } : null;
+}
 
 interface ServiceAccountJson {
   client_email: string;
@@ -194,6 +232,33 @@ export async function runGoogleImage(
   return { taskId: response.responseId ?? `${apiId}-${Date.now()}`, outputs };
 }
 
+async function runGoogleAudio(
+  apiId: string,
+  request: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<GoogleMediaResult> {
+  const apiKey = requireApiKey("GOOGLE_API_KEY");
+  const project = resolveGoogleProject();
+  const baseURL = providerEndpoints().googleBaseURL;
+  const provider = createGoogle({ apiKey, timeout: IMAGE_TIMEOUT_MS, ...(baseURL ? { baseURL } : {}) });
+  const response = await provider.v1.projects.locations.global.publishers.google.models.generateContent(
+    project,
+    apiId,
+    request as unknown as GoogleGenerateContentRequest,
+    signal,
+  );
+  const outputs = (response.candidates ?? [])
+    .flatMap((candidate) => candidate.content?.parts ?? [])
+    .flatMap((part) => {
+      const mime = part.inlineData?.mimeType;
+      const data = part.inlineData?.data;
+      const decoded = mime && data ? googleAudioOutput(mime, data) : null;
+      return decoded ? [decoded] : [];
+    });
+  if (outputs.length === 0) throw new Error(`Google ${apiId} returned no audio`);
+  return { taskId: response.responseId ?? `${apiId}-${Date.now()}`, outputs };
+}
+
 function interactionVideos(response: GoogleInteractionResponse): Array<{ bytes: Buffer; extension: string }> {
   const outputs: Array<{ bytes: Buffer; extension: string }> = [];
   for (const step of response.steps ?? []) {
@@ -253,7 +318,9 @@ export function googleAdapterFor(apiId: string): ProviderAdapter {
     submit: async (request, context: SubmitContext): Promise<SubmitResult> => {
       const result = interaction
         ? await runGoogleInteraction(context.engine, apiId, request, context.ctx.signal)
-        : await runGoogleImage(context.engine, apiId, request, context.ctx.signal);
+        : context.model.media === "audio"
+          ? await runGoogleAudio(apiId, request, context.ctx.signal)
+          : await runGoogleImage(context.engine, apiId, request, context.ctx.signal);
       return { kind: "done", taskId: result.taskId, outputs: result.outputs };
     },
   };

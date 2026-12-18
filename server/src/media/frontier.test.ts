@@ -13,9 +13,13 @@ describe("frontier catalog coverage", () => {
     const missing = rows.filter((row) => !MODEL_ENTRIES.some((entry) => entry.id === frontierCatalogId(row)));
     expect([...new Set(missing.map((row) => `${row.provider}:${row.modelId ?? row.dotPath}`))].sort())
       .toEqual(Object.keys(FRONTIER_CATALOG_GAPS).sort());
+    const seen = new Set<string>();
     for (const row of rows) {
       const id = frontierCatalogId(row);
       if (!id || !MODEL_ENTRIES.some((entry) => entry.id === id)) continue;
+      const key = `${id}:${row.type}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       expect(modelFrontierRankings(id)).toContainEqual(expect.objectContaining({
         type: row.type, rank: row.rank, elo: row.elo, priceLabel: formatFrontierPrice(row.price),
       }));
@@ -24,17 +28,17 @@ describe("frontier catalog coverage", () => {
 
   it("keeps independent ranks for multi-operation models and never ranks a different model version", () => {
     expect(modelFrontierRankings("machgen:MiniMax-H3")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: "t2v", rank: 5 }),
-      expect.objectContaining({ type: "i2v", rank: 8 }),
-      expect.objectContaining({ type: "r2v", rank: 2 }),
+      expect.objectContaining({ type: "t2v", rank: 7 }),
+      expect.objectContaining({ type: "v2v", rank: 10 }),
+      expect.objectContaining({ type: "r2v", rank: 5 }),
     ]));
     expect(modelFrontierRankings("machgen:GPT-Image-2.5-Sunburst")).toEqual([
       expect.objectContaining({ type: "t2i", rank: 3 }),
       expect.objectContaining({ type: "i2i", rank: 4 }),
     ]);
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
-    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 6], ["v2v", 4], ["r2v", 5]]);
-    expect(boards("machgen:MiniMax-H3-Turbo/pika_h3_flex")).toEqual([["v2v", 9]]);
+    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 8], ["v2v", 8], ["r2v", 7]]);
+    expect(boards("machgen:MiniMax-H3-Turbo/pika_h3_flex")).toEqual([]);
     expect(boards("machgen:MiniMax-H3-Turbo")).toEqual([]);
     expect(modelFrontierRankings("machgen:GPT-Image-2")).toEqual([expect.objectContaining({ type: "t2i", rank: 7 })]);
     expect(modelFrontierRankings("xai:grok-imagine-video")).toEqual([]);

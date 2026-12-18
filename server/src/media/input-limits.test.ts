@@ -26,6 +26,9 @@ const PROBES: readonly LimitProbe[] = [
   { model: "wavespeed:kwaivgi/kling-v4.0/image-to-video", mode: "i2v", options: {}, within: { first_frame: 1, keyframe: 8, last_frame: 1 }, beyond: { first_frame: 1, keyframe: 9, last_frame: 1 } },
   { model: "wavespeed:kwaivgi/kling-v4.0/reference-to-video", options: {}, within: { image: 10, video: 5 }, beyond: { image: 10, video: 5, audio: 1 } },
   { model: "nunchux:klingai/image-to-video/kling-4.0", mode: "i2v", options: {}, within: { first_frame: 1, image: 8, last_frame: 1 }, beyond: { first_frame: 1, image: 9, last_frame: 1 } },
+  { model: "fal:blackforestlabs/flux-3.1/reference-to-video", options: {}, within: { image: 6, video: 2 }, beyond: { image: 7, video: 2 } },
+  { model: "fal:blackforestlabs/flux-3.1/fast/reference-to-video", options: {}, within: { image: 6, video: 2 }, beyond: { image: 7, video: 2 } },
+  { model: "wavespeed:black-forest-labs/flux-3.1-video/reference-to-video", options: {}, within: { image: 6, video: 2 }, beyond: { image: 7, video: 2 } },
   {
     model: "wavespeed:runwayml/aleph-2",
     options: {},

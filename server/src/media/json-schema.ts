@@ -78,6 +78,20 @@ export function isKeyframeItem(schema: JsonSchema | undefined): boolean {
     && branch.properties?.frame_index !== undefined);
 }
 
+const NAMED_URL_PROPERTIES = ["image_url", "video_url", "audio_url", "image"] as const;
+
+export function namedUrlObjectProperty(schema: JsonSchema | undefined): string | null {
+  if (!schema || isUrlObject(schema) || isKeyframeItem(schema)) return null;
+  for (const branch of branches(schema)) {
+    if (branch.type !== "object" || !branch.properties) continue;
+    for (const name of NAMED_URL_PROPERTIES) {
+      const property = branch.properties[name];
+      if (property && schemaTypes(property).includes("string")) return name;
+    }
+  }
+  return null;
+}
+
 export function objectProperties(schema: JsonSchema): Record<string, JsonSchema> {
   return branches(schema).find((branch) => branch.type === "object" && branch.properties)?.properties ?? {};
 }

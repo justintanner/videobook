@@ -48,7 +48,7 @@ describe("apicity 0.33.0", () => {
       .toEqual(["stt", "stt-streaming", "tts", "tts-clone", "s2s", "music-vocal", "music-instrumental"]);
     for (const type of IMAGE_VIDEO_FRONTIER_TYPES) {
       expect(FRONTIER[type].metric.key, type).toBe("elo");
-      expect(FRONTIER[type].capturedOn, type).toBe("2026-12-13");
+      expect(FRONTIER[type].capturedOn, type).toBe(type === "i2i" ? "2026-12-15" : "2026-12-17");
       expect(frontier(type).every((row) => row.elo === row.score), type).toBe(true);
     }
     for (const type of ["stt", "stt-streaming", "s2s"] as const) {
@@ -64,45 +64,32 @@ describe("apicity 0.33.0", () => {
     }
   });
 
-  it("shows the 2026-12-11 rank moves as they stand on the 2026-12-13 boards", () => {
-    for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 5], ["i2i", 5]]);
-    expect(boards("kie:gpt-image-2-5-flare-text-to-image")).toEqual([["t2i", 4]]);
-    expect(boards("kie:bytedance/seedance-2-5")).toEqual([["t2v", 7], ["i2v", 2], ["v2v", 3], ["r2v", 3]]);
-    expect(boards("wavespeed:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 3]]);
-    expect(boards("kie:google/gemini-omni-flash-1-2")).toEqual([["v2v", 2]]);
+  it("shows the rank moves as they stand on the 2026-12-17 boards", () => {
+    for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 4], ["i2i", 5]]);
+    expect(boards("kie:gpt-image-2-5-flare-text-to-image")).toEqual([["t2i", 5]]);
+    expect(boards("kie:bytedance/seedance-2-5")).toEqual([["t2v", 9], ["i2v", 4], ["v2v", 7], ["r2v", 6]]);
+    expect(boards("wavespeed:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 5]]);
+    expect(boards("kie:google/gemini-omni-flash-1-2")).toEqual([["v2v", 5]]);
     expect(boards("fal:heygen/heygen-video/text-to-video")).toEqual([]);
-    expect(boards("fal:heygen/heygen-video/image-to-video")).toEqual([["i2v", 9]]);
-    expect(boards("fal:heygen/heygen-video/reference-to-video")).toEqual([["r2v", 9]]);
-    for (const id of ["fal:minimax/h3-max/text-to-video", "fal:minimax/h3-max-turbo/text-to-video"]) expect(boards(id), id).toEqual([["t2v", 9]]);
-    for (const id of ["fal:minimax/h3-max/reference-to-video", "fal:minimax/h3-max-turbo/reference-to-video"]) expect(boards(id), id).toEqual([["r2v", 6]]);
+    expect(boards("fal:heygen/heygen-video/image-to-video")).toEqual([]);
+    expect(boards("fal:heygen/heygen-video/reference-to-video")).toEqual([]);
+    for (const id of ["fal:minimax/h3-max/text-to-video", "fal:minimax/h3-max-turbo/text-to-video"]) expect(boards(id), id).toEqual([]);
+    for (const id of ["fal:minimax/h3-max/reference-to-video", "fal:minimax/h3-max-turbo/reference-to-video"]) expect(boards(id), id).toEqual([]);
   });
 
-  it("records the new image and video board rows it does not catalog and wires none of the 0.33.0 additions", () => {
+  it("keeps non-catalog providers, multi-layer/vector and STT/realtime endpoints out of the catalog", () => {
     expect(FRONTIER_CATALOG_GAPS["agnes:agnes-video-3.0-preview"]).toContain("Api City 0.33.0");
-    expect(FRONTIER_CATALOG_GAPS["fal:sandAi.magi2.referenceToVideo"]).toContain("WaveSpeed");
     expect(FRONTIER_CATALOG_GAPS["googleflow:nano-banana-3"]).toContain("not a catalog provider");
     const ids = new Set(MODEL_ENTRIES.map((entry) => entry.id));
     for (const id of [
       "agnes:agnes-video-3.0-preview",
-      "fal:sand-ai/magi-2/text-to-video",
-      "fal:sand-ai/magi-2/reference-to-video",
       "kie:nano-banana-3-layer-decomposition",
-      "kie:ai-music-api/generate",
-      "kie:elevenlabs/text-to-speech-v4",
-      "kie:elevenlabs/text-to-speech-v4-turbo",
-      "fal:alibaba/qwen-audio-3.1-tts/plus",
-      "alibaba:qwen-audio-3.1-tts-plus",
       "alibaba:fun-asr-realtime",
       "google:gemini-transcribe-live-1",
       "xai:grok-voice-3.0",
       "wavespeed:google/nano-banana-3/layer-decomposition",
       "wavespeed:google/nano-banana-3/text-to-vector",
-      "wavespeed:google/nano-banana-3/upscale",
-      "wavespeed:elevenlabs/eleven-v4",
-      "wavespeed:elevenlabs/eleven-v4-turbo",
       "wavespeed:elevenlabs/scribe-v3",
-      "wavespeed:heygen/voice",
-      "wavespeed:mureka-ai/mureka-v9.5/generate-bgm",
     ]) {
       expect(ids.has(id), id).toBe(false);
     }
@@ -150,14 +137,14 @@ describe("apicity 0.33.0", () => {
       .toEqual({ prompt, images: [image], aspect_ratio: "9:16", resolution: "2k" });
   });
 
-  it("prices fal H3 Max Turbo reference-to-video at the 2026-12-11 card", async () => {
+  it("prices fal H3 Max Turbo reference-to-video at the 2026-12-17 card", async () => {
     const id = "fal:minimax/h3-max-turbo/reference-to-video";
-    for (const [resolution, rate] of [["480P", 0.025], ["768P", 0.04], ["1080P", 0.08]] as const) {
+    for (const [resolution, rate] of [["480P", 0.05], ["768P", 0.08], ["1080P", 0.16]] as const) {
       const estimate = await priced(id, { prompt, refUrls: { image: [image] }, options: { resolution } });
       expect(estimate.usd, resolution).toBeCloseTo(12 * rate, 9);
-      expect(estimate.warnings, resolution).toEqual([expect.stringContaining("$0.024 per 1,000")]);
+      expect(estimate.warnings, resolution).toEqual([expect.stringContaining("$0.02 per 1,000")]);
     }
-    expect((await priced(id, { prompt, refUrls: { image: [image] } })).usd).toBeCloseTo(0.96, 9);
+    expect((await priced(id, { prompt, refUrls: { image: [image] } })).usd).toBeCloseTo(1.92, 9);
   });
 
   it("prices ElevenLabs Scribe v2 transcription at $0.20 an hour", () => {

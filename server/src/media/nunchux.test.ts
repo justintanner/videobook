@@ -301,22 +301,22 @@ describe("Nunchux catalog", () => {
 
   it("ranks each Nunchux model on the boards it holds and previews its method", () => {
     const boards = (apiId: string) => modelFrontierRankings(`nunchux:${apiId}`).map((ranking) => [ranking.type, ranking.rank]);
-    expect(boards("gemini-nano-banana-3")).toEqual([["t2i", 5], ["i2i", 5]]);
+    expect(boards("gemini-nano-banana-3")).toEqual([["t2i", 4], ["i2i", 5]]);
     expect(boards("gemini-nano-banana-2.1")).toEqual([]);
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 2], ["i2i", 3]]);
-    expect(boards("wan3.0-video")).toEqual([["t2v", 3], ["r2v", 1]]);
-    expect(boards("wan3.0-video-prime")).toEqual([["t2v", 3], ["r2v", 1]]);
-    expect(boards("MiniMax-H3")).toEqual([["t2v", 5], ["i2v", 8], ["r2v", 2]]);
-    expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 6]]);
-    expect(boards("wan2.7-videoedit")).toEqual([["v2v", 8]]);
-    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([["i2v", 10], ["r2v", 10]]);
-    expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 5], ["i2v", 8]]);
-    expect(boards("nunchux-minimax-h3-fast-ref2va")).toEqual([["r2v", 2]]);
-    expect(boards("klingai/image-to-video/kling-4.0")).toEqual([["i2v", 7]]);
-    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 8]]);
-    expect(boards("klingai/image-to-video/kling-4.0-flash")).toEqual([["i2v", 7]]);
-    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 8]]);
+    expect(boards("wan3.0-video")).toEqual([["t2v", 6], ["r2v", 4]]);
+    expect(boards("wan3.0-video-prime")).toEqual([["t2v", 6], ["r2v", 4]]);
+    expect(boards("MiniMax-H3")).toEqual([["t2v", 7], ["r2v", 5]]);
+    expect(boards("dreamina-seedance-2-0-260128")).toEqual([["i2v", 9]]);
+    expect(boards("wan2.7-videoedit")).toEqual([]);
+    expect(boards("dreamina-seedance-2-5-flash-261115")).toEqual([]);
+    expect(boards("nunchux-minimax-h3-fast-fl2va")).toEqual([["t2v", 7]]);
+    expect(boards("nunchux-minimax-h3-fast-ref2va")).toEqual([["r2v", 5]]);
+    expect(boards("klingai/image-to-video/kling-4.0")).toEqual([["i2v", 10]]);
+    expect(boards("klingai/omni-video/kling-4.0")).toEqual([["r2v", 10]]);
+    expect(boards("klingai/image-to-video/kling-4.0-flash")).toEqual([["i2v", 10]]);
+    expect(boards("klingai/omni-video/kling-4.0-flash")).toEqual([["r2v", 10]]);
     expect(boards("klingai/text-to-video/kling-4.0")).toEqual([]);
     const preview = previewGeneration({ model: "nunchux:MiniMax-H3", prompt: "a boat", options: { aspect_ratio: "16:9" } });
     expect(preview.ok && preview.preview.providerPath).toBe("nunchux.v1.minimax.v2.videoGeneration(request)");

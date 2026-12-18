@@ -50,7 +50,7 @@ const HAPPYWAN_MODELS = [
   },
 ] as const;
 
-const NOT_ADOPTED_GAPS = [
+const ADOPTED_FROM_0324 = [
   "machgen:MAI-Image-2.7",
   "machgen:MAI-Image-2.7-Flash",
   "wavespeed:api.v3.blackForestLabs.flux3p1Image.edit",
@@ -148,7 +148,7 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
 
     const preview = previewGeneration({ model: spec.id, prompt: "A red paper kite rises over a green hill" });
     expect(preview.ok && preview.preview.providerPath).toBe("kie.post.api.v1.jobs.createTask(request, { otp })");
-    expect(modelFrontierRankings(spec.id)).toEqual([]);
+    expect(modelFrontierRankings(spec.id).map(({ type, rank }) => [type, rank])).toEqual([["t2v", 3], ["i2v", 1], ["v2v", 2], ["r2v", 3]]);
   });
 
   it.each(HAPPYWAN_MODELS)("builds text, frame, reference, edit and extend requests for $id and enforces schema rules", (spec) => {
@@ -339,25 +339,9 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
         .toEqual({ usd: expect.closeTo(5 * rate, 9), warnings: [] });
     }
 
-    for (const id of ["fal:heygen/heygen-video/image-to-video", "wavespeed:heygen/video-1.0/image-to-video"]) {
-      expect(modelFrontierRankings(id), id).toContainEqual(expect.objectContaining({
-        type: "i2v",
-        rank: 9,
-        capturedOn: "2026-12-13",
-      }));
+    for (const gap of ADOPTED_FROM_0324) {
+      expect(FRONTIER_CATALOG_GAPS, gap).not.toHaveProperty(gap);
     }
-
-    for (const gap of NOT_ADOPTED_GAPS) {
-      expect(FRONTIER_CATALOG_GAPS[gap], gap).toContain("Not adopted in Api City 0.32.4");
-    }
-    for (const excluded of [
-      "wavespeed:black-forest-labs/flux-3.1-image/text-to-image",
-      "wavespeed:black-forest-labs/flux-3.1-image/edit",
-      "wavespeed:bytedance/seedream-v5.5/layer-decomposition",
-      "machgen:MAI-Image-2.7",
-      "machgen:MAI-Image-2.7-Flash",
-    ]) {
-      expect(MODEL_ENTRIES.some((entry) => entry.id === excluded), excluded).toBe(false);
-    }
+    expect(MODEL_ENTRIES.some((entry) => entry.id === "wavespeed:bytedance/seedream-v5.5/layer-decomposition")).toBe(false);
   });
 });

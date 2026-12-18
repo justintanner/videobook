@@ -1,9 +1,11 @@
 import {
   arrayBounds,
   arrayItems,
+  enumValues,
   isArraySchema,
   isKeyframeItem,
   isUrlObject,
+  namedUrlObjectProperty,
   nestedUrlObjectProperty,
   numberBounds,
   objectProperties,
@@ -44,6 +46,7 @@ const CANDIDATES: Readonly<Record<RefRole, readonly string[]>> = {
   video: [
     "video_urls",
     "reference_video_urls",
+    "video_references",
     "video_list",
     "reference_video",
     "video_url",
@@ -54,8 +57,12 @@ const CANDIDATES: Readonly<Record<RefRole, readonly string[]>> = {
   audio: [
     "audio_urls",
     "reference_audio_urls",
+    "audio_references",
     "audio_url",
+    "reference_audio_url",
+    "reference_audio",
     "driving_audio_url",
+    "audio",
   ],
   loop: ["loop_url"],
   keyframe: ["keyframe_urls"],
@@ -63,6 +70,17 @@ const CANDIDATES: Readonly<Record<RefRole, readonly string[]>> = {
 
 function fieldPresent(input: JsonSchema, field: string): boolean {
   return propertyAt(input, field) !== null;
+}
+
+function isRefSchema(schema: JsonSchema): boolean {
+  if (isArraySchema(schema) || urlObjectItem(schema)) return true;
+  const types = schemaTypes(schema);
+  return types.includes("string") && enumValues(schema).length === 0;
+}
+
+function candidatePresent(input: JsonSchema, field: string): boolean {
+  const schema = propertyAt(input, field);
+  return schema !== null && isRefSchema(schema);
 }
 
 function isRequired(input: JsonSchema, field: string): boolean {
@@ -103,12 +121,14 @@ function fieldLabel(path: string, plural: boolean): string {
 function urlPathFor(schema: JsonSchema | undefined): string | undefined {
   if (isKeyframeItem(schema)) return "image_url";
   if (isUrlObject(schema)) return "url";
+  const named = namedUrlObjectProperty(schema);
+  if (named) return named;
   const nested = nestedUrlObjectProperty(schema);
   return nested ? `${nested}.url` : undefined;
 }
 
 function urlObjectItem(schema: JsonSchema | undefined): boolean {
-  return isUrlObject(schema) || nestedUrlObjectProperty(schema) !== null;
+  return isUrlObject(schema) || namedUrlObjectProperty(schema) !== null || nestedUrlObjectProperty(schema) !== null;
 }
 
 function expandField(input: JsonSchema, field: string): ExpandedField[] {
@@ -199,7 +219,7 @@ function overrideFields(entry: ModelEntry, role: RefRole): readonly string[] | n
 export function resolveSlot(role: RefRole, input: JsonSchema, entry: ModelEntry): SlotSpec | null {
   const override = overrideFields(entry, role);
   if (override === null) return null;
-  const names = override ?? CANDIDATES[role].filter((candidate) => fieldPresent(input, candidate)).slice(0, 1);
+  const names = override ?? CANDIDATES[role].filter((candidate) => candidatePresent(input, candidate)).slice(0, 1);
   if (names.length === 0) return null;
   for (const name of names) {
     if (!fieldPresent(input, name)) throw new Error(`${entry.id}: ref field ${name} for ${role} is not in the apicity schema`);

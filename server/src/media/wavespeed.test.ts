@@ -82,37 +82,23 @@ async function estimateUnits(id: string, call: WireRequestInput, hints: CostHint
 }
 
 const NOT_OFFERED: Readonly<Record<string, string>> = {
+  "api.v3.alibaba.happywan.imageToVideoSpicy": "Spicy variant of HappyWan image-to-video, kept out like Grok's spicy mode",
+  "api.v3.alibaba.happywanPrime.imageToVideoSpicy": "Spicy variant of HappyWan Prime image-to-video, kept out like Grok's spicy mode",
   "api.v3.alibaba.wan3p0.imageToVideoSpicy": "Spicy variant of Wan 3.0 image-to-video, kept out like Grok's spicy mode",
   "api.v3.alibaba.wan3p0Prime.imageToVideoSpicy": "Spicy variant of Wan 3.0 Prime image-to-video, kept out like Grok's spicy mode",
+  "api.v3.bytedance.seedance2p5Flash.imageToVideoSpicy": "Spicy variant of Seedance 2.5 Flash image-to-video, kept out like Grok's spicy mode",
   "api.v3.kwaivgi.klingImageV4p0.imageSet": "Kling Image 4.0 image sets return 2 to 10 images, and a generation keeps one",
-  "api.v3.blackForestLabs.flux3p1Image.textToImage": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
-  "api.v3.blackForestLabs.flux3p1Image.edit": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
-  "api.v3.bytedance.seedreamV5p5.layerDecomposition": "Deferred from the Api City 0.32.4 adoption (docs/apicity-gaps.md section 66)",
-  "api.v3.google.nanoBanana3.layerDecomposition": "Not adopted in Api City 0.33.0: returns a layer set (docs/apicity-gaps.md section 69)",
-  "api.v3.google.nanoBanana3.textToVector": "Not adopted in Api City 0.33.0: returns vector output (docs/apicity-gaps.md section 69)",
-  "api.v3.google.nanoBanana3.upscale": "Not adopted in Api City 0.33.0: a new upscale model (docs/apicity-gaps.md section 69)",
-  "api.v3.elevenlabs.elevenV4": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
-  "api.v3.elevenlabs.elevenV4Turbo": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
-  "api.v3.elevenlabs.scribeV3": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
-  "api.v3.heygen.voice": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
-  "api.v3.murekaAi.murekaV9p5.generateBgm": "Audio endpoint, not adopted in Api City 0.33.0 (docs/apicity-gaps.md section 69)",
-  "api.v3.heygen.voice.turbo": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
-  "api.v3.murekaAi.murekaV9.generateBgm": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
-  "api.v3.murekaAi.murekaV9p5.generateSong": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
-  "api.v3.murekaAi.murekaV9p5.promptToSong": "Audio endpoint, not adopted in Api City 0.33.1 (docs/apicity-gaps.md section 70)",
-  "api.v3.elevenlabs.music": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
-  "api.v3.elevenlabs.musicV2": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
-  "api.v3.elevenlabs.scribeV2": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
-  "api.v3.google.gemini3p8Flash.textToSpeech": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
-  "api.v3.google.lyria3Pro.music": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
-  "api.v3.google.lyria3p5.music": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
-  "api.v3.murekaAi.murekaV9.generateSong": "Audio endpoint, not adopted in Api City 0.33.2 (docs/apicity-gaps.md section 71)",
+  "api.v3.bytedance.seedreamV5p5.layerDecomposition": "Returns a multi-layer image set, and a Videobook generation keeps one image",
+  "api.v3.google.nanoBanana3.layerDecomposition": "Returns a multi-layer image set, and a Videobook generation keeps one image",
+  "api.v3.google.nanoBanana3.textToVector": "Returns SVG vector output rather than a raster image",
+  "api.v3.elevenlabs.scribeV2": "Speech-to-text transcription endpoint, not audio generation",
+  "api.v3.elevenlabs.scribeV3": "Speech-to-text transcription endpoint, not audio generation",
 };
 
 describe("WaveSpeed catalog", () => {
   const wavespeed = MODEL_ENTRIES.filter((entry) => entry.id.startsWith("wavespeed:"));
 
-  it("catalogs every WaveSpeed image and video endpoint apicity publishes apart from the spicy variants and the Kling image sets, and prices each one", () => {
+  it("catalogs every WaveSpeed image, video and audio generation endpoint apicity publishes apart from the spicy variants, multi-image/layer sets, vector and STT, and prices each one", () => {
     const published = submitPaths(createWaveSpeed({ apiKey: "offline" }).api, ["api"]);
     expect(Object.keys(NOT_OFFERED).filter((path) => !published.includes(path))).toEqual([]);
     expect(wavespeed.map((entry) => wavespeedDotPath(entry.id.slice("wavespeed:".length))).sort())
@@ -120,14 +106,19 @@ describe("WaveSpeed catalog", () => {
     for (const entry of wavespeed) {
       const model = resolveModel(entry.id);
       expect(model.title).toMatch(/\(WaveSpeed\)$/u);
-      expect(model.media, entry.id).toBe(/(\/(text-to-image|edit|long-image)|^bytedance\/seedream-v5\.5)$/u.test(model.apiId) ? "image" : "video");
+      const expectedMedia = /^(elevenlabs\/|heygen\/voice|mureka-ai\/)|\/(text-to-speech|music)$/u.test(model.apiId)
+        ? "audio"
+        : /(\/(text-to-image|edit|long-image|upscale)|^bytedance\/seedream-v5\.5)$/u.test(model.apiId)
+          ? "image"
+          : "video";
+      expect(model.media, entry.id).toBe(expectedMedia);
       const refs: NonNullable<WireRequestInput["refUrls"]> = {};
       const required = model.modes.find((mode) => mode.requireAny?.length)?.requireAny?.[0];
       for (const slot of model.slots) {
         if (slot.min > 0 || slot.role === required) refs[slot.role] = Array.from({ length: Math.max(1, slot.min) }, () => SAMPLE[slot.kind]);
       }
-      const built = request(entry.id, { prompt: "a red boat", refUrls: refs });
-      const estimate = computeEstimate({ provider: "wavespeed", payload: built, endpoint: model.apiId, costHints: { inputDurationSeconds: 5 } });
+      const built = request(entry.id, { ...(model.promptField ? { prompt: "a red boat" } : {}), refUrls: refs });
+      const estimate = computeEstimate({ provider: "wavespeed", payload: built, endpoint: model.apiId, costHints: { inputDurationSeconds: 5, durationSeconds: 5 } });
       expect(estimate.usd, entry.id).toBeGreaterThan(0);
     }
   });

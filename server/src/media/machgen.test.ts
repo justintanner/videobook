@@ -25,7 +25,7 @@ import { configureProviderEndpoints } from "./endpoints.js";
 import { adapterFor } from "./adapters/index.js";
 import { resetMachGenUpscaleQuotesForTests } from "./adapters/machgen.js";
 import { sourcedGenerationInput } from "./generation-source.js";
-import { MACHGEN_ADAPTER_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_IMAGE_SPECS, MACHGEN_MODELS, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
+import { MACHGEN_ADAPTER_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_IMAGE_SPECS, MACHGEN_MODELS, MACHGEN_RECAST, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
 import { previewGeneration } from "./preview.js";
 import type { Operation } from "./types.js";
 import { testBudget } from "../test-budget.js";
@@ -45,7 +45,8 @@ const OPERATION_BY_TASK: Record<string, Operation> = {
 };
 
 const HIDDEN = ["Vidu-Q3", "Vidu-Q3-Pro", "Vidu-Q3-Pro-Fast", "Vidu-Q3-Turbo", "Vidu-Q4-Preview", "Wan2.2-A14B"];
-const DEFERRED_IMAGE_MODELS = ["MAI-Image-2.7", "MAI-Image-2.7-Flash"] as const;
+const DEFERRED_IMAGE_MODELS = [] as const;
+const TOKEN_BILLED_IMAGE_MODELS: ReadonlySet<string> = new Set(["MAI-Image-2.7", "MAI-Image-2.7-Flash"]);
 
 function request(id: string, call: WireRequestInput): Record<string, unknown> {
   const built = buildWireRequest(resolveModel(id), call);
@@ -68,7 +69,7 @@ describe("MachGen catalog", () => {
       "Topaz-Video-Generative", "Topaz-Video-Generative-Fast", "Topaz-Video-Precision", "Topaz-Video-Precision-Animation",
     ]);
     for (const apiId of Object.keys(MACHGEN_MODELS)) {
-      const tasks = (published[apiId] ?? []).filter((task) => task !== "UPSCALE" && task !== "SHARPEN");
+      const tasks = (published[apiId] ?? []).filter((task) => task !== "UPSCALE" && task !== "SHARPEN" && task !== "RECAST");
       const model = resolveModel(`machgen:${apiId}`);
       expect(model).toMatchObject({ provider: "machgen", apiId, media: "video" });
       expect(model.title).toMatch(/\(MachGen\)$/u);
@@ -80,7 +81,7 @@ describe("MachGen catalog", () => {
     const adoptedImageModels = MACHGEN_IMAGE_MODELS.filter((apiId) => !(DEFERRED_IMAGE_MODELS as readonly string[]).includes(apiId));
     expect(MACHGEN_IMAGE_MODELS.filter((apiId) => !adoptedImageModels.includes(apiId)).sort()).toEqual([...DEFERRED_IMAGE_MODELS].sort());
     expect(MODEL_ENTRIES.filter((entry) => entry.id.startsWith("machgen:")).map((entry) => entry.id.slice("machgen:".length)).sort())
-      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...adoptedImageModels, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
+      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...adoptedImageModels, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_RECAST, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
   });
 
   it("takes the frame and reference inputs each model's MachGen grids accept", () => {
@@ -199,7 +200,7 @@ describe("MachGen catalog", () => {
       }
     }
     expect(failures).toEqual([]);
-    expect(accepted).toBe(42_317);
+    expect(accepted).toBe(45_362);
     expect(refused).toEqual(EXPECTED_REFUSALS);
   });
 
@@ -413,7 +414,7 @@ describe("MachGen image catalog", () => {
   it("catalogs every MachGen image model for text-to-image and edits of up to 16 GPT Image or 14 Nano Banana images", () => {
     const maxImages: Record<string, number> = {
       "GPT-Image-2": 16, "GPT-Image-2.5-Sunburst": 16, "GPT-Image-2.5-Flare": 16, "GPT-Image-2.6-Sunburst": 16, "GPT-Image-2.6-Flare": 16,
-      "Nano-Banana-2": 14, "Nano-Banana-2.1": 14, "Seedream-5.5": 10,
+      "Nano-Banana-2": 14, "Nano-Banana-2.1": 14, "Seedream-5.5": 10, "MAI-Image-2.7": 5, "MAI-Image-2.7-Flash": 5,
     };
     expect(MACHGEN_IMAGE_MODELS.filter((apiId) => !(apiId in MACHGEN_IMAGE_SPECS)).sort()).toEqual([...DEFERRED_IMAGE_MODELS].sort());
     for (const apiId of Object.keys(MACHGEN_IMAGE_SPECS)) {
@@ -471,7 +472,14 @@ describe("MachGen image catalog", () => {
                 continue;
               }
               accepted += 1;
-              const estimate = computeEstimate({ provider: "machgen", payload: parsed.data as Record<string, unknown> });
+              const hints: CostHints | undefined = TOKEN_BILLED_IMAGE_MODELS.has(apiId)
+                ? { inputTokens: sources.length > 0 ? 600 : 100, imageInputTokens: sources.length > 0 ? 500 : 0, imageOutputTokens: 1000 }
+                : undefined;
+              const estimate = computeEstimate({
+                provider: "machgen",
+                payload: parsed.data as Record<string, unknown>,
+                ...(hints ? { costHints: hints } : {}),
+              });
               if (!(estimate.usd > 0) || estimate.warnings.length > 0) failures.push(`${apiId} ${JSON.stringify(value)} priced ${estimate.usd}: ${estimate.warnings.join("; ")}`);
             }
           }
@@ -479,7 +487,7 @@ describe("MachGen image catalog", () => {
       }
     }
     expect(failures).toEqual([]);
-    expect(accepted).toBe(756);
+    expect(accepted).toBe(820);
     expect(refused).toEqual({
       "GPT-Image-2": 40, "GPT-Image-2.5-Sunburst": 20, "GPT-Image-2.5-Flare": 20, "GPT-Image-2.6-Sunburst": 100, "GPT-Image-2.6-Flare": 100,
     });
