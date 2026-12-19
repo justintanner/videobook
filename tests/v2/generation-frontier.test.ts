@@ -117,7 +117,7 @@ describe('frontier model picker', () => {
     expect(html).toContain('optgroup label="Frontier models"')
     expect(html).toContain('optgroup label="Other models"')
     expect(html).toContain('Unavailable · provider not configured')
-    expect(html).toContain('Elo 1212')
+    expect(html).toContain('Elo 1213')
     expect(html).toContain(`<option value="${kling.id}" selected="">#10 · Kling 4.0 Image · Elo 1177</option>`)
     expect(html).toContain('<select aria-label="Generation provider"><option value="alibaba">Alibaba</option><option value="kie" selected="">Kie</option></select>')
     expect(html).toContain(`value="${sunburst.id}" disabled=""`)

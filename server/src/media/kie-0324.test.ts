@@ -36,6 +36,10 @@ const HAPPYWAN_MODELS = [
     title: "HappyWan",
     familyId: "video:happywan",
     schema: HappyWanVideoRequestSchema,
+    resolutions: ["480P", "720P", "1080P"],
+    aspectRatios: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+    primeOptions: {},
+    primeInput: {},
     outputRates: { "480P": 0.05, "720P": 0.1, "1080P": 0.2 } as const,
     inputRates: { "480P": 0.05, "720P": 0.1, "1080P": 0.2 } as const,
   },
@@ -45,6 +49,10 @@ const HAPPYWAN_MODELS = [
     title: "HappyWan Prime",
     familyId: "video:happywan-prime",
     schema: HappyWanVideoPrimeRequestSchema,
+    resolutions: ["480P", "720P", "1080P", "4K"],
+    aspectRatios: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "UHD", "DCI"],
+    primeOptions: { dynamic_range: { enumValues: ["sdr", "hdr"], defaultValue: "sdr" } },
+    primeInput: { dynamic_range: "sdr" },
     outputRates: { "480P": 0.068, "720P": 0.14, "1080P": 0.28 } as const,
     inputRates: { "480P": 0.0408, "720P": 0.084, "1080P": 0.168 } as const,
   },
@@ -119,8 +127,9 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
     });
     expect(optionsOf(spec.id)).toMatchObject({
       reference_task_type: { enumValues: ["auto", "reference", "edit", "extend"], defaultValue: "auto" },
-      resolution: { enumValues: ["480P", "720P", "1080P"], defaultValue: "1080P" },
-      aspect_ratio: { enumValues: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], defaultValue: "9:16" },
+      resolution: { enumValues: spec.resolutions, defaultValue: "1080P" },
+      aspect_ratio: { enumValues: spec.aspectRatios, defaultValue: "9:16" },
+      ...spec.primeOptions,
       duration: { defaultValue: 12 },
       audio: { defaultValue: true },
       output_format: { enumValues: ["mp4", "mov"], defaultValue: "mp4" },
@@ -141,6 +150,7 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
         output_format: "mp4",
         return_last_frame: false,
         nsfw_checker: false,
+        ...spec.primeInput,
       },
     });
     expect(spec.schema.safeParse(request).success).toBe(true);

@@ -2,13 +2,16 @@ import { z, type RefinementCtx, type ZodRawShape, type ZodType } from "zod";
 import {
   MACHGEN_I2I_MAX_IMAGES,
   MACHGEN_IMAGE_SURFACES,
+  MACHGEN_SPEECH_SURFACES,
   MACHGEN_VIDEO_GRIDS,
   MACHGEN_VIDEO_MODEL_TASK_TYPES,
   MACHGEN_VIDEO_RECAST,
   MACHGEN_VIDEO_SHARPEN,
   MACHGEN_VIDEO_UPSCALE,
+  MachGenAudioConfigSchema,
   MachGenEditConfigSchema,
   MachGenGenerateRequestSchema,
+  type MachGenSpeechSurface,
   type MachGenVideoGrid,
 } from "@apicity/machgen/zod";
 import type { WireSpec } from "./types.js";
@@ -647,6 +650,123 @@ function imageRequest(apiId: string, spec: MachGenImageSpec, value: Record<strin
   };
 }
 
+type SpeechTask = "T2S" | "T2D";
+
+interface MachGenSpeechTarget {
+  model: string;
+  task: SpeechTask;
+  surface: MachGenSpeechSurface;
+}
+
+export const MACHGEN_DIALOGUE_SUFFIX = "/dialogue";
+
+const SPEECH_OUTPUT_FORMAT = "mp3_44100_128";
+const SPEECH_OWN_FIELDS: ReadonlySet<string> = new Set(["voice_id", "turns", "output_format"]);
+
+const MACHGEN_SPEECH_VOICES: Readonly<Record<string, string>> = {
+  "Eleven-v4": "JBFqnCBsd6RMkjVDRZzb",
+  "Fish-S3-Pro": "933563129e564b19a115bedd57b7406a",
+  "Fish-Drama-3": "933563129e564b19a115bedd57b7406a",
+};
+
+const SPEECH_SETTING_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  stability: "Voice stability, 0-1: lower is more expressive",
+  similarity_boost: "How closely to hold to the voice, 0-1",
+  apply_text_normalization: "Spell out numbers and abbreviations: auto, on or off",
+  normalization_language: "Language code for text normalization, such as en or ja",
+  temperature: "Sampling temperature, 0-1",
+  top_p: "Nucleus sampling, 0.01-1",
+  repetition_penalty: "Repetition penalty, 0-2",
+  volume: "Volume change in dB, -20 to 20",
+};
+
+export const MACHGEN_SPEECH_MODELS: readonly string[] = Object.entries(MACHGEN_SPEECH_SURFACES).flatMap(([model, surfaces]) => [
+  ...(surfaces.T2S ? [model] : []),
+  ...(surfaces.T2D ? [`${model}${MACHGEN_DIALOGUE_SUFFIX}`] : []),
+]);
+
+function speechTarget(apiId: string): MachGenSpeechTarget | null {
+  const task: SpeechTask = apiId.endsWith(MACHGEN_DIALOGUE_SUFFIX) ? "T2D" : "T2S";
+  const model = task === "T2D" ? apiId.slice(0, -MACHGEN_DIALOGUE_SUFFIX.length) : apiId;
+  const surface = Object.hasOwn(MACHGEN_SPEECH_SURFACES, model) ? MACHGEN_SPEECH_SURFACES[model]?.[task] : undefined;
+  return surface ? { model, task, surface } : null;
+}
+
+function speechSetting(field: string, surface: MachGenSpeechSurface): ZodType {
+  if (field === "speed" && surface.speedRange) {
+    const [low, high] = surface.speedRange;
+    return z.number().min(low).max(high).optional().describe(`Speaking speed, ${low}-${high}`);
+  }
+  const shape: Readonly<Record<string, ZodType>> = MachGenAudioConfigSchema.shape;
+  return shape[field]!.describe(SPEECH_SETTING_DESCRIPTIONS[field] ?? field);
+}
+
+function speechSettingFields(surface: MachGenSpeechSurface): string[] {
+  return surface.fields.filter((field) => !SPEECH_OWN_FIELDS.has(field));
+}
+
+function speechSettings(surface: MachGenSpeechSurface): ZodRawShape {
+  return Object.fromEntries(speechSettingFields(surface).map((field) => [field, speechSetting(field, surface)]));
+}
+
+function voiceField(target: MachGenSpeechTarget): ZodType {
+  const speaks = target.task === "T2S" ? "the voice that speaks the prompt" : "the voice that speaks the prompt when no turns are given";
+  const field = z.string().min(1).describe(`MachGen voice id from its ${target.model} voice library: ${speaks}`);
+  const voice = MACHGEN_SPEECH_VOICES[target.model];
+  return voice ? field.default(voice) : field;
+}
+
+function speechInput(target: MachGenSpeechTarget): WireSpec["input"] {
+  return z.object({
+    prompt: z.string().min(1).describe(`The words to speak, up to ${target.surface.maxChars} characters`),
+    voice_id: voiceField(target),
+    ...speechSettings(target.surface),
+  });
+}
+
+function turnsField(surface: MachGenSpeechSurface): ZodType {
+  const turns = z.array(z.object({ voice_id: z.string().min(1), text: z.string().min(1) })).min(1);
+  const voices = surface.maxVoices === undefined ? "" : ` and ${surface.maxVoices} voices`;
+  return (surface.maxTurns === undefined ? turns : turns.max(surface.maxTurns)).optional()
+    .describe(`The dialogue in order, one { voice_id, text } per line: up to ${surface.maxChars} characters${voices} in all`);
+}
+
+function dialogueInput(target: MachGenSpeechTarget): WireSpec["input"] {
+  return z.object({
+    prompt: z.string().optional().describe("Words for a single speaker in voice_id; leave it empty when turns carry the dialogue"),
+    voice_id: voiceField(target),
+    turns: turnsField(target.surface),
+    ...speechSettings(target.surface),
+  }).superRefine((value, ctx) => {
+    const record = value as Record<string, unknown>;
+    const prompt = text(record.prompt);
+    const turns = Array.isArray(record.turns) ? record.turns : [];
+    if (prompt === null && turns.length === 0) addIssue(ctx, "prompt", "Required: the words to speak, or turns");
+    if (prompt !== null && turns.length > 0) addIssue(ctx, "turns", "give the dialogue as turns or as one prompt, not both");
+  });
+}
+
+function speechRequest(target: MachGenSpeechTarget, value: Record<string, unknown>): Record<string, unknown> {
+  const settings = Object.fromEntries(speechSettingFields(target.surface)
+    .filter((field) => value[field] !== undefined)
+    .map((field) => [field, value[field]]));
+  if (target.task === "T2S") {
+    return {
+      model: target.model,
+      task_type: "T2S",
+      prompt: String(value.prompt),
+      audio_config: { voice_id: value.voice_id, ...settings, output_format: SPEECH_OUTPUT_FORMAT },
+    };
+  }
+  const turns = Array.isArray(value.turns) && value.turns.length > 0 ? value.turns : [{ voice_id: value.voice_id, text: value.prompt }];
+  return {
+    model: target.model,
+    task_type: "T2D",
+    prompt: "",
+    audio_config: { turns, ...settings, output_format: SPEECH_OUTPUT_FORMAT },
+  };
+}
+
 export function machgenUpscaleRequirement(upscale: MachGenUpscaleSpec): string {
   const heights = upscale.sourceHeights.map(resolutionLabel).join(" or ");
   return `MachGen ${upscale.action} only its own ${upscale.sourceModel} ${heights} videos of ${upscale.minSeconds}-${upscale.maxSeconds} s`;
@@ -794,6 +914,11 @@ export function machgenWire(apiId: string): WireSpec | null {
   const upscale = MACHGEN_UPSCALES[apiId];
   if (upscale) {
     return { input: upscaleInput(upscale), fixed: {}, wrap: (value) => upscaleRequest(upscale, value), request: MachGenGenerateRequestSchema };
+  }
+  const speech = speechTarget(apiId);
+  if (speech) {
+    const input = speech.task === "T2S" ? speechInput(speech) : dialogueInput(speech);
+    return { input, fixed: {}, wrap: (value) => speechRequest(speech, value), request: MachGenGenerateRequestSchema };
   }
   const image = MACHGEN_IMAGE_SPECS[apiId];
   if (image) {

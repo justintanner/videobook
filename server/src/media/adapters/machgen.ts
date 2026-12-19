@@ -81,10 +81,21 @@ function imageExtension(bytes: Buffer): string {
   return "png";
 }
 
+function audioExtension(bytes: Buffer): string {
+  if (bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WAVE") return "wav";
+  if (bytes.toString("latin1", 0, 4) === "OggS") return "ogg";
+  return "mp3";
+}
+
+function outputExtension(bytes: Buffer, media: Media): string {
+  if (media === "image") return imageExtension(bytes);
+  return media === "audio" ? audioExtension(bytes) : "mp4";
+}
+
 export async function downloadMachGenOutput(taskId: string, media: Media, url?: string): Promise<ProviderOutput> {
   const bytes = Buffer.from(await machgenProvider(ASSET_DOWNLOAD_TIMEOUT_MS).api.v0.assets(taskId));
   if (bytes.length === 0) throw new Error(`MachGen task ${taskId} returned an empty ${media}`);
-  return { bytes, extension: media === "image" ? imageExtension(bytes) : "mp4", ...(url ? { url } : {}) };
+  return { bytes, extension: outputExtension(bytes, media), ...(url ? { url } : {}) };
 }
 
 async function uploadAssetToMachGen(engine: Engine, assetId: string, filename: string, signal?: AbortSignal, limits?: UploadLimits): Promise<string> {

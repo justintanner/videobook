@@ -2,7 +2,7 @@ import { MiniMaxH3ReferenceClipDurationMs } from "@apicity/kie/zod";
 import { ALIBABA_VIDEO_MODEL_ENTRIES } from "./alibaba.js";
 import { GOOGLE_MODEL_ENTRIES } from "./google.js";
 import { FLOW2API_MODEL_ENTRIES } from "./flow2api.js";
-import { MACHGEN_GEMINI_UPSCALE, MACHGEN_RECAST, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
+import { MACHGEN_DIALOGUE_SUFFIX, MACHGEN_GEMINI_UPSCALE, MACHGEN_RECAST, MACHGEN_TOPAZ_MODELS } from "./machgen.js";
 import { OPENAI_IMAGE_MODEL_ENTRIES } from "./openai.js";
 import { WAVESPEED_MODEL_ENTRIES } from "./wavespeed.js";
 import { NUNCHUX_MODEL_ENTRIES } from "./nunchux.js";
@@ -114,6 +114,7 @@ const GEMINI_OMNI_QUOTA: InputLimit = {
 };
 
 const KEEP_1080P_DEFAULT = { defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"] } as const;
+const KEEP_1080P_UPPER_DEFAULT = { defaults: { resolution: "1080P" }, pinnedDefaults: ["resolution"] } as const;
 
 const KIE_VEO_RETIRED: RetiredModel = { by: "Kie", on: "2026-12-09", replacement: "kie:veo3_lite" };
 
@@ -292,6 +293,13 @@ function kieGemini38Tts(id: string, title: string): ModelEntry {
       dialogue_turns: [{ speaker_id: SPEAKER }],
     },
   };
+}
+
+function machgenSpeech(apiId: string, title: string): ModelEntry[] {
+  return [
+    { id: `machgen:${apiId}`, media: "audio", operations: ["speech"], title: `${title} (MachGen)` },
+    { id: `machgen:${apiId}${MACHGEN_DIALOGUE_SUFFIX}`, media: "audio", operations: ["dialogue"], title: `${title} Dialogue (MachGen)` },
+  ];
 }
 
 function kieElevenLabsTts(id: string, title: string): ModelEntry {
@@ -489,7 +497,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:wan/3-0-video", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video"], dialect: "seedance", modes: SEEDANCE_MODES },
   { id: "kie:wan/3-0-video-prime", family: "Wan 3.0 Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video"], dialect: "seedance", modes: SEEDANCE_MODES },
   { id: "kie:happywan/video", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS },
-  { id: "kie:happywan/video-prime", family: "HappyWan Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS },
+  { id: "kie:happywan/video-prime", family: "HappyWan Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS, ...KEEP_1080P_UPPER_DEFAULT },
   { id: "kie:happyhorse-1-1/text-to-video", media: "video", operations: ["text_to_video"] },
   { id: "kie:happyhorse-1-1/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
   { id: "kie:happyhorse-1-1/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "brackets" },
@@ -806,6 +814,9 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     aliases: { voice: "dialogue.0.voice" },
     defaults: { dialogue: [{ voice: "Rachel" }] },
   },
+  ...machgenSpeech("Eleven-v4", "Eleven v4"),
+  ...machgenSpeech("Fish-S3-Pro", "Fish Audio S3 Pro"),
+  ...machgenSpeech("Fish-Drama-3", "Fish Audio Drama 3"),
   kieGeminiClassicTts("kie:google/gemini-2-5-pro-tts", "Gemini 2.5 Pro TTS (Kie)"),
   kieGeminiClassicTts("kie:google/gemini-3-1-flash-tts", "Gemini 3.1 Flash TTS (Kie)"),
   kieGemini38Tts("kie:google/gemini-3-8-flash-tts", "Gemini 3.8 Flash TTS (Kie)"),

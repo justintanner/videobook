@@ -2596,3 +2596,78 @@ regenerated generation-input goldens and command docs, full `npm run build`,
 `npm run build:server`, `npm run typecheck:test`, `npm run test:ci`,
 `npm run check:dead-code` and `npm run test:pack-install -- --worktree`. No live
 provider was called.
+
+## 73. Api City 0.33.9: MachGen speech, Kie HappyWan Prime 4K, Krea 3 rates and the 2026-12-18 image boards (2026-12-19)
+
+Every `@apicity/*` floor is raised from `^0.33.8` to `^0.33.9` in `package.json`
+and `server/package.json` (`vb-c4tzz`); only the 20 `@apicity/*` packages move
+in `package-lock.json`. Of those, only `alibaba`, `cost`, `fal`, `google`, `kie`
+and `machgen` changed beyond their version.
+
+### New models
+
+- **MachGen speech**: `MACHGEN_AUDIO_MODELS` (`Eleven-v4`, `Fish-S3-Pro`,
+  `Fish-Drama-3`) run on `api.v0.generate` as `T2S` and `T2D` tasks.
+  `server/src/media/machgen.ts` builds one catalog entry per task from
+  `MACHGEN_SPEECH_SURFACES`: `machgen:<model>` (`speech`) and
+  `machgen:<model>/dialogue` (`dialogue`), so a surface MachGen adds fails the
+  catalog list in `machgen.test.ts` until it is adopted. Each entry offers
+  `voice_id` (default MachGen's premade George `JBFqnCBsd6RMkjVDRZzb` for
+  Eleven v4 and Sarah `933563129e564b19a115bedd57b7406a` for Fish Audio) and
+  exactly the `audio_config` settings the surface lists (`speed` only on Fish
+  `T2S`, within `speedRange`). `output_format` is always `mp3_44100_128`, the
+  format every surface takes. A dialogue entry speaks either its prompt in
+  `voice_id` as one turn or a `turns` list, never both; MachGen ignores the
+  `T2D` prompt, so it is sent empty. Apicity's request schema enforces the
+  character, voice and turn caps. Tasks poll as `machgen_media`, finish on
+  `task_output.audio`, download through `api.v0.assets` (a WAV or Ogg answer is
+  converted to MP3 like other audio), and record `audio` usage. Estimates come
+  from `@apicity/cost`: Eleven v4 0.00008 USD per character, Fish Audio S3 Pro
+  0.000015 and Drama 3 0.00005 USD per UTF-8 byte (dialogue bytes include
+  MachGen's `<|speaker:N|>` prefixes). Voice lists
+  (`GET /api/v0/audio/voices`) are not wired, so a voice other than the default
+  is given by id. Fish Audio Drama 3's `AUDIO_EDIT` task is not wrapped by
+  apicity and is not catalogued.
+
+### Changed schemas
+
+- **Kie HappyWan Prime** (`kie:happywan/video-prime`) gains a `4K` resolution,
+  `dynamic_range` (`sdr` default, `hdr` at 4K only) and the 4K-only `UHD` and
+  `DCI` aspect ratios. Preferred defaults would pick 4K, so the entry pins
+  `resolution: "1080P"`; every default request is unchanged except the new
+  `dynamic_range: "sdr"` that apicity's schema default adds. `kie:happywan/video`
+  is unchanged.
+- **fal Krea 3** (`fal:krea/v3/text-to-image`) adds `reasoning_level` `high`.
+- **MachGen GPT Image 2.x** accepts a top-level `n` that submits up to 10
+  independent tasks and answers `task_ids`. A Videobook generation keeps one
+  image, so the catalog never sends `n`.
+
+### Moved estimates
+
+- fal Krea 3 is priced per image by `image_size` tier and `reasoning_level`
+  (text-to-image 0.03 / 0.05 USD up to 1K and 0.06 / 0.08 USD above; edits
+  0.03 / 0.06 USD plus 0.02 USD per input image), replacing 0.025 USD per
+  megapixel. The default
+  `image_size` `auto` still prices 0 with a warning, as before.
+- WaveSpeed Muse Video 2 (`text-to-video`, `reference-to-video`, `video-edit`)
+  moves from 0.09 to 0.08 USD per second. No other catalog default estimate
+  moved: every `MODEL_ENTRIES` mode was priced against the 0.33.8 and 0.33.9
+  cost packages.
+
+### Frontier boards
+
+The `t2i` and `i2i` boards are captured 2026-12-18; the four video boards stay
+at 2026-12-17. GPT Image 2.5 Flare rises to #4 on `t2i` and #5 on `i2i`, and
+Nano Banana 3 falls to #5 and #6. The speech and music boards changed too, but
+Videobook ranks only the image and video boards. No new catalog gap.
+
+### Not adopted
+
+- Speech-to-text and live endpoints: `alibaba:qwen-audio-3.1-asr-flash-message`
+  (inference WebSocket) and `google:gemini-3.5-transcribe-live` (Vertex Live
+  WebSocket), as in section 72.
+
+Offline checks: `server/src/media/apicity-0339.test.ts`, MachGen speech and
+dialogue task runs against the local MachGen stub in `machgen.test.ts`,
+regenerated generation-input goldens and command docs. No live provider was
+called.

@@ -2314,11 +2314,11 @@ describe("image subject tools", () => {
         frontier: [],
       });
       expect(catalog.models.filter((model) => model.family.id === "image:nano-banana-3").map((model) => [model.id, model.provider, model.frontier])).toEqual([
-        ["nano-banana-3", "kie", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
-        ["google/nano-banana-3/edit", "fal", [expect.objectContaining({ type: "i2i", rank: 5 })]],
-        ["wavespeed:google/nano-banana-3/edit", "wavespeed", [expect.objectContaining({ type: "i2i", rank: 5 })]],
-        ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
-        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 4 }), expect.objectContaining({ type: "i2i", rank: 5 })]],
+        ["nano-banana-3", "kie", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 6 })]],
+        ["google/nano-banana-3/edit", "fal", [expect.objectContaining({ type: "i2i", rank: 6 })]],
+        ["wavespeed:google/nano-banana-3/edit", "wavespeed", [expect.objectContaining({ type: "i2i", rank: 6 })]],
+        ["nunchux:gemini-nano-banana-3", "nunchux", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 6 })]],
+        ["google:gemini-nano-banana-3", "google", [expect.objectContaining({ type: "t2i", rank: 5 }), expect.objectContaining({ type: "i2i", rank: 6 })]],
         ["flow2api:nano-banana-3", "flow2api", []],
       ]);
       expect(catalog.models.find((model) => model.id === "gpt-image-2-6/sunburst-image-to-image")).toMatchObject({

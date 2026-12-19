@@ -121,7 +121,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
 
     for (const [id, schema, rank] of [
       ["wavespeed:openai/gpt-image-2.5-sunburst/edit", WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema, 4],
-      ["wavespeed:openai/gpt-image-2.5-flare/edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema, 6],
+      ["wavespeed:openai/gpt-image-2.5-flare/edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema, 5],
     ] as const) {
       const model = resolveModel(id);
       expect(model.slots).toEqual([expect.objectContaining({ role: "image", field: "images", min: 1, max: 16 })]);
@@ -173,7 +173,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
       ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
       ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
-      ["openai:gpt-image-2.5-flare", [["t2i", 5], ["i2i", 6]]],
+      ["openai:gpt-image-2.5-flare", [["t2i", 4], ["i2i", 5]]],
       ["openai:gpt-image-2", [["t2i", 7]]],
     ] as const) {
       const model = resolveModel(id);

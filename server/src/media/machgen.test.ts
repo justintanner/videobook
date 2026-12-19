@@ -25,7 +25,7 @@ import { configureProviderEndpoints } from "./endpoints.js";
 import { adapterFor } from "./adapters/index.js";
 import { resetMachGenUpscaleQuotesForTests } from "./adapters/machgen.js";
 import { sourcedGenerationInput } from "./generation-source.js";
-import { MACHGEN_ADAPTER_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_IMAGE_SPECS, MACHGEN_MODELS, MACHGEN_RECAST, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
+import { MACHGEN_ADAPTER_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_IMAGE_SPECS, MACHGEN_MODELS, MACHGEN_RECAST, MACHGEN_SPEECH_MODELS, MACHGEN_TOPAZ_MODELS, machgenTaskUrl } from "./machgen.js";
 import { previewGeneration } from "./preview.js";
 import type { Operation } from "./types.js";
 import { testBudget } from "../test-budget.js";
@@ -81,7 +81,7 @@ describe("MachGen catalog", () => {
     const adoptedImageModels = MACHGEN_IMAGE_MODELS.filter((apiId) => !(DEFERRED_IMAGE_MODELS as readonly string[]).includes(apiId));
     expect(MACHGEN_IMAGE_MODELS.filter((apiId) => !adoptedImageModels.includes(apiId)).sort()).toEqual([...DEFERRED_IMAGE_MODELS].sort());
     expect(MODEL_ENTRIES.filter((entry) => entry.id.startsWith("machgen:")).map((entry) => entry.id.slice("machgen:".length)).sort())
-      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...adoptedImageModels, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_RECAST, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
+      .toEqual([...Object.keys(MACHGEN_MODELS), ...MACHGEN_ADAPTER_MODELS, ...adoptedImageModels, ...MACHGEN_SPEECH_MODELS, ...MACHGEN_TOPAZ_MODELS, MACHGEN_GEMINI_UPSCALE, MACHGEN_RECAST, "MiniMax-H3/upscale", "MiniMax-H3/sharpen"].sort());
   });
 
   it("takes the frame and reference inputs each model's MachGen grids accept", () => {
@@ -583,6 +583,7 @@ describe("MachGen provider tasks", () => {
   const ARTIFACT_PATH = "uploads/7f3e2a/source.mp4";
   let fixtures: string;
   let mp4: Buffer;
+  let mp3: Buffer;
   let wav: Buffer;
   let png: Buffer;
   let jpeg: Buffer;
@@ -635,10 +636,12 @@ describe("MachGen provider tasks", () => {
     fixtures = await mkdtemp(join(tmpdir(), "videobook-machgen-fixtures-"));
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=1", "-pix_fmt", "yuv420p", join(fixtures, "clip.mp4")]);
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "1", join(fixtures, "audio.wav")]);
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-c:a", "libmp3lame", join(fixtures, "speech.mp3")]);
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1", join(fixtures, "still.png")]);
     await runFfmpeg(["-y", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1", join(fixtures, "still.jpg")]);
     mp4 = await readFile(join(fixtures, "clip.mp4"));
     wav = await readFile(join(fixtures, "audio.wav"));
+    mp3 = await readFile(join(fixtures, "speech.mp3"));
     png = await readFile(join(fixtures, "still.png"));
     jpeg = await readFile(join(fixtures, "still.jpg"));
     server = createServer((incoming, response) => {
@@ -702,7 +705,7 @@ describe("MachGen provider tasks", () => {
     return generated({ model: "machgen:Seedance-2.5", prompt: "the cat blinks", refs: { first_frame: [FRAME] }, options: { resolution: "1080p" } });
   }
 
-  async function completeTasks(output: "video" | "image" = "video"): Promise<void> {
+  async function completeTasks(output: "video" | "image" | "audio" = "video"): Promise<void> {
     taskStatus = status("COMPLETED", { task_output: { [output]: `${baseURL}/api/v0/assets/${TASK_ID}` } });
     const done = await pollPendingProviderTasks(engine, engine.book.get().bookId);
     expect(done.failed).toEqual([]);
@@ -858,6 +861,54 @@ describe("MachGen provider tasks", () => {
     await completeTasks("image");
     expect(await storedFile(assetId, "original.jpg")).toEqual(jpeg);
     expect(await storedFile(assetId, "original.png")).toBeNull();
+  });
+
+  it("submits, polls and stores MachGen speech as an MP3 with audio usage", async () => {
+    asset = mp3;
+    const assetId = await generated({ model: "machgen:Eleven-v4", prompt: "Hello there.", options: { stability: 0.4 } }, "generate_audio");
+    const generate = recorded.find((entry) => entry.path === "/api/v0/generate")!;
+    expect(generate.authorization).toBe("Bearer local-machgen-key");
+    expect(JSON.parse(generate.body)).toEqual({
+      model: "Eleven-v4",
+      task_type: "T2S",
+      prompt: "Hello there.",
+      audio_config: { voice_id: "JBFqnCBsd6RMkjVDRZzb", stability: 0.4, output_format: "mp3_44100_128" },
+    });
+    const pending = engine.jobs.pending.read(assetId);
+    expect(pending.ok && pending.value).toMatchObject({
+      taskId: TASK_ID,
+      taskType: "machgen_media",
+      meta: { model: "machgen:Eleven-v4", media: "audio", machgenModel: "Eleven-v4" },
+    });
+    expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({
+      provider: "machgen", model: "Eleven-v4", activity: "audio", status: "pending",
+      externalId: TASK_ID, basis: "estimated", costUsd: expect.closeTo(12 * 0.00008, 9), warnings: [],
+    });
+
+    await completeTasks("audio");
+    const download = recorded.find((entry) => entry.path === `/api/v0/assets/${TASK_ID}`);
+    expect(download?.authorization).toBe("Bearer local-machgen-key");
+    expect(await storedFile(assetId, "original.mp3")).toEqual(mp3);
+    expect(engine.jobs.pending.read(assetId)).toMatchObject({ ok: true, value: null });
+    expect(engine.usage.recent(10).find((entry) => entry.artifactId === assetId)).toMatchObject({ status: "completed", activity: "audio" });
+  });
+
+  it("speaks a MachGen dialogue from turns and stores the WAV it returns as an MP3", async () => {
+    asset = wav;
+    const turns = [{ voice_id: "voice-a", text: "Hi" }, { voice_id: "voice-b", text: "Hello" }];
+    const assetId = await generated({ model: "machgen:Fish-Drama-3/dialogue", options: { turns } }, "generate_audio");
+    expect(JSON.parse(recorded.find((entry) => entry.path === "/api/v0/generate")!.body)).toEqual({
+      model: "Fish-Drama-3",
+      task_type: "T2D",
+      prompt: "",
+      audio_config: { turns, output_format: "mp3_44100_128" },
+    });
+    await completeTasks("audio");
+    const stored = await storedFile(assetId, "original.mp3");
+    expect(stored?.subarray(0, 4).toString("latin1")).not.toBe("RIFF");
+    expect(await storedFile(assetId, "original.wav")).toBeNull();
+    const original = await engine.metadata.artifacts.read(assetId, "original");
+    expect(original.ok && original.value).toMatchObject({ origin: "generate_audio", duration: expect.any(Number) });
   });
 
   it("fails a MachGen task the provider reports as failed", async () => {

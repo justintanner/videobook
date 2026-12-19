@@ -48,7 +48,7 @@ describe("apicity 0.33.0", () => {
       .toEqual(["stt", "stt-streaming", "tts", "tts-clone", "s2s", "music-vocal", "music-instrumental"]);
     for (const type of IMAGE_VIDEO_FRONTIER_TYPES) {
       expect(FRONTIER[type].metric.key, type).toBe("elo");
-      expect(FRONTIER[type].capturedOn, type).toBe(type === "i2i" ? "2026-12-15" : "2026-12-17");
+      expect(FRONTIER[type].capturedOn, type).toBe(type === "t2i" || type === "i2i" ? "2026-12-18" : "2026-12-17");
       expect(frontier(type).every((row) => row.elo === row.score), type).toBe(true);
     }
     for (const type of ["stt", "stt-streaming", "s2s"] as const) {
@@ -56,17 +56,17 @@ describe("apicity 0.33.0", () => {
     }
     for (const [type, id, rank] of [
       ["tts", "fal:elevenlabs/tts/eleven-v4-turbo", 2],
-      ["tts", "kie:google/gemini-3-8-flash-tts", 8],
-      ["music-vocal", "fal:elevenlabs/music/v2.5", 9],
+      ["tts", "kie:google/gemini-3-8-flash-tts", 9],
+      ["music-vocal", "fal:elevenlabs/music/v2.5", 10],
     ] as const) {
       expect(frontier(type).some((row) => row.rank === rank && frontierCatalogId(row) === id), id).toBe(true);
       expect(modelFrontierRankings(id), id).toEqual([]);
     }
   });
 
-  it("shows the rank moves as they stand on the 2026-12-17 boards", () => {
-    for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 4], ["i2i", 5]]);
-    expect(boards("kie:gpt-image-2-5-flare-text-to-image")).toEqual([["t2i", 5]]);
+  it("shows the rank moves as they stand on the 2026-12-18 image and 2026-12-17 video boards", () => {
+    for (const id of ["kie:nano-banana-3", "nunchux:gemini-nano-banana-3", "google:gemini-nano-banana-3"]) expect(boards(id), id).toEqual([["t2i", 5], ["i2i", 6]]);
+    expect(boards("kie:gpt-image-2-5-flare-text-to-image")).toEqual([["t2i", 4]]);
     expect(boards("kie:bytedance/seedance-2-5")).toEqual([["t2v", 9], ["i2v", 4], ["v2v", 7], ["r2v", 6]]);
     expect(boards("wavespeed:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 5]]);
     expect(boards("kie:google/gemini-omni-flash-1-2")).toEqual([["v2v", 5]]);

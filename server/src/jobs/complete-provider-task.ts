@@ -166,7 +166,7 @@ export function registerCompleteProviderTaskJob(engine: Engine): void {
 }
 
 async function mediaOutputs(taskType: string, taskId: string, urls: string[], media: unknown): Promise<ProviderOutput[]> {
-  if (taskType === MEDIA_TASK_TYPES.machgen) return [await downloadMachGenOutput(taskId, media === "image" ? "image" : "video", urls[0])];
+  if (taskType === MEDIA_TASK_TYPES.machgen) return [await downloadMachGenOutput(taskId, media === "image" || media === "audio" ? media : "video", urls[0])];
   return urls.map((url) => ({ url }));
 }
 

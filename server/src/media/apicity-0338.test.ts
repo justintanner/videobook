@@ -307,7 +307,7 @@ describe("apicity 0.33.8 catalog adoption", () => {
     }
 
     expect(FRONTIER.t2v.capturedOn).toBe("2026-12-17");
-    expect(FRONTIER.i2i.capturedOn).toBe("2026-12-15");
+    expect(FRONTIER.i2i.capturedOn).toBe("2026-12-18");
   });
 
   it("adopts all new Kie, fal, WaveSpeed, Alibaba and Google audio generation models", async () => {

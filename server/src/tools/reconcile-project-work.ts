@@ -893,7 +893,7 @@ async function processMachGenTaskStatus(
     });
     return;
   }
-  const output = status.task_output?.video ?? status.task_output?.image;
+  const output = status.task_output?.video ?? status.task_output?.image ?? status.task_output?.audio;
   await enqueueTaskCompletion(engine, task, result, bookId, "machgen", typeof output === "string" && output ? [output] : []);
 }
 
