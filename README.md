@@ -57,7 +57,7 @@ The [package README](server/README.md) covers install scripts under npm 12, ever
 ## What you can do
 
 - **Generate and compare takes.** Run image, video and audio models from fal, KIE, OpenAI, xAI, ElevenLabs and other providers on one grid. Each prompt version keeps its own column of takes, with a cost estimate before you spend. See the [model catalog](docs/generation-models.md).
-- **Finish the edit.** Add titles, credits, QR codes and watermarks over a live preview, subtitle and dub into other languages, reframe for 9:16, 1:1 or 16:9, and remove burned-in text on your own machine. See [on-screen graphics](docs/on-screen-graphics.md), [dubbing](docs/dubbing.md) and [removing burned-in graphics](docs/remove-graphics.md).
+- **Finish the edit.** Add titles, credits, QR codes and watermarks over a live preview, subtitle and dub into other languages, and reframe for 9:16, 1:1 or 16:9. See [on-screen graphics](docs/on-screen-graphics.md) and [dubbing](docs/dubbing.md).
 - **Find anything.** Search every book by text, by image or by video with local models, and filter by [tags](docs/asset-tags.md).
 - **Publish and measure.** Post to X now or on a schedule, hand a clip to your phone, and track how each post performs. See [posts and results](docs/posts.md).
 - **Research what is trending.** Keep a daily TikTok research timetable that ranks clips, downloads them and files them into dated books; your agent or cron decides when it runs. See [research books](docs/research-books.md).
@@ -101,7 +101,6 @@ flowchart LR
 | **Guides** | [Install and commands](server/README.md) | Installing the package, every `videobook` command, the data home, provider keys and platform notes |
 | | [Books, notebooks and cells](docs/concepts.md) | The product model and the command composer |
 | | [On-screen graphics](docs/on-screen-graphics.md) | Titles, credits, QR codes, watermarks, templates and reframing |
-| | [Removing burned-in graphics](docs/remove-graphics.md) | Finding and removing titles and text locally |
 | | [Dubbing](docs/dubbing.md) | Translating a video into other languages |
 | | [Posts and results](docs/posts.md) | Publishing clips and comparing how they perform |
 | | [Research books](docs/research-books.md) | Scheduled TikTok trend research |

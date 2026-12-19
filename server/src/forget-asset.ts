@@ -10,7 +10,15 @@ import { mutateNotebook } from "./notebook-mutations.js";
 import { removeArtifactFromTimeline } from "./tools/delete-asset.js";
 import { forgetCaptionState } from "./captions/forget.js";
 import { forgetGraphicsState } from "./graphics/forget.js";
-import { forgetCleanupState } from "./video-cleanup/service.js";
+import { indexedRenderRequests } from "./render-requests.js";
+
+function forgetRetiredCleanupState(engine: Engine, artifactId: string): void {
+  for (const id of indexedRenderRequests(engine, `video-cleanup.requests.${artifactId}`)) {
+    engine.settings.delete(`video-cleanup.request.${id}`);
+    engine.settings.delete(`video-cleanup.progress.${id}`);
+  }
+  engine.settings.delete(`video-cleanup.requests.${artifactId}`);
+}
 
 /** One place at HEAD that still holds the artifact, as the engine reports it. */
 interface ForgetAssetReference {
@@ -362,6 +370,6 @@ export async function forgetAsset(
   }
   forgetCaptionState(engine, artifactId);
   forgetGraphicsState(engine, artifactId);
-  forgetCleanupState(engine, artifactId);
+  forgetRetiredCleanupState(engine, artifactId);
   return await eraseObjects(engine, artifactId, pending, releaseObject);
 }

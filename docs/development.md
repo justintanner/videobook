@@ -126,7 +126,7 @@ npm run build:server
 
 When running multiple files, full-application browser tests build the current UI into a temporary directory the first time a worker needs it. Later tests on that worker reuse the bundle. Watch reruns rebuild it. A single test file uses Vite's development server to avoid the build. Each fixture connects to its own test library.
 
-`npm run test:models` runs `*.model.test.ts` against the installed visual search model and video cleanup models (PaddleOCR and LaMa). It requires Playwright Chromium. Prepare the visual model with `npm run prepare:search-models -- --download --models visual` and install the cleanup models from the video graphics remover.
+`npm run test:models` runs `*.model.test.ts` against the installed visual search model. It requires Playwright Chromium. Prepare the visual model with `npm run prepare:search-models -- --download --models visual`.
 
 `npm run test:live` runs `*.live.test.ts` against paid providers using exported API keys. Pass a file path after `--` to select a check. The prompt rewrite uses OpenAI. Image edit runs each adapter whose provider key is present. Voice uses OpenAI or xAI, and the fallback check requires xAI.
 

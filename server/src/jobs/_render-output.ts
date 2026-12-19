@@ -35,7 +35,6 @@ const DERIVED_TARGET_INPUT_BY_OPERATION: Readonly<Record<string, string>> = {
   render_captions: "subtitles",
   video_graphics: "graphics",
   render_graphics: "graphics",
-  remove_video_graphics: "cleanup",
 };
 
 function derivedEdgeTargetInput(input: RenderedCellInput): string {

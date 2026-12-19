@@ -42,7 +42,6 @@ describe('confirm sheet chrome', () => {
     expect(confirmSheetTone('generation')).toBe('video')
     expect(confirmSheetTone('split')).toBe('video')
     expect(confirmSheetTone('frame')).toBe('image')
-    expect(confirmSheetTone('video-cleanup')).toBe('image')
     expect(confirmSheetTone('transcribe')).toBe('audio')
     expect(confirmSheetTone('subtitles')).toBe('audio')
     expect(confirmSheetTone('post')).toBe('post')

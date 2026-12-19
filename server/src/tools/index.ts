@@ -45,7 +45,6 @@ import { searchArchiveDef } from "./search-archive.js";
 import { restoreArchiveClipsDef } from "./restore-archive-clips.js";
 import { changeVideoSpeedDef } from "./change-video-speed.js";
 import { zoomVideoDef } from "./zoom-video.js";
-import { removeVideoGraphicsDef } from "./remove-video-graphics.js";
 import { syncVideoToAudioDef } from "./sync-video-to-audio.js";
 import { audioBoostDef } from "./audio-boost.js";
 import { audioLevelsDef } from "./audio-levels.js";
@@ -138,7 +137,6 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     applyBuiltinSfxDef(engine),
     changeVideoSpeedDef(engine),
     zoomVideoDef(engine),
-    removeVideoGraphicsDef(engine),
     syncVideoToAudioDef(engine),
     audioBoostDef(engine),
     audioLevelsDef(engine),

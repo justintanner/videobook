@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- The local graphics remover is gone: the `remove_video_graphics` tool, `/remove-graphics` (with `/remove-osg` and `/remove-titles`), the chat route that opened it and its PaddleOCR and LaMa model downloads. Cleaned copies already in a book stay, with their `Clean OSG` step and source credit. To hide burned-in text, cover it with a box layer in `video_graphics`. The package no longer depends on `onnxruntime-node` directly; it is still installed for semantic search through `videobook-engine`.
+
 ### Changed
 
 - The web UI loads with about a quarter of the bytes. The build writes a brotli copy of each JavaScript and CSS asset, and `videobook serve` sends it to browsers that accept `br`, so opening the UI transfers about 1 MB instead of 4.2 MB. Other clients and range requests still get the original file.

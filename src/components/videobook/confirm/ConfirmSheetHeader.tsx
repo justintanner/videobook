@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   Captions,
-  Eraser,
   Image as ImageIcon,
   Mic,
   Scissors,
@@ -27,7 +26,6 @@ const ICON_BY_KIND: Readonly<Record<string, LucideIcon>> = {
   split: Scissors,
   subtitles: Captions,
   transcribe: Mic,
-  'video-cleanup': Eraser,
 }
 
 export function ConfirmSheetHeader({

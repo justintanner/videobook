@@ -1,9 +1,6 @@
-import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react'
@@ -15,7 +12,6 @@ import {
   captionRenderDestination,
 } from '../../server/src/captions/render.js'
 import { closeEngineForTest, createEngineForTest } from '../../server/src/engine.js'
-import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import {
   GRAPHICS_RENDER_JOB,
   GRAPHICS_SOURCE_OPERATION,
@@ -23,12 +19,10 @@ import {
 } from '../../server/src/graphics/render.js'
 import { placeRenderedCell } from '../../server/src/jobs/_render-output.js'
 import { registerAllJobHandlers } from '../../server/src/jobs/index.js'
-import { registerMediaProbe } from '../../server/src/notebook-media-ops.js'
-import { queue, setEngineRoot, waitForBookQueuesIdleForTests } from '../../server/src/queue.js'
+import { queue, setEngineRoot } from '../../server/src/queue.js'
 import { renderDestination } from '../../server/src/render-requests.js'
 import { testBudget } from '../../server/src/test-budget.js'
 import { duplicateAssetDef } from '../../server/src/tools/duplicate-asset.js'
-import { removeVideoGraphicsDef } from '../../server/src/tools/remove-video-graphics.js'
 import type { ToolResult } from '../../server/src/tools/tool-def.js'
 import { CellNode } from '../../src/components/videobook/NotebookCanvasNodes'
 import {
@@ -38,8 +32,6 @@ import {
 } from '../../src/components/videobook/notebook-canvas-context'
 import { canvasNodes, type CanvasCellData, type CanvasNode } from '../../src/videobook/notebook-canvas'
 import type { AssetRecord } from '../../src/videobook/workspace-responses'
-
-const execFileAsync = promisify(execFile)
 
 function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }): T {
   if (!result.ok) throw new Error(result.error.message)
@@ -145,22 +137,6 @@ describe('derived cell lineage persistence and presentation', () => {
     const created = unwrap(await engine.artifacts.create({ kind: 'video', label }))
     unwrap(await engine.files.write(created.artifactId, 'original.mp4', Buffer.from(`video-${label}`)))
     return created.artifactId
-  }
-
-  async function createRealClipArtifact(label: string): Promise<{ artifactId: string; sourceHash: string }> {
-    const clipPath = join(root, `${label.replace(/[^a-z0-9]+/giu, '-')}.mp4`)
-    await execFileAsync(FFMPEG, [
-      '-hide_banner', '-v', 'error', '-y',
-      '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=12:duration=2',
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', '-pix_fmt', 'yuv420p',
-      '-an', clipPath,
-    ], { timeout: testBudget(60_000) })
-    const created = unwrap(await engine.artifacts.create({ kind: 'video', label }))
-    unwrap(await engine.files.writeFromPath(created.artifactId, 'original.mp4', clipPath))
-    const manifest = unwrap(await engine.files.manifest(created.artifactId))
-    const sourceHash = manifest.files.find((file) => file.name === 'original.mp4')!.objectHash
-    await registerMediaProbe(engine, created.artifactId, 'original.mp4', await probeVideo(clipPath))
-    return { artifactId: created.artifactId, sourceHash }
   }
 
   it('records sourceCellId and typed edges idempotently for subtitles, graphics, cleanup, and copy', async () => {
@@ -277,6 +253,7 @@ describe('derived cell lineage persistence and presentation', () => {
         'No free cell for cleanup',
       ),
       inputs: { sourceOperation: 'remove_video_graphics', sourceArtifactId: sourceA1Art },
+      edgeTargetInput: 'cleanup',
     })
     expect(cleanupPlacement.cell_id).toBeTruthy()
 
@@ -408,43 +385,4 @@ describe('derived cell lineage persistence and presentation', () => {
       targetInput: 'graphics',
     })
   })
-
-  it('persists the cleanup edge through a real remove_video_graphics render', async () => {
-    const { artifactId, sourceHash } = await createRealClipArtifact('Real clip')
-    const createdNotebook = unwrap(await engine.notebooks.create('Real renders'))
-    const sourceCell = engine.notebooks.createCell({
-      type: 'video',
-      slot: { row: 0, column: 0 },
-      outputArtifactId: artifactId,
-    })
-    unwrap(await engine.notebooks.write({
-      ...createdNotebook,
-      cells: [sourceCell],
-      edges: [],
-    }))
-
-    const cleanupReqId = randomUUID()
-    const cleanupQueued = parseToolResult<{ job_id: number; output_asset_id: string }>(
-      await removeVideoGraphicsDef(engine).handler({
-        book_id: bookId,
-        asset_id: artifactId,
-        notebook_id: createdNotebook.id,
-        op: 'render',
-        method: 'fill',
-        source_hash: sourceHash,
-        request_id: cleanupReqId,
-        regions: [{ id: 'box-1', x: 0.1, y: 0.1, width: 0.3, height: 0.2, start: 0.2, end: 1.0 }],
-      }),
-    )
-    await expect.poll(() => engine.jobs.queue.get(cleanupQueued.job_id)?.state, { timeout: testBudget(60_000) })
-      .toBe('done')
-    await waitForBookQueuesIdleForTests({ budgetMs: testBudget(60_000) })
-
-    const updated = unwrap(engine.notebooks.read(createdNotebook.id))
-    const cleanupCell = updated.cells.find((cell) => cell.outputArtifactId === cleanupQueued.output_asset_id)
-    expect(cleanupCell?.inputs?.sourceCellId).toBe(sourceCell.id)
-    expect(updated.edges).toEqual(expect.arrayContaining([
-      expect.objectContaining({ source: sourceCell.id, target: cleanupCell!.id, targetInput: 'cleanup' }),
-    ]))
-  }, testBudget(90_000))
 })

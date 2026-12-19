@@ -39,7 +39,6 @@ const TONE_BY_KIND: Readonly<Record<string, DockTone>> = {
   split: 'video',
   subtitles: 'audio',
   transcribe: 'audio',
-  'video-cleanup': 'image',
 }
 
 export function confirmSheetTone(kind: string): DockTone {

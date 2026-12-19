@@ -98,20 +98,6 @@ export const VIDEO_EDITING_COMMANDS: Command[] = [
     aliases: [],
   },
   {
-    command: "/remove-graphics",
-    description: "Detect and remove burned-in titles, text and graphics locally, with editable timed regions",
-    example: "/remove-graphics @a1",
-    category: "context_menu",
-    icon: "Eraser",
-    size: "default",
-    variant: "default",
-    chevron: "right",
-    params: [{ name: "asset_id", type: "string", required: true, description: "Video to clean" }],
-    uiAction: "open_video_cleanup",
-    exposure: "ui",
-    aliases: ["/remove-osg", "/remove-titles"],
-  },
-  {
     command: "/overlay",
     description: "Edit a video's on-screen graphics: headline, second line, credit, logo and QR layers with a live preview, then render them in",
     example: "/overlay @vid-yt-clip @img-logo",
@@ -182,7 +168,6 @@ export const VIDEO_EDITING_COMMANDS: Command[] = [
 ];
 
 export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
-  { tool: "remove_video_graphics", exposure: "ui", command: "/remove-graphics", purpose: "Detect, review and locally remove burned-in text and graphics" },
   { tool: "trim_video", exposure: "direct", command: "/trim", purpose: "Trim ranges in place or into a new clip, or make a muted copy" },
   { tool: "trim_audio", exposure: "direct", command: "/trim-audio", purpose: "Keep or remove a time range from audio" },
   { tool: "split_video", exposure: "composite", command: "/split", purpose: "Split a video at times, durations or scenes into new cells" },

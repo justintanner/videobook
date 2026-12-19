@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (189)
+## MCP endpoints (188)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
@@ -141,7 +141,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `remember_generation_provider` — Remember the provider chosen for one model family in this book. The generation Provider select calls this; it is not a slash command.
 - `remove_sequence_track` — Remove an empty canonical track while preserving required track kinds
 - `remove_sound` — Silence a described sound (e.g. a horse neigh) in a video or audio asset in place, using ElevenLabs Scribe audio-event timestamps; the picture is unchanged.
-- `remove_video_graphics` — Locally detect burned-in titles/text, review timed regions and remove OSG, logos or text into a new video copy. get reads source/model/detection state; install_models downloads 213 MB once; detect samples local text candidates (review scene text and add non-text logos manually); render uses reviewed regions. LaMa is frame-by-frame AI inpainting and may flicker; fill is fast interpolation for simple backgrounds. No media upload or API key. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.
 - `rename_all` — Relabel video and image assets in bulk. A dry_run without renames asks OpenAI for descriptive labels from their analysis, transcript and prompts, which spends OpenAI tokens; pass edited renames with dry_run false to apply them for free. Labels are display-only.
 - `rename_asset` — Set an asset's display label. Labels are display-only — the artifact id and all references stay unchanged.
 - `rename_book` — Rename a book. Project names are normalized to lowercase slugs with hyphens.
@@ -200,7 +199,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `wait_for_asset_ready` — Wait until an asset's asynchronous generation, reconciliation, and file writes finish or the timeout expires.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode, in place with history, or on a copy with output new. preview true changes nothing: it returns each zoom's visible area and a picture of the held frames, to check the framing first.
 
-## Slash actions (232; 96 dedicated command routes)
+## Slash actions (230; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -357,10 +356,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/record-post-metrics` — Record a performance observation for a published Post: omit values to fetch current X metrics, or pass values for a manual observation (observed_at defaults to now). Omit unavailable metrics; zero means an observed zero.; MCP: `record_post_metrics`
 - `/relayout-notebook` — Arrange cells into top-to-bottom causal stages on the 8-column grid: active sources and prep media at the top, each generator anchored in column 1 with its takes left-to-right in chronological order (upstream producers strictly above downstream consumers) and its finish chains (subtitles, graphics, edits, copies, posts) directly underneath, then unlinked media, a dedicated bottom Notes row, and Timeline rows last. Migrates legacy inline generate_video / generate_image artifacts into output cells. op "group" (the Group button) also has the intelligence model write each generator group's one-line header (what happened and why), which spends OpenAI tokens.; MCP: `relayout_notebook`
 - `/remake-video` — Remake one video the way the nightly TikTok remake does, on Flow2API only (Google Flow credits, no paid fallback). Give a url, which is downloaded into the book first, or the asset_id of a video already in the book. Free local checks refuse a source that is not near 9:16, shorter than 5 s, or whose caption mentions children, pets, lip sync, cosplay or lyrics. Then it cuts a muted trim of the first 15 s, takes the trim's first frame, swaps the character into that frame and adds monitor lizards with Nano Banana 3, edits the trim from that frame with Omni 1.2 Flash, puts the source's own sound back, burns the credit line and saves a TikTok draft Post with the nightly caption. Each generation is tried up to four times. The character and own handle come from the research schedule's saved remake setting unless character_asset_id is given. The call returns once the source is in the book and the remake is queued: wait for job_id, or ask with op=status. A remake that stopped because Flow2API was unavailable goes on when the call is repeated; retry_failed=true starts failed steps again.; MCP: `remake_video`
-- `/remove-graphics` (aliases: `/remove-osg`, `/remove-titles`) — Detect and remove burned-in titles, text and graphics locally, with editable timed regions; UI: `open_video_cleanup`
 - `/remove-sequence-track` — Remove an empty canonical track while preserving required track kinds; MCP: `remove_sequence_track`
 - `/remove-sound` — Remove a described sound from a video or audio asset in place by silencing its Scribe-tagged audio events; MCP: `remove_sound`
-- `/remove-video-graphics` — Locally detect burned-in titles/text, review timed regions and remove OSG, logos or text into a new video copy. get reads source/model/detection state; install_models downloads 213 MB once; detect samples local text candidates (review scene text and add non-text logos manually); render uses reviewed regions. LaMa is frame-by-frame AI inpainting and may flicker; fill is fast interpolation for simple backgrounds. No media upload or API key. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.; MCP: `remove_video_graphics`
 - `/rename` — Rename an asset; MCP: `rename_asset`
 - `/rename-all` — Bulk-rename video/image assets with an explicit dry run: GPT-5.5 proposes descriptive names from each asset's stored context, you edit them in a side-by-side preview, then confirm to apply (updates timeline slots, OSG metadata, and plan/.plan.json references).; UI: `open_rename_all`
 - `/rename-book` — Rename a book. Project names are normalized to lowercase slugs with hyphens.; MCP: `rename_book`

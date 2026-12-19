@@ -30,7 +30,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "trim_video", "split_video",
     "pad_video", "animate_keywords", "caption_video", "video_graphics",
     "detect_scenes", "contact_sheet", "suggest_cuts",
-    "change_video_speed", "zoom_video", "remove_video_graphics", "reverse_video", "inject_first_frame",
+    "change_video_speed", "zoom_video", "reverse_video", "inject_first_frame",
     "extract_frame",
     "splice_video", "preview_splice", "smooth_scene_concat",
     "analyze_video", "render_video", "get_render_settings", "create_watermark_card",

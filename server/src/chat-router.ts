@@ -138,7 +138,7 @@ function constraintsForTool(definition: RoutableDefinition): string[] {
   });
 }
 
-const EDITOR_ONLY_TOOL_NAMES = new Set(["caption_video", "video_graphics", "remove_video_graphics"]);
+const EDITOR_ONLY_TOOL_NAMES = new Set(["caption_video", "video_graphics"]);
 
 function buildRoutableTools(definitions: ToolDef[]): RoutableToolInfo[] {
   const tools = definitions
@@ -787,7 +787,6 @@ Parameter guidelines:
 - For dub_video: use when the user asks to dub a video, re-voice it, translate its speech or make another-language version of it. Pass that video's resolved asset ID as asset_id and the target language names exactly as the user gives them in language (an array of up to 5, such as ["Thai", "Japanese"]). Set quality "precision" only when the user asks for the best quality or better lip sync, and lip_sync false only when the user wants the voice only or the lips left untouched. Each language becomes a new video beside the source, which stays unchanged
 - Subtitles and captions are not dubbing: to translate a video's subtitles use translate_subtitles, and to add or style captions in another language use show_subtitles. Never use dub_video for a subtitle, caption or transcript request
 - For show_graphics: use when the user asks to add, edit, style or move on-screen graphics (osg) on one video: a headline or title, a second line, a source credit, a logo or text drawn over the picture. It opens the graphics editor, where the user reviews and renders. Pass that video's resolved asset ID as asset_id; put the words the user gives for the title in headline, for a line under it in secondary and for a source credit in credit, exactly as given, and omit any the user did not give
-- For show_video_cleanup: use when the user asks to remove or erase burned-in titles, subtitles, OSG, text or logos from a video. It opens local detection and region review before making a cleaned copy.
 - Timeline audio positions (start_frame, duration_frames) are in frames at 30 fps — convert seconds to frames (e.g., "at 5 seconds" → start_frame: 150)
 - Do NOT include book_id in params — it is injected automatically
 - Asset @tags are opaque artifact ids; the asset context lists each tag's media type ("image", "video", "audio", "script"). Use that type — never the tag text — to decide which parameter an asset belongs in
