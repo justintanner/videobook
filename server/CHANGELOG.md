@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The web UI loads with about a quarter of the bytes. The build writes a brotli copy of each JavaScript and CSS asset, and `videobook serve` sends it to browsers that accept `br`, so opening the UI transfers about 1 MB instead of 4.2 MB. Other clients and range requests still get the original file.
+
 ## [0.11.4] - 2026-12-19
 
 ### Changed

@@ -1,9 +1,40 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { readFile, writeFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
+import { brotliCompress, constants as zlibConstants } from 'node:zlib'
 import path from 'path'
 
 const serverTarget = process.env.VIDEOBOOK_SERVER_URL ?? 'http://127.0.0.1:3001'
+const brotli = promisify(brotliCompress)
+const PRECOMPRESSED_ASSET = /^assets\/[^/]+\.(?:js|mjs|css|svg|json|wasm)$/u
+const PRECOMPRESS_MIN_BYTES = 1024
+
+async function writeBrotliCopy(file: string): Promise<void> {
+  const source = await readFile(file)
+  if (source.byteLength < PRECOMPRESS_MIN_BYTES) return
+  const compressed = await brotli(source, {
+    params: {
+      [zlibConstants.BROTLI_PARAM_QUALITY]: zlibConstants.BROTLI_MAX_QUALITY,
+      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: source.byteLength,
+    },
+  })
+  await writeFile(`${file}.br`, compressed)
+}
+
+function precompressAssets(): Plugin {
+  return {
+    name: 'videobook-precompress-assets',
+    apply: 'build',
+    async writeBundle(options, bundle) {
+      const outDir = options.dir
+      if (!outDir) return
+      const names = Object.keys(bundle).filter((name) => PRECOMPRESSED_ASSET.test(name))
+      await Promise.all(names.map((name) => writeBrotliCopy(path.join(outDir, name))))
+    },
+  }
+}
 
 function clientManualChunk(id: string): string | undefined {
   if (id.includes('/src/components/videobook/NotebookCellInspector')) {
@@ -105,6 +136,7 @@ export default defineConfig({
       },
     }),
     tailwindcss(),
+    precompressAssets(),
   ],
   resolve: {
     alias: {

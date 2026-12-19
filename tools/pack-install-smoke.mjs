@@ -293,6 +293,7 @@ function verifyTarball(pack) {
   const missing = REQUIRED_PATHS.filter((path) => !paths.includes(path))
   expect(missing.length === 0, `package is missing: ${missing.join(', ')}`)
   expect(paths.some((path) => /^ui\/assets\/.+\.js$/.test(path)), 'package has no UI JavaScript assets')
+  expect(paths.some((path) => /^ui\/assets\/.+\.js\.br$/.test(path)), 'package has no brotli copies of the UI assets')
   expect(WINDOWS || (pack.files.find((file) => file.path === 'bin/videobook.js')?.mode & 0o111) !== 0, 'bin/videobook.js is not executable')
   log(`${pack.filename}: ${(pack.size / 1048576).toFixed(2)} MiB packed, ${(pack.unpackedSize / 1048576).toFixed(2)} MiB unpacked, ${pack.entryCount} files`)
 }

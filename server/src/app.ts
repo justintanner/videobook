@@ -17,6 +17,7 @@ import { bookManager, scopedEngine } from "./engine.js";
 import { restrictHttpAccess, restrictMediaContent } from "./http-access.js";
 import { uploadLocalStream, type DownloadRecovery } from "./local-upload.js";
 import { MediaFileServer } from "./media-file-server.js";
+import { precompressedAssets } from "./precompressed-assets.js";
 import { queue } from "./queue.js";
 import { searchReferenceStore } from "./search-reference-store.js";
 import { SERVER_VERSION, createHttpHandler } from "./server.js";
@@ -295,7 +296,9 @@ function spaFallback(uiDir: string): (req: Request, res: Response, next: NextFun
 }
 
 function registerUi(app: Express, uiDir: string): void {
-  app.use("/assets", express.static(join(uiDir, "assets"), { immutable: true, maxAge: "1y", index: false }));
+  const assetsDir = join(uiDir, "assets");
+  app.use("/assets", precompressedAssets(assetsDir));
+  app.use("/assets", express.static(assetsDir, { immutable: true, maxAge: "1y", index: false }));
   app.use(express.static(uiDir, { index: false }));
   app.use(spaFallback(uiDir));
 }
