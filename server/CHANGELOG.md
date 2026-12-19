@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-19
+
 ### Changed
 
 - Research no longer runs on the server's own clock. The once-a-minute poll that sampled, cut, retried, deleted and remade is gone, so a server, `videobook run` or `videobook mcp` starts no research by itself. Call `videobook run --timeout 1800 trending_research op=advance` on your own cadence (an agent team, cron) to queue everything the timetables have due; a late pass catches up without duplicating a job. Until something calls it, a schedule that is on does nothing.
