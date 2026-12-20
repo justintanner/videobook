@@ -4,7 +4,9 @@ import {
   InfinitalkFromAudioRequestSchema,
   KlingAiAvatarProRequestSchema,
   KlingAiAvatarStandardRequestSchema,
+  LongcatAvatar16RequestSchema,
   MediaGenerationRequestSchema,
+  Wan22A14bSpeechToVideoTurboRequestSchema,
 } from "@apicity/kie/zod";
 import type { ZodType } from "zod";
 import { estimateGeneration } from "./cost.js";
@@ -162,5 +164,158 @@ describe("kie Kling AI Avatar and InfiniTalk lip_sync models", () => {
     const missingDuration = await estimate(id, { prompt: "A presenter speaks", refUrls: REFS, options });
     expect(missingDuration.usd).toBe(0);
     expect(missingDuration.warnings.join(" ")).toContain("costHints.durationSeconds");
+  });
+});
+
+describe("kie LongCat Avatar 1.6 and Wan 2.2 speech-to-video lip_sync models", () => {
+  const LONGCAT = "kie:longcat/avatar-1-6";
+  const WAN_SPEECH = "kie:wan/2-2-a14b-speech-to-video-turbo";
+
+  it("lists both models under video lip_sync with one image and one audio ref", () => {
+    const listed = listModels({ media: "video", operation: "lip_sync" }).map(modelListing);
+    const longcat = listed.find((candidate) => candidate.id === LONGCAT);
+    const wan = listed.find((candidate) => candidate.id === WAN_SPEECH);
+    for (const row of [longcat, wan]) {
+      expect(row?.refs).toEqual([
+        { role: "image", min: 1, max: 1 },
+        { role: "audio", min: 1, max: 1 },
+      ]);
+      expect(row?.inputs.map((input) => [input.role, input.fields.map((field) => field.path)])).toEqual([
+        ["image", ["image_url"]],
+        ["audio", ["audio_url"]],
+      ]);
+    }
+    expect(longcat).toMatchObject({
+      title: "LongCat Avatar 1.6",
+      family: { id: "video:longcat-avatar-1-6", title: "LongCat Avatar 1.6" },
+      provider: "kie",
+      media: "video",
+      operations: ["lip_sync"],
+      prompt: { field: "prompt", required: false },
+      hidden: false,
+    });
+    expect(longcat?.options).toMatchObject([
+      { name: "resolution", valueType: "string", required: false, enumValues: ["480p", "720p"], defaultValue: "720p" },
+      { name: "seed", valueType: "integer", required: false, minimum: 0, maximum: 2147483647 },
+      { name: "nsfw_checker", valueType: "boolean", required: false },
+    ]);
+    expect(resolveModel(LONGCAT).entry.outputLength).toBe("audio");
+    expect(wan).toMatchObject({
+      title: "Wan 2.2 Speech to Video",
+      family: { id: "video:wan-2-2-speech-to-video", title: "Wan 2.2 Speech to Video" },
+      provider: "kie",
+      media: "video",
+      operations: ["lip_sync"],
+      prompt: { field: "prompt", required: true },
+      hidden: false,
+    });
+    expect(wan?.options.map((option) => option.name)).toEqual([
+      "num_frames", "frames_per_second", "resolution", "negative_prompt", "seed", "num_inference_steps", "guidance_scale", "shift", "nsfw_checker",
+    ]);
+    expect(wan?.options).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "num_frames", defaultValue: 80, minimum: 40, maximum: 120 }),
+      expect.objectContaining({ name: "frames_per_second", defaultValue: 16, minimum: 4, maximum: 60 }),
+      expect.objectContaining({ name: "resolution", enumValues: ["480p", "580p", "720p"], defaultValue: "720p" }),
+    ]));
+    expect(resolveModel(WAN_SPEECH).entry.outputLength).toBeUndefined();
+    expect(modelFrontierRankings(LONGCAT)).toEqual([]);
+    expect(modelFrontierRankings(WAN_SPEECH)).toEqual([]);
+  });
+
+  it("builds LongCat requests that validate against LongcatAvatar16RequestSchema, with or without a prompt", () => {
+    const bare = build(LONGCAT, { refUrls: REFS });
+    expect(bare).toEqual({ model: "longcat/avatar-1-6", input: { image_url: IMAGE, audio_url: AUDIO, resolution: "720p" } });
+    const full = build(LONGCAT, {
+      prompt: "The singer sways, slow push in",
+      refUrls: REFS,
+      options: { resolution: "480p", seed: 7, nsfw_checker: true },
+    });
+    expect(full).toEqual({
+      model: "longcat/avatar-1-6",
+      input: { image_url: IMAGE, audio_url: AUDIO, prompt: "The singer sways, slow push in", resolution: "480p", seed: 7, nsfw_checker: true },
+    });
+    expect(applyPromptDialect(resolveModel(LONGCAT).entry.dialect, "@image1 sings along to @audio1", { image: [IMAGE_ID], audio: [AUDIO_ID] }))
+      .toBe("reference image 1 sings along to reference audio 1");
+    for (const request of [bare, full, build(LONGCAT, { prompt: "", refUrls: REFS })]) {
+      expect(LongcatAvatar16RequestSchema.safeParse(request).success).toBe(true);
+      expect(MediaGenerationRequestSchema.safeParse(request).success).toBe(true);
+    }
+  });
+
+  it("refuses LongCat calls missing a ref or outside the schema limits", () => {
+    expect(refusal(LONGCAT, { refUrls: { audio: [AUDIO] } })).toBe(`${LONGCAT} requires at least 1 image ref`);
+    expect(refusal(LONGCAT, { refUrls: { image: [IMAGE] } })).toBe(`${LONGCAT} requires at least 1 audio ref`);
+    expect(refusal(LONGCAT, { refUrls: { image: [IMAGE, IMAGE], audio: [AUDIO] } })).toBe(`${LONGCAT} accepts at most 1 image ref`);
+    expect(refusal(LONGCAT, { prompt: "x".repeat(2001), refUrls: REFS })).toContain("<=2000 characters");
+    expect(refusal(LONGCAT, { refUrls: REFS, options: { resolution: "1080p" } })).toMatch(/^Resolution:/u);
+    expect(refusal(LONGCAT, { refUrls: REFS, options: { seed: -1 } })).toMatch(/^Seed:/u);
+    expect(refusal(LONGCAT, { refUrls: REFS, options: { seed: 2147483648 } })).toMatch(/^Seed:/u);
+  });
+
+  it("builds Wan 2.2 speech-to-video requests that validate against its @apicity/kie schema", () => {
+    const request = build(WAN_SPEECH, { prompt: "The presenter says the line", refUrls: REFS });
+    expect(request).toEqual({
+      model: "wan/2-2-a14b-speech-to-video-turbo",
+      input: {
+        prompt: "The presenter says the line",
+        image_url: IMAGE,
+        audio_url: AUDIO,
+        num_frames: 80,
+        frames_per_second: 16,
+        resolution: "720p",
+        num_inference_steps: 27,
+        guidance_scale: 3.5,
+        shift: 5,
+        nsfw_checker: false,
+      },
+    });
+    const tuned = build(WAN_SPEECH, {
+      prompt: "A presenter speaks",
+      refUrls: REFS,
+      options: { resolution: "480p", num_frames: 120, frames_per_second: 24, negative_prompt: "blur", seed: 3, num_inference_steps: 40, guidance_scale: 4.2, shift: 1.5 },
+    });
+    expect(applyPromptDialect(resolveModel(WAN_SPEECH).entry.dialect, "@image1 says the line in @audio1", { image: [IMAGE_ID], audio: [AUDIO_ID] }))
+      .toBe("reference image 1 says the line in reference audio 1");
+    for (const built of [request, tuned]) {
+      expect(Wan22A14bSpeechToVideoTurboRequestSchema.safeParse(built).success).toBe(true);
+      expect(MediaGenerationRequestSchema.safeParse(built).success).toBe(true);
+    }
+  });
+
+  it("refuses Wan 2.2 speech-to-video calls without a prompt, a ref, or inside the schema limits", () => {
+    expect(refusal(WAN_SPEECH, { refUrls: REFS })).toBe(`${WAN_SPEECH} requires a prompt`);
+    expect(refusal(WAN_SPEECH, { prompt: "  ", refUrls: REFS })).toBe(`${WAN_SPEECH} requires a prompt`);
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: { audio: [AUDIO] } })).toBe(`${WAN_SPEECH} requires at least 1 image ref`);
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: { image: [IMAGE] } })).toBe(`${WAN_SPEECH} requires at least 1 audio ref`);
+    expect(refusal(WAN_SPEECH, { prompt: "x".repeat(5001), refUrls: REFS })).toContain("<=5000 characters");
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: REFS, options: { num_frames: 82 } })).toBe("Num frames: must be a multiple of 4");
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: REFS, options: { num_frames: 124 } })).toMatch(/^Num frames:/u);
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: REFS, options: { frames_per_second: 61 } })).toMatch(/^Frames per second:/u);
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: REFS, options: { guidance_scale: 3.55 } })).toBe("Guidance scale: must be in increments of 0.1");
+    expect(refusal(WAN_SPEECH, { prompt: "speak", refUrls: REFS, options: { resolution: "1080p" } })).toMatch(/^Resolution:/u);
+  });
+
+  it.each<[string, Record<string, unknown>, number, number]>([
+    [LONGCAT, {}, 6.5, 6.5 * 0.06],
+    [LONGCAT, { resolution: "480p" }, 6.5, 6.5 * 0.03],
+  ])("prices %s (%j) from @apicity/cost using the audio duration hint", async (id, options, seconds, usd) => {
+    const priced = await estimate(id, { refUrls: REFS, options }, { durationSeconds: seconds });
+    expect(priced.warnings).toEqual([]);
+    expect(priced.usd).toBeCloseTo(usd, 9);
+    const missingDuration = await estimate(id, { refUrls: REFS, options });
+    expect(missingDuration.usd).toBe(0);
+    expect(missingDuration.warnings.join(" ")).toContain("costHints.durationSeconds");
+  });
+
+  it.each<[Record<string, unknown>, number, number]>([
+    [{}, 5, 0.12],
+    [{ resolution: "480p" }, 5, 0.06],
+    [{ resolution: "580p", num_frames: 120, frames_per_second: 24 }, 5, 0.09],
+    [{ num_frames: 120 }, 7.5, 0.12],
+  ])("prices Wan 2.2 speech-to-video (%j) from its frames and frame rate", async (options, seconds, rate) => {
+    const priced = await estimate(WAN_SPEECH, { prompt: "A presenter speaks", refUrls: REFS, options }, { durationSeconds: 60 });
+    expect(priced.warnings).toEqual([]);
+    expect(priced.breakdown).toMatchObject({ units: seconds, unit: "seconds" });
+    expect(priced.usd).toBeCloseTo(seconds * rate, 9);
   });
 });

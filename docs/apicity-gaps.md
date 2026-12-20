@@ -2671,3 +2671,98 @@ Offline checks: `server/src/media/apicity-0339.test.ts`, MachGen speech and
 dialogue task runs against the local MachGen stub in `machgen.test.ts`,
 regenerated generation-input goldens and command docs. No live provider was
 called.
+
+## 74. Api City 0.33.12: lip-sync models, LongCat Avatar 1.6 and Wan 2.2 speech-to-video (2026-12-20)
+
+Every `@apicity/*` floor is raised from `^0.33.9` to `^0.33.12` in
+`package.json` and `server/package.json` (`vb-3r865`); only the 20
+`@apicity/*` packages move in `package-lock.json`. Of those, only `cost`, `fal`,
+`kie` and `openai` changed beyond their version.
+
+### New lip_sync models
+
+The operator asked for as many lip-sync models as Videobook can call. A sweep of
+every request schema in `@apicity/kie`, `@apicity/fal`, `@apicity/wavespeed`,
+`@apicity/alibaba`, `@apicity/machgen`, `@apicity/nunchux`, `@apicity/google`,
+`@apicity/xai` and `@apicity/endless` for an audio input whose sound the mouth
+follows found three more:
+
+- **Kie LongCat Avatar 1.6** (`kie:longcat/avatar-1-6`, new in 0.33.12): one
+  image and one voice or song in, a talking or singing video as long as the
+  audio (1-180 s) out. Optional prompt (up to 2,000 characters), `resolution`
+  `480p` or `720p` (default `720p`), `seed` 0-2147483647 and `nsfw_checker`.
+  `outputLength: "audio"`: `@apicity/cost` prices the audio's seconds at 0.06
+  USD (720p) or 0.03 USD (480p) and refuses to guess without the duration.
+- **Kie Wan 2.2 A14B Turbo speech-to-video**
+  (`kie:wan/2-2-a14b-speech-to-video-turbo`, typed and priced for months but
+  never catalogued): one image, one audio clip and a required prompt. The
+  length is `num_frames` / `frames_per_second` (80 / 16 = 5 s by default;
+  40-120 frames in steps of 4, 4-60 fps), not the audio, so the entry has no
+  `outputLength` and the cost package prices those seconds at 0.06 / 0.09 /
+  0.12 USD for 480p / 580p / 720p. Videobook's preferred defaults pick 720p
+  over the schema's 480p, as for every visible entry. Titled "Wan 2.2 Speech
+  to Video" because the cost package names it plain "Wan 2.2".
+- **fal HeyGen Avatar 4** (`fal:fal-ai/heygen/avatar4/image-to-video`) adds
+  `lip_sync` to `image_to_video`: its `audio_url` is "an audio file for the
+  avatar to lip-sync to" that overrides the prompt and voice. Its default
+  request and its fal-dynamic estimate (0.10 USD per output second) are
+  unchanged.
+
+That makes 18 `lip_sync` entries. WaveSpeed's two talking avatars were already
+catalogued; `wavespeed.test.ts` pins every WaveSpeed endpoint.
+
+### Left out of lip_sync
+
+- Wan 2.7 image-to-video's driving audio (`fal:fal-ai/wan/v2.7/image-to-video`
+  `audio_url`, already catalogued as `image_to_video` with an audio ref; and
+  Kie `wan/2-7-image-to-video` `driving_audio_url`, Alibaba `wan2.7-i2v`
+  `driving_audio`, not catalogued). Neither apicity nor fal's model page says
+  the mouth follows it; fal calls it only "driving audio".
+- MiniMax H3 `target_audio_url` (fal `minimax/h3*/image-to-video` and
+  `text-to-video`): it replaces the soundtrack after generation. MiniMax's lip
+  sync is the catalogued `fal:minimax/h3-max/lip-sync/image-to-video`.
+- PixVerse VibeMV (`fal:pixverse/music-video/vibemv`, `reference_to_video`):
+  a styled music video for a 10 s to 6 min song; the lips follow the vocals
+  only with `lip_sync_switch`, which defaults to off. Set it in `options` to
+  try it.
+- Text-to-video with an audio track (Kie `wan/2-7-text-to-video`, fal
+  `fal-ai/wan/v2.7/text-to-video`, Creatify Boreal without an image) has no
+  still or video whose mouth could follow; Boreal is already `lip_sync`.
+- Reference audio in all-in-one video models (Seedance, HappyWan, Wan 3.0,
+  Muse Video 2, Vidu Q4, PixVerse V7, MiniMax H3, FLUX 3.1, Magi 2, Kling 4.0
+  voices, Kie `wan/2-7-r2v` `reference_voice`) guides voice or music, not
+  lips on a given face.
+- As the bead ruled: Kie `wan/2-2-animate-move` and `wan/2-2-animate-replace`
+  (driven by a video), `omnihuman-1-5` human identification and subject
+  detection (helpers), the HeyGen digital-twin routes (a HeyGen avatar id and
+  a script), `veed/clean-audio`, and fal's HeyGen `v2/translate` (it dubs a
+  video into a language and takes no audio file).
+
+### Changed schemas
+
+- fal Muse Video 2 prompts may be 32,000 characters (31,964 for
+  `image-to-video`), up from 10,000.
+- OpenAI GPT-Live 1.2 (`gpt-live-1.2`, live sessions with camera input and
+  `speech_eagerness`) is a live endpoint and stays out, as in section 72.
+
+### Moved estimates
+
+None. The `@apicity/cost` diff only adds rates: Kie `longcat/avatar-1-6`,
+Kie `muse/video-2-0` (0.03 USD per generated second at 720p) and OpenAI
+`gpt-live-1.2`.
+
+### Frontier boards
+
+The I2V board's Muse Video 2 row (#3) gains the Kie endpoint `muse/video-2-0`.
+One Kie id covers text, image (a reference image named `@Image1` as the first
+frame), references, edits and continuation (`previous_video`), so it needs its
+own mode design; it is a `FRONTIER_CATALOG_GAPS` row until `vb-p8p13` adopts
+it. Muse Video 2 image-to-video stays catalogued on fal. The speech-to-speech
+board adds GPT-Live 1.2; Videobook ranks only the image and video boards.
+
+Offline checks: `server/src/media/kie-lip-sync.test.ts` (LongCat and Wan 2.2
+listings, requests against `LongcatAvatar16RequestSchema` and
+`Wan22A14bSpeechToVideoTurboRequestSchema`, refusals and estimates),
+`server/src/media/apicity-03312.test.ts` (the lip_sync list, HeyGen Avatar 4,
+the Muse gap), queued createTask runs in `generate-media.test.ts`, regenerated
+generation-input goldens and command docs. No live provider was called.

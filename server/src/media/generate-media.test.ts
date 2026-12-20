@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/client";
+import { Wan22A14bSpeechToVideoTurboRequestSchema } from "@apicity/kie/zod";
 import type { Engine } from "videobook-engine";
 import { createTestClient } from "../test-client.js";
 import { createEngineForTest } from "../engine.js";
@@ -536,6 +537,8 @@ describe("generic media generation", () => {
     ["kie:kling/ai-avatar-pro", {}, 6.008, 6.008 * 0.101],
     ["kie:infinitalk/from-audio", {}, 6.008, 6.008 * 0.06],
     ["kie:infinitalk/from-audio", { resolution: "480p" }, 6.008, 6.008 * 0.015],
+    ["kie:longcat/avatar-1-6", {}, 6.008, 6.008 * 0.06],
+    ["kie:longcat/avatar-1-6", { resolution: "480p" }, 6.008, 6.008 * 0.03],
   ] as const)("prices %s (%j) from its driving audio through the queued job", async (model, options, units, usd) => {
     const voice = await engine.artifacts.create("audio", "driving voice");
     if (!voice.ok) throw new Error(voice.error.message);
@@ -573,12 +576,35 @@ describe("generic media generation", () => {
     expect(usage?.costUsd).toBeCloseTo(usd);
   });
 
-  it("lists Kling AI Avatar and InfiniTalk under lip_sync and refuses calls without a prompt", async () => {
+  it.each([
+    [{}, 5, 5 * 0.12],
+    [{ resolution: "480p", num_frames: 120 }, 7.5, 7.5 * 0.06],
+  ] as const)("prices Wan 2.2 speech-to-video (%j) from its frames, not its driving audio, through the queued job", async (options, units, usd) => {
+    const voice = await engine.artifacts.create("audio", "driving voice");
+    if (!voice.ok) throw new Error(voice.error.message);
+    expect((await engine.files.write(voice.value.artifactId, "original.mp3", mp3)).ok).toBe(true);
+    expect((await engine.metadata.artifacts.write(voice.value.artifactId, "original", { duration: 6.008 })).ok).toBe(true);
+    const model = "kie:wan/2-2-a14b-speech-to-video-turbo";
+    const input = { book_id: engine.book.get().bookId, model, prompt: "a presenter speaks", refs: { image: [`${baseURL}/files/out.png`], audio: [voice.value.artifactId] }, options };
+    const estimated = toolJson(await client.callTool({ name: "estimate_cost", arguments: { calls: [{ tool_name: "generate_video", input }] } }));
+    expect((estimated as { estimate: { usd: number; warnings: string[] } }).estimate).toMatchObject({ usd: expect.closeTo(usd, 9), warnings: [] });
+    const enqueued = toolJson(await client.callTool({ name: "generate_video", arguments: input }));
+    const assetId = String(enqueued.asset_id);
+    await runGenerateMedia(engine, queuedJob(assetId), await ownerContext(assetId));
+    const submitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { model: string; input: Record<string, unknown> };
+    expect(submitted).toMatchObject({ model: "wan/2-2-a14b-speech-to-video-turbo", input: { prompt: "a presenter speaks", image_url: `${baseURL}/files/out.png`, audio_url: `${baseURL}/files/voice.mp3`, ...options } });
+    expect(Wan22A14bSpeechToVideoTurboRequestSchema.safeParse(submitted).success).toBe(true);
+    const usage = engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
+    expect(usage).toMatchObject({ provider: "kie", model: "wan/2-2-a14b-speech-to-video-turbo", activity: "video", basis: "estimated", status: "pending", warnings: [], units });
+    expect(usage?.costUsd).toBeCloseTo(usd);
+  });
+
+  it("lists Kling AI Avatar, InfiniTalk and Wan 2.2 speech-to-video under lip_sync and refuses calls without a prompt", async () => {
     const listed = toolJson(await client.callTool({
       name: "list_generation_models",
       arguments: { media: "video", operation: "lip_sync" },
     })) as { models: Array<{ id: string; prompt: { field: string; required: boolean } | null }> };
-    for (const model of ["kie:kling/ai-avatar-standard", "kie:kling/ai-avatar-pro", "kie:infinitalk/from-audio"]) {
+    for (const model of ["kie:kling/ai-avatar-standard", "kie:kling/ai-avatar-pro", "kie:infinitalk/from-audio", "kie:wan/2-2-a14b-speech-to-video-turbo"]) {
       expect(listed.models.find((entry) => entry.id === model)).toMatchObject({ id: model, prompt: { field: "prompt", required: true } });
       const refused = toolError(await client.callTool({
         name: "generate_video",

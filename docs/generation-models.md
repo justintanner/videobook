@@ -34,6 +34,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | fal:openai.gptImage2p5.sunburst.edit | This exact endpoint is not in the Videobook catalog. |
 | fal:openai.gptImage2p5.flare.edit | This exact endpoint is not in the Videobook catalog. |
 | kie:bytedance/seedance-2 | This exact endpoint is not in the Videobook catalog. |
+| kie:muse/video-2-0 | Kie's one-id Muse Video 2.0 (Api City 0.33.12) is not catalogued yet (vb-p8p13); Muse Video 2 image-to-video is catalogued as fal:meta/muse-video-2/image-to-video. |
 | kie:google/gemini-omni-flash-1-1 | Kie serves the newer Gemini Omni 1.2 Flash as kie:google/gemini-omni-flash-1-2; Gemini Omni 1.1 edits are catalogued on fal and WaveSpeed. |
 | wavespeed:api.v3.kwaivgi.klingImageV4p0.imageSet | Every image-set request returns 2 to 10 images, and a Videobook generation keeps one image, so the set is not offered until a generation can keep several. |
 | wavespeed:api.v3.alibaba.happywan.imageToVideoSpicy | Spicy variant is intentionally excluded from the catalog; HappyWan is catalogued as wavespeed:alibaba/happywan/image-to-video. |
@@ -42,7 +43,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 637
+- Models: 639
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -201,6 +202,8 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `kie:kling/ai-avatar-standard` | Kling AI Avatar | video | lip_sync | image 1-1, audio 1-1 |  | visible |
 | `kie:kling/ai-avatar-pro` | Kling AI Avatar Pro | video | lip_sync | image 1-1, audio 1-1 |  | visible |
 | `kie:infinitalk/from-audio` | InfiniTalk | video | lip_sync | image 1-1, audio 1-1 |  | visible |
+| `kie:longcat/avatar-1-6` | LongCat Avatar 1.6 | video | lip_sync | image 1-1, audio 1-1 |  | visible |
+| `kie:wan/2-2-a14b-speech-to-video-turbo` | Wan 2.2 Speech to Video | video | lip_sync | image 1-1, audio 1-1 |  | visible |
 | `kie:vidu-q4/image-to-video` | Vidu Q4 | video | image_to_video | image 1-1 |  | visible |
 | `kie:vidu-q4/reference-to-video` | Vidu Q4 | video | reference_to_video | image 1-15, audio 0-3 |  | visible |
 | `kie:pixverse-v6-max/text-to-video` | PixVerse V6 Max | video | text_to_video | none |  | visible |
@@ -240,7 +243,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:fal-ai/heygen/avatar3/digital-twin` | HeyGen Avatar 3 Digital Twin | video | text_to_video | audio 0-1 |  | visible |
 | `fal:fal-ai/heygen/avatar4/digital-twin` | HeyGen Avatar 4 Digital Twin | video | text_to_video | audio 0-1 |  | visible |
 | `fal:fal-ai/heygen/avatar5/digital-twin` | HeyGen Avatar 5 Digital Twin | video | text_to_video | audio 0-1 |  | visible |
-| `fal:fal-ai/heygen/avatar4/image-to-video` | HeyGen Avatar 4 Image To Video | video | image_to_video | image 1-1, audio 0-1 |  | visible |
+| `fal:fal-ai/heygen/avatar4/image-to-video` | HeyGen Avatar 4 Image To Video | video | image_to_video, lip_sync | image 1-1, audio 0-1 |  | visible |
 | `fal:fal-ai/heygen/v2/video-agent` | HeyGen Video Agent 2 | video | text_to_video | none |  | visible |
 | `fal:fal-ai/heygen/v3/video-agent` | HeyGen Video Agent 3 | video | text_to_video | none |  | visible |
 | `fal:blackforestlabs/flux-3-max/text-to-video` | FLUX 3 Max | video | text_to_video | none |  | visible |

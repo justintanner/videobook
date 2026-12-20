@@ -8,6 +8,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- More lip-sync models for `generate_video` (`list_generation_models operation=lip_sync`): Kie LongCat Avatar 1.6 (`kie:longcat/avatar-1-6`, a talking or singing video as long as the audio, 0.06 USD per second at 720p or 0.03 at 480p) and Kie Wan 2.2 speech-to-video (`kie:wan/2-2-a14b-speech-to-video-turbo`, a prompt plus a still and a voice, 5 s by default from `num_frames` / `frames_per_second`, 0.12 USD per second at 720p). fal HeyGen Avatar 4 image-to-video is listed under lip sync too: an audio ref replaces its voice and script.
 - Three more built-in sounds for `/sfx`, `apply_builtin_sfx`, `/zoom` and the browser preview: `vine_boom` (the Vine boom, 4.4 s), `oh_no` (the TikTok "oh no" hook, 5.5 s) and `tiptoes` (Kevin MacLeod's "Monkeys Spinning Monkeys", 2 min 5 s of music). A sound longer than the video plays until the video ends. Unlike the other bundled recordings these are not public domain: `tiptoes` is CC BY 4.0, so a published video that uses it must credit Kevin MacLeod (incompetech.com), and `server/src/sound-effects/SOURCES.md` lists the terms of the other two.
 
 ### Removed
@@ -16,6 +17,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Upgraded all `@apicity/*` dependencies to `^0.33.12`. Kie's Muse Video 2.0 endpoint on the image-to-video board is not catalogued yet; Muse Video 2 image-to-video stays available through fal.
 - The web UI loads with about a quarter of the bytes. The build writes a brotli copy of each JavaScript and CSS asset, and `videobook serve` sends it to browsers that accept `br`, so opening the UI transfers about 1 MB instead of 4.2 MB. Other clients and range requests still get the original file.
 
 ## [0.11.4] - 2026-12-19

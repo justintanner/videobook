@@ -8,26 +8,26 @@ import type { MediaRefs, Operation } from "./types.js";
 
 const image = "https://example.com/image.png";
 const video = "https://example.com/video.mp4";
-const cases: [string, Operation, MediaRefs][] = [
-  ["kling/v4/text-to-video", "text_to_video", {}],
-  ["kling/v4/image-to-video", "image_to_video", { first_frame: [image] }],
-  ["kling/v4/reference-to-video", "reference_to_video", { image: [image] }],
-  ["kling/v4/video-to-video/edit", "edit_video", { video: [video] }],
-  ["heygen/heygen-video/text-to-video", "text_to_video", {}],
-  ["heygen/heygen-video/image-to-video", "image_to_video", { first_frame: [image] }],
-  ["heygen/heygen-video/reference-to-video", "reference_to_video", { image: [image] }],
-  ["fal-ai/heygen/avatar3/digital-twin", "text_to_video", {}],
-  ["fal-ai/heygen/avatar4/digital-twin", "text_to_video", {}],
-  ["fal-ai/heygen/avatar5/digital-twin", "text_to_video", {}],
-  ["fal-ai/heygen/avatar4/image-to-video", "image_to_video", { image: [image] }],
-  ["fal-ai/heygen/v2/video-agent", "text_to_video", {}],
-  ["fal-ai/heygen/v3/video-agent", "text_to_video", {}],
+const cases: [string, readonly Operation[], MediaRefs][] = [
+  ["kling/v4/text-to-video", ["text_to_video"], {}],
+  ["kling/v4/image-to-video", ["image_to_video"], { first_frame: [image] }],
+  ["kling/v4/reference-to-video", ["reference_to_video"], { image: [image] }],
+  ["kling/v4/video-to-video/edit", ["edit_video"], { video: [video] }],
+  ["heygen/heygen-video/text-to-video", ["text_to_video"], {}],
+  ["heygen/heygen-video/image-to-video", ["image_to_video"], { first_frame: [image] }],
+  ["heygen/heygen-video/reference-to-video", ["reference_to_video"], { image: [image] }],
+  ["fal-ai/heygen/avatar3/digital-twin", ["text_to_video"], {}],
+  ["fal-ai/heygen/avatar4/digital-twin", ["text_to_video"], {}],
+  ["fal-ai/heygen/avatar5/digital-twin", ["text_to_video"], {}],
+  ["fal-ai/heygen/avatar4/image-to-video", ["image_to_video", "lip_sync"], { image: [image] }],
+  ["fal-ai/heygen/v2/video-agent", ["text_to_video"], {}],
+  ["fal-ai/heygen/v3/video-agent", ["text_to_video"], {}],
 ];
 
 describe("fal 0.17.1 video catalog", () => {
-  it.each(cases)("%s accepts a prompt and required refs without extra options", (apiId, operation, refUrls) => {
+  it.each(cases)("%s accepts a prompt and required refs without extra options", (apiId, operations, refUrls) => {
     const model = resolveModel(`fal:${apiId}`);
-    expect(model.entry.operations).toEqual([operation]);
+    expect(model.entry.operations).toEqual(operations);
     const built = buildWireRequest(model, { prompt: "Hello from the studio", refUrls });
     expect(built).toMatchObject({ ok: true });
     if (!built.ok) return;
