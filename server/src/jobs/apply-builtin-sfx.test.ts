@@ -78,4 +78,17 @@ describe("built-in SFX media editing", () => {
     expect(rms(pcm, 1.5, 1.9)).toBeLessThan(0.0001);
     expect(rms(pcm, 2, 2.14)).toBeGreaterThan(0.02);
   }, testBudget(60_000));
+
+  it("plays a recording longer than the clip until the clip ends", async () => {
+    const output = join(dir, "music.mp4");
+    await mixBuiltinSfxIntoVideo(silent, output, dir, [{ sound: "tiptoes", startSeconds: 0.5, gain: 0.7 }]);
+    const probe = await probeVideo(output);
+    expect(probe.audioDuration!).toBeLessThanOrEqual(probe.videoDuration + 0.001);
+    expect(Math.abs(probe.duration - (await probeVideo(silent)).duration)).toBeLessThanOrEqual(0.05);
+    expect(await videoHash(output)).toBe(await videoHash(silent));
+    const pcm = await samples(output);
+    expect(rms(pcm, 0, 0.4)).toBeLessThan(0.0001);
+    expect(rms(pcm, 0.6, 1.5)).toBeGreaterThan(0.01);
+    expect(rms(pcm, 2, 2.9)).toBeGreaterThan(0.01);
+  }, testBudget(60_000));
 });

@@ -50,6 +50,7 @@ describe("built-in sound synthesis", () => {
       "cinematic_whoosh", "boom", "record_scratch", "sad_trombone", "rimshot",
       "wtf", "bruh", "gasp", "airhorn", "bleep",
       "cartoon_footsteps", "slip", "camera_shutter", "cash_register",
+      "vine_boom", "oh_no", "tiptoes",
     ]);
     expect(BUILTIN_SOUNDS.map((sound) => sound.id)).toEqual(BUILTIN_SOUND_IDS);
     for (const text of ["zoom-in", "Zoom In", "zoom in", " zoom_in "]) expect(builtinSoundId(text)).toBe("zoom_in");

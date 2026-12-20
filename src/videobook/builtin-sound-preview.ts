@@ -12,12 +12,15 @@ import cinematicWhooshUrl from '../../server/src/sound-effects/recordings/cinema
 import clownHornUrl from '../../server/src/sound-effects/recordings/clown_horn.mp3'
 import fartUrl from '../../server/src/sound-effects/recordings/fart.mp3'
 import gaspUrl from '../../server/src/sound-effects/recordings/gasp.mp3'
+import monkeysSpinningMonkeysUrl from '../../server/src/sound-effects/recordings/monkeys_spinning_monkeys.mp3'
+import ohNoUrl from '../../server/src/sound-effects/recordings/oh_no.mp3'
 import recordScratchUrl from '../../server/src/sound-effects/recordings/record_scratch.mp3'
 import rimshotUrl from '../../server/src/sound-effects/recordings/rimshot.mp3'
 import sadTromboneUrl from '../../server/src/sound-effects/recordings/sad_trombone.mp3'
 import slideWhistleUrl from '../../server/src/sound-effects/recordings/slide_whistle.mp3'
 import slipUrl from '../../server/src/sound-effects/recordings/slip.mp3'
 import sparkleUrl from '../../server/src/sound-effects/recordings/sparkle.mp3'
+import vineBoomUrl from '../../server/src/sound-effects/recordings/vine_boom.mp3'
 import windowsShutdownUrl from '../../server/src/sound-effects/recordings/windows_shutdown.mp3'
 import wtfUrl from '../../server/src/sound-effects/recordings/wtf.mp3'
 import { isRecordedSound, type BuiltinSoundId, type RecordedSoundId } from '../../server/src/sound-effects/catalog'
@@ -47,6 +50,9 @@ const RECORDING_URLS: Record<RecordedSoundId, string> = {
   slip: slipUrl,
   camera_shutter: cameraShutterUrl,
   cash_register: cashRegisterUrl,
+  vine_boom: vineBoomUrl,
+  oh_no: ohNoUrl,
+  tiptoes: monkeysSpinningMonkeysUrl,
 }
 
 const urls = new Map<BuiltinSoundId, string>()

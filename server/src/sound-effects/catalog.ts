@@ -4,6 +4,7 @@ export const BUILTIN_SOUND_IDS = [
   "cinematic_whoosh", "boom", "record_scratch", "sad_trombone", "rimshot",
   "wtf", "bruh", "gasp", "airhorn", "bleep",
   "cartoon_footsteps", "slip", "camera_shutter", "cash_register",
+  "vine_boom", "oh_no", "tiptoes",
 ] as const;
 
 export type BuiltinSoundId = typeof BUILTIN_SOUND_IDS[number];
@@ -33,6 +34,9 @@ export const BUILTIN_SOUND_RECORDINGS = {
   slip: "slip.mp3",
   camera_shutter: "camera_shutter.mp3",
   cash_register: "cash_register.mp3",
+  vine_boom: "vine_boom.mp3",
+  oh_no: "oh_no.mp3",
+  tiptoes: "monkeys_spinning_monkeys.mp3",
 } as const satisfies Partial<Record<BuiltinSoundId, string>>;
 
 export type RecordedSoundId = keyof typeof BUILTIN_SOUND_RECORDINGS;
@@ -86,6 +90,9 @@ export const BUILTIN_SOUNDS: readonly BuiltinSound[] = [
   { id: "slip", title: "Slip", description: "A fast upward cartoon zip-slip whistle.", durationSeconds: 0.59, accentSeconds: 0.03 },
   { id: "camera_shutter", title: "Camera shutter", description: "A crisp mechanical DSLR camera shutter click.", durationSeconds: 0.38, accentSeconds: 0.25 },
   { id: "cash_register", title: "Cash register", description: "A classic cha-ching cash register drawer and bell.", durationSeconds: 1.42, accentSeconds: 0.3 },
+  { id: "vine_boom", title: "Vine boom", description: "The Vine boom meme hit, a deep thud with a long echoing tail.", durationSeconds: 4.4, accentSeconds: 0.03 },
+  { id: "oh_no", title: "Oh no", description: "The sung oh no, oh no, oh no no no no no TikTok fail hook.", durationSeconds: 5.51, accentSeconds: 0.07 },
+  { id: "tiptoes", title: "Tiptoes", description: "Monkeys Spinning Monkeys by Kevin MacLeod, two minutes of sneaky comedy music (CC BY 4.0: credit him).", durationSeconds: 125.07, accentSeconds: 0.08 },
 ];
 
 export function builtinSound(id: BuiltinSoundId): BuiltinSound {

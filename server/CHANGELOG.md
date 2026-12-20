@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Three more built-in sounds for `/sfx`, `apply_builtin_sfx`, `/zoom` and the browser preview: `vine_boom` (the Vine boom, 4.4 s), `oh_no` (the TikTok "oh no" hook, 5.5 s) and `tiptoes` (Kevin MacLeod's "Monkeys Spinning Monkeys", 2 min 5 s of music). A sound longer than the video plays until the video ends. Unlike the other bundled recordings these are not public domain: `tiptoes` is CC BY 4.0, so a published video that uses it must credit Kevin MacLeod (incompetech.com), and `server/src/sound-effects/SOURCES.md` lists the terms of the other two.
+
 ### Removed
 
 - The local graphics remover is gone: the `remove_video_graphics` tool, `/remove-graphics` (with `/remove-osg` and `/remove-titles`), the chat route that opened it and its PaddleOCR and LaMa model downloads. Cleaned copies already in a book stay, with their `Clean OSG` step and source credit. To hide burned-in text, cover it with a box layer in `video_graphics`. The package no longer depends on `onnxruntime-node` directly; it is still installed for semantic search through `videobook-engine`.
