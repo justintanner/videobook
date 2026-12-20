@@ -320,10 +320,6 @@ function kieElevenLabsTts(id: string, title: string): ModelEntry {
   return { id, media: "audio", operations: ["speech"], title, defaults: { voice: "Rachel" } };
 }
 
-function h3MaxStyle(style: string): ModelEntry {
-  return { id: `fal:minimax/h3-max/styles/${style}`, media: "video", operations: ["text_to_video", "image_to_video"], dialect: "strip_frames" };
-}
-
 export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:nano-banana-3", media: "image", operations: ["text_to_image", "edit_image"], guide: "nano_banana", dialect: "natural_numbered", defaults: { aspect_ratio: "9:16", resolution: "2K" }, pinnedDefaults: ["aspect_ratio", "resolution"] },
   { id: "kie:nano-banana-2-1", media: "image", operations: ["text_to_image", "edit_image"], dialect: "natural_numbered", defaults: { aspect_ratio: "9:16", resolution: "2K", output_format: "jpg" } },
@@ -359,8 +355,6 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:openai/gpt-image-2.6/flare/edit", media: "image", operations: ["edit_image"], guide: "gpt_image_26", dialect: "natural" },
   { id: "fal:openai/gpt-image-2", media: "image", operations: ["text_to_image"], guide: "gpt_image", title: "GPT Image 2", hidden: true },
   { id: "fal:openai/gpt-image-2/edit", media: "image", operations: ["edit_image"], guide: "gpt_image", title: "GPT Image 2 Edit", dialect: "natural", hidden: true },
-  { id: "fal:fal-ai/gpt-image-1.5", media: "image", operations: ["text_to_image"], guide: "gpt_image", title: "GPT Image 1.5", hidden: true },
-  { id: "fal:fal-ai/gpt-image-1.5/edit", media: "image", operations: ["edit_image"], guide: "gpt_image", title: "GPT Image 1.5 Edit", dialect: "natural", hidden: true },
   { id: "kie:qwen2/image-edit", media: "image", operations: ["edit_image"], dialect: "natural" },
   { id: "kie:qwen3/image-to-image", media: "image", operations: ["edit_image"], dialect: "natural" },
   { id: "kie:qwen2-1/text-to-image", media: "image", operations: ["text_to_image"], dialect: "natural" },
@@ -594,11 +588,6 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:minimax/h3-max/recast", media: "video", operations: ["edit_video"], rules: FAL_H3_MAX_SOURCE_VIDEO },
   { id: "fal:minimax/h3-max-turbo/extend-video", family: "H3 Max Turbo", media: "video", operations: ["extend_video"] },
   { id: "fal:minimax/h3-max/relight", media: "video", operations: ["edit_video"], rules: FAL_H3_MAX_SOURCE_VIDEO },
-  h3MaxStyle("16bit-pixel"),
-  h3MaxStyle("hand-drawn"),
-  h3MaxStyle("low-poly"),
-  h3MaxStyle("retro-toon-70s"),
-  h3MaxStyle("vhs"),
   { id: "fal:bytedance/seedance-2.5/us/text-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["text_to_video"], guide: "seedance25", dialect: "seedance", hidden: true, ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.5/us/image-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["image_to_video"], guide: "seedance25", dialect: "seedance", refs: { first_frame: "image_url" }, modes: FRAME_MODES, hidden: true, ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.5/us/reference-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: SEEDANCE_US_REFERENCE_MODES, hidden: true, ...KEEP_1080P_DEFAULT },
@@ -610,10 +599,6 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:fal-ai/kling-video/o3/standard/image-to-video", media: "video", operations: ["image_to_video"], guide: "kling30", dialect: "strip_frames", refs: { first_frame: "image_url" }, modes: FRAME_MODES },
   { id: "fal:fal-ai/kandinsky6-pro/text-to-video", media: "video", operations: ["text_to_video"] },
   { id: "fal:fal-ai/kandinsky6-pro/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
-  { id: "fal:fal-ai/kandinsky6-lite/text-to-video", media: "video", operations: ["text_to_video"] },
-  { id: "fal:fal-ai/kandinsky6-lite/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
-  { id: "fal:fal-ai/kandinsky6-vsr", media: "video", operations: ["upscale_video"] },
-  { id: "fal:fal-ai/kandinsky6-vsr/lite", media: "video", operations: ["upscale_video"] },
   { id: "fal:topaz/upscale/video/precision", family: "Topaz Video Precision", media: "video", operations: ["upscale_video"], title: "Topaz Video Precision Upscale" },
   { id: "fal:blackforestlabs/flux-video-upscale", media: "video", operations: ["upscale_video"], title: "FLUX Video Upscale" },
   { id: "fal:fal-ai/vidu/q4/image-to-video", media: "video", operations: ["image_to_video"], dialect: "natural_kinds", hidden: true },

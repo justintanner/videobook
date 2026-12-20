@@ -172,10 +172,9 @@ describe('notebook follow-up generation', () => {
       'machgen:Topaz-Video-Generative',
       'machgen:Topaz-Video-Generative-Fast',
       'fal:blackforestlabs/flux-video-upscale',
-      'fal:fal-ai/kandinsky6-vsr',
       'kie:topaz/video-upscale',
     ]))
-    expect(models.indexOf('kie:topaz/video-upscale')).toBeGreaterThan(models.indexOf('fal:fal-ai/kandinsky6-vsr'))
+    expect(models.indexOf('kie:topaz/video-upscale')).toBeGreaterThan(models.indexOf('fal:blackforestlabs/flux-video-upscale'))
   })
 
   it('extends a 360p or 720p KIE Gemini Omni 1.2 Flash cell natively with its Kie task id and a priced estimate', async () => {

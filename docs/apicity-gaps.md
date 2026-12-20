@@ -522,13 +522,15 @@ show them as unpriced:
 - `fal-ai/flux-2-flex`
 - `bytedance/seedance-2.0/us/*` and `bytedance/seedance-2.5/us/*` text, image
   and reference video, plus `bytedance/seedance-2.5/draft/complete`
-- `fal-ai/kandinsky6-pro/*` and `fal-ai/kandinsky6-lite/*` text and image
-  video, `fal-ai/kandinsky6-vsr` and `fal-ai/kandinsky6-vsr/lite`
+- `fal-ai/kandinsky6-pro/*` text and image video (`fal-ai/kandinsky6-lite/*`,
+  `fal-ai/kandinsky6-vsr` and `fal-ai/kandinsky6-vsr/lite` were removed
+  2026-12-20 in `vb-32cgn` after fal withdrew the endpoints)
 - `mirelo-ai/sfx2.0/video-to-video`
 
 The other 15 are priced: Bria guided background removal ($0.03 per image),
 Bria Fibo Edit 1.5 Expand ($0.04 per image), Marigold V2 ($0.03 per image), the
-five H3 Max styles and H3 Max Relight ($0.08 per second), Kling O3 Standard
+five H3 Max styles (removed 2026-12-20 in `vb-32cgn` after fal withdrew the
+style routes) and H3 Max Relight ($0.08 per second), Kling O3 Standard
 image-to-video, Vidu Q4, PixVerse VibeMV, Pixelcut Looping Video and Creatify
 Boreal (removed 2026-12-20 in `vb-ib35w` after fal withdrew the endpoint).
 Relight and VibeMV take their seconds from the source video or song,
@@ -548,8 +550,9 @@ warning: 2.0 US reference-to-video without `video_urls`, 2.5 US image-to-video
 aspect ratio). The other ten stay dynamic, and `FAL_DYNAMIC_BILLED_UNITS`
 (`ac-j3d6ki.4`) names each one's billed unit in the warning: Nano Banana 2.1
 and its edit (token-summed $1 units), FLUX.2 Flex (processed megapixels), the
-four Kandinsky 6 text and image models (compute units), both Kandinsky 6 VSR
-models (output megapixels × frames) and Mirelo SFX 2.0 (output seconds ×
+four Kandinsky 6 text and image models (compute units; the two Lite models were
+removed 2026-12-20 in `vb-32cgn`), both Kandinsky 6 VSR
+models (output megapixels × frames; removed 2026-12-20 in `vb-32cgn`) and Mirelo SFX 2.0 (output seconds ×
 samples). None is a constant a request determines, so a local table cannot price them.
 
 Update 2026-10-21 (vb-x1xh): when `FAL_ADMIN_API_KEY` is set, estimates,
@@ -624,7 +627,8 @@ replaces `costUsd`. A status poll that omits the header is unchanged.
 - ~~`@apicity/cost` `MODEL_DISPLAY` has no titles for most new fal endpoints~~.
   Since 0.16.0 every fal endpoint has a display name and the five H3 Max styles
   have their own (`ac-j3d6ki.6`), so those catalog entries take the package
-  name. Local titles remain only to add a provider suffix such as "(Kie)" or to
+  name (the five H3 Max style rows were later removed 2026-12-20 in `vb-32cgn`
+  after fal withdrew those routes). Local titles remain only to add a provider suffix such as "(Kie)" or to
   tell the Seedance 2.5 draft completion apart from Seedance 2.5.
 
 ---
@@ -1232,7 +1236,8 @@ schema changes, and all of them are catalog entries.
   Sunburst and Flare (text-to-image #1 and #3, editing #1 and #2) and Gemini
   Omni Flash 1.2 (text-to-video #6, references #4, video editing #2), map to
   the new entries, so no gap was added. A `hidden` entry is listed only while
-  it is ranked, so KIE and fal GPT Image 2 edit, fal GPT Image 1.5, KIE
+  it is ranked, so KIE and fal GPT Image 2 edit, fal GPT Image 1.5 (removed
+  2026-12-20 in `vb-32cgn` after fal withdrew the endpoint), KIE
   Seedream 5 Pro edit and fal Wan 3.0 and 3.0 Prime image-to-video leave the
   picker again. The Kie Grok Imagine Video 1.5 preview is on no board now.
 - GPT Image 2.6 Sunburst and Flare (`fal:openai/gpt-image-2.6/{sunburst,flare}/{text-to-image,edit}`)

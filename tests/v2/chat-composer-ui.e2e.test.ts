@@ -4439,13 +4439,13 @@ describe('chat composer browser flow', () => {
       expect(await source.textContent()).toContain('"image_url"')
       expect(await source.textContent()).not.toContain('"end_image_url"')
 
-      await selectGenerationAction(editor, 'generation.fal:minimax/h3-max/styles/vhs')
-      await prompt.fill('A tape-worn walk through the garden')
-      await editor.getByLabel('Damage level', { exact: true }).selectOption('string:heavy')
+      await selectGenerationAction(editor, 'generation.fal:pixelcut/looping-video')
+      await prompt.fill('A gentle spin through the garden')
+      await editor.getByLabel('Motion', { exact: true }).selectOption('string:spin')
       await expect.poll(() => source.textContent(), { timeout: MCP_ROUNDTRIP_MS })
-        .toContain('"endpoint_id": "minimax/h3-max/styles/vhs"')
+        .toContain('"endpoint_id": "pixelcut/looping-video"')
       await expect.poll(() => source.textContent(), { timeout: MCP_ROUNDTRIP_MS })
-        .toContain('"damage_level": "heavy"')
+        .toContain('"motion": "spin"')
       expect(await source.textContent()).toContain('"image_url"')
       expect(observedCalls.some(call => call.name === 'run_notebook'
         || call.name === 'generate_video')).toBe(false)

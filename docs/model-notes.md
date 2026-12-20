@@ -19,10 +19,8 @@ duration and resolution from Apicity's published rates.
 
 Apicity 0.15.0 adds these fal models to the picker, shown under the names
 `@apicity/cost` publishes: **Seedance 2 US** text, image and reference video;
-**Kling o3 Standard** image-to-video; **Kandinsky 6.0 Pro** and **Lite** text-
-and image-to-video and **Kandinsky 6.0 VSR**, which upscales about the first
-five seconds of a clip; **H3 Max Relight** and the 16-bit Pixel, Hand Drawn,
-Low Poly, Retro Toon 70s and VHS **H3 Max** styles; **PixVerse VibeMV** music
+**Kling o3 Standard** image-to-video; **Kandinsky 6.0 Pro** text- and
+image-to-video; **H3 Max Relight**; **PixVerse VibeMV** music
 videos from a song; **Pixelcut Looping Video**; **Mirelo
 SFX 2.0** soundtracks for an existing video; **Flux 2 Flex**; **Bria Guided
 Remove Background** and **Fibo Edit 1.5 Expand**; and **Marigold V2** depth,

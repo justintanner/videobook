@@ -42,7 +42,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 639
+- Models: 628
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -80,8 +80,6 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:openai/gpt-image-2.6/flare/edit` | GPT Image 2.6 Flare Edit | image | edit_image | image 1-16 |  | visible |
 | `fal:openai/gpt-image-2` | GPT Image 2 | image | text_to_image | none |  | visible |
 | `fal:openai/gpt-image-2/edit` | GPT Image 2 Edit | image | edit_image | image 1-16 |  | hidden |
-| `fal:fal-ai/gpt-image-1.5` | GPT Image 1.5 | image | text_to_image | none |  | hidden |
-| `fal:fal-ai/gpt-image-1.5/edit` | GPT Image 1.5 Edit | image | edit_image | image 1-n |  | hidden |
 | `kie:qwen2/image-edit` | Qwen 2 Edit | image | edit_image | image 1-1 |  | visible |
 | `kie:qwen3/image-to-image` | Qwen 3 Image Edit | image | edit_image | image 1-3 |  | visible |
 | `kie:qwen2-1/text-to-image` | Qwen 2.1 Image | image | text_to_image | none |  | visible |
@@ -254,11 +252,6 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:minimax/h3-max/recast` | H3 Max Recast | video | edit_video | image 1-4, video 1-1 |  | visible |
 | `fal:minimax/h3-max-turbo/extend-video` | H3 Max Turbo Extend | video | extend_video | video 1-1, audio 0-3 |  | visible |
 | `fal:minimax/h3-max/relight` | H3 Max Relight | video | edit_video | image 1-1, video 1-1 |  | visible |
-| `fal:minimax/h3-max/styles/16bit-pixel` | H3 Max 16-bit Pixel | video | text_to_video, image_to_video | image 0-1 |  | visible |
-| `fal:minimax/h3-max/styles/hand-drawn` | H3 Max Hand Drawn | video | text_to_video, image_to_video | image 0-1 |  | visible |
-| `fal:minimax/h3-max/styles/low-poly` | H3 Max Low Poly | video | text_to_video, image_to_video | image 0-1 |  | visible |
-| `fal:minimax/h3-max/styles/retro-toon-70s` | H3 Max Retro Toon 70s | video | text_to_video, image_to_video | image 0-1 |  | visible |
-| `fal:minimax/h3-max/styles/vhs` | H3 Max VHS | video | text_to_video, image_to_video | image 0-1 |  | visible |
 | `fal:bytedance/seedance-2.5/us/text-to-video` | Seedance 2.5 US | video | text_to_video | none |  | visible |
 | `fal:bytedance/seedance-2.5/us/image-to-video` | Seedance 2.5 US | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
 | `fal:bytedance/seedance-2.5/us/reference-to-video` | Seedance 2.5 US | video | reference_to_video, edit_video, extend_video | image 0-30, video 0-10, audio 0-10 | r2v, v2v, extend | visible |
@@ -270,10 +263,6 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:fal-ai/kling-video/o3/standard/image-to-video` | Kling o3 Standard | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
 | `fal:fal-ai/kandinsky6-pro/text-to-video` | Kandinsky 6.0 Pro | video | text_to_video | none |  | visible |
 | `fal:fal-ai/kandinsky6-pro/image-to-video` | Kandinsky 6.0 Pro | video | image_to_video | image 1-1 |  | visible |
-| `fal:fal-ai/kandinsky6-lite/text-to-video` | Kandinsky 6.0 Lite | video | text_to_video | none |  | visible |
-| `fal:fal-ai/kandinsky6-lite/image-to-video` | Kandinsky 6.0 Lite | video | image_to_video | image 1-1 |  | visible |
-| `fal:fal-ai/kandinsky6-vsr` | Kandinsky 6.0 VSR | video | upscale_video | video 1-1 |  | visible |
-| `fal:fal-ai/kandinsky6-vsr/lite` | Kandinsky 6.0 VSR Lite | video | upscale_video | video 1-1 |  | visible |
 | `fal:topaz/upscale/video/precision` | Topaz Video Precision Upscale | video | upscale_video | video 1-1 |  | visible |
 | `fal:blackforestlabs/flux-video-upscale` | FLUX Video Upscale | video | upscale_video | video 1-1 |  | visible |
 | `fal:fal-ai/vidu/q4/image-to-video` | Vidu Q4 | video | image_to_video | image 1-1 |  | hidden |
