@@ -42,7 +42,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 634
+- Models: 637
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -198,6 +198,9 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `kie:volcengine/video-to-video-lip-sync` | Volcengine Lip Sync | video | lip_sync | video 1-1, audio 1-1 |  | visible |
 | `kie:omnihuman-1-5` | OmniHuman 1.5 | video | image_to_video, lip_sync | image 1-1, audio 1-1 |  | visible |
 | `kie:omnihuman-2-0` | OmniHuman 2.0 | video | image_to_video, lip_sync | image 1-1, audio 1-1 |  | visible |
+| `kie:kling/ai-avatar-standard` | Kling AI Avatar | video | lip_sync | image 1-1, audio 1-1 |  | visible |
+| `kie:kling/ai-avatar-pro` | Kling AI Avatar Pro | video | lip_sync | image 1-1, audio 1-1 |  | visible |
+| `kie:infinitalk/from-audio` | InfiniTalk | video | lip_sync | image 1-1, audio 1-1 |  | visible |
 | `kie:vidu-q4/image-to-video` | Vidu Q4 | video | image_to_video | image 1-1 |  | visible |
 | `kie:vidu-q4/reference-to-video` | Vidu Q4 | video | reference_to_video | image 1-15, audio 0-3 |  | visible |
 | `kie:pixverse-v6-max/text-to-video` | PixVerse V6 Max | video | text_to_video | none |  | visible |

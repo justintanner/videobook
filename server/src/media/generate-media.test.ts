@@ -530,27 +530,67 @@ describe("generic media generation", () => {
   });
 
   it.each([
-    ["kie:omnihuman-1-5", 6.008, 6.008 * 0.135],
-    ["kie:omnihuman-2-0", 7, 7 * 0.07],
-  ] as const)("prices %s from its driving audio through the queued job", async (model, units, usd) => {
+    ["kie:omnihuman-1-5", {}, 6.008, 6.008 * 0.135],
+    ["kie:omnihuman-2-0", {}, 7, 7 * 0.07],
+    ["kie:kling/ai-avatar-standard", {}, 6.008, 6.008 * 0.0505],
+    ["kie:kling/ai-avatar-pro", {}, 6.008, 6.008 * 0.101],
+    ["kie:infinitalk/from-audio", {}, 6.008, 6.008 * 0.06],
+    ["kie:infinitalk/from-audio", { resolution: "480p" }, 6.008, 6.008 * 0.015],
+  ] as const)("prices %s (%j) from its driving audio through the queued job", async (model, options, units, usd) => {
     const voice = await engine.artifacts.create("audio", "driving voice");
     if (!voice.ok) throw new Error(voice.error.message);
     expect((await engine.files.write(voice.value.artifactId, "original.mp3", mp3)).ok).toBe(true);
     expect((await engine.metadata.artifacts.write(voice.value.artifactId, "original", { duration: 6.008 })).ok).toBe(true);
+    const estimated = toolJson(await client.callTool({
+      name: "estimate_cost",
+      arguments: {
+        calls: [{
+          tool_name: "generate_video",
+          input: {
+            book_id: engine.book.get().bookId,
+            model,
+            prompt: "a presenter speaks",
+            refs: { image: [`${baseURL}/files/out.png`], audio: [voice.value.artifactId] },
+            options,
+          },
+        }],
+      },
+    }));
+    expect((estimated as { estimate: { usd: number; warnings: string[] } }).estimate).toMatchObject({ usd: expect.closeTo(usd, 9), warnings: [] });
     const enqueued = toolJson(await client.callTool({
       name: "generate_video",
-      arguments: { book_id: engine.book.get().bookId, model, prompt: "a presenter speaks", refs: { image: [`${baseURL}/files/out.png`], audio: [voice.value.artifactId] } },
+      arguments: { book_id: engine.book.get().bookId, model, prompt: "a presenter speaks", refs: { image: [`${baseURL}/files/out.png`], audio: [voice.value.artifactId] }, options },
     }));
     const assetId = String(enqueued.asset_id);
     await runGenerateMedia(engine, queuedJob(assetId), await ownerContext(assetId));
-    const submitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { input: Record<string, unknown> };
-    expect(submitted.input.audio_url).toBe(`${baseURL}/files/voice.mp3`);
+    const submitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { model: string; input: Record<string, unknown> };
+    expect(submitted).toMatchObject({ model: model.slice("kie:".length), input: { audio_url: `${baseURL}/files/voice.mp3`, ...options } });
     const hints = await engine.metadata.artifacts.read(assetId, "generation-cost-hints");
     expect(hints.ok && hints.value).toEqual({ durationSeconds: 6.008 });
     expect(engine.logs.read("generation-cost-estimate")).toEqual([]);
     const usage = engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
     expect(usage).toMatchObject({ provider: "kie", model: model.slice("kie:".length), activity: "video", basis: "estimated", status: "pending", warnings: [], units });
     expect(usage?.costUsd).toBeCloseTo(usd);
+  });
+
+  it("lists Kling AI Avatar and InfiniTalk under lip_sync and refuses calls without a prompt", async () => {
+    const listed = toolJson(await client.callTool({
+      name: "list_generation_models",
+      arguments: { media: "video", operation: "lip_sync" },
+    })) as { models: Array<{ id: string; prompt: { field: string; required: boolean } | null }> };
+    for (const model of ["kie:kling/ai-avatar-standard", "kie:kling/ai-avatar-pro", "kie:infinitalk/from-audio"]) {
+      expect(listed.models.find((entry) => entry.id === model)).toMatchObject({ id: model, prompt: { field: "prompt", required: true } });
+      const refused = toolError(await client.callTool({
+        name: "generate_video",
+        arguments: {
+          book_id: engine.book.get().bookId,
+          model,
+          refs: { image: [`${baseURL}/files/out.png`], audio: [`${baseURL}/files/voice.mp3`] },
+        },
+      }));
+      expect(refused).toBe(`${model} requires a prompt`);
+    }
+    expect(requests.filter((entry) => entry.path === "/api/v1/jobs/createTask")).toHaveLength(0);
   });
 
   it.each([
