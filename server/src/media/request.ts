@@ -350,7 +350,7 @@ export function buildWireRequest(model: ResolvedModel, call: WireRequestInput): 
   if (!input.success) return { ok: false, error: formatIssues(model, input.error) };
   const timingError = isInsertVideoModel(model.id) ? insertVideoTimingError(input.data as Record<string, unknown>) : null;
   if (timingError) return { ok: false, error: timingError };
-  const parsed = model.wire.request.safeParse(model.wire.wrap(input.data as Record<string, unknown>));
+  const parsed = model.wire.request.safeParse(model.wire.wrap(input.data as Record<string, unknown>, call.mode));
   if (!parsed.success) return { ok: false, error: formatIssues(model, parsed.error) };
   return { ok: true, request: parsed.data as Record<string, unknown>, input: input.data as Record<string, unknown> };
 }

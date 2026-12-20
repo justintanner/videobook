@@ -58,6 +58,20 @@ const MUSE_2_CLIPS: InputRules = {
   },
 };
 
+const KIE_MUSE_2_MODES: readonly ModeSpec[] = [
+  { id: "t2v", label: "Text to video", roles: [] },
+  { id: "i2v", label: "Image to video", roles: ["first_frame"], requireAny: ["first_frame"] },
+  { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
+  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"] },
+  { id: "extend", label: "Continue video", roles: ["video", "image", "audio"], requireAny: ["video"] },
+];
+
+const KIE_MUSE_2_CLIPS: InputRules = {
+  refDurationMs: {
+    video: { minimum: 0, maximum: 30_000, maximumTotal: 30_000 },
+  },
+};
+
 const PIXVERSE_V7_CLIPS: InputRules = {
   refDurationMs: {
     video: { minimum: 3_000, maximum: 30_000, maximumTotal: 30_000 },
@@ -498,6 +512,16 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:wan/3-0-video-prime", family: "Wan 3.0 Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video"], dialect: "seedance", modes: SEEDANCE_MODES },
   { id: "kie:happywan/video", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS },
   { id: "kie:happywan/video-prime", family: "HappyWan Prime", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"], dialect: "happywan", modes: HAPPYWAN_MODES, rules: HAPPYWAN_CLIPS, ...KEEP_1080P_UPPER_DEFAULT },
+  {
+    id: "kie:muse/video-2-0",
+    family: "Muse Video 2",
+    media: "video",
+    operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video", "extend_video"],
+    refs: { video: "reference_videos", audio: "reference_audios" },
+    dialect: "muse_kie",
+    modes: KIE_MUSE_2_MODES,
+    rules: KIE_MUSE_2_CLIPS,
+  },
   { id: "kie:happyhorse-1-1/text-to-video", media: "video", operations: ["text_to_video"] },
   { id: "kie:happyhorse-1-1/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
   { id: "kie:happyhorse-1-1/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "brackets" },

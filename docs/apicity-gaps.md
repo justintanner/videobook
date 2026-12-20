@@ -2754,11 +2754,13 @@ Kie `muse/video-2-0` (0.03 USD per generated second at 720p) and OpenAI
 ### Frontier boards
 
 The I2V board's Muse Video 2 row (#3) gains the Kie endpoint `muse/video-2-0`.
-One Kie id covers text, image (a reference image named `@Image1` as the first
-frame), references, edits and continuation (`previous_video`), so it needs its
-own mode design; it is a `FRONTIER_CATALOG_GAPS` row until `vb-p8p13` adopts
-it. Muse Video 2 image-to-video stays catalogued on fal. The speech-to-speech
-board adds GPT-Live 1.2; Videobook ranks only the image and video boards.
+`vb-3r865` recorded it in `FRONTIER_CATALOG_GAPS` until `vb-p8p13` adopted it
+as `kie:muse/video-2-0` under family `Muse Video 2` (`video:muse-video-2`) with
+`t2v`, `i2v` (`first_frame` mapped to `reference_images[0]` and `@Image1`),
+`r2v`, `v2v` (`reference_videos`, up to 5 clips / 30 s total) and `extend`
+(`previous_video`, called `"the previous video"`, never `@Video1`), removing
+the gap row. The speech-to-speech board adds GPT-Live 1.2; Videobook ranks only
+the image and video boards.
 
 Offline checks: `server/src/media/kie-lip-sync.test.ts` (LongCat and Wan 2.2
 listings, requests against `LongcatAvatar16RequestSchema` and

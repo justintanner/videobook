@@ -124,7 +124,7 @@ async function generateMedia(engine: Engine, job: GenerateMediaJob, ctx: JobHand
   requireApiKey(adapter.envKey);
   await engine.metadata.artifacts.write(job.assetId, "generation-request", job);
   const fieldIds = Object.values(job.fieldRefs ?? {}).flatMap((ids) => ids ?? []);
-  const prompt = job.prompt === undefined ? undefined : applyPromptDialect(model.entry.dialect, job.prompt, job.refs, fieldIds);
+  const prompt = job.prompt === undefined ? undefined : applyPromptDialect(model.entry.dialect, job.prompt, job.refs, fieldIds, job.mode);
   const sourceError = (await checkInsertVideoTiming(engine, model, job.refs, job.options))
     ?? (await checkReframeVideoGeometry(engine, model, job.refs, job.options))
     ?? (await checkSeedanceEditSource(engine, model, job.refs, job.mode))

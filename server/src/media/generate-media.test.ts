@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/client";
-import { Wan22A14bSpeechToVideoTurboRequestSchema } from "@apicity/kie/zod";
+import { MuseVideo20RequestSchema, Wan22A14bSpeechToVideoTurboRequestSchema } from "@apicity/kie/zod";
 import type { Engine } from "videobook-engine";
 import { createTestClient } from "../test-client.js";
 import { createEngineForTest } from "../engine.js";
@@ -908,5 +908,79 @@ describe("generic media generation", () => {
     await expect(runGenerateMedia(engine, { ...job, options: {} }, await ownerContext(job.assetId)))
       .rejects.toThrow("leaving no area to outpaint");
     expect(requests).toHaveLength(0);
+  });
+
+  it("submits Kie Muse Video 2.0 i2v as reference_images with @Image1 and enforces the 30 s video reference cap", async () => {
+    const book_id = engine.book.get().bookId;
+    const model = "kie:muse/video-2-0";
+    const image = await engine.artifacts.create("img", "first frame");
+    if (!image.ok) throw new Error(image.error.message);
+    expect((await engine.files.write(image.value.artifactId, "original.png", png)).ok).toBe(true);
+    const long = await probedVideoArtifact(longClip);
+
+    expect(toolError(await client.callTool({
+      name: "generate_video",
+      arguments: { book_id, model, mode: "v2v", prompt: "Blend @video1 and @video2", refs: { video: [long, long] } },
+    }))).toContain("accepts at most 30 s of video references");
+
+    const i2vInput = {
+      book_id,
+      model,
+      mode: "i2v",
+      prompt: "Slowly pan across the harbor",
+      refs: { first_frame: [image.value.artifactId] },
+      options: { ratio: "auto", duration: 10 },
+    };
+    const i2vEstimate = toolJson(await client.callTool({ name: "estimate_cost", arguments: { calls: [{ tool_name: "generate_video", input: i2vInput }] } }));
+    expect((i2vEstimate as { estimate: { usd: number; warnings: string[] } }).estimate).toMatchObject({ usd: expect.closeTo(0.3, 9), warnings: [] });
+    const i2vEnqueued = toolJson(await client.callTool({ name: "generate_video", arguments: i2vInput }));
+    const i2vAssetId = String(i2vEnqueued.asset_id);
+    await runGenerateMedia(engine, queuedJob(i2vAssetId), await ownerContext(i2vAssetId));
+    const i2vSubmitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { model: string; input: Record<string, unknown> };
+    expect(i2vSubmitted).toMatchObject({
+      model: "muse/video-2-0",
+      input: {
+        prompt: "Use @Image1 as the first frame. Slowly pan across the harbor",
+        reference_images: [`${baseURL}/files/voice.mp3`],
+        ratio: "auto",
+        resolution: "720p",
+        duration: 10,
+      },
+    });
+    expect(MuseVideo20RequestSchema.safeParse(i2vSubmitted).success).toBe(true);
+    const i2vUsage = engine.usage.recent(10).find((entry) => entry.artifactId === i2vAssetId);
+    expect(i2vUsage).toMatchObject({ provider: "kie", model: "muse/video-2-0", units: 10, warnings: [] });
+    expect(i2vUsage?.costUsd).toBeCloseTo(0.3, 9);
+  });
+
+  it("submits Kie Muse Video 2.0 extend as previous_video and rewrites @video1 to the previous video", async () => {
+    const book_id = engine.book.get().bookId;
+    const short = await probedVideoArtifact(shortClip);
+    const extendEnqueued = toolJson(await client.callTool({
+      name: "generate_video",
+      arguments: {
+        book_id,
+        model: "kie:muse/video-2-0",
+        mode: "extend",
+        prompt: "Continue @video1 as rain begins",
+        refs: { video: [short] },
+        options: { duration: 6 },
+      },
+    }));
+    const extendAssetId = String(extendEnqueued.asset_id);
+    await runGenerateMedia(engine, queuedJob(extendAssetId), await ownerContext(extendAssetId));
+    const extendSubmitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { model: string; input: Record<string, unknown> };
+    expect(extendSubmitted).toMatchObject({
+      model: "muse/video-2-0",
+      input: {
+        prompt: "Continue the previous video as rain begins",
+        previous_video: `${baseURL}/files/voice.mp3`,
+        ratio: "16:9",
+        resolution: "720p",
+        duration: 6,
+      },
+    });
+    expect(extendSubmitted.input).not.toHaveProperty("reference_videos");
+    expect(MuseVideo20RequestSchema.safeParse(extendSubmitted).success).toBe(true);
   });
 });

@@ -110,7 +110,7 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "video:ltx-2-5-pro": ["kie:ltx/2-5-pro-image-to-video", "fal:lightricks/ltx-2.5/image-to-video/pro"],
   "video:flux-3-draft": ["fal:blackforestlabs/flux-3/text-to-video/draft", "fal:blackforestlabs/flux-3/extend-video/draft"],
   "video:minimax-h3-lora": ["fal:minimax/h3/text-to-video/lora"],
-  "video:muse-video-2": ["fal:meta/muse-video-2/text-to-video", "fal:meta/muse-video-2/continue-video", "wavespeed:meta/muse-video-2/reference-to-video"],
+  "video:muse-video-2": ["kie:muse/video-2-0", "fal:meta/muse-video-2/text-to-video", "fal:meta/muse-video-2/continue-video", "wavespeed:meta/muse-video-2/reference-to-video"],
   "video:pixverse-v7": ["kie:pixverse-v7/text-to-video", "fal:pixverse/v7/image-to-video", "wavespeed:pixverse/pixverse-v7/reference-to-video"],
   "video:happywan": ["kie:happywan/video", "alibaba:happywan", "fal:alibaba/happy-wan/text-to-video", "wavespeed:alibaba/happywan/motion-control"],
   "video:happywan-prime": ["kie:happywan/video-prime", "alibaba:happywan-prime", "fal:alibaba/happy-wan/prime/text-to-video", "wavespeed:alibaba/happywan-prime/talking-avatar"],

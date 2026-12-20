@@ -109,14 +109,15 @@ export function previewGeneration(args: Record<string, unknown>): { ok: true; pr
   const fieldRefs = normalizeFieldRefs(args.field_refs);
   const rawPrompt = stringOrUndefined(args.prompt);
   const fieldIds = Object.values(fieldRefs).flatMap((ids) => ids ?? []);
+  const mode = stringOrUndefined(args.mode);
   const built = buildWireRequest(model, {
-    prompt: rawPrompt === undefined ? undefined : applyPromptDialect(model.entry.dialect, rawPrompt, refs, fieldIds),
+    prompt: rawPrompt === undefined ? undefined : applyPromptDialect(model.entry.dialect, rawPrompt, refs, fieldIds, mode),
     refUrls: placeholderRefs(refs),
     fieldUrls: Object.fromEntries(Object.entries(fieldRefs).map(([field, ids]) =>
       [field, (ids ?? []).map((ref) => /^https?:\/\//u.test(ref) ? ref : previewPlaceholderUrl(ref))])),
     refParams: normalizeRefParams(args.ref_params),
     options: optionsOf(args.options),
-    mode: stringOrUndefined(args.mode),
+    mode,
   });
   if (!built.ok) return built;
   const payload = model.provider === "fal" ? { endpoint_id: model.apiId, input: built.request } : built.request;

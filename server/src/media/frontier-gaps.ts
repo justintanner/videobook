@@ -5,7 +5,6 @@ export const FRONTIER_CATALOG_GAPS: Readonly<Record<string, string>> = {
   "fal:openai.gptImage2p5.sunburst.edit": "This exact endpoint is not in the Videobook catalog.",
   "fal:openai.gptImage2p5.flare.edit": "This exact endpoint is not in the Videobook catalog.",
   "kie:bytedance/seedance-2": "This exact endpoint is not in the Videobook catalog.",
-  "kie:muse/video-2-0": "Kie's one-id Muse Video 2.0 (Api City 0.33.12) is not catalogued yet (vb-p8p13); Muse Video 2 image-to-video is catalogued as fal:meta/muse-video-2/image-to-video.",
   "kie:google/gemini-omni-flash-1-1": "Kie serves the newer Gemini Omni 1.2 Flash as kie:google/gemini-omni-flash-1-2; Gemini Omni 1.1 edits are catalogued on fal and WaveSpeed.",
   "wavespeed:api.v3.kwaivgi.klingImageV4p0.imageSet": "Every image-set request returns 2 to 10 images, and a Videobook generation keeps one image, so the set is not offered until a generation can keep several.",
   "wavespeed:api.v3.alibaba.happywan.imageToVideoSpicy": "Spicy variant is intentionally excluded from the catalog; HappyWan is catalogued as wavespeed:alibaba/happywan/image-to-video.",

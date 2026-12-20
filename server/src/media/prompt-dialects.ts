@@ -66,7 +66,24 @@ function seedance(prompt: string, refs: MediaRefs, separator: string): string {
   }, separator);
 }
 
-function rewrite(dialect: PromptDialect, prompt: string, refs: MediaRefs): string {
+function museKie(prompt: string, refs: MediaRefs, mode?: string): string {
+  const images = refsFor(refs, "image");
+  const imageRefs = images.length > 0 ? images : refsFor(refs, "first_frame");
+  const audioRefs = refsFor(refs, "audio");
+  const rawVideos = refs.video ?? [];
+  if (mode === "extend" && rawVideos.length > 0) {
+    const [rawPrevious, ...rawReferenceVideos] = rawVideos;
+    const reference = rawPrevious && !/^https?:\/\//u.test(rawPrevious) ? normalizeNotebookReference(rawPrevious) : "";
+    const withPrevious = reference
+      ? replaceNotebookMentions(prompt, [{ reference, replacement: "the previous video" }])
+      : prompt;
+    const videoRefs = rawReferenceVideos.filter((ref) => !/^https?:\/\//u.test(ref));
+    return rewriteSeedanceAssetMentions(withPrevious, { imageRefs, videoRefs, audioRefs });
+  }
+  return rewriteSeedanceAssetMentions(prompt, { imageRefs, videoRefs: refsFor(refs, "video"), audioRefs });
+}
+
+function rewrite(dialect: PromptDialect, prompt: string, refs: MediaRefs, mode?: string): string {
   switch (dialect) {
     case "plain":
       return prompt;
@@ -117,6 +134,8 @@ function rewrite(dialect: PromptDialect, prompt: string, refs: MediaRefs): strin
       });
     case "minimax_picture":
       return rewriteMiniMaxPictureMentions(prompt, refsFor(refs, "image"), refsFor(refs, "video"), refsFor(refs, "audio"));
+    case "muse_kie":
+      return museKie(prompt, refs, mode);
     case "pixverse":
       return rewritePixVerseReferenceMentions(prompt, {
         imageRefs: refsFor(refs, "image"),
@@ -139,8 +158,9 @@ export function applyPromptDialect(
   prompt: string,
   refs: MediaRefs,
   unmentioned: readonly string[] = [],
+  mode?: string,
 ): string {
-  const rewritten = rewrite(dialect ?? "natural", expandSlotTokens(prompt, refs), refs);
+  const rewritten = rewrite(dialect ?? "natural", expandSlotTokens(prompt, refs), refs, mode);
   const rendered = renderRefMentions(rewritten, refs);
   return (unmentioned.length > 0 ? stripRefMentions(rendered, unmentioned) : rendered).replace(/[ \t]{2,}/gu, " ").trim();
 }

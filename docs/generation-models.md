@@ -34,7 +34,6 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | fal:openai.gptImage2p5.sunburst.edit | This exact endpoint is not in the Videobook catalog. |
 | fal:openai.gptImage2p5.flare.edit | This exact endpoint is not in the Videobook catalog. |
 | kie:bytedance/seedance-2 | This exact endpoint is not in the Videobook catalog. |
-| kie:muse/video-2-0 | Kie's one-id Muse Video 2.0 (Api City 0.33.12) is not catalogued yet (vb-p8p13); Muse Video 2 image-to-video is catalogued as fal:meta/muse-video-2/image-to-video. |
 | kie:google/gemini-omni-flash-1-1 | Kie serves the newer Gemini Omni 1.2 Flash as kie:google/gemini-omni-flash-1-2; Gemini Omni 1.1 edits are catalogued on fal and WaveSpeed. |
 | wavespeed:api.v3.kwaivgi.klingImageV4p0.imageSet | Every image-set request returns 2 to 10 images, and a Videobook generation keeps one image, so the set is not offered until a generation can keep several. |
 | wavespeed:api.v3.alibaba.happywan.imageToVideoSpicy | Spicy variant is intentionally excluded from the catalog; HappyWan is catalogued as wavespeed:alibaba/happywan/image-to-video. |
@@ -43,7 +42,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 639
+- Models: 640
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -189,6 +188,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `kie:wan/3-0-video-prime` | Wan 3.0 Prime | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-10, video 0-5, audio 0-5 | t2v, i2v, r2v | visible |
 | `kie:happywan/video` | HappyWan | video | text_to_video, image_to_video, reference_to_video, edit_video, extend_video | first_frame 0-1, last_frame 0-1, image 0-50, video 0-10, audio 0-10 | t2v, i2v, r2v, v2v, extend | visible |
 | `kie:happywan/video-prime` | HappyWan Prime | video | text_to_video, image_to_video, reference_to_video, edit_video, extend_video | first_frame 0-1, last_frame 0-1, image 0-50, video 0-10, audio 0-10 | t2v, i2v, r2v, v2v, extend | visible |
+| `kie:muse/video-2-0` | Muse Video 2 | video | text_to_video, image_to_video, reference_to_video, edit_video, extend_video | first_frame 0-1, image 0-20, video 0-5, audio 0-5 | t2v, i2v, r2v, v2v, extend | visible |
 | `kie:happyhorse-1-1/text-to-video` | HappyHorse 1.1 | video | text_to_video | none |  | visible |
 | `kie:happyhorse-1-1/image-to-video` | HappyHorse 1.1 | video | image_to_video | image 1-1 |  | visible |
 | `kie:happyhorse-1-1/reference-to-video` | HappyHorse 1.1 | video | reference_to_video | image 1-9 |  | visible |

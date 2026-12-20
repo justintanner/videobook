@@ -3,6 +3,8 @@ import {
   GrokVideo15PreviewInputSchema,
   GrokVideo15PreviewRequestSchema,
   MediaGenerationRequestSchema,
+  MuseVideo20InputSchema,
+  MuseVideo20RequestSchema,
   SunoGenerateRequestSchema,
   SunoSoundsRequestSchema,
   VeoGenerateRequestSchema,
@@ -210,6 +212,60 @@ function grokPreviewRequest(value: Record<string, unknown>): Record<string, unkn
 function kieGrokPreviewWire(apiId: string): WireSpec | null {
   if (apiId !== GROK_PREVIEW_MODEL) return null;
   return { input: grokPreviewInput(), fixed: {}, wrap: grokPreviewRequest, request: GrokVideo15PreviewRequestSchema };
+}
+
+const KIE_MUSE_VIDEO_20 = "muse/video-2-0";
+const MUSE_HTTP_URL = z.string().url().regex(/^https?:\/\/.+/i, "Expected a public http(s) URL");
+
+function kieMuseVideo20Input(): AnyObject {
+  const base = MuseVideo20InputSchema as unknown as AnyObject;
+  const describe = (field: string) => (base.shape[field] as ZodType | undefined)?.description ?? "";
+  return omitShape(base, ["previous_video"]).extend({
+    first_frame_url: MUSE_HTTP_URL.optional().describe("First frame image URL for image-to-video; sent as reference_images[0] (@Image1)"),
+    reference_images: z.array(MUSE_HTTP_URL).max(20).optional().describe(describe("reference_images")),
+    reference_videos: z.array(MUSE_HTTP_URL).max(5).optional().describe(describe("reference_videos")),
+    reference_audios: z.array(MUSE_HTTP_URL).max(5).optional().describe(describe("reference_audios")),
+  }).superRefine((value, ctx) => {
+    const record = value as Record<string, unknown>;
+    if (!present(record.first_frame_url)) return;
+    for (const field of ["reference_images", "reference_videos", "reference_audios"]) {
+      if (present(record[field])) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "can't be combined with a first frame; use mode r2v for references",
+        });
+      }
+    }
+  }) as unknown as AnyObject;
+}
+
+function museFirstFramePrompt(prompt: string): string {
+  return /@Image1(?![0-9])/u.test(prompt) ? prompt : `Use @Image1 as the first frame. ${prompt}`;
+}
+
+function kieMuseVideo20Request(value: Record<string, unknown>, mode?: string): Record<string, unknown> {
+  const input: Record<string, unknown> = { ...value };
+  const firstFrame = typeof input.first_frame_url === "string" ? input.first_frame_url : undefined;
+  delete input.first_frame_url;
+  if (firstFrame) {
+    input.reference_images = [firstFrame];
+    if (typeof input.prompt === "string") input.prompt = museFirstFramePrompt(input.prompt);
+  }
+  if (mode === "extend") {
+    const videos = stringList(input.reference_videos);
+    if (videos.length > 0) {
+      input.previous_video = videos[0];
+      if (videos.length > 1) input.reference_videos = videos.slice(1);
+      else delete input.reference_videos;
+    }
+  }
+  return { model: KIE_MUSE_VIDEO_20, input };
+}
+
+function kieMuseVideo20Wire(apiId: string): WireSpec | null {
+  if (apiId !== KIE_MUSE_VIDEO_20) return null;
+  return { input: kieMuseVideo20Input(), fixed: {}, wrap: kieMuseVideo20Request, request: MuseVideo20RequestSchema };
 }
 
 export function isKieVeoModel(apiId: string): boolean {
@@ -455,7 +511,7 @@ function elevenLabsWire(apiId: string): WireSpec | null {
 export function wireSpec(parsed: ParsedModelId): WireSpec | null {
   switch (parsed.provider) {
     case "kie":
-      return kieGrokPreviewWire(parsed.apiId) ?? kieCreateTaskWire(parsed.apiId) ?? kieVeoWire(parsed.apiId) ?? kieSunoWire(parsed.apiId);
+      return kieGrokPreviewWire(parsed.apiId) ?? kieMuseVideo20Wire(parsed.apiId) ?? kieCreateTaskWire(parsed.apiId) ?? kieVeoWire(parsed.apiId) ?? kieSunoWire(parsed.apiId);
     case "fal":
       return falWire(parsed.apiId);
     case "xai":

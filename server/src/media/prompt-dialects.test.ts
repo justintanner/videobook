@@ -49,6 +49,20 @@ describe("prompt dialects", () => {
       `@${IMG_ID} sings along to @${AUD_ID}`,
       { image: [IMG_ID], audio: [AUD_ID] },
     )).toBe("[@reference_image_1] sings along to [reference_audio_1]");
+    expect(applyPromptDialect(
+      modelEntry("kie:muse/video-2-0")!.dialect,
+      "Use @firstframe as the first frame",
+      { first_frame: [IMG_ID] },
+      [],
+      "i2v",
+    )).toBe("Use @Image1 as the first frame");
+    expect(applyPromptDialect(
+      modelEntry("kie:muse/video-2-0")!.dialect,
+      "Continue @video1 with @image1 following @video2 to @audio1",
+      { video: [VID_ID, VID_ID_2], image: [IMG_ID], audio: [AUD_ID] },
+      [],
+      "extend",
+    )).toBe("Continue the previous video with @Image1 following @Video1 to @Audio1");
   });
 
   it("binds Gemini Omni, Grok 1.5 and Kling o3 references with each host's documented markers", () => {

@@ -52,6 +52,7 @@ export type PromptDialect =
   | "happyhorse_edit"
   | "happywan"
   | "minimax_picture"
+  | "muse_kie"
   | "pixverse";
 
 export type PromptGuide =
@@ -156,7 +157,7 @@ export interface ParsedModelId {
 export interface WireSpec {
   input: ZodObject<ZodRawShape>;
   fixed: Record<string, unknown>;
-  wrap: (input: Record<string, unknown>) => Record<string, unknown>;
+  wrap: (input: Record<string, unknown>, mode?: string) => Record<string, unknown>;
   request: ZodType;
 }
 

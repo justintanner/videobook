@@ -50,6 +50,7 @@ describe('frontier model picker', () => {
     const [ranked, other] = frontierPickerGroups(videoActions, 'i2v')
     expect(ranked!.rows.find(row => row.action.model === 'kie:happywan/video')?.ranking).toMatchObject({ type: 'i2v', rank: 1 })
     expect(ranked!.rows.find(row => row.action.model === 'kie:pixverse-v7/image-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 2 })
+    expect(ranked!.rows.find(row => row.action.model === 'kie:muse/video-2-0')?.ranking).toMatchObject({ type: 'i2v', rank: 3 })
     expect(ranked!.rows.find(row => row.action.model === 'kie:kling-4.0/keyframe-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 10 })
     for (const model of ['grok-imagine-video-1-5-preview', 'kling-4.0/reference-to-video', 'pixverse-v6-max/text-to-video', 'pixverse-v6-max/image-to-video', 'omnihuman-2-0']) {
       expect(other!.rows.some(row => row.action.model === `kie:${model}`), model).toBe(true)
