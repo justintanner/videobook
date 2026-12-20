@@ -4,6 +4,10 @@
     "interface": true,
     "type": true
   },
+  "ignore": [
+    "server/src/remotion/public/lyric-engine/**",
+    "tests/fixtures/lyric-video/**"
+  ],
   "ignoreBinaries": [
     "op"
   ],

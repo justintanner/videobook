@@ -13,6 +13,8 @@ import { CAPTION_DOCUMENT_VERSION, DEFAULT_CAPTION_STYLE } from "../captions/mod
 import { GraphicsOverlay } from "./graphics/GraphicsOverlay.js";
 import type { GraphicsStillProps } from "./graphics/GraphicsOverlay.js";
 import { emptyGraphicsDocument } from "../graphics/model.js";
+import { LyricVideoComposition } from "./lyric-video/LyricVideoComposition.js";
+import type { LyricVideoProps } from "./lyric-video/types.js";
 
 const defaultProps: RenderInputProps = {
   videoSrc: "",
@@ -74,6 +76,18 @@ const defaultGraphicsStillProps: GraphicsStillProps = {
   images: {},
   fontUrls: null,
   groupIndex: 0,
+};
+
+const defaultLyricVideoProps: LyricVideoProps = {
+  projectDir: "lyric-video-preview",
+  width: 1920,
+  height: 1080,
+  fps: 24,
+  durationInFrames: 24,
+  times: null,
+  infoFrame: null,
+  cacheMiB: 320,
+  frameTimeoutMs: 180_000,
 };
 
 const defaultQrOutroProps: QrOutroInputProps = {
@@ -164,6 +178,19 @@ const RemotionRoot: React.FC = () => {
             width: spec.layout.width,
             height: spec.layout.height,
           };
+        }}
+      />
+      <Composition
+        id="lyric-video"
+        component={LyricVideoComposition as unknown as React.FC<Record<string, unknown>>}
+        durationInFrames={defaultLyricVideoProps.durationInFrames}
+        fps={defaultLyricVideoProps.fps}
+        width={defaultLyricVideoProps.width}
+        height={defaultLyricVideoProps.height}
+        defaultProps={defaultLyricVideoProps}
+        calculateMetadata={({ props }) => {
+          const input = props as LyricVideoProps;
+          return { durationInFrames: input.durationInFrames, fps: input.fps, width: input.width, height: input.height };
         }}
       />
     </>
