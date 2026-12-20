@@ -80,6 +80,8 @@ export interface SongSection {
   bar1: number;
   source: "lyrics-tag" | "set" | "heuristic";
   unconfirmed?: boolean;
+  tag?: string;
+  lines?: [number, number];
 }
 
 export interface TempoRescoreResult {

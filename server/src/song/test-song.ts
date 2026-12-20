@@ -8,6 +8,7 @@ export interface TestSongOptions {
   dropAt?: number;
   drumStartSeconds?: number;
   backbeatClaps?: boolean;
+  kitLevelBeforeDrop?: number;
   vocalPhrases?: ReadonlyArray<readonly [number, number]>;
   seed?: number;
 }
@@ -171,6 +172,7 @@ export function makeTestSong(options: TestSongOptions = {}): TestSongResult {
   const phase = ((Math.trunc(options.phase ?? 1) % 4) + 4) % 4;
   const drumStartSeconds = options.drumStartSeconds ?? 0;
   const backbeatClaps = options.backbeatClaps ?? false;
+  const kitLevelBeforeDrop = options.kitLevelBeforeDrop ?? 0.4;
   const seed = options.seed ?? 7;
 
   const rng = createRng(seed);
@@ -201,7 +203,7 @@ export function makeTestSong(options: TestSongOptions = {}): TestSongResult {
 
   for (let i = 0; i < beats.length; i += 1) {
     const b = beats[i]!;
-    const lvl = b < dropAt ? 0.4 : 1.0;
+    const lvl = b < dropAt ? kitLevelBeforeDrop : 1.0;
     const beatInBar = (((i - phase) % 4) + 4) % 4;
     const isDownbeat = beatInBar === 0;
     if (b >= drumStartSeconds) {

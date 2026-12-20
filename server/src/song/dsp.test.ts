@@ -7,6 +7,9 @@ import { FFMPEG } from "../ffmpeg.js";
 import {
   computeStft,
   downsampleMono,
+  envelope24,
+  nearestIndex,
+  searchSorted,
   lowpassBiquad,
   medianOfBuffer,
   percentile,
@@ -143,5 +146,25 @@ describe("song dsp helpers", () => {
     );
     expect(frames).toBe(stftFrameCount(samples.length, fftSize, hopSize, false));
     expect(peakBins.every((bin) => bin === targetBin)).toBe(true);
+  });
+
+  it("searches sorted values the way numpy does and picks the first nearest value", () => {
+    const sorted = [1, 2, 2, 3];
+    expect(searchSorted(sorted, 2, "left")).toBe(1);
+    expect(searchSorted(sorted, 2, "right")).toBe(3);
+    expect(searchSorted(sorted, 0)).toBe(0);
+    expect(searchSorted(sorted, 9)).toBe(4);
+    expect(nearestIndex([1, 3, 5], 2)).toBe(0);
+    expect(nearestIndex([], 2)).toBe(-1);
+  });
+
+  it("builds a 24 fps RMS envelope scaled to its 99.5th percentile", () => {
+    const sampleRate = 2400;
+    const samples = new Float32Array(sampleRate * 2);
+    samples.fill(0.5, sampleRate);
+    const envelope = envelope24(samples, sampleRate, 2);
+    expect(envelope).toHaveLength(48);
+    expect(envelope[0]).toBe(0);
+    expect(envelope[30]).toBeCloseTo(1, 6);
   });
 });

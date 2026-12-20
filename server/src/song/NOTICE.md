@@ -1,10 +1,16 @@
 # Attribution Notice
 
-The song analysis modules in this directory (`onset-envelope.ts`, `beat-map.ts`, `test-song.ts`, and subsequent song-analysis ports) are TypeScript ports of Claudia (`https://github.com/anabologyco-maker/claudia-bot`), version 0.3.7, pinned at commit `56dabc8534071cdddc701dca84246db2f094388b`.
+The song analysis modules in this directory listed below are TypeScript ports of Claudia (`https://github.com/anabologyco-maker/claudia-bot`), version 0.3.7, pinned at commit `56dabc8534071cdddc701dca84246db2f094388b`.
 
-Specifically, the beat map and synthetic test song are ported from:
-- `slop/audio/beatmap.py`
-- `tests/fixtures/audio/synth.py`
+Specifically, the modules are ported from:
+- `beat-map.ts`, `onset-envelope.ts`: `slop/audio/beatmap.py`
+- `test-song.ts`: `tests/fixtures/audio/synth.py`
+- `hits.ts`: `slop/audio/hits.py`
+- `sections.ts`: `slop/audio/sections.py`
+- `lyric-sheet.ts`: `slop/audio/sections.py` (tags and blocks), `slop/audio/align.py` (word splitting and the sheet lint), `slop/audio/pron.py` (numbers as words), `slop/util.py` (lyric lines)
+- `display.ts`: `slop/audio/display.py`
+- `ear-check.ts`: `slop/audio/report.py` (the ear-check list) and `slop/audio/merge.py` (word gaps)
+- `fixtures/claudia-hits-claps.json`: the output of `slop/audio/hits.py` on the synthetic song with backbeat claps
 
 Claudia is licensed under the MIT License:
 

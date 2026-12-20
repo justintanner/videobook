@@ -239,3 +239,55 @@ export function computeStft(
   }
   return nFrames;
 }
+
+export function roundTo(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+export function searchSorted(sorted: ArrayLike<number>, value: number, side: "left" | "right" = "left"): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const v = sorted[mid]!;
+    if (side === "left" ? v < value : v <= value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+export function nearestIndex(sorted: ArrayLike<number>, value: number): number {
+  let best = -1;
+  let bestDistance = Infinity;
+  for (let i = 0; i < sorted.length; i += 1) {
+    const d = Math.abs(sorted[i]! - value);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+export function median(values: ArrayLike<number>): number {
+  return percentile(values, 50);
+}
+
+export function envelope24(samples: ArrayLike<number>, sampleRate: number, duration: number): Float64Array {
+  const n = Math.ceil(duration * 24);
+  const e = new Float64Array(n);
+  const hop = sampleRate / 24;
+  for (let i = 0; i < n; i += 1) {
+    const a = Math.trunc(i * hop);
+    const b = Math.trunc(Math.min(samples.length, a + hop));
+    if (b <= a) continue;
+    let sumSq = 0;
+    for (let j = a; j < b; j += 1) sumSq += samples[j]! * samples[j]!;
+    e[i] = Math.fround(Math.sqrt(sumSq / (b - a)));
+  }
+  if (n === 0) return e;
+  const scale = percentile(e, 99.5) + 1e-9;
+  for (let i = 0; i < n; i += 1) e[i] = e[i]! / scale;
+  return e;
+}
