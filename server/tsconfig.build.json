@@ -9,6 +9,7 @@
     "src/**/*.test.ts",
     "src/**/*.e2e.test.ts",
     "src/fixtures/**",
+    "src/lyric-video/test-analysis.ts",
     "src/lyric-video/test-demo-project.ts",
     "src/quiet-probes/**",
     "src/test-budget.ts",

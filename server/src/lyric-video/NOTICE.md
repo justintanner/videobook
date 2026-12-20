@@ -5,7 +5,11 @@ The lyric video modules in this directory listed below are TypeScript ports of C
 Specifically, the modules are ported from:
 - `frames.ts`: `slop/render/frames.py` (frames drawn in chunks, written as `f%05d.jpg`) and `slop/render/browser.py` (the engine page's boot, `drawn(t)` and media checks)
 - `probes.ts`: `slop/render/browser.py` (the lyric gate's token times and keys) and `slop/render/layers.py` (the layer rule at each shot's middle frame)
+- `audit.ts`: `slop/board/audit.py` (the tile, cuts, words_typed, graphics and todo gates, and the lead share and banned word checks, which are warnings here)
+- `draft.ts`: `slop/board/draft.py` (`plan_cuts`, the pace tables, the type mode per line) and `section_kind` and `sections_with_kind` from `slop/board/common.py`; a post-chorus paces as `post` here, not as a chorus
 - `test-demo-project.ts`: `tests/fixtures/engine/make_demo.py` (`write_audio`, the demo song)
+- `test-analysis.ts`: `tests/fixtures/board/board_synth.py` (`beat_grid`) and `song3` from `tests/test_board_cmds.py`
+- `fixtures/claudia-draft-cuts.json`: the cuts Claudia's `plan_cuts` makes on `song3` and the demo at the quick, studio and director paces
 - `tests/fixtures/lyric-video/demo-project/`: a copy of `tests/fixtures/engine/demo-project/`
 
 Claudia is licensed under the MIT License:
