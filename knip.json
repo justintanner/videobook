@@ -25,6 +25,7 @@
         "src/**/*.test.ts",
         "scripts/**/*.ts",
         "src/remotion/index.tsx",
+        "src/song/worker.ts",
         "src/quiet-probes/**"
       ]
     }
