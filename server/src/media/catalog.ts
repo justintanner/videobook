@@ -620,7 +620,6 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:fal-ai/vidu/q4/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "vidu", hidden: true },
   { id: "fal:pixverse/music-video/vibemv", media: "video", operations: ["reference_to_video"], refs: { image: ["image_url", "style_image_url"] } },
   { id: "fal:pixelcut/looping-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
-  { id: "fal:creatify/boreal", media: "video", operations: ["text_to_video", "image_to_video", "lip_sync"] },
   { id: "fal:mirelo-ai/sfx2.0/video-to-video", media: "video", operations: ["edit_video"], prompt: "text_prompt", defaults: { num_samples: 1 } },
   { id: "fal:topaz/upscale/image/precision", media: "image", operations: ["edit_image"], title: "Topaz Image Precision Upscale" },
   { id: "fal:alibaba/happy-horse/v1.1/text-to-video", family: "HappyHorse 1.1", media: "video", operations: ["text_to_video"] },

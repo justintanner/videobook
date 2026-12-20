@@ -42,7 +42,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 640
+- Models: 639
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -280,7 +280,6 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:fal-ai/vidu/q4/reference-to-video` | Vidu Q4 | video | reference_to_video | image 0-12, audio 0-3 |  | hidden |
 | `fal:pixverse/music-video/vibemv` | PixVerse VibeMV | video | reference_to_video | image 0-2, audio 1-1 |  | visible |
 | `fal:pixelcut/looping-video` | Pixelcut Looping Video | video | image_to_video | image 1-1 |  | visible |
-| `fal:creatify/boreal` | Creatify Boreal | video | text_to_video, image_to_video, lip_sync | image 0-1, audio 0-1 |  | visible |
 | `fal:mirelo-ai/sfx2.0/video-to-video` | Mirelo SFX 2.0 | video | edit_video | video 1-1 |  | visible |
 | `fal:topaz/upscale/image/precision` | Topaz Image Precision Upscale | image | edit_image | image 1-1 |  | visible |
 | `fal:alibaba/happy-horse/v1.1/text-to-video` | Happy Horse 1.1 | video | text_to_video | none |  | visible |

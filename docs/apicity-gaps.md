@@ -530,7 +530,8 @@ The other 15 are priced: Bria guided background removal ($0.03 per image),
 Bria Fibo Edit 1.5 Expand ($0.04 per image), Marigold V2 ($0.03 per image), the
 five H3 Max styles and H3 Max Relight ($0.08 per second), Kling O3 Standard
 image-to-video, Vidu Q4, PixVerse VibeMV, Pixelcut Looping Video and Creatify
-Boreal. Relight and VibeMV take their seconds from the source video or song,
+Boreal (removed 2026-12-20 in `vb-ib35w` after fal withdrew the endpoint).
+Relight and VibeMV take their seconds from the source video or song,
 which their requests do not carry (the §30 out-of-band duration contract).
 Estimates resolve those durations from local metadata, but fal submissions do
 not yet persist duration hints, so their usage rows stay unpriced, as for the
@@ -2726,8 +2727,9 @@ catalogued; `wavespeed.test.ts` pins every WaveSpeed endpoint.
   only with `lip_sync_switch`, which defaults to off. Set it in `options` to
   try it.
 - Text-to-video with an audio track (Kie `wan/2-7-text-to-video`, fal
-  `fal-ai/wan/v2.7/text-to-video`, Creatify Boreal without an image) has no
-  still or video whose mouth could follow; Boreal is already `lip_sync`.
+  `fal-ai/wan/v2.7/text-to-video`) has no still or video whose mouth could
+  follow (`fal:creatify/boreal` was removed in `vb-ib35w` after fal withdrew
+  the endpoint).
 - Reference audio in all-in-one video models (Seedance, HappyWan, Wan 3.0,
   Muse Video 2, Vidu Q4, PixVerse V7, MiniMax H3, FLUX 3.1, Magi 2, Kling 4.0
   voices, Kie `wan/2-7-r2v` `reference_voice`) guides voice or music, not

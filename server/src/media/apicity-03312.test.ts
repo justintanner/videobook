@@ -58,7 +58,6 @@ describe("apicity 0.33.12 lip-sync catalog", () => {
       "kie:longcat/avatar-1-6",
       "kie:wan/2-2-a14b-speech-to-video-turbo",
       HEYGEN_AVATAR_4,
-      "fal:creatify/boreal",
       "fal:fal-ai/heygen/v3/lipsync/precision",
       "fal:fal-ai/heygen/v3/lipsync/speed",
       "fal:lightricks/ltx-2.5/audio-to-video/fast",
@@ -67,6 +66,8 @@ describe("apicity 0.33.12 lip-sync catalog", () => {
       "wavespeed:alibaba/happywan/talking-avatar",
       "wavespeed:alibaba/happywan-prime/talking-avatar",
     ]);
+    expect(MODEL_ENTRIES.some((entry) => entry.id === "fal:creatify/boreal")).toBe(false);
+    expect(() => resolveModel("fal:creatify/boreal")).toThrow(/Unknown model/);
   });
 
   it("offers HeyGen Avatar 4 for lip sync: its audio_url replaces the voice and the prompt", () => {
