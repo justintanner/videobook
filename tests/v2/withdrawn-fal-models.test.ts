@@ -162,7 +162,9 @@ describe('withdrawn fal models (vb-32cgn)', () => {
       timeline_start_frame: 0,
     })
     expect(plan.isError).toBe(true)
-    expect(plan.content[0]?.text).toBe('Choose a configured generation cell')
+    expect(plan.content[0]?.text).toBe(
+      '@a1 uses fal:minimax/h3-max/styles/vhs, which is not a generation model; pick one from list_generation_models',
+    )
 
     const doc = engine.notebooks.read(notebookId)
     if (!doc.ok) throw new Error(doc.error.message)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NotebookCell, NotebookEdge } from 'videobook-engine'
 import { listNotebookActions } from '../../server/src/notebook-action-catalog'
 import { resolveModel } from '../../server/src/media/descriptor'
+import { listModels, modelIsHidden } from '../../server/src/media/listing'
 import { notebookGenerationInputContract } from '../../server/src/notebook-generation-contract'
 import {
   asNotebookGenerationActions,
@@ -454,6 +455,38 @@ describe('notebook generation actions', () => {
     expect(generationActionForSelection(catalog, 'generate_image', { ...selection, tool: '' })).toBeNull()
     expect(compatibleGenerationActions(catalog, 'generate_image', [{ kind: 'image', target: 'image' }])
       .some((action) => action.existingCellOnly)).toBe(false)
+  })
+
+  it('keeps a saved model that left the catalog instead of substituting another model', () => {
+    const catalog = asNotebookGenerationActions({ actions: listNotebookActions() })
+    const saved = { provider: 'fal', model: 'fal:creatify/boreal', operation: 'text_to_video', tool: 'generate_video' }
+    expect(catalog.some((action) => action.model === saved.model)).toBe(false)
+    expect(catalog.some((action) => action.provider === saved.provider
+      && action.operation === saved.operation && action.tool === saved.tool)).toBe(true)
+    expect(generationActionForSelection(catalog, 'generate_video', saved)).toBeNull()
+    expect(initialGenerationSelection({ type: 'generate_video', ...saved }, catalog)).toEqual(saved)
+    expect(initialGenerationSelection({ type: 'generate_video', model: saved.model }, catalog))
+      .toEqual({ provider: '', model: saved.model, operation: '', tool: '' })
+    expect(generationActionForSelection(catalog, 'generate_video', { ...saved, model: '' })?.tool).toBe('generate_video')
+  })
+
+  it('keeps a saved cell on a hidden model that still runs, without offering it to new cells', () => {
+    const catalog = asNotebookGenerationActions({ actions: listNotebookActions({ includeSavedCellGeneration: true }) })
+    const hidden = listModels({ includeHidden: true })
+      .find((model) => model.media === 'image' && modelIsHidden(model.entry) && model.entry.retired === undefined)!
+    const retired = listModels({ includeHidden: true }).find((model) => model.entry.retired !== undefined)!
+    expect(hidden).toBeDefined()
+    expect(retired).toBeDefined()
+    const saved = { provider: hidden.provider, model: hidden.id, operation: hidden.entry.operations[0]!, tool: 'generate_image' }
+
+    expect(generationActionForSelection(catalog, 'generate_image', saved)).toMatchObject({ model: hidden.id, existingCellOnly: true })
+    expect(generationActionForSelection(catalog, 'generate_image', { ...saved, provider: '', operation: '', tool: '' }))
+      .toMatchObject({ model: hidden.id })
+    expect(initialGenerationSelection({ type: 'generate_image', ...saved }, catalog)).toEqual(saved)
+    expect(compatibleGenerationActions(catalog, 'generate_image', []).some((action) => action.model === hidden.id)).toBe(false)
+    expect(compatibleGenerationActions(catalog, 'generate_image', [{ kind: 'image', target: 'image' }])
+      .some((action) => action.model === hidden.id)).toBe(false)
+    expect(catalog.some((action) => action.model === retired.id)).toBe(false)
   })
 
   it('preserves a configured incompatible action until it is changed', () => {

@@ -33,6 +33,48 @@ describe("generation plan after an asynchronous provider failure", () => {
     await rm(rootDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
 
+  it("names a saved model that left the catalog", async () => {
+    const created = await books.create("plan-retired-model");
+    if (!created.ok) throw new Error(created.error.message);
+    const managed = books.get(created.value.bookId);
+    if (!managed.ok) throw new Error(managed.error.message);
+    const engine = managed.value.engine;
+    const bookId = created.value.bookId;
+    const notebookId = engine.notebooks.list()[0]!.id;
+    const defs = new Map(videobookDomainDefs(engine, books).map((def) => [def.name, def]));
+    const call = (name: string, args: Record<string, unknown>) => withBookContext(
+      { bookId, engine },
+      () => defs.get(name)!.handler({ book_id: bookId, notebook_id: notebookId, ...args }),
+    );
+    const created_cell = await call("create_notebook_cell", {
+      cell: {
+        type: "generate_video",
+        label: "Harbor pan",
+        slot: { row: 0, column: 0 },
+        prompt: "A slow pan across the harbor",
+        provider: "fal",
+        model: "fal:creatify/boreal",
+        operation: "text_to_video",
+        tool: "generate_video",
+      },
+    });
+    expect(created_cell.isError, created_cell.content[0]?.text).toBeUndefined();
+    const cell = JSON.parse(created_cell.content[0]!.text) as { id: string };
+
+    const plan = await call("plan_notebook_generation", {
+      cell_id: cell.id,
+      source_surface: "ui",
+      actor: "tester",
+      timeline_start_frame: 0,
+    });
+
+    expect(plan.isError).toBe(true);
+    expect(plan.content[0]?.text).toContain(
+      "@a1 uses fal:creatify/boreal, which is not a generation model; pick one from list_generation_models",
+    );
+    await stopBookQueue(bookId);
+  }, testBudget(30_000));
+
   it("reports the claimed plan failed with the provider error", async () => {
     const created = await books.create("plan-provider-failure");
     if (!created.ok) throw new Error(created.error.message);

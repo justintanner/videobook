@@ -54,10 +54,11 @@ export function notebookFollowUpModels(
   sourceModel: string | undefined,
 ): string[] {
   const native = nativeModel(followUp, sourceModel)
-  const offered = actions
+  const offerable = actions.filter((action) => !action.existingCellOnly)
+  const offered = offerable
     .filter((action) => action.operation === followUp && action.cellTypes.includes('generate_video'))
     .map((action) => action.model)
-  const available = new Map(actions
+  const available = new Map(offerable
     .filter((action) => takesVideo(action) || action.model === native)
     .map((action) => [action.model, action.available !== false]))
   const models = [...new Set([...(native ? [native] : []), ...preferredModels[followUp], ...offered])]

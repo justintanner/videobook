@@ -303,6 +303,11 @@ describe('notebook chat generation', () => {
       cell: connected.value.cells.find((cell) => cell.id === source.id)!,
       document: connected.value,
     })).toThrow('is not a generation cell')
+    expect(() => existingNotebookCellGenerationDraft({
+      actions,
+      cell: { ...existingCell, type: 'generate_video', provider: 'fal', model: 'fal:creatify/boreal', operation: 'text_to_video', tool: 'generate_video' },
+      document: connected.value,
+    })).toThrow(/^@[a-z]+\d+ uses fal:creatify\/boreal, which is no longer available\. Choose a replacement model\.$/)
 
     const plan = await invoke('plan_notebook_generation', {
       notebook_id: notebookId,

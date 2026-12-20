@@ -398,7 +398,12 @@ export function existingNotebookCellGenerationDraft(input: {
     operation: cell.operation?.trim() ?? '',
     tool: cell.tool?.trim() ?? '',
   })
-  if (!action) throw new Error(`No available generation action matches ${notebookCellTag(cell)}`)
+  if (!action) {
+    const model = cell.model?.trim()
+    throw new Error(model
+      ? `${notebookCellTag(cell)} uses ${model}, which is no longer available. Choose a replacement model.`
+      : `No available generation action matches ${notebookCellTag(cell)}`)
+  }
   const sources = document.edges.flatMap((edge) => {
     if (edge.target !== cell.id) return []
     const source = document.cells.find((candidate) => candidate.id === edge.source)

@@ -2945,15 +2945,21 @@ function generationWarningText({
   actionCompatible,
   inputError,
   modeCompatible,
+  savedModel,
   settingsMessage,
 }: {
   actionAvailable: boolean
   actionCompatible: boolean
   inputError: string | null
   modeCompatible: boolean
+  savedModel: string
   settingsMessage: string | null
 }): string {
-  if (!actionAvailable) return 'This saved action is unavailable. Choose a supported model.'
+  if (!actionAvailable) {
+    return savedModel
+      ? `${savedModel} is no longer available. Choose a replacement model.`
+      : 'This saved action is unavailable. Choose a supported model.'
+  }
   if (inputError) return inputError
   if (!actionCompatible) {
     return 'This model does not accept the current inputs. Choose a compatible model or change the connections.'
@@ -3759,15 +3765,17 @@ function ExecutableCellInspector({
       attachment.targetInput,
       attachmentTargetLabel(attachment.target),
     ))
+  const unavailableTitle = draft.model || draft.tool || 'No compatible models'
   const editorAction: NotebookGenerationAction = selectedGenerationAction ?? {
-    id: draft.tool,
+    id: draft.model || draft.tool,
     tool: draft.tool,
     provider: draft.provider,
     providerLabel: draft.provider,
-    family: { id: draft.tool, title: draft.tool || 'No compatible models' },
+    family: { id: draft.model || draft.tool, title: unavailableTitle },
     model: draft.model,
     operation: draft.operation,
-    title: draft.tool || 'No compatible models',
+    title: unavailableTitle,
+    ...(draft.model ? { retired: true } : {}),
     cellTypes: generationCellType ? [generationCellType] : [],
     isDefault: false,
     defaultPriority: 0,
@@ -4043,12 +4051,13 @@ function ExecutableCellInspector({
   if (generationCell) {
     const generationBlocked = !draft.tool && !draft.model
       ? 'No generation model matches the current inputs.'
-      : selectedGenerationValue && !generationCompatible
+      : (selectedGenerationValue || draft.model) && !generationCompatible
         ? generationWarningText({
             actionAvailable: Boolean(selectedGenerationAction),
             actionCompatible: generationActionCompatible,
             inputError: generationInputError,
             modeCompatible: generationModeCompatible,
+            savedModel: draft.model,
             settingsMessage: generationSettingsMessage,
           })
         : null

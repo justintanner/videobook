@@ -10,7 +10,7 @@ import { notebookCellTableRows } from "videobook-engine";
 import { notebookGridTag } from "videobook-engine/notebook-grid";
 import { modelFrontierRankings, type ModelFrontierRanking } from "./media/frontier.js";
 import { providerEnvKey } from "./media/adapters/index.js";
-import { listModels } from "./media/listing.js";
+import { listModels, modelIsHidden } from "./media/listing.js";
 import { resolveModel, tryResolveModel } from "./media/descriptor.js";
 import { modelFamily, type ModelFamily, type ModelFamilyFields } from "./media/model-family.js";
 import type { ResolvedModel } from "./media/types.js";
@@ -397,10 +397,16 @@ function catalogModelFamily(model: { id: string; catalogModel?: string }): Parti
 
 export function listNotebookActions(options: {
   includeHiddenGeneration?: boolean;
+  includeSavedCellGeneration?: boolean;
 } = {}): NotebookAction[] {
   const defaultModels = currentDefaultModels();
   const generation = listModels({ includeHidden: options.includeHiddenGeneration === true })
     .map((model) => generationAction(model, defaultModels));
+  const savedCellGeneration = options.includeSavedCellGeneration === true && options.includeHiddenGeneration !== true
+    ? listModels({ includeHidden: true })
+      .filter((model) => modelIsHidden(model.entry) && model.entry.retired === undefined)
+      .map((model) => ({ ...generationAction(model, defaultModels), existingCellOnly: true }))
+    : [];
   const imageEdits: NotebookAction[] = [
     ...IMAGE_EDIT_MODELS,
     { id: "sharp/layer-composite", label: "Remove subjects", provider: "local" as const },
@@ -448,7 +454,7 @@ export function listNotebookActions(options: {
       })),
     },
   }));
-  return [...LOCAL_ACTIONS, ...generation, ...imageEdits]
+  return [...LOCAL_ACTIONS, ...generation, ...savedCellGeneration, ...imageEdits]
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 

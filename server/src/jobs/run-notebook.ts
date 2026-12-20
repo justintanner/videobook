@@ -317,6 +317,10 @@ export function notebookCellMediaType(
   return null;
 }
 
+export function notebookGenerationModelError(cell: NotebookCell): string {
+  return `${notebookGridTag(cell.slot)} uses ${cell.model || cell.tool || "no model"}, which is not a generation model; pick one from list_generation_models`;
+}
+
 export function notebookCellIsPaid(cell: NotebookCell): boolean {
   return cell.operation === "rewrite_prompt"
     || (cell.tool === "edit_image_subjects" && cell.provider !== "local")
@@ -1328,9 +1332,7 @@ export async function prepareNotebookGeneration(
   const model = notebookCellModel(cell);
   if (model) return prepareMediaGeneration(model, document, cell, bookId, engine, options);
   if (cell.type === "generate_image" || cell.type === "generate_video" || cell.type === "generate_audio") {
-    throw new Error(
-      `${notebookGridTag(cell.slot)} uses ${cell.model || cell.tool || "no model"}, which is not a generation model; pick one from list_generation_models`,
-    );
+    throw new Error(notebookGenerationModelError(cell));
   }
   const tool = resolveNotebookGenerationTool(cell);
   if (!tool) throw new Error(`No generation tool for ${cell.type} cell ${cell.id}`);
@@ -2460,9 +2462,7 @@ async function executeLocalOrGeneration(
   }
 
   if (cell.type === "generate_video" || cell.type === "generate_image" || cell.type === "generate_audio") {
-    throw new Error(
-      `${notebookGridTag(cell.slot)} uses ${cell.model || cell.tool || "no model"}, which is not a generation model; pick one from list_generation_models`,
-    );
+    throw new Error(notebookGenerationModelError(cell));
   }
   throw new Error(`Cell operation ${cell.operation ?? "unset"} is not runnable`);
 }

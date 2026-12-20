@@ -105,6 +105,7 @@ export type NotebookGenerationAction = {
   available?: boolean
   frontier?: readonly ModelFrontierRanking[]
   existingCellOnly?: boolean
+  retired?: boolean
 }
 
 export function generationRequiresPrompt(action: NotebookGenerationAction): boolean {
@@ -434,13 +435,14 @@ export function generationActionForSelection(
 ): NotebookGenerationAction | null {
   const available = generationActionsForCell(actions, type, true)
     .filter((action) => !action.existingCellOnly
-      || (action.tool === selection.tool && action.model === selection.model))
+      || (action.model === selection.model
+        && (action.tool === selection.tool || (!selection.tool && action.tool === type))))
   const modelMatch = selection.model
     ? available.find((action) => action.model === selection.model
       && (!selection.tool || action.tool === selection.tool))
     : undefined
   if (modelMatch) return modelMatch
-  const toolMatch = selection.tool
+  const toolMatch = selection.tool && !selection.model
     ? available.filter((action) => action.tool === selection.tool)
         .sort((left, right) => selectionScore(right, selection) - selectionScore(left, selection))[0]
     : undefined
@@ -693,7 +695,7 @@ export function initialGenerationSelection(
   const current = currentSelection(cell)
   const configured = generationActionForSelection(actions, cell.type, current)
   if (configured) return actionSelection(configured)
-  if (Object.values(current).every(Boolean)) return current
+  if (current.model || Object.values(current).every(Boolean)) return current
   const fallback = rememberedGenerationAction(actions, cell.type, inputs, rememberedModel)
     ?? compatibleGenerationActions(actions, cell.type, inputs)[0]
   return fallback ? actionSelection(fallback) : null

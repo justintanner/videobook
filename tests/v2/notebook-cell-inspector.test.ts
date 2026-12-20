@@ -1061,6 +1061,51 @@ describe('NotebookCellInspector', () => {
     expect(previewCalls).toBe(0)
   })
 
+  it('names a saved model that left the catalog instead of substituting another one', () => {
+    const catalog = asNotebookGenerationActions({ actions: listNotebookActions() })
+    const removedCell: NotebookCell = {
+      ...cell,
+      type: 'generate_video',
+      label: 'generate-video-01',
+      prompt: 'A slow pan across the harbor',
+      provider: 'fal',
+      model: 'fal:creatify/boreal',
+      operation: 'text_to_video',
+      tool: 'generate_video',
+      outputArtifactId: undefined,
+    }
+    expect(catalog.some((action) => action.model === removedCell.model)).toBe(false)
+    let previewCalls = 0
+    const html = renderToStaticMarkup(createElement(NotebookCellInspector, {
+      bookId: '01900000-0000-7000-8000-000000000002',
+      notebookId: '01900000-0000-7000-8000-000000000003',
+      cell: removedCell,
+      cells: [removedCell],
+      edges: [],
+      asset: undefined,
+      status: 'ready',
+      error: null,
+      busy: false,
+      deleting: false,
+      sourceVisible: false,
+      generationActions: catalog,
+      onUpdate: async () => undefined,
+      onSetInput: async () => undefined,
+      onRun: async () => undefined,
+      onDelete: async () => undefined,
+      onOpenFullscreen: () => undefined,
+      onPreviewPayload: async () => {
+        previewCalls += 1
+        return {}
+      },
+    }))
+
+    expect(html).toContain('<option value="fal:creatify/boreal" selected="">fal:creatify/boreal · no longer available</option>')
+    expect(html).toContain('fal:creatify/boreal is no longer available. Choose a replacement model.')
+    expect(html).toMatch(/class="inspector-run-action"[^>]*disabled=""/)
+    expect(previewCalls).toBe(0)
+  })
+
   it.each(NOTEBOOK_CELL_TYPES)(
     'shows cleanup actions outside generation editors for %s cells',
     (type) => {

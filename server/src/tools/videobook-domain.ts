@@ -53,6 +53,7 @@ import {
   generationPlanClaimOutputCellId,
   notebookCellDefinitionFingerprint,
   notebookCellIsPaid,
+  notebookGenerationModelError,
   notebookCellIsRunnable,
   notebookCellMediaType,
   markNotebookCellQueued,
@@ -498,8 +499,12 @@ async function notebookGenerationPlan(
   },
 ): Promise<Record<string, unknown>> {
   const cell = notebook.cells.find((candidate) => candidate.id === cellId);
-  if (!cell || !notebookCellIsPaid(cell)) {
-    throw new Error("Choose a configured generation cell");
+  if (!cell) throw new Error("Choose a configured generation cell");
+  if (!notebookCellIsPaid(cell)) {
+    const generateCell = cell.type === "generate_image" || cell.type === "generate_video" || cell.type === "generate_audio";
+    throw new Error(generateCell && cell.model?.trim()
+      ? notebookGenerationModelError(cell)
+      : "Choose a configured generation cell");
   }
   const prepared = await prepareNotebookGeneration(
     engine,
@@ -1472,7 +1477,7 @@ export function videobookDomainDefs(
         cell_type: cellTypeSchema.optional(),
       },
       handler: async (args) => {
-        const actions = listNotebookActions()
+        const actions = listNotebookActions({ includeSavedCellGeneration: true })
           .filter((action) =>
             args.cell_type
               ? action.cellTypes.includes(args.cell_type as NotebookCellType)

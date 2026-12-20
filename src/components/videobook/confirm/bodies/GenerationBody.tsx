@@ -507,7 +507,7 @@ export function GenerationBody({
                 <optgroup key={group.label} label={group.label}>
                   {group.rows.map(({ key, action, label, ranking, available, compatible }) => (
                     <option key={key} value={action.id} disabled={!available}>
-                      {[ranking ? `#${ranking.rank}` : null, label, ranking ? `Elo ${ranking.elo}` : null, compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
+                      {[ranking ? `#${ranking.rank}` : null, label, ranking ? `Elo ${ranking.elo}` : null, action.retired ? 'no longer available' : compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
                     </option>
                   ))}
                 </optgroup>

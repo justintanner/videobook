@@ -177,6 +177,13 @@ describe('notebook follow-up generation', () => {
     expect(models.indexOf('kie:topaz/video-upscale')).toBeGreaterThan(models.indexOf('fal:blackforestlabs/flux-video-upscale'))
   })
 
+  it('never offers a hidden model kept only for saved cells', async () => {
+    const book = await openBook()
+    const actions = await book.actions()
+    expect(actions.some((action) => action.model === 'fal:xai/grok-imagine-video/extend-video' && action.existingCellOnly)).toBe(true)
+    expect(notebookFollowUpModels(actions, 'extend_video', undefined)).not.toContain('fal:xai/grok-imagine-video/extend-video')
+  })
+
   it('extends a 360p or 720p KIE Gemini Omni 1.2 Flash cell natively with its Kie task id and a priced estimate', async () => {
     const book = await openBook()
     const source = omniCell(GEMINI_OMNI, 'kie-omni-1', { resolution: '720p', duration: 8 })
