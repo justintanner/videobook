@@ -1,0 +1,79 @@
+{
+  "taskId": "95fed3716770b8d6a2e72445fa1d9b4c",
+  "polls": 12,
+  "responses": [
+    {
+      "at": "2026-12-20T06:17:05.828Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "95fed3716770b8d6a2e72445fa1d9b4c",
+          "model": "volcengine/video-to-video-lip-sync",
+          "state": "waiting",
+          "param": "{\"input\":\"{\\\"mode\\\":\\\"basic\\\",\\\"templ_start_seconds\\\":0,\\\"open_scenedet\\\":false,\\\"video_url\\\":\\\"https://example.test/redacted.mp4\\\",\\\"align_audio\\\":true,\\\"audio_url\\\":\\\"https://example.test/redacted.m4a\\\",\\\"separate_vocal\\\":true,\\\"align_audio_reverse\\\":false}\",\"model\":\"volcengine/video-to-video-lip-sync\"}",
+          "resultJson": "",
+          "failCode": null,
+          "failMsg": null,
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797747424223,
+          "creditsConsumed": 0.0,
+          "operationType": "volcengine/video-to-video-lip-sync",
+          "successFlag": 0,
+          "paramJson": "{\"input\":\"{\\\"mode\\\":\\\"basic\\\",\\\"templ_start_seconds\\\":0,\\\"open_scenedet\\\":false,\\\"video_url\\\":\\\"https://example.test/redacted.mp4\\\",\\\"align_audio\\\":true,\\\"audio_url\\\":\\\"https://example.test/redacted.m4a\\\",\\\"separate_vocal\\\":true,\\\"align_audio_reverse\\\":false}\",\"model\":\"volcengine/video-to-video-lip-sync\"}"
+        }
+      }
+    },
+    {
+      "at": "2026-12-20T06:17:27.112Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "95fed3716770b8d6a2e72445fa1d9b4c",
+          "model": "volcengine/video-to-video-lip-sync",
+          "state": "fail",
+          "param": "{\"input\":\"{\\\"mode\\\":\\\"basic\\\",\\\"templ_start_seconds\\\":0,\\\"open_scenedet\\\":false,\\\"video_url\\\":\\\"https://example.test/redacted.mp4\\\",\\\"align_audio\\\":true,\\\"audio_url\\\":\\\"https://example.test/redacted.m4a\\\",\\\"separate_vocal\\\":true,\\\"align_audio_reverse\\\":false}\",\"model\":\"volcengine/video-to-video-lip-sync\"}",
+          "resultJson": "",
+          "failCode": "500",
+          "failMsg": "The server is busy, please try again later",
+          "costTime": 21,
+          "completeTime": 1797747445316,
+          "createTime": 1797747424223,
+          "creditsConsumed": 0.0,
+          "operationType": "volcengine/video-to-video-lip-sync",
+          "successFlag": 3,
+          "paramJson": "{\"input\":\"{\\\"mode\\\":\\\"basic\\\",\\\"templ_start_seconds\\\":0,\\\"open_scenedet\\\":false,\\\"video_url\\\":\\\"https://example.test/redacted.mp4\\\",\\\"align_audio\\\":true,\\\"audio_url\\\":\\\"https://example.test/redacted.m4a\\\",\\\"separate_vocal\\\":true,\\\"align_audio_reverse\\\":false}\",\"model\":\"volcengine/video-to-video-lip-sync\"}",
+          "errorMessage": "The server is busy, please try again later",
+          "errorCode": 500
+        }
+      }
+    },
+    {
+      "at": "2026-12-20T06:17:27.493Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "95fed3716770b8d6a2e72445fa1d9b4c",
+          "model": "volcengine/video-to-video-lip-sync",
+          "state": "fail",
+          "param": "{\"input\":\"{\\\"mode\\\":\\\"basic\\\",\\\"templ_start_seconds\\\":0,\\\"open_scenedet\\\":false,\\\"video_url\\\":\\\"https://example.test/redacted.mp4\\\",\\\"align_audio\\\":true,\\\"audio_url\\\":\\\"https://example.test/redacted.m4a\\\",\\\"separate_vocal\\\":true,\\\"align_audio_reverse\\\":false}\",\"model\":\"volcengine/video-to-video-lip-sync\"}",
+          "resultJson": "",
+          "failCode": "500",
+          "failMsg": "The server is busy, please try again later",
+          "costTime": 21,
+          "completeTime": 1797747445316,
+          "createTime": 1797747424223,
+          "creditsConsumed": 0.0,
+          "operationType": "volcengine/video-to-video-lip-sync",
+          "successFlag": 3,
+          "paramJson": "{\"input\":\"{\\\"mode\\\":\\\"basic\\\",\\\"templ_start_seconds\\\":0,\\\"open_scenedet\\\":false,\\\"video_url\\\":\\\"https://example.test/redacted.mp4\\\",\\\"align_audio\\\":true,\\\"audio_url\\\":\\\"https://example.test/redacted.m4a\\\",\\\"separate_vocal\\\":true,\\\"align_audio_reverse\\\":false}\",\"model\":\"volcengine/video-to-video-lip-sync\"}",
+          "errorCode": 500,
+          "errorMessage": "The server is busy, please try again later"
+        }
+      }
+    }
+  ]
+}

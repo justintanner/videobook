@@ -20,6 +20,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 - Upgraded all `@apicity/*` dependencies to `^0.33.12`. Kie's Muse Video 2.0 endpoint on the image-to-video board is not catalogued yet; Muse Video 2 image-to-video stays available through fal.
 - The web UI loads with about a quarter of the bytes. The build writes a brotli copy of each JavaScript and CSS asset, and `videobook serve` sends it to browsers that accept `br`, so opening the UI transfers about 1 MB instead of 4.2 MB. Other clients and range requests still get the original file.
 
+### Fixed
+
+- A Kie task that answers `fail` with code 500 and no completion time (seen as "ConnectException: Operation timed out") now fails its asset with Kie's message and code after two minutes of `fail` answers, instead of staying `generating` until the 30-minute timeout. A task that does time out while Kie's last answer was `fail` keeps that message and code in its error. Nothing is resubmitted automatically; use `retry_job` to send it again.
+
 ## [0.11.4] - 2026-12-19
 
 ### Changed

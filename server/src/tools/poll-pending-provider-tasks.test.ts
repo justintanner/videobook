@@ -1,9 +1,10 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import type { Engine } from "videobook-engine";
 import { createEngineForTest } from "../engine.js";
 import {
@@ -15,7 +16,7 @@ import {
   setProviderPollTickHookForTests,
   stopBookQueue,
 } from "../queue.js";
-import { pollPendingProviderTasks } from "./reconcile-project-work.js";
+import { KIE_FAIL_PATIENCE_MS, pollPendingProviderTasks } from "./reconcile-project-work.js";
 import { testBudget } from "../test-budget.js";
 
 async function seedPendingTask(
@@ -47,6 +48,47 @@ async function seedPendingTask(
   if (!written.value) throw new Error("pending write lost lease");
 
   return { assetSlug: asset.value.artifactId, taskId };
+}
+
+const KIE_RECORD_INFO_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/kie-record-info");
+const CONNECT_TIMEOUT = "ConnectException: Operation timed out (Connection timed out)";
+
+type RecordInfoBody = { code: number; msg: string; data: Record<string, unknown> };
+type RecordInfoFixture = { taskId: string; polls: number; responses: Array<{ at: string; body: RecordInfoBody }> };
+
+async function recordInfoFixture(taskId: string): Promise<RecordInfoFixture> {
+  return JSON.parse(await readFile(join(KIE_RECORD_INFO_FIXTURES, `${taskId}.json`), "utf8")) as RecordInfoFixture;
+}
+
+async function withKieRecordInfo(
+  answer: (taskId: string) => RecordInfoBody,
+  run: (baseURL: string) => Promise<void>,
+): Promise<void> {
+  const server = createServer((request, response) => {
+    request.resume();
+    const taskId = new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get("taskId") ?? "";
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify(answer(taskId)));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing HTTP address");
+  const previousKey = process.env.KIE_API_KEY;
+  process.env.KIE_API_KEY = "local-poll-key";
+  try {
+    await run(`http://127.0.0.1:${address.port}`);
+  } finally {
+    if (previousKey === undefined) delete process.env.KIE_API_KEY;
+    else process.env.KIE_API_KEY = previousKey;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+function pendingCreatedAt(fs: Engine, assetId: string): number {
+  const pending = fs.jobs.pending.read(assetId);
+  if (!pending.ok || !pending.value) throw new Error(`No pending task for ${assetId}`);
+  return pending.value.createdAt;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -271,6 +313,89 @@ describe("pollPendingProviderTasks", () => {
     const after = await fs.jobs.pending.findAll();
     expect(after.ok).toBe(true);
     if (after.ok) expect(after.value).toEqual([]);
+  });
+
+  it.each([
+    { taskId: "c59a5d14db265d5ca1c42c99f638af30", taskType: "isolate_vocals", meta: {} },
+    { taskId: "213d43371b777336386dbbc39905bf98", taskType: "isolate_vocals", meta: {} },
+    { taskId: "ca3ab6abab0f7a350c4d6aed75f25bca", taskType: "media_kie", meta: { model: "kie:infinitalk/from-audio" } },
+  ])("fails Kie task $taskId with Kie's message once it has answered fail 500 without a completeTime for two minutes", async ({ taskId, taskType, meta }) => {
+    const fixture = await recordInfoFixture(taskId);
+    const [waiting, firstFail, lastFail] = fixture.responses;
+    expect([waiting.body.data.state, firstFail.body.data.state, lastFail.body.data.state]).toEqual(["waiting", "fail", "fail"]);
+    expect(firstFail.body.data).toMatchObject({ failCode: "500", failMsg: CONNECT_TIMEOUT, completeTime: null });
+    const { assetSlug } = await seedPendingTask(fs, taskType, taskId, meta);
+    const createdAt = pendingCreatedAt(fs, assetSlug);
+    const at = (iso: string) => createdAt + Date.parse(iso) - Date.parse(waiting.at);
+    let body = waiting.body;
+    await withKieRecordInfo(() => body, async (kieBaseURL) => {
+      const waited = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: at(waiting.at) });
+      expect(waited.pending).toEqual([expect.objectContaining({ assetId: assetSlug, state: "waiting" })]);
+
+      body = firstFail.body;
+      const failedAt = at(firstFail.at);
+      const firstAnswer = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: failedAt });
+      expect(firstAnswer.pending).toEqual([expect.objectContaining({ assetId: assetSlug, state: "fail" })]);
+      expect(firstAnswer.failed).toEqual([]);
+      const patient = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: failedAt + KIE_FAIL_PATIENCE_MS - 1_000 });
+      expect(patient.failed).toEqual([]);
+      expect(fs.jobs.pending.read(assetSlug)).toMatchObject({ ok: true, value: expect.objectContaining({ taskId }) });
+
+      body = lastFail.body;
+      const settled = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: failedAt + KIE_FAIL_PATIENCE_MS });
+      expect(settled.pending).toEqual([]);
+      expect(settled.failed).toEqual([expect.objectContaining({ assetId: assetSlug, failMsg: CONNECT_TIMEOUT })]);
+      expect(failedAt + KIE_FAIL_PATIENCE_MS).toBeLessThan(at(lastFail.at) - 25 * 60_000);
+    });
+    expect(fs.jobs.pending.read(assetSlug)).toMatchObject({ ok: true, value: null });
+    expect(fs.jobs.failures.read(assetSlug)).toMatchObject({ ok: true, value: expect.objectContaining({ message: CONNECT_TIMEOUT, failCode: "500" }) });
+  });
+
+  it("puts Kie's last fail answer, not 'without reaching success or fail state', into the 30-minute timeout error", async () => {
+    const fixture = await recordInfoFixture("ca3ab6abab0f7a350c4d6aed75f25bca");
+    const failBody = fixture.responses[1].body;
+    const waitingBody = fixture.responses[0].body;
+    const failing = await seedPendingTask(fs, "media_kie", fixture.taskId, { model: "kie:infinitalk/from-audio" });
+    const waiting = await seedPendingTask(fs, "media_kie", "kie-still-waiting", { model: "kie:infinitalk/from-audio" });
+    const createdAt = Math.max(pendingCreatedAt(fs, failing.assetSlug), pendingCreatedAt(fs, waiting.assetSlug));
+    let failNow = false;
+    await withKieRecordInfo((taskId) => taskId === fixture.taskId && failNow
+      ? failBody
+      : { ...waitingBody, data: { ...waitingBody.data, taskId } }, async (kieBaseURL) => {
+      const early = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: createdAt + 20 * 60_000 });
+      expect(early.failed).toEqual([]);
+      failNow = true;
+      const lateFail = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: createdAt + 29.4 * 60_000 });
+      expect(lateFail.failed).toEqual([]);
+      const expired = await pollPendingProviderTasks(fs, bookId, { kieBaseURL, nowMs: createdAt + 30.6 * 60_000 });
+      expect(expired.failed).toEqual(expect.arrayContaining([
+        expect.objectContaining({ assetId: failing.assetSlug, failMsg: `Task timed out after 31m; Kie's last answer was fail (500): ${CONNECT_TIMEOUT}` }),
+        expect.objectContaining({ assetId: waiting.assetSlug, failMsg: "Task timed out after 31m without reaching success or fail state" }),
+      ]));
+    });
+    expect(fs.jobs.failures.read(failing.assetSlug)).toMatchObject({ ok: true, value: expect.objectContaining({ failCode: "500", message: expect.stringContaining(CONNECT_TIMEOUT) }) });
+    expect(fs.jobs.failures.read(waiting.assetSlug)).toMatchObject({ ok: true, value: expect.objectContaining({ message: "Task timed out after 31m without reaching success or fail state" }) });
+  });
+
+  it("fails a Kie 500 that carries a completeTime on its first fail answer", async () => {
+    const fixture = await recordInfoFixture("95fed3716770b8d6a2e72445fa1d9b4c");
+    const failBody = fixture.responses[1].body;
+    expect(failBody.data).toMatchObject({ state: "fail", failCode: "500", completeTime: 1797747445316 });
+    const { assetSlug } = await seedPendingTask(fs, "media_kie", fixture.taskId, { model: "kie:volcengine/video-to-video-lip-sync" });
+    await withKieRecordInfo(() => failBody, async (kieBaseURL) => {
+      const result = await pollPendingProviderTasks(fs, bookId, { kieBaseURL });
+      expect(result.failed).toEqual([expect.objectContaining({ assetId: assetSlug, failMsg: "The server is busy, please try again later" })]);
+    });
+    expect(fs.jobs.failures.read(assetSlug)).toMatchObject({ ok: true, value: expect.objectContaining({ message: "The server is busy, please try again later", failCode: "500" }) });
+  });
+
+  it("treats a Kie state of failed like fail", async () => {
+    const { assetSlug } = await seedPendingTask(fs, "media_kie", "kie-failed-state", { model: "kie:infinitalk/from-audio" });
+    await withKieRecordInfo((taskId) => ({ code: 200, msg: "success", data: { taskId, state: "failed", failCode: "422", failMsg: "Invalid audio" } }), async (kieBaseURL) => {
+      const result = await pollPendingProviderTasks(fs, bookId, { kieBaseURL });
+      expect(result.failed).toEqual([expect.objectContaining({ assetId: assetSlug, failMsg: "Invalid audio" })]);
+    });
+    expect(fs.jobs.pending.read(assetSlug)).toMatchObject({ ok: true, value: null });
   });
 
   it("driver ticks poller when pending rows exist and stopBookQueue halts it", async () => {

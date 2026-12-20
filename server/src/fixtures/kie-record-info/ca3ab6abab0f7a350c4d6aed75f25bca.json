@@ -1,0 +1,79 @@
+{
+  "taskId": "ca3ab6abab0f7a350c4d6aed75f25bca",
+  "polls": 181,
+  "responses": [
+    {
+      "at": "2026-12-20T09:47:23.066Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "ca3ab6abab0f7a350c4d6aed75f25bca",
+          "model": "infinitalk/from-audio",
+          "state": "waiting",
+          "param": "{\"input\":\"{\\\"image_url\\\":\\\"https://example.test/redacted.jpg\\\",\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\",\\\"prompt\\\":\\\"A man sings an emotional rock ballad into a handheld microphone at a live concert, lips matching the vocals, mouth closed when the vocals stop. Beside him a monitor lizard plays a red electric guitar and does not sing. Handheld phone footage, coloured stage lights.\\\",\\\"resolution\\\":\\\"720p\\\"}\",\"model\":\"infinitalk/from-audio\"}",
+          "resultJson": "",
+          "failCode": null,
+          "failMsg": null,
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797760041391,
+          "creditsConsumed": 72.0,
+          "operationType": "infinitalk/from-audio",
+          "successFlag": 0,
+          "paramJson": "{\"input\":\"{\\\"image_url\\\":\\\"https://example.test/redacted.jpg\\\",\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\",\\\"prompt\\\":\\\"A man sings an emotional rock ballad into a handheld microphone at a live concert, lips matching the vocals, mouth closed when the vocals stop. Beside him a monitor lizard plays a red electric guitar and does not sing. Handheld phone footage, coloured stage lights.\\\",\\\"resolution\\\":\\\"720p\\\"}\",\"model\":\"infinitalk/from-audio\"}"
+        }
+      }
+    },
+    {
+      "at": "2026-12-20T09:49:33.093Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "ca3ab6abab0f7a350c4d6aed75f25bca",
+          "model": "infinitalk/from-audio",
+          "state": "fail",
+          "param": "{\"input\":\"{\\\"image_url\\\":\\\"https://example.test/redacted.jpg\\\",\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\",\\\"prompt\\\":\\\"A man sings an emotional rock ballad into a handheld microphone at a live concert, lips matching the vocals, mouth closed when the vocals stop. Beside him a monitor lizard plays a red electric guitar and does not sing. Handheld phone footage, coloured stage lights.\\\",\\\"resolution\\\":\\\"720p\\\"}\",\"model\":\"infinitalk/from-audio\"}",
+          "resultJson": "",
+          "failCode": "500",
+          "failMsg": "ConnectException: Operation timed out (Connection timed out)",
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797760041391,
+          "creditsConsumed": 0.0,
+          "operationType": "infinitalk/from-audio",
+          "successFlag": 3,
+          "paramJson": "{\"input\":\"{\\\"image_url\\\":\\\"https://example.test/redacted.jpg\\\",\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\",\\\"prompt\\\":\\\"A man sings an emotional rock ballad into a handheld microphone at a live concert, lips matching the vocals, mouth closed when the vocals stop. Beside him a monitor lizard plays a red electric guitar and does not sing. Handheld phone footage, coloured stage lights.\\\",\\\"resolution\\\":\\\"720p\\\"}\",\"model\":\"infinitalk/from-audio\"}",
+          "errorMessage": "ConnectException: Operation timed out (Connection timed out)",
+          "errorCode": 500
+        }
+      }
+    },
+    {
+      "at": "2026-12-20T10:17:23.262Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "ca3ab6abab0f7a350c4d6aed75f25bca",
+          "model": "infinitalk/from-audio",
+          "state": "fail",
+          "param": "{\"input\":\"{\\\"image_url\\\":\\\"https://example.test/redacted.jpg\\\",\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\",\\\"prompt\\\":\\\"A man sings an emotional rock ballad into a handheld microphone at a live concert, lips matching the vocals, mouth closed when the vocals stop. Beside him a monitor lizard plays a red electric guitar and does not sing. Handheld phone footage, coloured stage lights.\\\",\\\"resolution\\\":\\\"720p\\\"}\",\"model\":\"infinitalk/from-audio\"}",
+          "resultJson": "",
+          "failCode": "500",
+          "failMsg": "ConnectException: Operation timed out (Connection timed out)",
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797760041391,
+          "creditsConsumed": 0.0,
+          "operationType": "infinitalk/from-audio",
+          "successFlag": 3,
+          "paramJson": "{\"input\":\"{\\\"image_url\\\":\\\"https://example.test/redacted.jpg\\\",\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\",\\\"prompt\\\":\\\"A man sings an emotional rock ballad into a handheld microphone at a live concert, lips matching the vocals, mouth closed when the vocals stop. Beside him a monitor lizard plays a red electric guitar and does not sing. Handheld phone footage, coloured stage lights.\\\",\\\"resolution\\\":\\\"720p\\\"}\",\"model\":\"infinitalk/from-audio\"}",
+          "errorMessage": "ConnectException: Operation timed out (Connection timed out)",
+          "errorCode": 500
+        }
+      }
+    }
+  ]
+}

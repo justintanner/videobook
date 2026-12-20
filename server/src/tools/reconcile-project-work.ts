@@ -398,6 +398,51 @@ export function isTransientKieFailure(data: KieTaskInfoData): boolean {
   return !(typeof data.completeTime === "number" && data.completeTime > 0);
 }
 
+export const KIE_FAIL_PATIENCE_MS = 2 * 60_000;
+
+type KieTaskAnswer = {
+  state: string;
+  firstFailAt?: number;
+  failCode?: string;
+  failMsg?: string;
+};
+
+const kieTaskAnswers = new Map<string, KieTaskAnswer>();
+
+function kieFailState(state: string | undefined): boolean {
+  return state === "fail" || state === "failed";
+}
+
+function rememberKieAnswer(taskId: string, data: KieTaskInfoData | undefined, nowMs: number): KieTaskAnswer {
+  const state = data?.state?.toLowerCase() ?? "waiting";
+  if (!kieFailState(state)) {
+    kieTaskAnswers.delete(taskId);
+    return { state };
+  }
+  const previous = kieTaskAnswers.get(taskId);
+  const answer: KieTaskAnswer = {
+    state,
+    firstFailAt: previous?.firstFailAt ?? nowMs,
+    ...(data?.failCode ? { failCode: data.failCode } : {}),
+    ...(data?.failMsg ? { failMsg: data.failMsg } : {}),
+  };
+  kieTaskAnswers.set(taskId, answer);
+  return answer;
+}
+
+function kieTimeoutFailure(taskId: string, ageMinutes: number): { message: string; failCode?: string } {
+  const answer = kieTaskAnswers.get(taskId);
+  kieTaskAnswers.delete(taskId);
+  if (!answer) {
+    return { message: `Task timed out after ${ageMinutes}m without reaching success or fail state` };
+  }
+  const code = answer.failCode ? ` (${answer.failCode})` : "";
+  return {
+    message: `Task timed out after ${ageMinutes}m; Kie's last answer was fail${code}: ${answer.failMsg ?? "no message"}`,
+    ...(answer.failCode ? { failCode: answer.failCode } : {}),
+  };
+}
+
 function buildFrameDirs(
   directories: Record<string, string[]> | undefined,
   bookId: string,
@@ -1269,7 +1314,7 @@ export async function pollPendingProviderTasks(
     await Promise.all(kieTasks.map(async (task) => withProviderTaskContext(engine, book_id, task, async () => {
       try {
         const taskInfo = await provider.get.api.v1.jobs.recordInfo(task.taskId);
-        await processKieTaskResult(engine, task, taskInfo, result, book_id);
+        await processKieTaskResult(engine, task, taskInfo, result, book_id, nowMs);
       } catch (e) {
         const failMsg = e instanceof Error ? e.message : "Poll failed";
         const prompt = metaPrompt(task.meta);
@@ -1559,12 +1604,13 @@ export async function pollPendingProviderTasks(
     if (!current.ok || !current.value || current.value.taskId !== task.taskId
       || current.value.completing) continue;
     const ageMinutes = Math.round((nowMs - task.createdAt) / 60_000);
-    const failMsg = `Task timed out after ${ageMinutes}m without reaching success or fail state`;
+    const timeout = kieTimeoutFailure(task.taskId, ageMinutes);
+    const failMsg = timeout.message;
     const prompt = metaPrompt(task.meta);
     result.pending = result.pending.filter((entry) => entry.assetId !== task.artifactId);
     result.failed = result.failed.filter((entry) => entry.assetId !== task.artifactId);
     result.failed.push({ assetId: task.artifactId, taskType: task.taskType, failMsg, failedAt: new Date().toISOString(), prompt });
-    await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: failMsg, prompt });
+    await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: failMsg, prompt, ...(timeout.failCode ? { failCode: timeout.failCode } : {}) });
   }
   return result;
 }
@@ -1699,10 +1745,12 @@ async function processKieTaskResult(
   taskInfo: KieTaskInfo,
   result: ProviderPollResult,
   bookId: string,
+  nowMs: number,
 ): Promise<void> {
   const data = taskInfo.data;
   const prompt = metaPrompt(task.meta);
-  if (data?.state === "success") {
+  const answer = rememberKieAnswer(task.taskId, data, nowMs);
+  if (data && answer.state === "success") {
     const assetDirResult = await engine.workspaces.resolveArtifact(task.artifactId);
     if (!assetDirResult.ok) {
       await failPendingTaskAndLog(engine, task.artifactId, task.taskId, { message: `Asset not found: ${task.artifactId}`, prompt });
@@ -1733,12 +1781,12 @@ async function processKieTaskResult(
     } as unknown as Record<string, unknown>);
 
     result.completed.push({ assetId: task.artifactId, taskType: task.taskType, jobId });
-  } else if (data?.state === "fail") {
+  } else if (data && kieFailState(answer.state)) {
     const failMsg = seedanceEditFailure(task.meta?.model, data.failMsg ?? "unknown error");
     // A kie 500 is only retryable while the task is still in flight; once it
     // has terminally completed, surface the failure instead of stranding the
     // asset as "working" until the 30m reconciliation timeout. See isTransientKieFailure.
-    if (isTransientKieFailure(data)) {
+    if (isTransientKieFailure(data) && nowMs - (answer.firstFailAt ?? nowMs) < KIE_FAIL_PATIENCE_MS) {
       result.pending.push({
         assetId: task.artifactId,
         taskType: task.taskType,
@@ -1749,6 +1797,7 @@ async function processKieTaskResult(
       });
       return;
     }
+    kieTaskAnswers.delete(task.taskId);
     result.failed.push({
       assetId: task.artifactId,
       taskType: task.taskType,

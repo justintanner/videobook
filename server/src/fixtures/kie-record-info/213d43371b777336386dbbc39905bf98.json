@@ -1,0 +1,79 @@
+{
+  "taskId": "213d43371b777336386dbbc39905bf98",
+  "polls": 539,
+  "responses": [
+    {
+      "at": "2026-12-20T06:25:03.541Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "213d43371b777336386dbbc39905bf98",
+          "model": "elevenlabs/audio-isolation",
+          "state": "waiting",
+          "param": "{\"input\":\"{\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\"}\",\"model\":\"elevenlabs/audio-isolation\"}",
+          "resultJson": "",
+          "failCode": null,
+          "failMsg": null,
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797747901083,
+          "creditsConsumed": 0.8,
+          "operationType": "elevenlabs/audio-isolation",
+          "successFlag": 0,
+          "paramJson": "{\"input\":\"{\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\"}\",\"model\":\"elevenlabs/audio-isolation\"}"
+        }
+      }
+    },
+    {
+      "at": "2026-12-20T06:27:10.451Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "213d43371b777336386dbbc39905bf98",
+          "model": "elevenlabs/audio-isolation",
+          "state": "fail",
+          "param": "{\"input\":\"{\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\"}\",\"model\":\"elevenlabs/audio-isolation\"}",
+          "resultJson": "",
+          "failCode": "500",
+          "failMsg": "ConnectException: Operation timed out (Connection timed out)",
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797747901083,
+          "creditsConsumed": 0.0,
+          "operationType": "elevenlabs/audio-isolation",
+          "successFlag": 3,
+          "paramJson": "{\"input\":\"{\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\"}\",\"model\":\"elevenlabs/audio-isolation\"}",
+          "errorMessage": "ConnectException: Operation timed out (Connection timed out)",
+          "errorCode": 500
+        }
+      }
+    },
+    {
+      "at": "2026-12-20T06:55:01.385Z",
+      "body": {
+        "code": 200,
+        "msg": "success",
+        "data": {
+          "taskId": "213d43371b777336386dbbc39905bf98",
+          "model": "elevenlabs/audio-isolation",
+          "state": "fail",
+          "param": "{\"input\":\"{\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\"}\",\"model\":\"elevenlabs/audio-isolation\"}",
+          "resultJson": "",
+          "failCode": "500",
+          "failMsg": "ConnectException: Operation timed out (Connection timed out)",
+          "costTime": null,
+          "completeTime": null,
+          "createTime": 1797747901083,
+          "creditsConsumed": 0.0,
+          "operationType": "elevenlabs/audio-isolation",
+          "successFlag": 3,
+          "paramJson": "{\"input\":\"{\\\"audio_url\\\":\\\"https://example.test/redacted.mp3\\\"}\",\"model\":\"elevenlabs/audio-isolation\"}",
+          "errorMessage": "ConnectException: Operation timed out (Connection timed out)",
+          "errorCode": 500
+        }
+      }
+    }
+  ]
+}
