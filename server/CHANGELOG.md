@@ -22,6 +22,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `splice_video` with `overlap 0` keeps every frame: the output holds the sum of the clips' frames and each cut falls on the frames before it. Clips whose audio decodes a few milliseconds past their last frame (Kie LTX 2.5 Fast outputs, for one) used to push every later clip one frame late after a few joins: five clips of 686 frames came out at 687. The clips are now joined in one pass, each encoded once, with each clip's audio fitted to its own frames.
 - A Kie task that answers `fail` with code 500 and no completion time (seen as "ConnectException: Operation timed out") now fails its asset with Kie's message and code after two minutes of `fail` answers, instead of staying `generating` until the 30-minute timeout. A task that does time out while Kie's last answer was `fail` keeps that message and code in its error. Nothing is resubmitted automatically; use `retry_job` to send it again.
 
 ## [0.11.4] - 2026-12-19

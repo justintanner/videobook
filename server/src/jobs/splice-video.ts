@@ -140,30 +140,73 @@ async function spliceMatchScores(options: {
   return { fps, firstDuration, windowStartFrame, scores };
 }
 
+function scalePadFilter(width: number, height: number): string {
+  return `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+}
+
+function clipFrames(duration: number, fps: number): number {
+  return Math.max(1, Math.round(duration * fps));
+}
+
+async function concatWholeClips(
+  clips: SpliceChainClip[],
+  outputPath: string,
+  width: number,
+  height: number,
+  fps: number,
+): Promise<SpliceFilesResult> {
+  const withAudio = clips.every((clip) => clip.hasAudio);
+  const scalePad = scalePadFilter(width, height);
+  const filterParts: string[] = [];
+  const segments: string[] = [];
+  let elapsedFrames = 0;
+  let lastStartFrames = 0;
+  clips.forEach((clip, index) => {
+    const frames = clipFrames(clip.duration, fps);
+    const seconds = (frames / fps).toFixed(6);
+    filterParts.push(`[${index}:v]fps=${fps},${scalePad},trim=end_frame=${frames},setpts=PTS-STARTPTS[v${index}]`);
+    segments.push(`[v${index}]`);
+    if (withAudio) {
+      filterParts.push(`[${index}:a]asetpts=PTS-STARTPTS,atrim=end=${seconds},apad=whole_dur=${seconds}[a${index}]`);
+      segments.push(`[a${index}]`);
+    }
+    lastStartFrames = elapsedFrames;
+    elapsedFrames += frames;
+  });
+  filterParts.push(`${segments.join("")}concat=n=${clips.length}:v=1:a=${withAudio ? 1 : 0}[v]${withAudio ? "[a]" : ""}`);
+
+  await runFfmpeg([
+    "-y",
+    ...clips.flatMap((clip) => ["-threads", "1", "-i", clip.path]),
+    "-filter_complex", filterParts.join(";"),
+    "-map", "[v]",
+    ...(withAudio ? ["-map", "[a]"] : []),
+    ...H264_MEDIUM,
+    ...(withAudio ? AUDIO_OPTS : []),
+    outputPath,
+  ]);
+  await verifySpliceDuration(outputPath, elapsedFrames / fps, fps);
+  return { timestamp: lastStartFrames / fps, frameIndex: null, score: null };
+}
+
 async function spliceConcat(
   firstPath: string,
   secondPath: string,
-  splicePoint: number | null,
+  splicePoint: number,
   outputPath: string,
   width: number,
   height: number,
   fps: number,
   withAudio: boolean,
 ): Promise<void> {
-  const scalePad = `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
-  const firstVideo = splicePoint === null
-    ? `[0:v]fps=${fps},${scalePad},setpts=PTS-STARTPTS[v0]`
-    : `[0:v]trim=end=${splicePoint},fps=${fps},${scalePad},setpts=PTS-STARTPTS[v0]`;
+  const scalePad = scalePadFilter(width, height);
   const filterParts: string[] = [
-    firstVideo,
+    `[0:v]trim=end=${splicePoint},fps=${fps},${scalePad},setpts=PTS-STARTPTS[v0]`,
     `[1:v]fps=${fps},${scalePad},setpts=PTS-STARTPTS[v1]`,
   ];
 
   if (withAudio) {
-    const firstAudio = splicePoint === null
-      ? `[0:a]asetpts=PTS-STARTPTS[a0]`
-      : `[0:a]atrim=end=${splicePoint},asetpts=PTS-STARTPTS[a0]`;
-    filterParts.push(firstAudio);
+    filterParts.push(`[0:a]atrim=end=${splicePoint},asetpts=PTS-STARTPTS[a0]`);
     filterParts.push(`[1:a]asetpts=PTS-STARTPTS[a1]`);
     filterParts.push(`[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]`);
   } else {
@@ -216,6 +259,22 @@ async function verifySpliceDuration(
   );
 }
 
+const ORDINALS = ["first", "second"];
+
+function assertSpliceInputs(clips: SpliceChainClip[], fps: number, overlap: number): void {
+  clips.forEach((clip, index) => {
+    if (!Number.isFinite(clip.duration) || clip.duration <= 0) {
+      throw new Error(`Invalid ${ORDINALS[index] ?? `clip ${index + 1}`} video duration: ${clip.duration}`);
+    }
+  });
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error(`Invalid first video frame rate: ${fps}`);
+  }
+  if (!Number.isFinite(overlap) || overlap < 0) {
+    throw new Error(`Overlap must be a non-negative number, got: ${overlap}`);
+  }
+}
+
 async function readArtifactFile(
   engine: Engine,
   artifactId: string,
@@ -248,6 +307,10 @@ export async function spliceVideoChain(options: {
   const { clips, outputPath, workDir, width, height, fps, overlap } = options;
   if (clips.length < 2) {
     throw new Error("spliceVideoChain requires at least two clips");
+  }
+  if (overlap === 0) {
+    assertSpliceInputs(clips, fps, overlap);
+    return concatWholeClips(clips, outputPath, width, height, fps);
   }
   let current = clips[0]!;
   let lastResult: SpliceFilesResult | null = null;
@@ -290,36 +353,14 @@ export async function spliceVideoFiles(options: SpliceFilesOptions): Promise<Spl
     withAudio,
     overlap,
   } = options;
-  if (!Number.isFinite(firstDuration) || firstDuration <= 0) {
-    throw new Error(`Invalid first video duration: ${firstDuration}`);
-  }
-  if (!Number.isFinite(fps) || fps <= 0) {
-    throw new Error(`Invalid first video frame rate: ${fps}`);
-  }
-  if (!Number.isFinite(secondDuration) || secondDuration <= 0) {
-    throw new Error(`Invalid second video duration: ${secondDuration}`);
-  }
-  if (!Number.isFinite(overlap) || overlap < 0) {
-    throw new Error(`Overlap must be a non-negative number, got: ${overlap}`);
-  }
+  const clips = [
+    { path: firstPath, duration: firstDuration, hasAudio: withAudio },
+    { path: secondPath, duration: secondDuration, hasAudio: withAudio },
+  ];
+  assertSpliceInputs(clips, fps, overlap);
 
   if (overlap === 0) {
-    await spliceConcat(
-      firstPath,
-      secondPath,
-      null,
-      outputPath,
-      width,
-      height,
-      fps,
-      withAudio,
-    );
-    await verifySpliceDuration(
-      outputPath,
-      firstDuration + secondDuration,
-      fps,
-    );
-    return { timestamp: firstDuration, frameIndex: null, score: null };
+    return concatWholeClips(clips, outputPath, width, height, fps);
   }
 
   const match = spliceCutForOverlap(
