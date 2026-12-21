@@ -4,6 +4,7 @@ import type { SongWord } from "../song/lyric-sheet.js";
 
 export const DEFAULT_BOARD_FPS = 30;
 export const DEFAULT_BOARD_SIZE: BoardSize = { width: 1080, height: 1920 };
+export const SHOT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 const cropSchema = z.strictObject({
   x: z.number().min(0).max(1),
@@ -38,7 +39,7 @@ const deviceSchema = z.looseObject({
 });
 
 const shotSchema = z.looseObject({
-  id: z.string().min(1),
+  id: z.string().regex(SHOT_ID_PATTERN, "a shot id is 1 to 64 letters, digits, - or _, starting with a letter or digit"),
   t0: z.number().min(0),
   t1: z.number().min(0),
   section: z.string().optional(),

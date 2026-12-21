@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { roundTo, searchSorted } from "../song/dsp.js";
-import type { BoardAnalysis, BoardLine } from "./model.js";
+import type { DisplayLine } from "../song/display.js";
+import type { EngineAnalysis, EngineSource } from "./export.js";
+import type { BoardAnalysis, BoardDocument, BoardLine, BoardShot } from "./model.js";
 import { DEMO_PROJECT_DIR } from "./test-demo-project.js";
 
 interface SyntheticWord {
@@ -37,6 +39,37 @@ function readDemoJson(name: string): unknown {
 
 export function demoAnalysis(): BoardAnalysis {
   return { beats: readDemoJson("beats.json"), words: readDemoJson("words.json") } as BoardAnalysis;
+}
+
+export function demoDisplay(): DisplayLine[] {
+  const text = readFileSync(join(DEMO_PROJECT_DIR, "engine", "lyrics.js"), "utf8");
+  return JSON.parse(text.replace(/^window\.LYR\s*=\s*/, "").replace(/;\s*$/, "")) as DisplayLine[];
+}
+
+export function demoEngineAnalysis(): EngineAnalysis {
+  return {
+    beats: readDemoJson("beats.json"),
+    words: readDemoJson("words.json"),
+    hits: readDemoJson("hits.json"),
+    display: demoDisplay(),
+  } as EngineAnalysis;
+}
+
+const DEMO_SHOT_FIELDS = ["id", "t0", "t1", "section", "lines", "lead_on_screen", "framing", "camera", "type", "devices", "transition_in"] as const;
+
+const DEMO_PLATES = ["grad-a", "grad-b", "grad-c"] as const;
+
+export function demoPlateSources(): Map<string, EngineSource> {
+  return new Map(DEMO_PLATES.map((name) => [name, { kind: "image", path: join(DEMO_PROJECT_DIR, "plates", `${name}.jpg`) }]));
+}
+
+export function demoBoard(size: BoardDocument["size"] = { width: 1920, height: 1080 }, fps = 24): BoardDocument {
+  const board = JSON.parse(readFileSync(join(DEMO_PROJECT_DIR, "board", "shots.json"), "utf8")) as { shots: Array<Record<string, unknown>> };
+  const shots = board.shots.map((shot, index): BoardShot => ({
+    ...(Object.fromEntries(DEMO_SHOT_FIELDS.filter((field) => shot[field] !== null && shot[field] !== undefined).map((field) => [field, shot[field]])) as BoardShot),
+    source: { kind: "image", artifactId: DEMO_PLATES[index]! },
+  }));
+  return { version: 1, songArtifactId: "demo-song", fps, size, look: { accent: "#D97757", fonts: { lyric: "Space Grotesk" } }, shots };
 }
 
 function beatGrid(duration: number, bpm0 = 120, bpm1 = 124, offset = 0.25): number[] {
