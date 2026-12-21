@@ -18,6 +18,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `remake_video` and the nightly TikTok remake put the monitor lizards in the background. The Nano Banana 3 frame prompt now asks for "monitor lizards in the background of the scene, behind the main person", and the Omni 1.2 Flash edit (and its MiniMax H3 fallback) keeps them "from @image1 in the background". Before, the prompts said only "add monitor lizards to the scene", so they could end up beside or in front of the main person.
 - Upgraded all `@apicity/*` dependencies to `^0.33.12`. Kie's Muse Video 2.0 endpoint on the image-to-video board is not catalogued yet; Muse Video 2 image-to-video stays available through fal.
 - The web UI loads with about a quarter of the bytes. The build writes a brotli copy of each JavaScript and CSS asset, and `videobook serve` sends it to browsers that accept `br`, so opening the UI transfers about 1 MB instead of 4.2 MB. Other clients and range requests still get the original file.
 

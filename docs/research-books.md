@@ -75,8 +75,8 @@ Every clip that passes gets its own notebook row:
 
 1. The source clip, and a muted trim of its first 15 seconds (all of a shorter clip).
 2. The trim's first frame.
-3. A Nano Banana 3 cell (2K, 9:16) with the first frame as `@image1` and the character as `@image2`: "exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards to the scene, realistic, matches frame".
-4. An Omni 1.2 Flash video edit of the trim, from that frame: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1".
+3. A Nano Banana 3 cell (2K, 9:16) with the first frame as `@image1` and the character as `@image2`: "exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards in the background of the scene, behind the main person, realistic, matches frame".
+4. An Omni 1.2 Flash video edit of the trim, from that frame: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 in the background".
 
 Each finished edit gets the source clip's own sound for the seconds it covers. The first finished edit also gets burned graphics with creator credit and a TikTok draft Post with a locally written Thai caption; review it before posting. The other edits stay in the notebook, ready to finish by hand. The day book summary counts the clips, frames and edits, says how many clips used a Kie fallback, and lists the clips the checks turned down.
 

@@ -35,8 +35,8 @@ export interface FlowStub {
 
 export const NB3_PATH = "/v1beta/models/nano-banana-3:generateContent";
 export const OMNI_PATH = "/v1beta/models/omni-1.2-flash:generateContent";
-export const FRAME_TEXT = "exactly same as reference image 1 but replace the main person with the man in the green shirt reference image 2 and add monitor lizards to the scene, realistic, matches frame";
-export const EDIT_TEXT = "exactly like the source video but replace the main person with the man in the green shirt from reference image 1 and keep the monitor lizards from reference image 1";
+export const FRAME_TEXT = "exactly same as reference image 1 but replace the main person with the man in the green shirt reference image 2 and add monitor lizards in the background of the scene, behind the main person, realistic, matches frame";
+export const EDIT_TEXT = "exactly like the source video but replace the main person with the man in the green shirt from reference image 1 and keep the monitor lizards from reference image 1 in the background";
 
 export function readBody(request: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {

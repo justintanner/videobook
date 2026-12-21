@@ -336,11 +336,11 @@ describe("nightly Flow2API remake", () => {
         .map((id) => byId.get(id)?.slot)).toEqual([2, 3, 4, 5, 6].map((column) => ({ row, column })));
       expect(byId.get(clip.frame.generatorCellId)).toMatchObject({
         type: "generate_image", model: FLOW2API_DEFAULT_IMAGE_MODEL, provider: "flow2api",
-        prompt: "exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards to the scene, realistic, matches frame",
+        prompt: "exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards in the background of the scene, behind the main person, realistic, matches frame",
       });
       expect(byId.get(clip.edit.generatorCellId)).toMatchObject({
         type: "generate_video", model: FLOW2API_DEFAULT_VIDEO_MODEL, provider: "flow2api",
-        prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1",
+        prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 in the background",
         inputs: { generationMode: "v2v" },
       });
       expect(byId.get(clip.frame.cellId)?.inputs?.state).toBe("completed");
@@ -539,7 +539,7 @@ describe("nightly Flow2API remake", () => {
     const generator = cells.get(clip!.edit.generatorCellId)!;
     expect(generator).toMatchObject({
       provider: "kie", model: `kie:${MINIMAX_MODEL}`, operation: "reference_to_video", label: "MiniMax H3 · #1 first",
-      prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 as frame one",
+      prompt: "exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 in the background as frame one",
       inputs: { generationSettings: { aspect_ratio: "9:16", resolution: "2K", duration: 15 } },
     });
     expect(generator.inputs?.generationMode).toBeUndefined();

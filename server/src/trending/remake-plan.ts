@@ -64,11 +64,11 @@ export function trimWithinPlan(trimmedSeconds: number, plannedSeconds: number): 
 }
 
 export function remakeFramePrompt(character: string): string {
-  return `exactly same as @image1 but replace the main person with ${character} @image2 and add monitor lizards to the scene, realistic, matches frame`;
+  return `exactly same as @image1 but replace the main person with ${character} @image2 and add monitor lizards in the background of the scene, behind the main person, realistic, matches frame`;
 }
 
 export function remakeEditPrompt(character: string): string {
-  return `exactly like @video1 but replace the main person with ${character} from @image1 and keep the monitor lizards from @image1`;
+  return `exactly like @video1 but replace the main person with ${character} from @image1 and keep the monitor lizards from @image1 in the background`;
 }
 
 export function remakeReferencePrompt(character: string): string {

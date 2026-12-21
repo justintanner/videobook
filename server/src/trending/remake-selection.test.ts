@@ -141,12 +141,12 @@ describe("nightly remake local checks", () => {
     });
   });
 
-  it("words the frame, edit and reference prompts with the character and the monitor lizards", () => {
+  it("words the frame, edit and reference prompts with the character and the monitor lizards in the background", () => {
     expect(remakeFramePrompt("the man in the green shirt"))
-      .toBe("exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards to the scene, realistic, matches frame");
+      .toBe("exactly same as @image1 but replace the main person with the man in the green shirt @image2 and add monitor lizards in the background of the scene, behind the main person, realistic, matches frame");
     expect(remakeEditPrompt("the man in the green shirt"))
-      .toBe("exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1");
+      .toBe("exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 in the background");
     expect(remakeReferencePrompt("the man in the green shirt"))
-      .toBe("exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 as frame one");
+      .toBe("exactly like @video1 but replace the main person with the man in the green shirt from @image1 and keep the monitor lizards from @image1 in the background as frame one");
   });
 });
