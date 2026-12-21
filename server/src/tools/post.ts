@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { POST_PLATFORMS } from "../posts/post-contract.js";
 import type { PostPlatform, PostView } from "../posts/post-contract.js";
-import type { PostDownload } from "../posts/post-folder.js";
+import { isTimeZone, type PostDownload } from "../posts/post-file-names.js";
 import type { PostDeliverJob } from "../jobs/post-record.js";
 import { queue } from "../queue.js";
 import { schedulePost } from "../scheduled-posts.js";
@@ -64,7 +64,7 @@ interface PostArgs {
   notebook_id?: string;
   text?: string;
   platform?: PostPlatform;
-  folder?: string;
+  time_zone?: string;
   orientation?: "portrait" | "landscape";
   scheduled_for?: string;
   followups?: XPostFollowup[];
@@ -89,7 +89,7 @@ function errorMessage(error: unknown): string {
 
 function deliveredMessage(to: Exclude<PostDestination, "x">, result: DeliveredPost): string {
   const address = result.post.address;
-  if (to === "icloud") return `Saved ${address} to iCloud · Videobook/${result.post.runtime.icloud?.folder ?? ""}`;
+  if (to === "icloud") return `Saved ${address} to iCloud · Videobook/${result.post.runtime.icloud?.video?.path ?? ""}`;
   if (to === "download") return `${address} is ready to download as ${result.download?.filename ?? "a clip"} with its caption`;
   return `Saved ${address} as a draft`;
 }
@@ -101,7 +101,7 @@ async function deliverPost(args: PostArgs & { to: Exclude<PostDestination, "x"> 
     create: args.post_cell_id ? undefined : { assetId: args.asset_id, notebookId: args.notebook_id, sourceCellId: args.source_cell_id, platform: args.platform, caption: args.text },
     caption: args.text,
     platform: args.platform,
-    folder: args.folder,
+    timeZone: args.time_zone,
   };
   try {
     const result = await queue.enqueueAndWait<DeliveredPost>(`post-${args.to}-${args.post_cell_id ?? randomUUID()}-${randomUUID()}`, { type: "post_deliver", bookId: args.book_id, ...job });
@@ -164,7 +164,7 @@ export function postDef(): ToolDef {
   return {
     name: "post",
     description:
-      "Post a clip or image in one step. to: icloud saves the clip and caption.txt to iCloud Drive › Videobook for the phones; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.",
+      "Post a clip or image in one step. to: icloud saves the clip and its caption (.txt) straight into iCloud Drive › Videobook for the phones, named by date, time and book so the newest sorts last; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.",
     schema: {
       book_id: z.string().describe("Book id containing the asset"),
       to: z.enum(POST_DESTINATIONS).describe("Where the post goes: icloud, download, x or draft"),
@@ -181,7 +181,7 @@ export function postDef(): ToolDef {
           "Caption saved with the clip, or the X post title (X limit 280 chars, or 25000 when the connected account has X Premium; service_status with service x reports post_max_characters). Pass it only when the user supplied it; the review sheet asks for a missing X title.",
         ),
       platform: z.enum(POST_PLATFORMS).optional().describe("icloud, download and draft: where the clip will be posted by hand, for the caption and link checks; defaults to tiktok"),
-      folder: z.string().max(500).optional().describe("icloud only: folder inside iCloud Drive › Videobook"),
+      time_zone: z.string().refine(isTimeZone, "Unknown time zone").optional().describe("icloud only: IANA time zone for the date and time that start the file names, like Asia/Bangkok; defaults to the server's"),
       orientation: z
         .enum(["portrait", "landscape"])
         .optional()
@@ -202,6 +202,7 @@ export function postDef(): ToolDef {
     handler: async (args) => {
       const input = args as unknown as PostArgs;
       if (input.to === "x") return publishToX(input);
+      if (input.time_zone && !isTimeZone(input.time_zone)) return toolError(`Unknown time zone: ${input.time_zone}`);
       return deliverPost({ ...input, to: input.to });
     },
   };

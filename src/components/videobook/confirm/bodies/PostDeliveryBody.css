@@ -557,19 +557,6 @@
   color: #6f9a82;
 }
 
-.post-delivery-folder {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-}
-
-.post-delivery-folder > label {
-  color: #6f9a82;
-  font-size: var(--dock-label-font);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .post-delivery-downloads {
   display: flex;
   min-width: 0;

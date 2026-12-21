@@ -1,7 +1,7 @@
 import type { NotebookCell } from 'videobook-engine'
 import { notebookGridAddress } from 'videobook-engine/notebook-grid'
 import type { PostView } from '../../server/src/posts/post-contract'
-import { defaultPostFolderName, icloudFolderError, postDownloadLinks, type PostDownload } from '../../server/src/posts/post-folder'
+import { postDownloadLinks, type PostDownload } from '../../server/src/posts/post-file-names'
 import type { ConfirmValidation } from './confirm-validation'
 import { captionLanguage, copyCaption, copyLimitNotice, editCopyVersion, initialCopyState, type PostCopyState } from './post-copy-review'
 import { PLATFORM_NAMES } from '../../server/src/posts/post-copy-format'
@@ -31,7 +31,6 @@ export type PostDeliveryReview = {
   destination: DeliveryDestination
   pinnedDestination: boolean
   copy: PostCopyState
-  icloudFolder: string
   icloud: ICloudStatus | null
   receipt: string | null
   sync: ICloudSyncView | null
@@ -83,10 +82,6 @@ export function latestPostForSource(posts: readonly PostView[], sourceCellId: st
   return posts
     .filter(post => post.definition.source?.cellId === sourceCellId)
     .reduce<PostView | null>((latest, post) => !latest || post.definition.createdAt > latest.definition.createdAt ? post : latest, null)
-}
-
-export function defaultIcloudFolder(post: PostView, bookName: string): string {
-  return post.runtime.icloud?.folder ?? defaultPostFolderName(bookName, post.address, post.id)
 }
 
 export function postDownloadFor(post: PostView, book: { bookId: string; name: string }): PostDownload | null {
@@ -153,7 +148,7 @@ export function postDeliveryValidation(post: PostView | null, review: PostDelive
   const availability = !review.icloud
     ? 'Checking iCloud Drive…'
     : review.icloud.available ? null : (review.icloud.reason ?? ICLOUD_UNAVAILABLE)
-  const blocking = common ?? availability ?? icloudFolderError(review.icloudFolder)
+  const blocking = common ?? availability
   return { blocking, notice: blocking ? null : copyNotice(post, review) }
 }
 
@@ -172,7 +167,7 @@ export function postDeliveryArgs(post: PostView, review: PostDeliveryReview): Re
     book_id: review.bookId,
     to: review.destination,
     post_cell_id: post.id,
-    ...(review.destination === 'icloud' ? { folder: review.icloudFolder.trim().replace(/\/+$/u, '') } : {}),
+    ...(review.destination === 'icloud' ? { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
     ...draft,
     ...(caption === undefined ? {} : { text: caption }),
   }
@@ -272,15 +267,19 @@ function compactCount(value: number): string {
   return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
-export function icloudPhoneReceipt(folder: string): string {
-  return `On iPhone · iCloud Drive › Videobook › ${folder}`
+export function icloudFileName(post: PostView): string | null {
+  return post.runtime.icloud?.video?.path ?? null
+}
+
+export function icloudPhoneReceipt(fileName: string): string {
+  return `On iPhone · iCloud Drive › Videobook › ${fileName}`
 }
 
 export function postDeliveryReceipt(delivered: DeliveredPost, destination: DeliveryDestination): string {
   const { post, download } = delivered
   if (destination === 'download') return download ? `Downloaded ${post.address} as ${download.filename}` : `${post.address} is ready to download`
-  const folder = post.runtime.icloud?.folder
-  return folder ? `Saved ${post.address} to iCloud · Videobook/${folder}` : `Saved ${post.address} to iCloud`
+  const fileName = icloudFileName(post)
+  return fileName ? `Saved ${post.address} to iCloud · Videobook/${fileName}` : `Saved ${post.address} to iCloud`
 }
 
 export function icloudProgressLabel(phase: ICloudSyncPhase | null, error?: string | null): string | null {

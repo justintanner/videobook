@@ -92,7 +92,6 @@ const review: PostDeliveryReview = {
     drafting: null,
     error: null,
   },
-  icloudFolder: 'rainy-day-shorts/post-c1',
   icloud: { available: true, root: '/tmp/Videobook', shared: true, role: 'owner', reason: null },
   receipt: null,
   sync: null,
@@ -110,7 +109,6 @@ function deliveryBody(overrides: Partial<PostDeliveryReview> = {}, view: PostVie
     onCopyChange: ignore,
     onLanguage: ignore,
     onRegen: ignore,
-    onFolderChange: ignore,
     onDestination: ignore,
     onPostToX: ignore,
     onCopyCaption: async () => true,
@@ -216,7 +214,8 @@ describe('Post delivery sheet layout', () => {
       '03 · Deliver',
     ])
     expect(html).toContain('Download clip')
-    expect(html).toContain('<label for="post-delivery-folder">Folder</label>')
+    expect(html).toContain('Appears on iPhone in Files › Shared › Videobook, named by date and time so the newest sorts last.')
+    expect(html).not.toContain('post-delivery-folder')
     expect(html).toContain('04 · Posted on TikTok? Paste the link')
   })
 
@@ -227,7 +226,7 @@ describe('Post delivery sheet layout', () => {
   })
 
   it('asks for the published link once the clip has been delivered', () => {
-    const delivered = { ...post, runtime: { ...post.runtime, icloud: { folder: 'rainy-day-shorts/post-c1', completedAt: '2026-12-04T10:00:00.000Z' } } }
+    const delivered = { ...post, runtime: { ...post.runtime, icloud: { completedAt: '2026-12-04T10:00:00.000Z' } } }
     const html = deliveryBody({}, delivered)
     expect(html).toContain('aria-label="Published link"')
     expect(html).toContain('04 · Link')
@@ -273,7 +272,7 @@ describe('post sheet styles', () => {
     expect(rule(postCss, '.confirm-post-connection button')).toContain('min-height: var(--dock-control-h);')
     expect(rule(deliveryCss, '.post-delivery-versions > button')).toContain('width: var(--dock-control-compact-h);')
     expect(`${deliveryCss}${postCss}`).not.toMatch(/min-height: (40|44|48)px/u)
-    expect(deliveryCss).not.toContain('.post-delivery-folder > input')
+    expect(deliveryCss).not.toContain('.post-delivery-folder')
     expect(postCss).not.toContain(".confirm-post-thread-toggle input[type='checkbox']")
   })
 

@@ -6,7 +6,7 @@ import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
 import { closeEngineForTest, createEngineForTest } from "../engine.js";
 import { registerPostRecordJobs } from "../jobs/post-record.js";
 import type { PostView } from "../posts/post-contract.js";
-import type { PostDownload } from "../posts/post-folder.js";
+import type { PostDownload } from "../posts/post-file-names.js";
 import { queue, setEngineRoot } from "../queue.js";
 import { SCHEDULED_POST_SETTINGS_KEY, schedulePost, stopScheduler } from "../scheduled-posts.js";
 import { serviceStatusDef } from "./connect-service.js";
@@ -96,11 +96,14 @@ describe("one-step posting tools", () => {
   });
 
   it("saves a clip to iCloud in one step and reports that Post's upload through service_status", async () => {
-    const saved = await invoke<DeliveredPost>(post, { book_id: bookId, to: "icloud", asset_id: source.outputArtifactId, text: "Caption", folder: "skate" });
-    expect(saved.message).toBe(`Saved ${saved.post.address} to iCloud · Videobook/skate`);
+    const saved = await invoke<DeliveredPost>(post, { book_id: bookId, to: "icloud", asset_id: source.outputArtifactId, text: "Caption", time_zone: "Asia/Bangkok" });
+    const clip = saved.post.runtime.icloud?.video?.path ?? "";
+    expect(clip).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2} ${engine.book.get().name}\\.mp4$`, "u"));
+    expect(saved.message).toBe(`Saved ${saved.post.address} to iCloud · Videobook/${clip}`);
     expect(saved.post.runtime.icloud?.completedAt).toEqual(expect.any(String));
-    expect(await readFile(join(icloud, "Videobook", "skate", "clip.mp4"), "utf8")).toBe("original clip");
-    expect(await readFile(join(icloud, "Videobook", "skate", "caption.txt"), "utf8")).toBe("Caption");
+    expect(await readFile(join(icloud, "Videobook", clip), "utf8")).toBe("original clip");
+    expect(await readFile(join(icloud, "Videobook", clip.replace(/\.mp4$/u, ".txt")), "utf8")).toBe("Caption");
+    await expect(invoke(post, { book_id: bookId, to: "icloud", asset_id: source.outputArtifactId, time_zone: "Mars/Base" })).rejects.toThrow("Unknown time zone: Mars/Base");
     expect(await invoke(serviceStatusDef(), { service: "icloud", book_id: bookId, post_cell_id: saved.post.id })).toEqual({ phase: "not-icloud", error: null });
     await expect(invoke(serviceStatusDef(), { service: "icloud", post_cell_id: saved.post.id })).rejects.toThrow("book_id is required with post_cell_id");
   });

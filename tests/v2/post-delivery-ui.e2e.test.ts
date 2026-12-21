@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -16,7 +16,7 @@ import type { StartedProcess } from './e2e-harness.js'
 import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
-type PostWire = { id: string; address: string; definition: { caption: string } }
+type PostWire = { id: string; address: string; definition: { caption: string }; runtime: { icloud?: { video?: { path: string }; caption?: { path: string } } } }
 type ObservedCall = { name: string; to?: string; postCellId?: string }
 const CAPTION = 'It only rains when you forget the umbrella.'
 
@@ -136,8 +136,8 @@ describe('Post delivery review in the chat composer', () => {
     const caption = review().getByLabel('Caption', { exact: true })
     expect(await caption.inputValue()).toBe('Draft caption')
     await caption.fill(CAPTION)
-    const folder = await review().getByLabel('Folder', { exact: true }).inputValue()
-    expect(folder).toMatch(/^delivery-ui\/post-/u)
+    expect(await review().getByLabel('Folder', { exact: true }).count()).toBe(0)
+    expect(await review().textContent()).toContain('named by date and time so the newest sorts last')
     const apply = () => review().locator('.dock-primary')
     await expect.poll(() => apply().isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
     expect(await apply().textContent()).toContain('Save to iPhone')
@@ -151,8 +151,11 @@ describe('Post delivery review in the chat composer', () => {
     expect(count('post', 'icloud')).toBe(1)
     expect(count('update_post')).toBe(0)
     await expect.poll(syncChecks, { timeout: testBudget(15_000) }).toBeGreaterThan(0)
-    const clipPath = join(icloudRoot, folder, 'clip.mp4')
-    const captionPath = join(icloudRoot, folder, 'caption.txt')
+    const saved = (await call<{ posts: PostWire[] }>('list_posts', { post_cell_id: post.id })).posts[0]?.runtime.icloud
+    expect(saved?.video?.path).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}\.\d{2} delivery-ui\.mp4$/u)
+    expect((await readdir(icloudRoot)).sort()).toEqual([saved?.video?.path, saved?.caption?.path].sort())
+    const clipPath = join(icloudRoot, saved?.video?.path ?? '')
+    const captionPath = join(icloudRoot, saved?.caption?.path ?? '')
     expect(await readFile(clipPath)).toEqual(await readFile(fixture))
     expect(await readFile(captionPath, 'utf8')).toBe(CAPTION)
     expect((await call<{ posts: PostWire[] }>('list_posts', { post_cell_id: post.id })).posts[0]?.definition.caption).toBe(CAPTION)

@@ -3,7 +3,6 @@ import type { NotebookCell } from 'videobook-engine'
 import type { PostView } from '../../server/src/posts/post-contract'
 import {
   copyWithCaption,
-  defaultIcloudFolder,
   deliveredPostFromTool,
   deliveryDestinationForEntry,
   deliveryStatusView,
@@ -74,7 +73,6 @@ function review(overrides: Partial<PostDeliveryReview> = {}): PostDeliveryReview
     destination: 'icloud',
     pinnedDestination: false,
     copy: initialCopyState(postView()),
-    icloudFolder: 'my-book/post-b1-479eab',
     icloud: status(),
     receipt: null,
     sync: null,
@@ -123,22 +121,13 @@ describe('post delivery review', () => {
     expect(reviewWithIcloudStatus({ ...opened, pinnedDestination: true }, status({ available: false })).destination).toBe('icloud')
   })
 
-  it('suggests the shared folder shape and keeps a folder already used', () => {
-    expect(defaultIcloudFolder(postView(), 'My Book!')).toBe('my-book/post-b1-479eab')
-    const used = postView({ icloud: { folder: 'phones/skate', completedAt: '2026-10-14T10:00:00.000Z' } })
-    expect(defaultIcloudFolder(used, 'My Book')).toBe('phones/skate')
-  })
-
   it('explains each reason a delivery is unavailable and keeps the phone hint non-blocking', () => {
     expect(postDeliveryValidation(null, review()).blocking).toBe('This Post is no longer on the canvas.')
     expect(postDeliveryValidation(postView({}, false), review()).blocking).toContain('has no saved source clip')
     expect(postDeliveryValidation(postView({ status: 'scheduled' }), review()).blocking).toContain('current publication')
     expect(postDeliveryValidation(postView(), review({ icloud: null })).blocking).toBe('Checking iCloud Drive…')
     expect(postDeliveryValidation(postView(), review({ icloud: status({ available: false, reason: null }) })).blocking).toBe("iCloud Drive isn't available on this Mac.")
-    expect(postDeliveryValidation(postView(), review({ icloudFolder: '' })).blocking).toBe('Choose an iCloud folder.')
-    expect(postDeliveryValidation(postView(), review({ icloudFolder: '/Users/me' })).blocking).toContain('inside iCloud Drive')
-    expect(postDeliveryValidation(postView(), review({ icloudFolder: 'a/../b' })).blocking).toContain('..')
-    expect(postDeliveryValidation(postView(), review({ destination: 'download', icloud: status({ available: false }), icloudFolder: '' }))).toEqual({ blocking: null, notice: null })
+    expect(postDeliveryValidation(postView(), review({ destination: 'download', icloud: status({ available: false }) }))).toEqual({ blocking: null, notice: null })
     expect(postDeliveryValidation(postView({}, false), review({ destination: 'download' })).blocking).toContain('has no saved source clip')
     expect(postDeliveryValidation(postView(), review())).toEqual({ blocking: null, notice: null })
     expect(icloudShareHint(status({ shared: false }))).toBe('Share iCloud Drive › Videobook with your phones first')
@@ -148,11 +137,12 @@ describe('post delivery review', () => {
   })
 
   it('posts in one call with the caption and platform only when they changed and are still editable', () => {
-    expect(postDeliveryArgs(postView(), review({ icloudFolder: 'skate/' }))).toEqual({ book_id: 'book-1', to: 'icloud', post_cell_id: postView().id, folder: 'skate' })
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    expect(postDeliveryArgs(postView(), review())).toEqual({ book_id: 'book-1', to: 'icloud', post_cell_id: postView().id, time_zone: timeZone })
     const edited = { ...editCopyVersion(initialCopyState(postView()), { body: 'New', tags: ['rain'] }), platform: 'instagram' as const }
     expect(postDeliveryArgs(postView(), review({ copy: edited, destination: 'download' }))).toEqual({ book_id: 'book-1', to: 'download', post_cell_id: postView().id, platform: 'instagram', text: 'New\n\n#rain' })
     const frozen = postView({ outbound: OUTBOUND })
-    expect(postDeliveryArgs(frozen, review({ copy: edited }))).toEqual({ book_id: 'book-1', to: 'icloud', post_cell_id: postView().id, folder: 'my-book/post-b1-479eab' })
+    expect(postDeliveryArgs(frozen, review({ copy: edited }))).toEqual({ book_id: 'book-1', to: 'icloud', post_cell_id: postView().id, time_zone: timeZone })
   })
 
   it('saves the reviewed caption and platform with the published link of a Post that skipped delivery', () => {
@@ -190,10 +180,10 @@ describe('post delivery review', () => {
     expect(postDeliveryValidation(postView(), review({ copy: drafting })).blocking).toBe('Astra is writing the caption…')
     const long = editCopyVersion({ ...initialCopyState(postView()), platform: 'x' }, { body: 'a'.repeat(281) })
     expect(postDeliveryValidation(postView(), review({ copy: long }))).toEqual({ blocking: null, notice: "Over X's 280-character limit. Shorten it or regen with Astra." })
-    expect(postDeliveryArgs(postView(), review({ destination: 'download' }))).not.toHaveProperty('folder')
+    expect(postDeliveryArgs(postView(), review({ destination: 'download' }))).not.toHaveProperty('time_zone')
   })
 
-  it('shows upload progress only for a real iCloud folder and stops polling once it settles', () => {
+  it('shows upload progress only for a real iCloud Drive and stops polling once it settles', () => {
     expect(icloudProgressLabel('uploading')).toBe('Uploading to iCloud…')
     expect(icloudProgressLabel('uploaded')).toBe('On iCloud')
     expect(icloudProgressLabel('error', 'Quota exceeded')).toBe('Quota exceeded')
@@ -205,18 +195,20 @@ describe('post delivery review', () => {
     expect(icloudSyncShouldPoll('error')).toBe(false)
     expect(icloudSyncShouldPoll('not-icloud')).toBe(false)
     expect(icloudSyncFromTool({ phase: 'not-icloud', error: null })).toEqual({ phase: 'not-icloud', error: null })
-    expect(postDeliveryReceipt({ post: postView({ icloud: { folder: 'my-book/post-b1-479eab', completedAt: '2026-10-15T00:00:00.000Z' } }), download: null }, 'icloud')).toBe('Saved @b1 to iCloud · Videobook/my-book/post-b1-479eab')
+    const saved = { path: '2026-10-15 07.00 my-book.mp4', sha256: 'a', size: 1 }
+    expect(postDeliveryReceipt({ post: postView({ icloud: { video: saved, completedAt: '2026-10-15T00:00:00.000Z' } }), download: null }, 'icloud')).toBe('Saved @b1 to iCloud · Videobook/2026-10-15 07.00 my-book.mp4')
+    expect(postDeliveryReceipt({ post: postView({ icloud: { completedAt: '2026-10-15T00:00:00.000Z' } }), download: null }, 'icloud')).toBe('Saved @b1 to iCloud')
     expect(postDeliveryReceipt({ post: postView(), download: postDownloadFor(postView({ outbound: OUTBOUND }), { bookId: 'book-1', name: 'My Book' }) }, 'download')).toBe('Downloaded @b1 as my-book-post-b1-479eab.mp4')
-    expect(icloudPhoneReceipt('my-book/post-b1-479eab')).toBe('On iPhone · iCloud Drive › Videobook › my-book/post-b1-479eab')
+    expect(icloudPhoneReceipt('2026-10-15 07.00 my-book.mp4')).toBe('On iPhone · iCloud Drive › Videobook › 2026-10-15 07.00 my-book.mp4')
     expect(postDeliveryBadges(postView())).toEqual([])
-    expect(postDeliveryBadges(postView({ icloud: { folder: 'phones/skate', completedAt: '2026-10-15T00:00:00.000Z' }, download: { completedAt: '2026-10-15T00:00:00.000Z' } }))).toEqual(['iPhone', 'Downloaded'])
-    expect(postDeliveryBadges(postView({ icloud: { folder: 'phones/skate' } }))).toEqual([])
+    expect(postDeliveryBadges(postView({ icloud: { completedAt: '2026-10-15T00:00:00.000Z' }, download: { completedAt: '2026-10-15T00:00:00.000Z' } }))).toEqual(['iPhone', 'Downloaded'])
+    expect(postDeliveryBadges(postView({ icloud: {} }))).toEqual([])
   })
 
   it('asks for the published link once a Post is delivered and until it is linked', () => {
-    const delivered = postView({ status: 'ready', icloud: { folder: 'phones/skate', completedAt: '2026-10-15T00:00:00.000Z' } })
+    const delivered = postView({ status: 'ready', icloud: { completedAt: '2026-10-15T00:00:00.000Z' } })
     expect(postAwaitingLink(postView())).toBe(false)
-    expect(postAwaitingLink(postView({ icloud: { folder: 'phones/skate' } }))).toBe(false)
+    expect(postAwaitingLink(postView({ icloud: {} }))).toBe(false)
     expect(postAwaitingLink(delivered)).toBe(true)
     expect(postAwaitingLink(postView({ ...delivered.runtime, url: 'https://www.tiktok.com/@jtbkk/video/1', postedAt: '2026-10-15T01:00:00.000Z' }))).toBe(false)
     expect(postLinkPrompt(delivered)).toBe('Posted on TikTok? Paste the link')
@@ -237,7 +229,7 @@ describe('post delivery review', () => {
     const states = (post: PostView) => postDeliveryStages(post).map(stage => `${stage.label}:${stage.state}`)
     const delivered = { status: 'ready' as const, download: { completedAt: '2026-10-15T00:00:00.000Z' } }
     expect(states(postView())).toEqual(['Platform:done', 'Caption:current', 'Deliver:todo', 'Link:todo'])
-    expect(states(postView({ icloud: { folder: 'phones/skate' } }))).toEqual(['Platform:done', 'Caption:current', 'Deliver:todo', 'Link:todo'])
+    expect(states(postView({ icloud: {} }))).toEqual(['Platform:done', 'Caption:current', 'Deliver:todo', 'Link:todo'])
     expect(states(postView(delivered))).toEqual(['Platform:done', 'Caption:done', 'Deliver:done', 'Link:current'])
     expect(states(postView({ ...delivered, url: 'https://www.tiktok.com/@jtbkk/video/1' }))).toEqual(['Platform:done', 'Caption:done', 'Deliver:done', 'Link:done'])
     expect(states(postView({ url: 'https://www.tiktok.com/@jtbkk/video/1' }))).toEqual(['Platform:done', 'Caption:done', 'Deliver:todo', 'Link:done'])

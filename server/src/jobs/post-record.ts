@@ -17,14 +17,14 @@ export interface PostDeliverJob {
   create?: NewPostArgs;
   caption?: string;
   platform?: PostPlatform;
-  folder?: string;
+  timeZone?: string;
 }
 
 async function deliverPost(engine: Engine, job: PostDeliverJob): Promise<unknown> {
   const post = job.postCellId ? getPost(engine, job.postCellId) : await createPostFor(engine, job.create ?? {});
   const draft = { caption: job.caption, platform: job.platform };
   return withNotebookMutation(`post:${post.id}`, async () => {
-    if (job.to === "icloud") return { post: await savePostToICloud(engine, post.id, { ...draft, folder: job.folder }) };
+    if (job.to === "icloud") return { post: await savePostToICloud(engine, post.id, { ...draft, timeZone: job.timeZone }) };
     if (job.to === "download") return preparePostDownload(engine, post.id, draft);
     return { post: await savePostDraft(engine, post.id, draft) };
   });

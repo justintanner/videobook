@@ -1,8 +1,8 @@
 import { useId, useState, type FormEvent } from 'react'
 import { POST_METRIC_NAMES } from '../../../server/src/posts/post-contract'
 import type { PostMetricSnapshot, PostMetrics, PostView } from '../../../server/src/posts/post-contract'
-import type { PostDownload } from '../../../server/src/posts/post-folder'
-import { icloudPhoneReceipt } from '@/videobook/post-delivery-review'
+import type { PostDownload } from '../../../server/src/posts/post-file-names'
+import { icloudFileName, icloudPhoneReceipt } from '@/videobook/post-delivery-review'
 import type { DeliveryDestination } from '@/videobook/post-delivery-review'
 import { BusyIndicator } from './BusyIndicator'
 import { DeliveryIcon } from './PostInspectorParts'
@@ -49,11 +49,11 @@ function PostDelivery({ post, busy, canCall, dirty, onDeliver, onReviewX, onRun 
 }
 
 function PostReceipts({ post, download, icloudProgress }: { post: PostView; download: PostDownload | null; icloudProgress: string | null }) {
-  const folder = post.runtime.icloud?.completedAt ? post.runtime.icloud.folder : null
-  if (!folder && !download) return null
+  const fileName = post.runtime.icloud?.completedAt ? icloudFileName(post) : null
+  if (!fileName && !download) return null
   return <div className="post-receipts">
-    {folder && <p className="post-receipt post-receipt-icloud">
-      <strong title={icloudPhoneReceipt(folder)}>{icloudPhoneReceipt(folder)}</strong>
+    {fileName && <p className="post-receipt post-receipt-icloud">
+      <strong title={icloudPhoneReceipt(fileName)}>{icloudPhoneReceipt(fileName)}</strong>
       {icloudProgress && <small>{icloudProgress}</small>}
     </p>}
     {download && <p className="post-receipt">

@@ -13,8 +13,7 @@ import {
   type DeliveryDestination,
   type PostDeliveryReview,
 } from '@/videobook/post-delivery-review'
-import type { PostDownload } from '../../../../../server/src/posts/post-folder'
-import { icloudFolderError } from '../../../../../server/src/posts/post-folder'
+import type { PostDownload } from '../../../../../server/src/posts/post-file-names'
 import {
   PLATFORM_NAMES,
   PLATFORM_TAG_LIMITS,
@@ -52,7 +51,6 @@ type PostDeliveryBodyProps = {
   onCopyChange: (copy: PostCopyState) => void
   onLanguage: (language: PostCopyLanguage) => void
   onRegen: () => void
-  onFolderChange: (folder: string) => void
   onDestination: (destination: DeliveryDestination) => void
   onPostToX: () => void
   onCopyCaption: (caption: string) => Promise<boolean>
@@ -369,32 +367,13 @@ function DownloadLinks({ download }: { download: PostDownload }) {
   )
 }
 
-function icloudFolderLabel(folder: string): string {
-  const trimmed = folder.trim().replace(/\/+$/u, '')
-  return trimmed || '…'
-}
-
-function IcloudDestination({ review, busy, onFolderChange }: Pick<PostDeliveryBodyProps, 'review' | 'busy' | 'onFolderChange'>) {
-  const folder = review.icloudFolder
-  const folderError = icloudFolderError(folder)
+function IcloudDestination({ review }: Pick<PostDeliveryBodyProps, 'review'>) {
   const share = icloudShareHint(review.icloud)
   const unshared = review.icloud?.shared === false
   return (
     <>
       {share && <p className={unshared ? 'post-delivery-warning' : 'post-delivery-done'}>{unshared ? <TriangleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}{share}</p>}
-      <div className="post-delivery-folder">
-        <label htmlFor="post-delivery-folder">Folder</label>
-        <input
-          id="post-delivery-folder"
-          type="text"
-          value={folder}
-          disabled={busy}
-          spellCheck={false}
-          aria-invalid={folderError ? true : undefined}
-          onChange={event => onFolderChange(event.target.value)}
-        />
-        <small className="post-delivery-note">Appears on iPhone in Files › Shared › Videobook › {icloudFolderLabel(folder)}</small>
-      </div>
+      <p className="post-delivery-note">Appears on iPhone in Files › Shared › Videobook, named by date and time so the newest sorts last.</p>
     </>
   )
 }
@@ -439,7 +418,7 @@ function DeliverSection(props: PostDeliveryBodyProps) {
       <DestinationSwitch icloud={icloud} busy={props.busy} onDestination={props.onDestination} onPostToX={props.onPostToX} />
       {unavailable && <p className="post-delivery-warning"><TriangleAlert size={14} aria-hidden="true" />{unavailable}</p>}
       {icloud
-        ? <IcloudDestination review={props.review} busy={props.busy} onFolderChange={props.onFolderChange} />
+        ? <IcloudDestination review={props.review} />
         : <p className="post-delivery-note">Downloads the clip and caption.txt to this computer for a manual upload.</p>}
       {status && <DeliveryStatus view={status} />}
       {!icloud && props.review.receipt && <p className="post-delivery-done">{props.review.receipt}</p>}

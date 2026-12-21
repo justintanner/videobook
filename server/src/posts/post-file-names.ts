@@ -1,18 +1,20 @@
-function folderSegment(value: string): string {
+function nameSegment(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "") || "book";
 }
 
-export function defaultPostFolderName(bookName: string, address: string, postId: string): string {
-  return `${folderSegment(bookName)}/post-${address.replace(/^@/u, "")}-${postId.slice(-6)}`;
+export function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export function icloudFolderError(folder: string): string | null {
-  const trimmed = folder.trim().replace(/\/+$/u, "");
-  if (!trimmed) return "Choose an iCloud folder.";
-  if (trimmed.startsWith("/") || trimmed.startsWith("~")) return "Use a folder inside iCloud Drive › Videobook, like my-book/post-a1.";
-  if ([...trimmed].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return "Use an iCloud folder without control characters.";
-  if (trimmed.split("/").some(segment => segment === ".." || segment === "." || segment === "")) return "Use an iCloud folder without empty, . or .. segments.";
-  return null;
+export function icloudFileStem(bookName: string, savedAt: Date, timeZone?: string): string {
+  const format = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const part = Object.fromEntries(format.formatToParts(savedAt).map(({ type, value }) => [type, value]));
+  return `${part.year}-${part.month}-${part.day} ${part.hour}.${part.minute} ${nameSegment(bookName)}`;
 }
 
 export interface PostDownload {
@@ -35,7 +37,7 @@ export function postDownloadLinks(
   post: { id: string; address: string },
   outbound: { artifactId: string; filename: string; caption: string },
 ): PostDownload {
-  const name = defaultPostFolderName(book.name, post.address, post.id).replaceAll("/", "-");
+  const name = `${nameSegment(book.name)}-post-${post.address.replace(/^@/u, "")}-${post.id.slice(-6)}`;
   const filename = `${name}${fileExtension(outbound.filename)}`;
   return {
     clip_url: downloadUrl(book.bookId, outbound.artifactId, outbound.filename, filename),

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,8 @@ import { createX } from "@apicity/x";
 import { createPost, freezePostOutbound, getPost, linkPost, listPosts, migrateLegacyPosts, patchPostRuntime, readPostRuntime, updatePost } from "../posts/post-store.js";
 import { icloudStatus, postIcloudSyncStatus, savePostToICloud } from "../posts/icloud-drive.js";
 import { parseUbiquitousStates, summarizeUbiquitousSync } from "../posts/icloud-status.js";
-import { parseRelayUploaded, RELAY_ERROR_FILE, RELAY_UPLOADED_FILE } from "../posts/icloud-relay.js";
+import { RELAY_ERROR_FILE, RELAY_UPLOADED_FILE } from "../posts/icloud-relay.js";
+import { icloudFileStem, isTimeZone } from "../posts/post-file-names.js";
 import { nextPostMetricAt, recordPostMetrics, refreshPostMetrics } from "../posts/post-metrics.js";
 import { postRecordDefs } from "./post-record.js";
 import { z } from "zod";
@@ -162,17 +163,19 @@ describe("Post publication records", () => {
       await rm(icloud, { recursive: true, force: true, maxRetries: 3 });
     });
 
-    it("saves the clip and caption once, records them and never rewrites", async () => {
+    it("saves the clip and caption side by side in Videobook, named by date, time and book, and never rewrites them", async () => {
       const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Caption", credits: "Credit" });
-      const saved = await savePostToICloud(engine, post.id);
-      const folder = `post-tests/post-${post.address.slice(1)}-${post.id.slice(-6)}`;
-      expect(saved.runtime.icloud?.folder).toBe(folder);
+      const saved = await savePostToICloud(engine, post.id, { timeZone: "Asia/Bangkok" });
+      const video = saved.runtime.icloud?.video?.path ?? "";
+      expect(video).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}\.\d{2} post-tests\.mp4$/u);
+      const stem = video.replace(/\.mp4$/u, "");
       expect(saved.runtime.status).toBe("ready");
-      const clip = join(icloud, "Videobook", folder, "clip.mp4");
-      const caption = join(icloud, "Videobook", folder, "caption.txt");
+      expect((await readdir(join(icloud, "Videobook"))).sort()).toEqual([`${stem}.mp4`, `${stem}.txt`]);
+      const clip = join(icloud, "Videobook", `${stem}.mp4`);
+      const caption = join(icloud, "Videobook", `${stem}.txt`);
       expect((await readFile(clip)).toString()).toBe("original clip");
       expect((await readFile(caption)).toString()).toBe("Caption\n\nCredit");
-      expect(saved.runtime.icloud).toMatchObject({ video: { path: `${folder}/clip.mp4`, size: 13, sha256: createHash("sha256").update("original clip").digest("hex") }, caption: { path: `${folder}/caption.txt`, size: 15 } });
+      expect(saved.runtime.icloud).toMatchObject({ video: { path: `${stem}.mp4`, size: 13, sha256: createHash("sha256").update("original clip").digest("hex") }, caption: { path: `${stem}.txt`, size: 15 } });
       expect(saved.runtime.icloud?.completedAt).toBeTruthy();
       const before = [(await stat(clip)).mtimeMs, (await stat(caption)).mtimeMs];
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -181,29 +184,53 @@ describe("Post publication records", () => {
       expect(repeated.runtime.icloud?.video).toEqual(saved.runtime.icloud?.video);
     });
 
-    it("refuses to replace a different file already in the folder", async () => {
-      const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id });
-      await mkdir(join(icloud, "Videobook", "taken"), { recursive: true });
-      await writeFile(join(icloud, "Videobook", "taken", "clip.mp4"), "someone else's clip");
-      await expect(savePostToICloud(engine, post.id, { folder: "taken" })).rejects.toThrow("iCloud folder already has a different clip.mp4. Choose another folder.");
-      expect((await readFile(join(icloud, "Videobook", "taken", "clip.mp4"))).toString()).toBe("someone else's clip");
-      expect(getPost(engine, post.id).runtime.status).toBe("failed");
-      expect((await savePostToICloud(engine, post.id, { folder: "fresh/" })).runtime.icloud?.folder).toBe("fresh");
+    it("starts each name with the date and time in the given time zone", () => {
+      expect(icloudFileStem("My Book!", new Date("2026-12-20T23:05:00Z"), "Asia/Bangkok")).toBe("2026-12-21 06.05 my-book");
+      expect(icloudFileStem("komodo-dance", new Date("2026-12-21T17:00:00Z"), "Asia/Bangkok")).toBe("2026-12-22 00.00 komodo-dance");
+      expect(icloudFileStem("komodo-dance", new Date("2026-12-20T23:05:00Z"), "UTC")).toBe("2026-12-20 23.05 komodo-dance");
+      expect(isTimeZone("Asia/Bangkok")).toBe(true);
+      expect(isTimeZone("Mars/Base")).toBe(false);
+    });
+
+    it("numbers a name that is already taken instead of replacing that file", async () => {
+      const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Caption" });
+      const now = Date.now();
+      const taken = [icloudFileStem("post-tests", new Date(now)), icloudFileStem("post-tests", new Date(now + 60_000))];
+      await mkdir(join(icloud, "Videobook"), { recursive: true });
+      for (const stem of taken) await writeFile(join(icloud, "Videobook", `${stem}.txt`), "someone else's caption");
+      const saved = await savePostToICloud(engine, post.id);
+      expect(taken.map(stem => `${stem} 2.mp4`)).toContain(saved.runtime.icloud?.video?.path);
+      for (const stem of taken) expect((await readFile(join(icloud, "Videobook", `${stem}.txt`))).toString()).toBe("someone else's caption");
+    });
+
+    it("saves the files again when they are gone from the folder, and moves a Post saved into a folder to the flat layout", async () => {
+      const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Caption" });
+      const saved = await savePostToICloud(engine, post.id);
+      const paths = [saved.runtime.icloud!.video!.path, saved.runtime.icloud!.caption!.path];
+      for (const path of paths) await rm(join(icloud, "Videobook", path));
+      const again = await savePostToICloud(engine, post.id);
+      expect((await readFile(join(icloud, "Videobook", again.runtime.icloud!.video!.path))).toString()).toBe("original clip");
+      expect((await readFile(join(icloud, "Videobook", again.runtime.icloud!.caption!.path))).toString()).toBe("Caption");
+
+      const legacy = { folder: "post-tests/post-b1-abc123", video: { path: "post-tests/post-b1-abc123/clip.mp4", sha256: "0", size: 13 }, completedAt: "2026-12-19T05:23:56.000Z" };
+      patchPostRuntime(engine, post.id, { icloud: legacy });
+      const moved = await savePostToICloud(engine, post.id);
+      expect(moved.runtime.icloud).not.toHaveProperty("folder");
+      expect(moved.runtime.icloud?.video?.path).not.toContain("/");
+      expect(await readdir(join(icloud, "Videobook"))).not.toContain("post-tests");
     });
 
     it("saves an edited caption before the first delivery and refuses to change it afterwards", async () => {
       const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Draft caption" });
-      await savePostToICloud(engine, post.id, { folder: "skate", caption: "Edited in review" });
+      const saved = await savePostToICloud(engine, post.id, { caption: "Edited in review" });
       expect(getPost(engine, post.id).definition.caption).toBe("Edited in review");
-      expect((await readFile(join(icloud, "Videobook", "skate", "caption.txt"))).toString()).toBe("Edited in review");
-      await expect(savePostToICloud(engine, post.id, { folder: "skate", caption: "Another caption" })).rejects.toThrow("frozen at its first delivery");
+      expect((await readFile(join(icloud, "Videobook", saved.runtime.icloud!.caption!.path))).toString()).toBe("Edited in review");
+      await expect(savePostToICloud(engine, post.id, { caption: "Another caption" })).rejects.toThrow("frozen at its first delivery");
     });
 
-    it("rejects folders outside the Videobook root", async () => {
+    it("rejects an unknown time zone before saving anything", async () => {
       const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Draft" });
-      for (const folder of ["", "  ", "/Users/me", "../escape", "a/../b", "a//b", "bad\u0007name"]) {
-        await expect(savePostToICloud(engine, post.id, { folder, caption: "Changed" })).rejects.toThrow(/iCloud folder|inside iCloud Drive/u);
-      }
+      await expect(savePostToICloud(engine, post.id, { timeZone: "Mars/Base", caption: "Changed" })).rejects.toThrow("Unknown time zone: Mars/Base");
       expect(getPost(engine, post.id).runtime.outbound).toBeUndefined();
       expect(getPost(engine, post.id).definition.caption).toBe("Draft");
     });
@@ -237,33 +264,30 @@ describe("Post publication records", () => {
 
     it("reports a non-iCloud folder instead of upload progress", async () => {
       const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Caption" });
-      const saved = await savePostToICloud(engine, post.id, { folder: "local-only" });
+      const saved = await savePostToICloud(engine, post.id);
       expect(saved.runtime.icloud?.completedAt).toBeTruthy();
       expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "not-icloud", error: null });
       expect(await postIcloudSyncStatus(engine, (await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id })).id)).toEqual({ phase: "not-icloud", error: null });
     });
 
-    it("reports upload progress from the iCloud sync relay's receipts", async () => {
+    it("reports a relayed upload as done once the relay has moved the files out of the outbox", async () => {
       const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, caption: "Caption" });
-      const saved = await savePostToICloud(engine, post.id, { folder: "relayed" });
+      const saved = await savePostToICloud(engine, post.id);
       const { video, caption } = saved.runtime.icloud!;
       const uploaded = join(icloud, RELAY_UPLOADED_FILE);
       const failure = join(icloud, RELAY_ERROR_FILE);
-      await writeFile(uploaded, `${caption!.size};${caption!.path}\n`);
+      await writeFile(uploaded, "");
       expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "uploading", error: null });
       await writeFile(failure, "iCloud login expired\n");
       expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "error", error: "iCloud login expired" });
-      await writeFile(uploaded, `${video!.size + 1};${video!.path}\n${caption!.size};${caption!.path}\n`);
+      await rm(join(icloud, "Videobook", video!.path));
       expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "error", error: "iCloud login expired" });
-      await writeFile(uploaded, `${video!.size};${video!.path}\n${caption!.size};${caption!.path}\n`);
+      await rm(join(icloud, "Videobook", caption!.path));
+      expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "uploaded", error: null });
+      await rm(failure);
       expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "uploaded", error: null });
       await rm(uploaded);
-      await rm(failure);
       expect(await postIcloudSyncStatus(engine, post.id)).toEqual({ phase: "not-icloud", error: null });
-    });
-
-    it("parses relay receipts in rclone lsf size;path form", () => {
-      expect([...parseRelayUploaded("13;a/clip.mp4\n7;b/odd;name.txt\n\nbad\nx;c.txt\n")]).toEqual([["a/clip.mp4", 13], ["b/odd;name.txt", 7]]);
     });
   });
 

@@ -504,7 +504,7 @@ describe('the post tile', () => {
   })
 
   it('turns the next step amber once the clip is on the phone, with no delivery chips', () => {
-    const html = renderTile(post(postView({ icloud: { folder: 'pool', completedAt: '2026-11-21T08:00:00.000Z' } })))
+    const html = renderTile(post(postView({ icloud: { completedAt: '2026-11-21T08:00:00.000Z' } })))
 
     expect(html).toContain('post-tile-hint post-tile-next post-tile-hint-attention')
     expect(html).not.toContain('cell-node-attention')

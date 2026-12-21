@@ -1,7 +1,7 @@
 import type { Engine } from "videobook-engine";
 import { freezePostOutbound, getPost, patchPostRuntime, savePostDraft } from "./post-store.js";
-import { postDownloadLinks } from "./post-folder.js";
-import type { PostDownload } from "./post-folder.js";
+import { postDownloadLinks } from "./post-file-names.js";
+import type { PostDownload } from "./post-file-names.js";
 import type { PostPlatform, PostStatus, PostView } from "./post-contract.js";
 
 const BLOCKING_STATUSES: ReadonlySet<PostStatus> = new Set(["posting", "needs_reconciliation", "scheduled"]);

@@ -12,7 +12,6 @@ import { useIcloudSyncPoll } from '@/videobook/use-icloud-sync-poll'
 import { notebookFlowPointerProps, useCoarsePointer } from '@/videobook/use-coarse-pointer'
 import {
   copyWithCaption,
-  defaultIcloudFolder,
   deliveredPostFromTool,
   deliveryCaptionLocked,
   fetchIcloudStatus,
@@ -7070,7 +7069,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
   const openDeliveryReviewForPost = (post: PostView, entry: DeliveryDestination, chat?: ChatExecution, caption?: string): ComposerOutcome => {
     if (!bookId || !notebook) return { ok: false, message: 'Open a connected notebook before posting.' }
-    const bookName = activeBook?.name ?? 'book'
     const copy = copyWithCaption(post, caption)
     reviewChat(chat, true, () => setPendingChatAction({
       kind: 'post-delivery',
@@ -7082,7 +7080,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         destination: entry,
         pinnedDestination: false,
         copy,
-        icloudFolder: defaultIcloudFolder(post, bookName),
         icloud: null,
         receipt: null,
         sync: null,
@@ -7758,7 +7755,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               kind: 'post-delivery',
               review: {
                 ...latest.review,
-                icloudFolder: delivered.post.runtime.icloud?.folder ?? latest.review.icloudFolder,
                 receipt: message,
                 sync: null,
                 download: delivered.download,
@@ -9855,7 +9851,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               onCopyChange={copy => updatePendingDelivery({ copy })}
               onLanguage={language => choosePostCopyLanguage(post, review, language)}
               onRegen={() => regenPostCopy(post, review)}
-              onFolderChange={folder => updatePendingDelivery({ icloudFolder: folder })}
               onDestination={chooseDeliveryDestination}
               onPostToX={() => postDeliveryToX(post, review)}
               onCopyCaption={copyPostCaption}
