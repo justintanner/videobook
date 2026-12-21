@@ -63,6 +63,7 @@ import { smoothSceneConcatDef } from "./smooth-scene-concat.js";
 import { transcribeDef } from "./transcribe.js";
 import { readTranscriptDef } from "./read-transcript.js";
 import { analyzeVideoDef } from "./analyze-video.js";
+import { watchVideoDef } from "./watch-video.js";
 import { translateSubtitlesDef } from "./translate-subtitles.js";
 
 import { renderVideoDef } from "./render.js";
@@ -155,6 +156,7 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     transcribeDef(engine),
     readTranscriptDef(engine),
     analyzeVideoDef(engine),
+    watchVideoDef(engine),
     translateSubtitlesDef(engine),
     isolateVocalsDef(engine),
     cleanVideoAudioDef(engine),

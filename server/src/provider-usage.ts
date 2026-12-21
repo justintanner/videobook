@@ -678,6 +678,58 @@ export function recordVoiceUsage(engine: Engine, provider: "openai" | "xai", mod
   recordEventUsage(engine, entry, provider === "openai" ? "https://api.openai.com/v1/realtime" : "https://api.x.ai/v1/realtime", response);
 }
 
+export interface LiveSessionUsage {
+  model: string;
+  sessionId: string;
+  billedSeconds: number;
+  videoSeconds: number;
+  quotedSeconds: number;
+  artifactId: string | null;
+}
+
+function liveSessionEstimate(model: string, seconds: number, videoSeconds: number): CostEstimate | null {
+  try {
+    const estimate = cost.estimate({ provider: "openai", payload: { model }, costHints: { durationSeconds: seconds, inputDurationSeconds: Math.min(videoSeconds, seconds) } });
+    return estimate.warnings.length === 0 && Number.isFinite(estimate.usd) ? estimate : null;
+  } catch {
+    return null;
+  }
+}
+
+export function liveSessionCostUsd(model: string, seconds: number, videoSeconds: number): number | null {
+  return liveSessionEstimate(model, seconds, videoSeconds)?.usd ?? null;
+}
+
+function liveSessionPrice(model: string, billed: CostEstimate | null, billedSeconds: number): Price & Pick<UsageEntry, "actualBasis"> {
+  if (!billed) return { ...unknownPrice(), units: billedSeconds, unit: "seconds", actualBasis: "usage-only" };
+  return {
+    costUsd: billed.usd,
+    basis: "estimated",
+    rateSource: rateFor("openai", model)?.source.url ?? null,
+    pricingVersion: `apicity-${COST_PACKAGE_VERSION}:${billed.rateAsOf ?? PRICING_AS_OF}`,
+    warnings: [],
+    units: billedSeconds,
+    unit: "seconds",
+    actualBasis: "derived",
+  };
+}
+
+export function recordLiveSessionUsage(engine: Engine, usage: LiveSessionUsage): number | null {
+  const billed = liveSessionEstimate(usage.model, usage.billedSeconds, usage.videoSeconds);
+  const quoted = liveSessionEstimate(usage.model, usage.quotedSeconds, usage.quotedSeconds);
+  safeRecord(engine, {
+    id: `live:${usage.sessionId}`, externalId: usage.sessionId,
+    provider: "openai", model: usage.model, activity: "analysis", status: "completed", tokenBased: false,
+    operation: currentBookContext()?.operation ?? null, artifactId: usage.artifactId,
+    ...liveSessionPrice(usage.model, billed, usage.billedSeconds),
+    estimateUsd: quoted?.usd ?? null,
+    estimateSource: quoted?.source ?? null,
+    estimateRateAsOf: quoted?.rateAsOf ?? null,
+    ...attributionIds(),
+  });
+  return billed?.usd ?? null;
+}
+
 export function recordTranscriptionUsage(engine: Engine, model: string, sessionId: string, itemId: string, event: unknown): void {
   const entry: UsageInput = {
     id: `transcription:${sessionId}:${itemId}`, externalId: `transcription:${sessionId}:${itemId}`,

@@ -14,6 +14,15 @@ export const IMAGE_DESCRIPTION: SidecarAnalysisSpec = { component: "image-descri
 
 export const SCENE_DETECTION: SidecarAnalysisSpec = { component: "scene-detection", version: 3, jobType: "detect_scenes", sidecar: ".detect-scenes.json" };
 
+export const LIVE_REVIEW: SidecarAnalysisSpec = { component: "live-review", version: 1, jobType: "watch_video", sidecar: ".live-review.json" };
+
+export interface LiveReviewOptions {
+  model: string;
+  question: string;
+  startSeconds: number;
+  durationSeconds: number;
+}
+
 export interface VideoAnalysisInputs {
   videoHash: string;
   transcript: string | null;
@@ -67,6 +76,10 @@ export function imageDescriptionRecord(engine: Engine, artifactId: string, image
       return isRecord(document) && typeof document.prompt === "string" && document.prompt.trim().length > 0;
     },
   };
+}
+
+export function liveReviewRecord(artifactId: string, videoHash: string, options: LiveReviewOptions): SidecarInput {
+  return { artifactId, key: analysisComponentKey(LIVE_REVIEW, { sourceHash: videoHash, options: { ...options } }), sourceHash: videoHash };
 }
 
 export function sceneDetectionRecord(artifactId: string, videoHash: string): SidecarInput {

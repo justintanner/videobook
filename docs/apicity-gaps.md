@@ -2750,7 +2750,8 @@ catalogued; `wavespeed.test.ts` pins every WaveSpeed endpoint.
 - fal Muse Video 2 prompts may be 32,000 characters (31,964 for
   `image-to-video`), up from 10,000.
 - OpenAI GPT-Live 1.2 (`gpt-live-1.2`, live sessions with camera input and
-  `speech_eagerness`) is a live endpoint and stays out, as in section 72.
+  `speech_eagerness`) is a live endpoint and stays out of the catalog, as in
+  section 72; `watch_video` uses it (section 75).
 
 ### Moved estimates
 
@@ -2775,3 +2776,48 @@ listings, requests against `LongcatAvatar16RequestSchema` and
 `server/src/media/apicity-03312.test.ts` (the lip_sync list, HeyGen Avatar 4,
 the Muse gap), queued createTask runs in `generate-media.test.ts`, regenerated
 generation-input goldens and command docs. No live provider was called.
+
+## 75. GPT-Live-1.2 as `watch_video` (2026-12-20)
+
+Written against `^0.33.11` and landed on top of section 74's `^0.33.12`
+floors, so no `@apicity/*` version moves here. The new `werift` dependency
+below is the only `package-lock.json` change.
+
+### Adopted
+
+- **OpenAI GPT-Live-1.2** (`post.v1.live.sessions`, listed in
+  `OpenAiLiveModelSchema` since 0.33.10) is the first GPT-Live model that takes
+  the caller's camera, as an H.264 video section in the WebRTC offer. Videobook
+  uses it to watch a video: the new `watch_video` tool streams a video asset
+  with its sound into a session and returns the transcript of the model's
+  spoken answer ([architecture.md](architecture.md#watching-a-video-with-gpt-live)).
+  The session sets `speech_eagerness: "low"` and no delegation. Video goes in
+  only over WebRTC, so the server is the WebRTC caller through `werift` (pure
+  TypeScript, MIT), fed by the bundled FFmpeg; the primary WebSocket
+  (`ws.v1.live.sessions`) carries audio only and is not used.
+  `@apicity/cost` prices the session at 0.05 USD per minute plus 0.02 USD per
+  minute of shared video; `recordLiveSessionUsage` in
+  `server/src/provider-usage.ts` records the `usage.seconds` of
+  `session.closed` with the whole session as video time, because the stream
+  keeps sending black frames while the model answers.
+
+### Not adopted
+
+- GPT-Live as a voice engine: voice still runs on `gpt-realtime-2.1` and
+  `grok-voice-think-fast-2.0`. GPT-Live hands tool work to a delegation
+  backend instead of realtime function calls, so it needs its own session
+  class. `include_input_audio` belongs to that Responses delegation and is not
+  sent.
+
+Kie Muse Video 2.0, the fal Muse Video 2 prompt limits and the 2026-12-19
+speech-to-speech board are covered in section 74.
+
+Checks: `server/src/live-video-review.test.ts` and
+`server/src/tools/watch-video.test.ts` run the whole path against a local
+`werift` peer that stands in for OpenAI (`server/src/live-session-test-server.ts`).
+On 2026-12-20 `watch_video` was also run against the live API five times on
+27 s clips (0.07 to 0.11 USD each). It described the shots and, once told the
+clip's length, timed the cuts within a second or two. It did not catch lip
+sync: a control copy whose vocal ran 2 s late was called in sync on two of its
+three singing shots, so the tool's description and its `reading` say it does
+not verify lip sync or frame timing.

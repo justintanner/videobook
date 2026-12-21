@@ -51,6 +51,7 @@ import { registerProcessVideoJob } from "./process-video.js";
 import { registerProcessAudioJob } from "./process-audio.js";
 import { registerTranscribeVideoAudioJob } from "./transcribe-video-audio.js";
 import { registerAnalyzeVideoJob } from "./analyze-video.js";
+import { registerWatchVideoJob } from "./watch-video.js";
 import { registerAnalyzeKeywordPlacementJob } from "./analyze-keyword-placement.js";
 import { registerAnalyzeAliveCaptionsJob } from "./analyze-alive-captions.js";
 import { registerCaptionAnalysisJobs } from "./caption-analysis.js";
@@ -138,6 +139,7 @@ export function registerAllJobHandlers(
   registerProcessAudioJob(engine);
   registerTranscribeVideoAudioJob(engine);
   registerAnalyzeVideoJob(engine);
+  registerWatchVideoJob(engine);
   registerAnalyzeKeywordPlacementJob(engine);
   registerAnalyzeAliveCaptionsJob(engine);
   registerCaptionAnalysisJobs(engine);
