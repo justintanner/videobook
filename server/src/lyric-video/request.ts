@@ -24,6 +24,8 @@ export const LYRIC_VIDEO_RENDER_JOB = "render_lyric_video";
 export const LYRIC_VIDEO_OPERATION = "lyric_video";
 
 const FULL_NOTEBOOK = "The notebook needs one empty cell for the lyric video.";
+const SERVER_STARTED_AT = performance.timeOrigin;
+const LIVE_JOB_STATES: ReadonlySet<string> = new Set(["running", "completing"]);
 
 export type LyricRenderStage = "staging" | "frames" | "encoding" | "checking" | "saving";
 
@@ -31,6 +33,8 @@ export interface LyricRenderProgress {
   stage: LyricRenderStage;
   framesDone: number;
   framesTotal: number;
+  framesReused?: number;
+  secondsLeft?: number | null;
   updatedAt: string;
 }
 
@@ -62,6 +66,8 @@ export interface LyricRenderStatus extends RenderRequestStatus {
   stage: LyricRenderStage | "queued" | "completed" | "failed";
   frames_done: number;
   frames_total: number;
+  frames_reused: number;
+  seconds_left: number | null;
   board_revision: number;
   result: Record<string, unknown> | null;
 }
@@ -94,14 +100,29 @@ export function writeLyricRenderProgress(engine: Engine, requestId: string, prog
   writeRenderSetting(engine, requestKey(requestId), { ...request, progress: { ...progress, updatedAt: new Date().toISOString() } });
 }
 
+function restartedMessage(requestId: string): string {
+  return `The server restarted during this render: call render again with request_id ${requestId} to continue it from the frames already drawn.`;
+}
+
+export function diedWithEarlierServer(job: Job | null, serverStartedAt: number = SERVER_STARTED_AT): boolean {
+  return job !== null && LIVE_JOB_STATES.has(job.state) && job.startedAt !== null && job.startedAt < serverStartedAt;
+}
+
+function requestJob(engine: Engine, request: LyricVideoRenderRequest): Job | null {
+  return request.jobId ? engine.jobs.queue.get(request.jobId) : null;
+}
+
 function jobResult(job: Job | null): Record<string, unknown> | null {
   const result = job?.result;
   return result && typeof result === "object" ? result as Record<string, unknown> : null;
 }
 
 export function lyricRenderStatus(engine: Engine, request: LyricVideoRenderRequest): LyricRenderStatus {
-  const base = renderRequestStatus(engine, request);
-  const job = request.jobId ? engine.jobs.queue.get(request.jobId) : null;
+  const job = requestJob(engine, request);
+  const orphaned = diedWithEarlierServer(job);
+  const base = orphaned
+    ? { ...renderRequestStatus(engine, request), status: "failed" as const, error: restartedMessage(request.requestId) }
+    : renderRequestStatus(engine, request);
   const progress = request.progress;
   const stage = base.status === "running" ? progress?.stage ?? "staging" : base.status;
   return {
@@ -109,6 +130,8 @@ export function lyricRenderStatus(engine: Engine, request: LyricVideoRenderReque
     stage,
     frames_done: progress?.framesDone ?? 0,
     frames_total: progress?.framesTotal ?? 0,
+    frames_reused: progress?.framesReused ?? 0,
+    seconds_left: stage === "frames" ? progress?.secondsLeft ?? null : null,
     board_revision: request.boardRevision,
     result: base.status === "completed" ? jobResult(job) : null,
   };
@@ -151,9 +174,11 @@ async function outputArtifact(engine: Engine, songLabel: string): Promise<string
   return created.value.artifactId;
 }
 
-function reusable(engine: Engine, existing: LyricVideoRenderRequest, fingerprint: string): LyricRenderStatus | null {
+async function reusable(engine: Engine, existing: LyricVideoRenderRequest, fingerprint: string): Promise<LyricRenderStatus | null> {
   if (existing.fingerprint !== fingerprint) throw new LyricRenderRefused("This request_id belongs to a different render. Start a new request.");
   if (!engine.artifacts.get(existing.outputArtifactId).ok) throw new LyricRenderRefused("The lyric video of this request was deleted. Start a new request.");
+  const job = requestJob(engine, existing);
+  if (job && diedWithEarlierServer(job)) await engine.jobs.queue.abort(job.id, restartedMessage(existing.requestId));
   return renderRequestRunning(engine, existing) ? lyricRenderStatus(engine, existing) : null;
 }
 
@@ -174,7 +199,7 @@ export async function requestLyricVideoRender(engine: Engine, bookId: string, so
     const analysis = await readSongAnalysis(engine, songArtifactId);
     const fingerprint = renderRequestFingerprint([songArtifactId, input.notebookId, stored.revision, analysis.analysisHash, song.songHash, board.size, board.fps, input.allowFailed]);
     const existing = readLyricRenderRequest(engine, input.requestId);
-    const reused = existing ? reusable(engine, existing, fingerprint) : null;
+    const reused = existing ? await reusable(engine, existing, fingerprint) : null;
     if (reused) return reused;
     const target = renderNotebookTarget(engine, songArtifactId, input.notebookId);
     checkDestination(engine, target.notebookId, songArtifactId);

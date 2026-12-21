@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import type { BrowserLog, HeadlessBrowser } from "@remotion/renderer";
@@ -8,6 +9,7 @@ import type { LyricFrameProbe, LyricVideoProps } from "../remotion/lyric-video/t
 import { getSharedBundleLocation } from "../remotion/shared-bundle.js";
 
 const LYRIC_CHUNK_FRAMES = 240;
+export const LYRIC_INFO_FILE = "info.json";
 const CONCURRENCY = 2;
 const FRAME_TIMEOUT_MS = 180_000;
 const CACHE_MIB = 320;
@@ -30,9 +32,11 @@ export interface LyricTimesOptions extends LyricRenderSize {
 export interface LyricFramesOptions extends LyricRenderSize {
   outputDir: string;
   durationInFrames: number;
+  frames?: readonly number[];
   chunkFrames?: number;
   concurrency?: number;
   onProgress?: (framesDone: number, total: number) => void;
+  onChunk?: (framesDrawn: number, framesToDraw: number) => void;
 }
 
 export interface LyricConsoleLine {
@@ -47,7 +51,7 @@ export interface LyricRenderReport {
 }
 
 export interface LyricFramesResult extends LyricRenderReport {
-  frames: number;
+  drawn: number;
   outputDir: string;
 }
 
@@ -68,10 +72,21 @@ interface RenderPass {
   signal: AbortSignal;
   report: LyricRenderReport;
   onFrame: (buffer: Buffer, frame: number) => void;
+  onProbe: (probe: LyricFrameProbe) => void;
+}
+
+let chunkFramesSetting = LYRIC_CHUNK_FRAMES;
+
+export function configureLyricChunkFramesForTests(frames: number | null): void {
+  chunkFramesSetting = frames ?? LYRIC_CHUNK_FRAMES;
 }
 
 export function lyricFrameName(frame: number): string {
   return `f${String(frame).padStart(5, "0")}.jpg`;
+}
+
+export function lyricProbeName(frame: number): string {
+  return `p${String(frame).padStart(5, "0")}.json`;
 }
 
 function bundleRelative(bundleDir: string, projectDir: string): string {
@@ -84,12 +99,13 @@ function emptyReport(): LyricRenderReport {
   return { probes: [], info: null, console: [] };
 }
 
-function collectArtifact(report: LyricRenderReport, content: string | Uint8Array): void {
+function collectArtifact(pass: RenderPass, content: string | Uint8Array): void {
   const text = typeof content === "string" ? content : Buffer.from(content).toString("utf8");
   const probe = JSON.parse(text) as LyricFrameProbe;
   const { info, ...frameProbe } = probe;
-  if (info) report.info = info;
-  report.probes.push(frameProbe);
+  if (info) pass.report.info = info;
+  pass.report.probes.push(frameProbe);
+  pass.onProbe(probe);
 }
 
 function collectLog(report: LyricRenderReport, log: BrowserLog): void {
@@ -134,7 +150,7 @@ async function renderRange(pass: RenderPass, range: [number, number], known: Com
       onStart: () => undefined,
       onFrameUpdate: () => undefined,
       onFrameBuffer: pass.onFrame,
-      onArtifact: (artifact) => collectArtifact(pass.report, artifact.content),
+      onArtifact: (artifact) => collectArtifact(pass, artifact.content),
       onBrowserLog: (log) => collectLog(pass.report, log),
       puppeteerInstance: browser,
       concurrency: pass.concurrency,
@@ -149,13 +165,21 @@ async function renderRange(pass: RenderPass, range: [number, number], known: Com
   }
 }
 
-function chunkRanges(total: number, size: number): Array<[number, number]> {
-  const ranges: Array<[number, number]> = [];
-  for (let start = 0; start < total; start += size) ranges.push([start, Math.min(total, start + size) - 1]);
-  return ranges;
+export function frameChunks(frames: readonly number[], size: number): Array<[number, number]> {
+  const chunks: Array<[number, number]> = [];
+  for (const frame of frames) {
+    const last = chunks.at(-1);
+    if (last && frame === last[1] + 1 && frame - last[0] < size) last[1] = frame;
+    else chunks.push([frame, frame]);
+  }
+  return chunks;
 }
 
-function props(projectDir: string, size: LyricTimesOptions, durationInFrames: number, times: number[] | null): LyricVideoProps {
+function allFrames(total: number): number[] {
+  return Array.from({ length: total }, (_, frame) => frame);
+}
+
+function props(projectDir: string, size: LyricTimesOptions, durationInFrames: number, times: number[] | null, infoFrame = 0): LyricVideoProps {
   return {
     projectDir,
     width: size.width,
@@ -163,49 +187,64 @@ function props(projectDir: string, size: LyricTimesOptions, durationInFrames: nu
     fps: size.fps,
     durationInFrames,
     times,
-    infoFrame: 0,
+    infoFrame,
     catalogue: size.catalogue === true,
     cacheMiB: CACHE_MIB,
     frameTimeoutMs: FRAME_TIMEOUT_MS,
   };
 }
 
-async function writeFrame(dir: string, frame: number, buffer: Buffer): Promise<void> {
-  const path = join(dir, lyricFrameName(frame));
-  await writeFile(`${path}.tmp`, buffer);
-  await rename(`${path}.tmp`, path);
+async function writeAtomically(path: string, data: Buffer | string): Promise<void> {
+  const partial = `${path}.${randomUUID()}.tmp`;
+  await writeFile(partial, data);
+  await rename(partial, path);
+}
+
+async function writeProbe(dir: string, probe: LyricFrameProbe): Promise<void> {
+  const { info, ...frameProbe } = probe;
+  if (info) await writeAtomically(join(dir, LYRIC_INFO_FILE), JSON.stringify(info));
+  await writeAtomically(join(dir, lyricProbeName(probe.frame)), JSON.stringify(frameProbe));
 }
 
 export async function renderLyricFrames(projectDir: string, options: LyricFramesOptions, signal: AbortSignal): Promise<LyricFramesResult> {
   signal.throwIfAborted();
-  const bundleDir = await getSharedBundleLocation();
+  const wanted = options.frames ? [...new Set(options.frames)].sort((a, b) => a - b) : allFrames(options.durationInFrames);
   await mkdir(options.outputDir, { recursive: true });
   const report = emptyReport();
+  if (wanted.length === 0) return { ...report, drawn: 0, outputDir: options.outputDir };
+  const bundleDir = await getSharedBundleLocation();
   const writes: Array<Promise<void>> = [];
   let done = 0;
   const pass: RenderPass = {
     bundleDir,
-    props: props(bundleRelative(bundleDir, projectDir), options, options.durationInFrames, null),
+    props: props(bundleRelative(bundleDir, projectDir), options, options.durationInFrames, null, wanted[0]),
     concurrency: options.concurrency ?? CONCURRENCY,
     signal,
     report,
     onFrame: (buffer, frame) => {
-      writes.push(writeFrame(options.outputDir, frame, buffer));
+      writes.push(writeAtomically(join(options.outputDir, lyricFrameName(frame)), buffer));
       done += 1;
-      options.onProgress?.(done, options.durationInFrames);
+      options.onProgress?.(done, wanted.length);
+    },
+    onProbe: (probe) => {
+      writes.push(writeProbe(options.outputDir, probe));
     },
   };
   let composition: Composition | null = null;
+  let drawn = 0;
   try {
-    for (const range of chunkRanges(options.durationInFrames, options.chunkFrames ?? LYRIC_CHUNK_FRAMES)) {
-      composition = await renderRange(pass, range, composition);
+    for (const chunk of frameChunks(wanted, options.chunkFrames ?? chunkFramesSetting)) {
+      composition = await renderRange(pass, chunk, composition);
+      await Promise.all(writes);
+      drawn += chunk[1] - chunk[0] + 1;
+      options.onChunk?.(drawn, wanted.length);
     }
   } finally {
     await Promise.allSettled(writes);
   }
   await Promise.all(writes);
   report.probes.sort((a, b) => a.frame - b.frame);
-  return { ...report, frames: options.durationInFrames, outputDir: options.outputDir };
+  return { ...report, drawn: report.probes.length, outputDir: options.outputDir };
 }
 
 export async function renderLyricTimes(projectDir: string, times: readonly number[], size: LyricTimesOptions, signal: AbortSignal): Promise<LyricTimesResult> {
@@ -223,6 +262,7 @@ export async function renderLyricTimes(projectDir: string, times: readonly numbe
     onFrame: (buffer, frame) => {
       buffers.set(frame, buffer);
     },
+    onProbe: () => undefined,
   };
   await renderRange(pass, [0, times.length - 1], null);
   const byFrame = new Map(report.probes.map((probe) => [probe.frame, probe]));

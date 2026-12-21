@@ -25,7 +25,7 @@ async function demoShots(): Promise<GateShot[]> {
 }
 
 function remotionTempDirs(): string[] {
-  return readdirSync(tmpdir()).filter((name) => name.startsWith("remotion-")).sort();
+  return readdirSync(tmpdir()).filter((name) => name.startsWith("remotion-") && !name.startsWith("remotion-webpack-bundle-")).sort();
 }
 
 function childBrowsers(): string[] {

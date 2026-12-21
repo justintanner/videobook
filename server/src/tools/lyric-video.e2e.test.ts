@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -10,6 +10,8 @@ import type { Engine } from "videobook-engine";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEngineForTest } from "../engine.js";
 import { FFMPEG, probeVideo, runFfmpeg } from "../ffmpeg.js";
+import { lyricFramesRoot } from "../lyric-video/frame-store.js";
+import { configureLyricChunkFramesForTests, lyricFrameName, lyricProbeName } from "../lyric-video/frames.js";
 import type { BoardDocument } from "../lyric-video/model.js";
 import { demoBoard, writeDemoSongAnalysis } from "../lyric-video/test-analysis.js";
 import { registerMediaProbe } from "../notebook-media-ops.js";
@@ -24,9 +26,13 @@ const WIDTH = 360;
 const HEIGHT = 640;
 const FPS = 24;
 const SECONDS = 8;
+const TOTAL = SECONDS * FPS;
+const CHUNK = 48;
+const MAX_FRAMES = 1000;
 const BOOK = "lyric-video-render-book";
 const RED: Rgb = [200, 40, 40];
 const BLUE: Rgb = [30, 60, 210];
+const GREEN: Rgb = [40, 190, 70];
 const STAGES = ["queued", "staging", "frames", "encoding", "checking", "saving", "completed"];
 
 type Rgb = [number, number, number];
@@ -42,6 +48,8 @@ interface RenderStatus {
   address: string | null;
   frames_done: number;
   frames_total: number;
+  frames_reused: number;
+  seconds_left: number | null;
   error: string | null;
   result: {
     draft: boolean;
@@ -51,6 +59,8 @@ interface RenderStatus {
     flashes: number;
     encode_verified: boolean;
     frames: number;
+    frames_drawn: number;
+    frames_reused: number;
   } | null;
 }
 
@@ -58,6 +68,7 @@ interface Observed {
   final: RenderStatus;
   stages: string[];
   framesSeenRunning: number;
+  drawing: RenderStatus[];
 }
 
 describe("lyric_video render", () => {
@@ -80,16 +91,62 @@ describe("lyric_video render", () => {
 
   async function observe(requestId: string): Promise<Observed> {
     const stages: string[] = [];
+    const drawing: RenderStatus[] = [];
     let framesSeenRunning = 0;
     const deadline = Date.now() + testBudget(300_000);
     for (;;) {
       const status = await call<RenderStatus>({ op: "status", request_id: requestId });
       if (stages.at(-1) !== status.stage) stages.push(status.stage);
       if (status.status === "running") framesSeenRunning = Math.max(framesSeenRunning, status.frames_done);
-      if (status.status === "completed" || status.status === "failed") return { final: status, stages, framesSeenRunning };
+      if (status.status === "running" && status.stage === "frames" && drawing.at(-1)?.frames_done !== status.frames_done) drawing.push(status);
+      if (status.status === "completed" || status.status === "failed") return { final: status, stages, framesSeenRunning, drawing };
       if (Date.now() > deadline) throw new Error(`render ${requestId} did not finish: ${JSON.stringify(status)}`);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
+  }
+
+  async function stopAfterFirstChunk(requestId: string): Promise<RenderStatus> {
+    const deadline = Date.now() + testBudget(120_000);
+    let running = await call<RenderStatus>({ op: "status", request_id: requestId });
+    while (!(running.status === "running" && running.frames_done >= CHUNK)) {
+      if (Date.now() > deadline || running.status === "completed" || running.status === "failed") throw new Error(`no chunk drawn before stopping: ${JSON.stringify(running)}`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      running = await call<RenderStatus>({ op: "status", request_id: requestId });
+    }
+    const cancelled = await client.callTool({ name: "cancel_job", arguments: { book_id: BOOK, job_id: running.job_id } });
+    expect(cancelled.isError).not.toBe(true);
+    expect((await observe(requestId)).final.status).toBe("failed");
+    await expect.poll(() => existsSync(join(bundleDir, `lyric-video-${requestId}`)), { timeout: testBudget(60_000), interval: 200 }).toBe(false);
+    return running;
+  }
+
+  async function saveBoard(document: BoardDocument): Promise<number> {
+    const { revision } = await call<{ revision: number }>({ op: "get" });
+    return (await call<{ revision: number }>({ op: "update", expected_revision: revision, document })).revision;
+  }
+
+  async function framesRoot(): Promise<string> {
+    const manifest = await engine.files.manifest(songId);
+    if (!manifest.ok) throw new Error(manifest.error.message);
+    return lyricFramesRoot(manifest.value.path);
+  }
+
+  async function storedFrameFolders(): Promise<Map<string, number>> {
+    const root = await framesRoot();
+    const names = existsSync(root) ? await readdir(root) : [];
+    const folders = new Map<string, number>();
+    for (const name of names) {
+      const files = new Set(await readdir(join(root, name)));
+      const frames = Array.from({ length: MAX_FRAMES }, (_, frame) => frame).filter((frame) => files.has(lyricFrameName(frame)) && files.has(lyricProbeName(frame)));
+      folders.set(name, frames.length);
+    }
+    return folders;
+  }
+
+  async function checksFile(artifactId: string): Promise<{ frames: { total: number; drawn: number; reused: number } }> {
+    const checks = await engine.files.read(artifactId, "lyric-video-checks.json");
+    if (!checks.ok) throw new Error(checks.error.message);
+    return JSON.parse(checks.value.toString()) as { frames: { total: number; drawn: number; reused: number } };
   }
 
   async function asset(kind: "audio" | "video" | "image", label: string, name: string, bytes: Buffer): Promise<string> {
@@ -141,6 +198,7 @@ describe("lyric_video render", () => {
   }
 
   beforeAll(async () => {
+    configureLyricChunkFramesForTests(CHUNK);
     vi.stubEnv("OPENAI_API_KEY", "");
     vi.stubEnv("ELEVENLABS_API_KEY", "");
     tempDir = await mkdtemp(join(tmpdir(), "videobook-lyric-video-render-"));
@@ -171,6 +229,7 @@ describe("lyric_video render", () => {
   }, testBudget(300_000));
 
   afterAll(async () => {
+    configureLyricChunkFramesForTests(null);
     vi.unstubAllEnvs();
     await waitForBookQueuesIdleForTests({ budgetMs: testBudget(60_000) }).catch(() => undefined);
     await client?.close();
@@ -178,20 +237,29 @@ describe("lyric_video render", () => {
     if (tempDir) await rm(tempDir, { recursive: true, force: true, maxRetries: 3 });
   });
 
-  it("renders the storyboard into a checked, tagged video beside the song, reporting its progress", async () => {
+  it("renders the storyboard into a checked, tagged video beside the song, reporting its progress after every chunk", async () => {
     const queued = await call<RenderStatus>({ op: "render", request_id: "lyric-one", expected_revision: 1 });
     expect(queued).toMatchObject({ status: "queued", stage: "queued", frames_done: 0 });
     const reused = await call<RenderStatus>({ op: "render", request_id: "lyric-one" });
     expect(reused.job_id).toBe(queued.job_id);
 
-    const { final, stages, framesSeenRunning } = await observe("lyric-one");
+    const { final, stages, framesSeenRunning, drawing } = await observe("lyric-one");
     expect(final.error).toBeNull();
-    expect(final).toMatchObject({ status: "completed", address: "@a2", frames_total: SECONDS * FPS });
+    expect(final).toMatchObject({ status: "completed", address: "@a2", frames_total: SECONDS * FPS, frames_reused: 0, seconds_left: null });
     expect(stages.map((stage) => STAGES.indexOf(stage))).toEqual([...stages.map((stage) => STAGES.indexOf(stage))].sort((a, b) => a - b));
     expect(stages).toContain("frames");
     expect(stages.at(-1)).toBe("completed");
     expect(framesSeenRunning).toBeGreaterThan(0);
-    expect(final.result).toMatchObject({ draft: false, failures: [], lyric_gate: "6/6", missing_media: [], flashes: 0, encode_verified: true, frames: SECONDS * FPS });
+    const done = drawing.map((status) => status.frames_done);
+    expect(done).toEqual([...done].sort((a, b) => a - b));
+    expect(done.every((frames) => frames % CHUNK === 0)).toBe(true);
+    expect(done).toContain(CHUNK);
+    expect(new Set(done).size).toBeGreaterThanOrEqual(3);
+    expect(drawing.filter((status) => status.frames_done === 0).every((status) => status.seconds_left === null)).toBe(true);
+    expect(drawing.filter((status) => status.frames_done > 0).every((status) => typeof status.seconds_left === "number" && status.seconds_left >= 0)).toBe(true);
+    expect(final.result).toMatchObject({ draft: false, failures: [], lyric_gate: "6/6", missing_media: [], flashes: 0, encode_verified: true, frames: TOTAL, frames_drawn: TOTAL, frames_reused: 0 });
+    expect((await checksFile(final.output_asset_id)).frames).toEqual({ total: TOTAL, drawn: TOTAL, reused: 0 });
+    expect(await storedFrameFolders()).toEqual(new Map());
 
     const path = await outputPath(final.output_asset_id);
     const probe = await probeVideo(path);
@@ -237,10 +305,12 @@ describe("lyric_video render", () => {
     expect(failed.error).toContain('the lyric gate drew 5/6 tokens; not on screen: "Render" (line 1, 4.00 s)');
     expect(failed.error).toContain("render with allow_failed to keep a draft");
 
+    expect([...(await storedFrameFolders()).values()]).toEqual([TOTAL]);
+
     await call({ op: "render", request_id: "lyric-draft", allow_failed: true });
     const draft = (await observe("lyric-draft")).final;
     expect(draft.error).toBeNull();
-    expect(draft.result).toMatchObject({ draft: true, lyric_gate: "5/6", encode_verified: true });
+    expect(draft.result).toMatchObject({ draft: true, lyric_gate: "5/6", encode_verified: true, frames_drawn: 0, frames_reused: TOTAL });
     expect(draft.result!.failures).toEqual(['the lyric gate drew 5/6 tokens; not on screen: "Render" (line 1, 4.00 s)']);
     const output = engine.artifacts.get(draft.output_asset_id);
     expect(output.ok && output.value.label).toBe("Demo song — Lyric video (draft)");
@@ -260,5 +330,59 @@ describe("lyric_video render", () => {
     expect(cancelled.isError).not.toBe(true);
     expect((await observe("lyric-cancel")).final.status).toBe("failed");
     await expect.poll(() => existsSync(join(bundleDir, "lyric-video-lyric-cancel")), { timeout: testBudget(60_000), interval: 200 }).toBe(false);
+  }, testBudget(600_000));
+
+  it("resumes a stopped render when render is called again with its request id, drawing only the missing frames", async () => {
+    const revision = await saveBoard(board());
+    await call({ op: "render", request_id: "lyric-resume", expected_revision: revision });
+    const stopped = await stopAfterFirstChunk("lyric-resume");
+    const kept = [...(await storedFrameFolders()).values()];
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toBeGreaterThanOrEqual(CHUNK);
+    expect(kept[0]).toBeLessThan(TOTAL);
+
+    const resumed = await call<RenderStatus>({ op: "render", request_id: "lyric-resume" });
+    expect(resumed.job_id).not.toBe(stopped.job_id);
+    expect(resumed.output_asset_id).toBe(stopped.output_asset_id);
+    const { final, drawing } = await observe("lyric-resume");
+    expect(final.error).toBeNull();
+    expect(final).toMatchObject({ status: "completed", frames_total: TOTAL, frames_reused: kept[0] });
+    expect(final.result).toMatchObject({
+      draft: false, lyric_gate: "6/6", missing_media: [], flashes: 0, encode_verified: true, frames: TOTAL,
+      frames_reused: kept[0], frames_drawn: TOTAL - kept[0]!,
+    });
+    expect((await checksFile(final.output_asset_id)).frames).toEqual({ total: TOTAL, drawn: TOTAL - kept[0]!, reused: kept[0] });
+    const done = drawing.map((status) => status.frames_done);
+    expect(done[0]).toBe(kept[0]);
+    expect(done).toEqual([...done].sort((a, b) => a - b));
+    expect(drawing.every((status) => status.frames_reused === kept[0])).toBe(true);
+    expect(await storedFrameFolders()).toEqual(new Map());
+
+    const path = await outputPath(final.output_asset_id);
+    expect(distance(regionColour(await frameRgb(path, 0), 250, 40, 40), RED)).toBeLessThan(40);
+    expect(distance(regionColour(await frameRgb(path, 3 * FPS), 250, 40, 40), BLUE)).toBeLessThan(40);
+    const failure = engine.jobs.failures.read(final.output_asset_id);
+    expect(failure.ok && failure.value).toBeFalsy();
+  }, testBudget(600_000));
+
+  it("draws every frame again when a shot's source changes between the two calls", async () => {
+    const revision = await saveBoard(board());
+    await call({ op: "render", request_id: "lyric-switch", expected_revision: revision });
+    await stopAfterFirstChunk("lyric-switch");
+    const before = await storedFrameFolders();
+    expect([...before.values()][0]).toBeGreaterThanOrEqual(CHUNK);
+
+    const greenId = await asset("image", "Green still", "original.png", await sharp({ create: { width: WIDTH, height: HEIGHT, channels: 3, background: { r: GREEN[0], g: GREEN[1], b: GREEN[2] } } }).png().toBuffer());
+    await call({ op: "update", expected_revision: revision, edits: [{ op: "set_source", shot: "s002", source: { kind: "image", artifactId: greenId } }] });
+    await expect(call({ op: "render", request_id: "lyric-switch" })).rejects.toThrow("belongs to a different render");
+
+    await call({ op: "render", request_id: "lyric-switch-green" });
+    const { final } = await observe("lyric-switch-green");
+    expect(final.error).toBeNull();
+    expect(final.result).toMatchObject({ draft: false, lyric_gate: "6/6", encode_verified: true, frames: TOTAL, frames_drawn: TOTAL, frames_reused: 0 });
+    expect(await storedFrameFolders()).toEqual(new Map());
+    const path = await outputPath(final.output_asset_id);
+    expect(distance(regionColour(await frameRgb(path, 0), 250, 40, 40), RED)).toBeLessThan(40);
+    expect(distance(regionColour(await frameRgb(path, 3 * FPS), 250, 40, 40), GREEN)).toBeLessThan(40);
   }, testBudget(600_000));
 });
