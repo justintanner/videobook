@@ -534,8 +534,8 @@ describe("analyze_song tool", () => {
 
     const wrong = await call({ op: "run", asset_id: songId, lyrics_asset_id: lyrics, display_asset_id: display });
     expect(wrong.isError).toBe(true);
-    expect(wrong.text).toMatch(/^The display sheet .*line 1: display consumes 3 of 5 sung words/u);
-    expect((await call({ op: "run", asset_id: songId, lyrics_asset_id: digits })).text).toMatch(/must be spelled as sung before it is aligned: line 1 "we were 22": digits are not aligned/u);
+    expect(wrong.text).toMatch(/^The display sheet .*line 0: display consumes 3 of 5 sung words/u);
+    expect((await call({ op: "run", asset_id: songId, lyrics_asset_id: digits })).text).toMatch(/must be spelled as sung before it is aligned: line 0 "we were 22": digits are not aligned/u);
     expect((await call({ op: "run", asset_id: songId, display_asset_id: display, lyrics_asset_id: null })).text).toMatch(/display_asset_id needs lyrics_asset_id/u);
     expect(stemRequests).toEqual([]);
     expect(engine.jobs.queue.list({ type: "analyze_song", limit: 100 }).filter((job) => job.payload.sourceAssetId === songId)).toEqual([]);

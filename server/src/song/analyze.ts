@@ -136,7 +136,7 @@ function checkedDisplayLines(display: SongSheet, lines: readonly string[]): stri
   const shown = lyricLines(display.text);
   const problems = validateDisplay(lines, shown);
   if (problems.length === 0) return shown;
-  const listed = problems.map((problem) => (problem.line === null ? problem.msg : `line ${problem.line + 1}: ${problem.msg} ("${problem.display}" for "${problem.sung}")`));
+  const listed = problems.map((problem) => (problem.line === null ? problem.msg : `line ${problem.line}: ${problem.msg} ("${problem.display}" for "${problem.sung}")`));
   throw new SongInputError(`The display sheet ${display.artifactId} does not match the lyric sheet: ${listed.join("; ")}. Each display line must consume its lyric line's sung words ("TEXT|n" shows n words as one token).`);
 }
 

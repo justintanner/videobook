@@ -198,5 +198,5 @@ export function lintSheet(lines: readonly string[]): LyricLintIssue[] {
 export function sheetErrors(lines: readonly string[]): string[] {
   return lintSheet(lines)
     .filter((issue) => issue.level === "error")
-    .map((issue) => `line ${issue.line + 1} "${issue.text}": ${issue.msg}${issue.fix ? ` -> try "${issue.fix}"` : ""}`);
+    .map((issue) => `line ${issue.line} "${issue.text}": ${issue.msg}${issue.fix ? ` -> try "${issue.fix}"` : ""}`);
 }

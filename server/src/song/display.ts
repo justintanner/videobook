@@ -148,9 +148,9 @@ function borrowTimes(tokens: readonly PendingToken[]): DisplayToken[] {
 
 function buildLine(line: number, spec: string, ws: readonly SongWord[]): DisplayLine | string {
   const { tokens, consumed } = lineTokens(spec, ws);
-  if (consumed !== ws.length) return `line ${line + 1}: display consumes ${consumed} of ${ws.length} sung words: ${spec}`;
-  if (tokens.some((t) => t.n > 0 && (t.t0 === null || t.t1 === null))) return `line ${line + 1}: some words have no timing yet: ${spec}`;
-  if (!tokens.some((t) => t.t0 !== null)) return `line ${line + 1}: no token carries a sung word: ${spec}`;
+  if (consumed !== ws.length) return `line ${line}: display consumes ${consumed} of ${ws.length} sung words: ${spec}`;
+  if (tokens.some((t) => t.n > 0 && (t.t0 === null || t.t1 === null))) return `line ${line}: some words have no timing yet: ${spec}`;
+  if (!tokens.some((t) => t.t0 !== null)) return `line ${line}: no token carries a sung word: ${spec}`;
   const timed = borrowTimes(tokens);
   return {
     line,

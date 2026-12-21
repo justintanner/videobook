@@ -72,7 +72,7 @@ describe("lyric sheet", () => {
     expect(errors[1]!.msg).toContain("& -> and");
     expect(errors[2]!.msg).toContain("no letters");
     expect(lintSheet(lines).find((issue) => issue.level === "warn")).toMatchObject({ line: 4, msg: expect.stringContaining("N A S A") });
-    expect(sheetErrors(lines)[0]).toBe('line 1 "We got 99 problems": digits are not aligned: write numbers as sung (99 -> ninety nine) -> try "We got ninety nine problems"');
+    expect(sheetErrors(lines)[0]).toBe('line 0 "We got 99 problems": digits are not aligned: write numbers as sung (99 -> ninety nine) -> try "We got ninety nine problems"');
     expect(lintSheet(["HEY HEY WE ARE SHOUTING"])).toEqual([]);
   });
 });

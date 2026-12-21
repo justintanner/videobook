@@ -71,8 +71,8 @@ describe("song display tokens", () => {
     expect(result).toEqual({
       ok: false,
       errors: [
-        "line 1: display consumes 2 of 3 sung words: one two",
-        "line 3: display consumes 4 of 3 sung words: six|2 seven|2",
+        "line 0: display consumes 2 of 3 sung words: one two",
+        "line 2: display consumes 4 of 3 sung words: six|2 seven|2",
       ],
     });
     expect(validateDisplay(sheet, display).map((p) => p.line)).toEqual([0, 2]);
@@ -81,7 +81,7 @@ describe("song display tokens", () => {
 
   it("rejects a line whose words have no timing yet", () => {
     const words = timedWords(["hold on"]).map((w) => (w.i === 1 ? { ...w, t0: null, t1: null } : w));
-    expect(buildDisplayLines(words, ["hold on"])).toEqual({ ok: false, errors: ["line 1: some words have no timing yet: hold on"] });
+    expect(buildDisplayLines(words, ["hold on"])).toEqual({ ok: false, errors: ["line 0: some words have no timing yet: hold on"] });
   });
 
   it("starts a display line from the sung line", () => {
