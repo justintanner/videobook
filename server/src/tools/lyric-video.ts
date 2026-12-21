@@ -1,0 +1,190 @@
+import { randomUUID } from "node:crypto";
+import type { Engine } from "videobook-engine";
+import { z } from "zod";
+import { auditBoard } from "../lyric-video/audit.js";
+import type { BoardEdit } from "../lyric-video/board-patch.js";
+import { applyBoardEdits, boardEditSchema } from "../lyric-video/board-patch.js";
+import type { BoardWriteResult } from "../lyric-video/board-store.js";
+import { readBoard, writeBoard } from "../lyric-video/board-store.js";
+import type { PaceName } from "../lyric-video/draft.js";
+import { draftBoard } from "../lyric-video/draft.js";
+import { boardMedia } from "../lyric-video/media.js";
+import type { BoardDocument } from "../lyric-video/model.js";
+import type { LyricRenderStatus } from "../lyric-video/request.js";
+import { latestLyricRender, LyricRenderRefused, lyricRenderStatus, readLyricRenderRequest, requestLyricVideoRender } from "../lyric-video/request.js";
+import { readSongAnalysis, SongAnalysisMissing } from "../lyric-video/song-analysis.js";
+import { RENDER_NOTEBOOK_DESCRIPTION } from "../render-requests.js";
+import type { ToolDef, ToolResult } from "./tool-def.js";
+import { advertisedAs } from "./tool-json-schema.js";
+import { resolveVideoAssetReference } from "./video-source-reference.js";
+
+const OPS = ["get", "draft", "update", "audit", "render", "status"] as const;
+const PACES = ["quick", "studio", "director"] as const;
+const REQUEST_ID = /^[A-Za-z0-9_-]{1,80}$/;
+
+type LyricVideoOp = typeof OPS[number];
+
+interface LyricVideoArgs {
+  book_id: string;
+  asset_id: string;
+  notebook_id?: string;
+  op?: LyricVideoOp;
+  pace?: PaceName;
+  expected_revision?: number;
+  edits?: BoardEdit[];
+  document?: unknown;
+  size?: { width: number; height: number };
+  fps?: number;
+  allow_failed?: boolean;
+  request_id?: string;
+}
+
+interface AnalysisState {
+  ready: boolean;
+  duration?: number;
+  problem?: string;
+}
+
+class LyricVideoInputError extends Error {}
+
+const schema = {
+  book_id: z.string().describe("Book id"),
+  asset_id: z.string().min(1).describe("The song: an audio asset UUID or a notebook address such as @a1"),
+  notebook_id: z.string().uuid().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
+  op: z.enum(OPS).optional()
+    .describe("get (default) reads the storyboard, its revision, whether the song's analysis is ready and the latest render; draft writes a first storyboard from the analysis, cutting on beats; update saves edits or a whole document against expected_revision, and changes nothing when any edit is invalid; audit checks the storyboard (shots tile the song, cuts on beats, every sung word typed, a graphic per line, no placeholders, sources that exist and are long enough); render queues the video in the background and returns the request; status reports a render's stage, frames done and, once completed, its checks"),
+  pace: z.enum(PACES).optional().describe("draft: quick, studio (default) or director, from fewest to most shots"),
+  expected_revision: z.number().int().min(0).optional()
+    .describe("update (required), draft and render: the storyboard revision from get; draft needs it only to replace an existing storyboard, render refuses when the storyboard has moved on"),
+  edits: z.array(boardEditSchema).min(1).max(200).optional()
+    .describe("update: edits applied in order. set_shot {shot, fields} sets shot fields (null removes one); set_source {shot, source} sets {kind: video, segments: [{at, artifactId, inSeconds, crop?}]}, {kind: image, artifactId} or {kind: none}; add_device {shot, device, index?}, replace_device {shot, index, device} and remove_device {shot, index} change the shot's devices"),
+  document: advertisedAs(z.unknown(), {
+    type: "object",
+    description: "update: a whole storyboard to save instead of edits, in the shape get returns",
+  }).optional(),
+  size: z.strictObject({
+    width: z.number().int().positive().max(4096),
+    height: z.number().int().positive().max(4096),
+  }).optional().describe("render: frame size for this render (default the storyboard's, 1080x1920); even numbers"),
+  fps: z.number().int().min(12).max(60).optional().describe("render: frame rate for this render (default the storyboard's)"),
+  allow_failed: z.boolean().optional()
+    .describe("render: keep the video, labelled a draft, when a check fails (missing media, a lyric not on screen, the encode check, more than 3 flashes a second) instead of failing the render"),
+  request_id: z.string().regex(REQUEST_ID).optional()
+    .describe("render: a stable id to reuse when retrying the same render (default a new one); status: the render to report (default the song's latest)"),
+};
+
+function json(value: unknown): ToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(value) }] };
+}
+
+function errorResult(text: string): ToolResult {
+  return { isError: true, content: [{ type: "text", text }] };
+}
+
+async function analysisState(engine: Engine, songId: string): Promise<AnalysisState> {
+  try {
+    return { ready: true, duration: (await readSongAnalysis(engine, songId)).duration };
+  } catch (error) {
+    return { ready: false, problem: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function getBoard(engine: Engine, songId: string): Promise<ToolResult> {
+  const stored = await readBoard(engine, songId);
+  return json({
+    asset_id: songId,
+    revision: stored.revision,
+    updated_at: stored.updatedAt,
+    board: stored.document,
+    analysis: await analysisState(engine, songId),
+    render: latestLyricRender(engine, songId),
+  });
+}
+
+function written(songId: string, result: BoardWriteResult, document: BoardDocument): ToolResult {
+  if (!result.ok) return errorResult(`Nothing was saved: ${result.message}`);
+  return json({ asset_id: songId, status: "saved", revision: result.revision, updated_at: result.updatedAt, board: document });
+}
+
+async function draft(engine: Engine, songId: string, args: LyricVideoArgs): Promise<ToolResult> {
+  const analysis = await readSongAnalysis(engine, songId);
+  const document = draftBoard(analysis.analysis, { songArtifactId: songId, ...(args.pace ? { pace: args.pace } : {}) });
+  return written(songId, await writeBoard(engine, songId, document, args.expected_revision ?? 0), document);
+}
+
+async function updatedDocument(engine: Engine, songId: string, args: LyricVideoArgs): Promise<BoardDocument | string> {
+  if (args.document !== undefined) return args.document as BoardDocument;
+  const stored = await readBoard(engine, songId);
+  if (!stored.document) return "This song has no storyboard yet: draft one first.";
+  const patched = applyBoardEdits(stored.document, args.edits ?? []);
+  return patched.ok ? patched.document : patched.message;
+}
+
+async function update(engine: Engine, songId: string, args: LyricVideoArgs): Promise<ToolResult> {
+  if (args.expected_revision === undefined) throw new LyricVideoInputError("update needs expected_revision from get.");
+  if ((args.document === undefined) === (args.edits === undefined)) throw new LyricVideoInputError("update needs either edits or document, not both.");
+  const document = await updatedDocument(engine, songId, args);
+  if (typeof document === "string") return errorResult(`Nothing was saved: ${document}`);
+  return written(songId, await writeBoard(engine, songId, document, args.expected_revision), document);
+}
+
+async function audit(engine: Engine, songId: string): Promise<ToolResult> {
+  const stored = await readBoard(engine, songId);
+  if (!stored.document) throw new LyricVideoInputError("This song has no storyboard yet: draft one first.");
+  const analysis = await readSongAnalysis(engine, songId);
+  const media = await boardMedia(engine, stored.document);
+  return json({ asset_id: songId, revision: stored.revision, ...auditBoard(stored.document, analysis.analysis, { resolveSource: media.resolve }) });
+}
+
+async function render(engine: Engine, songId: string, args: LyricVideoArgs): Promise<ToolResult> {
+  const status = await requestLyricVideoRender(engine, args.book_id, songId, {
+    requestId: args.request_id ?? randomUUID(),
+    notebookId: args.notebook_id ?? null,
+    allowFailed: args.allow_failed === true,
+    ...(args.expected_revision === undefined ? {} : { expectedRevision: args.expected_revision }),
+    ...(args.size ? { size: args.size } : {}),
+    ...(args.fps ? { fps: args.fps } : {}),
+  });
+  return json({ asset_id: songId, ...status });
+}
+
+function status(engine: Engine, songId: string, args: LyricVideoArgs): ToolResult {
+  const request = args.request_id ? readLyricRenderRequest(engine, args.request_id) : null;
+  if (args.request_id && (!request || request.songArtifactId !== songId)) throw new LyricVideoInputError(`There is no lyric video render ${args.request_id} for this song.`);
+  const found: LyricRenderStatus | null = request ? lyricRenderStatus(engine, request) : latestLyricRender(engine, songId);
+  if (!found) throw new LyricVideoInputError("This song has no lyric video render yet.");
+  return json({ asset_id: songId, ...found });
+}
+
+async function run(engine: Engine, op: LyricVideoOp, songId: string, args: LyricVideoArgs): Promise<ToolResult> {
+  if (op === "draft") return draft(engine, songId, args);
+  if (op === "update") return update(engine, songId, args);
+  if (op === "audit") return audit(engine, songId);
+  if (op === "render") return render(engine, songId, args);
+  if (op === "status") return status(engine, songId, args);
+  return getBoard(engine, songId);
+}
+
+function knownError(error: unknown): boolean {
+  return error instanceof LyricVideoInputError || error instanceof LyricRenderRefused || error instanceof SongAnalysisMissing;
+}
+
+export function lyricVideoDef(engine: Engine): ToolDef {
+  return {
+    name: "lyric_video",
+    description:
+      "Make a lyric music video for a song from its analysis (beats, sections and timed words in the song's .song-analysis.json): get reads the storyboard; draft writes a first one with shots cut on beats and each lyric line typed; update edits shots, their sources (footage segments, a still or nothing for a drawn shot) and their devices against the storyboard revision; audit lists the shots to fix; render draws every frame with Claudia's lyric engine, encodes a BT.709 H.264 master with the song, checks that no media is missing, every lyric token is on screen, the encode is right and nothing flashes more than 3 times a second, then places the video in a new cell beside the song. Rendering runs in the background: follow it with status. All ops are free.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    schema,
+    handler: async (input) => {
+      const args = input as unknown as LyricVideoArgs;
+      try {
+        const songId = resolveVideoAssetReference(engine, args.asset_id, args.notebook_id, "Song");
+        return await run(engine, args.op ?? "get", songId, args);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return errorResult(knownError(error) ? message : `lyric_video failed: ${message}`);
+      }
+    },
+  };
+}

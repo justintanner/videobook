@@ -55,6 +55,19 @@ export function demoEngineAnalysis(): EngineAnalysis {
   } as EngineAnalysis;
 }
 
+export function demoSongAnalysisDocument(songArtifactId: string): Record<string, unknown> {
+  const analysis = demoEngineAnalysis();
+  return {
+    version: 1,
+    analyzer: "demo-fixture",
+    audio: { artifactId: songArtifactId, sourceHash: "fixture", duration: analysis.beats.duration },
+    stems: "mix",
+    ...analysis,
+    earCheck: null,
+    correctionsRevision: 0,
+  };
+}
+
 const DEMO_SHOT_FIELDS = ["id", "t0", "t1", "section", "lines", "lead_on_screen", "framing", "camera", "type", "devices", "transition_in"] as const;
 
 const DEMO_PLATES = ["grad-a", "grad-b", "grad-c"] as const;

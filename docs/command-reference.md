@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (189)
+## MCP endpoints (190)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
@@ -116,6 +116,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `list_prompt_history` — List recent prompts newest-first, for one surface or every surface, in the current book or across the whole library.
 - `list_sequence_replace_targets` — List clips that a search moment can explicitly replace
 - `list_workspace_actions` — List workspace actions (tools, app screens and composite commands) as id, command, title, group and what each runs. Filter with query, group or ids; detail full adds typed inputs, surfaces, confirmation policy and tool coverage.
+- `lyric_video` — Make a lyric music video for a song from its analysis (beats, sections and timed words in the song's .song-analysis.json): get reads the storyboard; draft writes a first one with shots cut on beats and each lyric line typed; update edits shots, their sources (footage segments, a still or nothing for a drawn shot) and their devices against the storyboard revision; audit lists the shots to fix; render draws every frame with Claudia's lyric engine, encodes a BT.709 H.264 master with the song, checks that no media is missing, every lyric token is on screen, the encode is right and nothing flashes more than 3 times a second, then places the video in a new cell beside the song. Rendering runs in the background: follow it with status. All ops are free.
 - `make_cover_song` — Make a new drums-and-strings instrumental cover of 10-240 seconds of a video or audio asset's sound, generated locally with ACE-Step. The duration matches exactly; style matching is best-effort.
 - `move_notebook_cells` — Persist notebook cell grid slots
 - `pad_video` — Append black video frames at the end to make a whole-second video tail. Retains original audio and makes the appended tail silent.
@@ -200,7 +201,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `watch_video` — Play a video with its sound to GPT-Live once, in real time, and return its spoken answer to a question about what it saw and heard: what happens in each shot, what the sound is, what looks or sounds wrong. analyze_video reads sampled frames and the transcript; this model takes picture and sound together, as a viewer would. It gives an impression, not a measurement: it does not verify lip sync or frame timing. The call takes the clip's length plus about 40 s. It is billed by OpenAI per second of session at 0.07 USD a minute, about 0.08 USD for a 30 s clip. It watches at most 180 s per call: give start and end for a longer video. Returns status cached when this question was already answered for the current video and part; force asks again. Needs OPENAI_API_KEY.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode, in place with history, or on a copy with output new. preview true changes nothing: it returns each zoom's visible area and a picture of the held frames, to check the framing first.
 
-## Slash actions (231; 95 dedicated command routes)
+## Slash actions (232; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -323,6 +324,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/list-posts` — List this book's Posts with their status, frozen source, lineage, delivery receipts, scheduled time and timestamped results. post_cell_id reads one Post; status scheduled lists the X posts waiting to publish.; MCP: `list_posts`
 - `/list-prompt-history` — List recent prompts newest-first, for one surface or every surface, in the current book or across the whole library.; MCP: `list_prompt_history`
 - `/list-sequence-replace-targets` — List clips that a search moment can explicitly replace; MCP: `list_sequence_replace_targets`
+- `/lyric-video` — Make a lyric music video for a song from its analysis (beats, sections and timed words in the song's .song-analysis.json): get reads the storyboard; draft writes a first one with shots cut on beats and each lyric line typed; update edits shots, their sources (footage segments, a still or nothing for a drawn shot) and their devices against the storyboard revision; audit lists the shots to fix; render draws every frame with Claudia's lyric engine, encodes a BT.709 H.264 master with the song, checks that no media is missing, every lyric token is on screen, the encode is right and nothing flashes more than 3 times a second, then places the video in a new cell beside the song. Rendering runs in the background: follow it with status. All ops are free.; MCP: `lyric_video`
 - `/make-cover-song` (aliases: `/replicate-song`) — Generate a rhythm-and-style-guided drums-and-strings cover with the source media's exact duration; MCP: `make_cover_song`
 - `/move-notebook-cells` — Persist notebook cell grid slots; MCP: `move_notebook_cells`
 - `/mute` — Make a video copy without its audio track; MCP: `trim_video`

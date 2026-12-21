@@ -400,6 +400,7 @@ function jobTypeToAssetWorkKind(
       return { kind: "crop" };
     case "render_captions":
     case "render_graphics":
+    case "render_lyric_video":
       return { kind: "render" };
     case "splice_video":
     case "smooth_scene_concat":

@@ -56,6 +56,7 @@ import { registerAnalyzeKeywordPlacementJob } from "./analyze-keyword-placement.
 import { registerAnalyzeAliveCaptionsJob } from "./analyze-alive-captions.js";
 import { registerCaptionAnalysisJobs } from "./caption-analysis.js";
 import { registerRenderCaptionsJob } from "./render-captions.js";
+import { registerRenderLyricVideoJob } from "./render-lyric-video.js";
 import { registerRenderGraphicsJob } from "./render-graphics.js";
 import { registerSuggestGraphicsJob } from "./suggest-graphics.js";
 import { registerGraphicsRegionsJob } from "./graphics-regions.js";
@@ -144,6 +145,7 @@ export function registerAllJobHandlers(
   registerAnalyzeAliveCaptionsJob(engine);
   registerCaptionAnalysisJobs(engine);
   registerRenderCaptionsJob(engine);
+  registerRenderLyricVideoJob(engine);
   registerRenderGraphicsJob(engine);
   registerSuggestGraphicsJob(engine);
   registerGraphicsRegionsJob(engine);

@@ -32,8 +32,16 @@ async function sha256(path: string): Promise<string> {
   return createHash("sha256").update(await readFile(path)).digest("hex");
 }
 
+async function readManifest(dir: string): Promise<VendoredManifest> {
+  return JSON.parse(await readFile(join(dir, MANIFEST), "utf8")) as VendoredManifest;
+}
+
+export async function vendoredEngineCommit(dir: string = LYRIC_ENGINE_DIR): Promise<string> {
+  return (await readManifest(dir)).commit;
+}
+
 export async function vendoredEngineDrift(dir: string = LYRIC_ENGINE_DIR): Promise<VendoredDrift> {
-  const manifest = JSON.parse(await readFile(join(dir, MANIFEST), "utf8")) as VendoredManifest;
+  const manifest = await readManifest(dir);
   const present = (await listFiles(dir)).map((path) => relative(dir, path).split(sep).join("/")).filter((path) => path !== MANIFEST);
   const expected = Object.keys(manifest.files);
   const missing = expected.filter((file) => !present.includes(file)).sort();

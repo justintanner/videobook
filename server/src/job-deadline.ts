@@ -13,6 +13,7 @@ const JOB_TIMEOUTS_MS = new Map<string, number>([
   ["caption_line_translation", 10 * 60_000],
   ["render_captions", 30 * 60_000],
   ["render_graphics", 30 * 60_000],
+  ["render_lyric_video", 120 * 60_000],
   ["osg_placement", 5 * 60_000],
   ["graphics_regions", 5 * 60_000],
   ["analyze_image_subjects", 30 * 60_000],
@@ -40,7 +41,7 @@ type Settled<T> =
   | { state: "resolved"; value: T }
   | { state: "rejected"; error: unknown };
 
-function getJobTimeoutMs(jobType: string): number | null {
+export function getJobTimeoutMs(jobType: string): number | null {
   return JOB_TIMEOUTS_MS.get(jobType) ?? null;
 }
 

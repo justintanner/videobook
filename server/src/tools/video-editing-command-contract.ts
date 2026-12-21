@@ -204,6 +204,7 @@ export const VIDEO_EDITING_TOOL_CONTRACTS: VideoEditingToolContract[] = [
   { tool: "read_transcript", exposure: "internal", purpose: "Read an asset transcript" },
   { tool: "analyze_video", exposure: "internal", purpose: "Describe a video from sampled frames and its transcript" },
   { tool: "watch_video", exposure: "internal", purpose: "Play a video with its sound to GPT-Live and ask about it" },
+  { tool: "lyric_video", exposure: "internal", purpose: "Storyboard, audit and render a lyric music video for a song" },
   { tool: "translate_subtitles", exposure: "direct", command: "/translate-subs", purpose: "Translate timed subtitles" },
   { tool: "clean_video_audio", exposure: "direct", command: "/clean-audio", purpose: "Clean a video soundtrack" },
   { tool: "isolate_vocals", exposure: "direct", command: "/vocals", purpose: "Isolate vocals" },

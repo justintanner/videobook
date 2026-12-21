@@ -4,6 +4,7 @@ import { median, roundTo } from "../song/dsp.js";
 import type { Fill, HitPoint, Riser } from "../song/hits.js";
 import type { BoardAnalysis, BoardDocument, BoardLine, BoardShot, BoardWord, VideoSegment } from "./model.js";
 import { SHOT_ID_PATTERN, timedWords } from "./model.js";
+import type { GateLine } from "./probes.js";
 
 const DATA_SCRIPTS = ["project", "beats", "lyrics", "hits", "spectrum", "clips", "plates", "tracks", "fx", "shots", "edl"] as const;
 const LAYER_SCRIPTS = ["common.js", "scenes.js", "ch/_index.js"] as const;
@@ -302,6 +303,14 @@ function lyricsFromWords(analysis: EngineAnalysis): LyrLine[] {
 function lyricLines(analysis: EngineAnalysis): LyrLine[] {
   if (analysis.display) return analysis.display.map((line) => ({ ...line, tokens: line.tokens.map((token) => ({ ...token })) }));
   return lyricsFromWords(analysis);
+}
+
+export function gateLines(analysis: EngineAnalysis): GateLine[] {
+  return lyricLines(analysis).map((line) => ({
+    line: line.line,
+    kind: line.kind,
+    tokens: line.tokens.map((token) => ({ txt: token.txt, t0: token.t0, t1: token.t1 })),
+  }));
 }
 
 function engineHits(hits: AnalysisHits, duration: number): EngineHits {
