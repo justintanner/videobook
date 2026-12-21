@@ -4,7 +4,7 @@ import { buildBeatMap, DRUM_SAMPLE_RATE, MIX_SAMPLE_RATE } from "./beat-map.js";
 import { envelope24 } from "./dsp.js";
 import type { HitsAudio, HitsResult } from "./hits.js";
 import { analyseHits, HITS_SAMPLE_RATE } from "./hits.js";
-import type { LyricBlock } from "./lyric-sheet.js";
+import type { LyricBlock, SongWord } from "./lyric-sheet.js";
 import type { SectionsSource } from "./sections.js";
 import { buildSections } from "./sections.js";
 import type { StemLag } from "./stem-lag.js";
@@ -14,12 +14,17 @@ export type StemRole = "drums" | "bass" | "other" | "vocals";
 
 export type StemPaths = Partial<Record<StemRole, string[]>>;
 
-export interface SongMeasureRequest {
+export interface StemLagRequest {
   mixPath: string;
   stems: StemPaths | null;
+  maxSeconds: number;
+}
+
+export interface SongMeasureRequest extends StemLagRequest {
   config: BeatMapConfig;
   blocks: LyricBlock[];
-  maxSeconds: number;
+  words: SongWord[];
+  stemLag?: StemLag | null;
 }
 
 export interface SongMeasurement {
@@ -64,7 +69,7 @@ function stemPaths(stems: StemPaths | null): string[] {
   return ROLES.flatMap((role) => stems[role] ?? []);
 }
 
-async function measureLag(request: SongMeasureRequest, decoder: Decoder): Promise<StemLag | null> {
+async function measureLag(request: StemLagRequest, decoder: Decoder): Promise<StemLag | null> {
   const paths = stemPaths(request.stems);
   if (paths.length === 0) return null;
   const mix = await decode(request.mixPath, STEM_LAG_SAMPLE_RATE, decoder, STEM_LAG_WINDOW_SECONDS);
@@ -99,10 +104,14 @@ function withoutDrumLists(hits: HitsResult): HitsResult {
   return { ...hits, kick: [], kick_s: [], snare: [], snare_s: [], hat: [] };
 }
 
+export function measureSongStemLag(request: StemLagRequest, signal: AbortSignal): Promise<StemLag | null> {
+  return measureLag(request, { maxSeconds: request.maxSeconds, signal });
+}
+
 export async function measureSong(request: SongMeasureRequest, signal: AbortSignal): Promise<SongMeasurement> {
   const decoder: Decoder = { maxSeconds: request.maxSeconds, signal };
   const notes: string[] = [];
-  const stemLag = await measureLag(request, decoder);
+  const stemLag = request.stemLag === undefined ? await measureLag(request, decoder) : request.stemLag;
   if (request.stems && !stemLag) notes.push("the stems' delay against the song could not be measured: stems used as they are");
   const lagSeconds = stemLag?.seconds ?? 0;
   const mix44 = await decode(request.mixPath, MIX_SAMPLE_RATE, decoder);
@@ -114,7 +123,7 @@ export async function measureSong(request: SongMeasureRequest, signal: AbortSign
   const vocalsEnvelope = vocals44 ? envelope24(vocals44, MIX_SAMPLE_RATE, beats.duration) : new Float64Array(mixEnvelope.length);
   const sections = buildSections({
     blocks: request.blocks,
-    words: [],
+    words: request.words,
     beats: beats.beats,
     downbeats: beats.downbeats,
     duration: beats.duration,

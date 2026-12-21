@@ -5,7 +5,8 @@ import { requestSidecarAnalysis } from "../analysis-sidecars.js";
 import type { AnalyzeSongJobResult } from "../jobs/analyze-song.js";
 import { waitForBookJob } from "../queue.js";
 import type { SongAnalysisDocument, SongPlan, SongPlanRequest } from "../song/analyze.js";
-import { planSong, readSongAnalysisDocument, SongInputMissing } from "../song/analyze.js";
+import { planSong, readSongAnalysisDocument, SongInputError, songDuration } from "../song/analyze.js";
+import { alignmentCostUsd } from "../song/alignment.js";
 import { beatStrip } from "../song/beat-strip.js";
 import { SONG_ANALYSIS, songAnalysisRecord } from "../song/components.js";
 import type { BarCorrection } from "../song/corrections.js";
@@ -14,6 +15,7 @@ import type { StemAssets } from "../song/stems.js";
 import { StemInputError, STEM_NAMES } from "../song/stems.js";
 import type { SummaryInclude, SummaryWindow } from "../song/summary.js";
 import { songSummary, SUMMARY_INCLUDES, summaryIncludes } from "../song/summary.js";
+import { reusableSungCheck, sungCheckCostUsd } from "../song/sung.js";
 import { toolError } from "./_shared.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 import { parseVideoTimestamp, videoTimestampSchema } from "./video-time-input.js";
@@ -25,6 +27,7 @@ type AnalyzeSongArgs = {
   lyrics_asset_id?: string | null;
   display_asset_id?: string | null;
   stems?: StemAssets;
+  check_sung?: boolean;
   force?: boolean;
   include?: SummaryInclude[];
   picture?: boolean;
@@ -37,6 +40,11 @@ type AnalyzeSongArgs = {
 };
 
 type RunStatus = "cached" | "queued" | "running" | "completed";
+
+interface PaidPart {
+  name: string;
+  usd: number | null;
+}
 
 type Finished =
   | { done: true; result: AnalyzeSongJobResult }
@@ -59,9 +67,25 @@ function songId(args: AnalyzeSongArgs): string {
   return args.asset_id.replace(/^@/u, "");
 }
 
+function priced(parts: readonly PaidPart[]): Record<string, unknown> {
+  const unpriced = parts.filter((part) => part.usd === null).map((part) => part.name);
+  const known = Math.round(parts.reduce((sum, part) => sum + (part.usd ?? 0), 0) * 1e6) / 1e6;
+  if (unpriced.length === 0) return { usd: known };
+  return { usd: null, unpriced, priced_usd: known, ...(unpriced.includes("stem separation") ? { note: STEM_PRICE_NOTE } : {}) };
+}
+
+function resultParts(result: AnalyzeSongJobResult): PaidPart[] {
+  return [
+    ...(result.separated ? [{ name: "stem separation", usd: null }] : []),
+    ...(result.alignedSeconds === null ? [] : [{ name: "forced alignment", usd: alignmentCostUsd(result.alignedSeconds) }]),
+    ...(result.transcribedSeconds === null ? [] : [{ name: "sung check", usd: sungCheckCostUsd(result.transcribedSeconds) }]),
+  ];
+}
+
 function costOf(status: RunStatus, result: AnalyzeSongJobResult | null): Record<string, unknown> {
-  if (status !== "completed" || !result?.separated) return { cost_usd: 0 };
-  return { cost_usd: null, unpriced: ["stem separation"], cost_note: STEM_PRICE_NOTE };
+  if (status !== "completed" || !result) return { cost_usd: 0 };
+  const { usd, note, ...rest } = priced(resultParts(result));
+  return { cost_usd: usd, paid: resultParts(result).map((part) => part.name), ...rest, ...(note ? { cost_note: note } : {}) };
 }
 
 async function waitForAnalysis(engine: Engine, bookId: string, jobId: number): Promise<Finished> {
@@ -92,6 +116,7 @@ async function analysed(engine: Engine, bookId: string, plan: SongPlan, request:
       lyricsAssetId: request.lyricsAssetId ?? null,
       displayAssetId: request.displayAssetId ?? null,
       separate: request.separate,
+      checkSung: request.checkSung === true,
     },
   });
   if (requested.status === "cached" || requested.jobId === null) return summaryResult(engine, plan.song.artifactId, "cached", null);
@@ -116,8 +141,13 @@ async function runAnalysis(engine: Engine, args: AnalyzeSongArgs): Promise<ToolR
     lyricsAssetId: args.lyrics_asset_id === undefined ? previous?.lyricsAssetId ?? null : args.lyrics_asset_id,
     displayAssetId: args.display_asset_id === undefined ? previous?.displayAssetId ?? null : args.display_asset_id,
     separate: true,
+    checkSung: args.check_sung ?? hasSungCheck(previous),
   };
   return analysed(engine, args.book_id, await planSong(engine, request), request, args.force === true);
+}
+
+function hasSungCheck(document: SongAnalysisDocument | null): boolean {
+  return Boolean(document?.sungCheck);
 }
 
 function sameStems(document: SongAnalysisDocument, plan: SongPlan): boolean {
@@ -138,6 +168,25 @@ function staleReasons(document: SongAnalysisDocument, plan: SongPlan): string[] 
   return reasons;
 }
 
+function plannedParts(plan: SongPlan, document: SongAnalysisDocument | null, seconds: number): PaidPart[] {
+  const alignment = plan.alignment;
+  const aligns = alignment !== null && (plan.separate || !alignment.cached);
+  const checks = alignment !== null && plan.checkSung && (plan.separate || !reusableSungCheck(document?.sungCheck, alignment));
+  return [
+    ...(plan.separate ? [{ name: "stem separation", usd: null }] : []),
+    ...(aligns ? [{ name: "forced alignment", usd: alignmentCostUsd(seconds) }] : []),
+    ...(checks ? [{ name: "sung check", usd: sungCheckCostUsd(seconds) }] : []),
+  ];
+}
+
+async function nextRun(plan: SongPlan, document: SongAnalysisDocument | null, cached: boolean): Promise<Record<string, unknown>> {
+  const mode = plan.stems || plan.separate ? "stems" : "mix";
+  if (cached) return { cached, paid: [], estimate_usd: 0, mode };
+  const parts = plannedParts(plan, document, document?.audio.duration ?? await songDuration(plan.song));
+  const { usd, ...rest } = priced(parts);
+  return { cached, paid: parts.map((part) => part.name), estimate_usd: usd, ...rest, mode };
+}
+
 async function analysisState(engine: Engine, artifactId: string, document: SongAnalysisDocument | null): Promise<Record<string, unknown>> {
   let plan: SongPlan;
   try {
@@ -146,6 +195,7 @@ async function analysisState(engine: Engine, artifactId: string, document: SongA
       lyricsAssetId: document?.lyricsAssetId ?? null,
       displayAssetId: document?.displayAssetId ?? null,
       separate: true,
+      checkSung: hasSungCheck(document),
     });
   } catch (error) {
     if (!document) throw error;
@@ -158,13 +208,7 @@ async function analysisState(engine: Engine, artifactId: string, document: SongA
     missing: document === null,
     stale: document ? staleReasons(document, plan) : [],
     job: active,
-    next_run: {
-      cached: document?.key === key,
-      paid: plan.separate ? ["stem separation"] : [],
-      estimate_usd: plan.separate ? null : 0,
-      ...(plan.separate ? { note: STEM_PRICE_NOTE } : {}),
-      mode: plan.stems || plan.separate ? "stems" : "mix",
-    },
+    next_run: await nextRun(plan, document, document?.key === key),
   };
 }
 
@@ -209,12 +253,13 @@ async function setBars(engine: Engine, args: AnalyzeSongArgs): Promise<ToolResul
     lyricsAssetId: document.lyricsAssetId,
     displayAssetId: document.displayAssetId,
     separate: false,
+    checkSung: hasSungCheck(document),
   };
   return analysed(engine, args.book_id, await planSong(engine, request), request, false);
 }
 
 function isInputError(error: unknown): boolean {
-  return error instanceof AnalyzeSongInputError || error instanceof CorrectionsConflict || error instanceof StemInputError || error instanceof SongInputMissing;
+  return error instanceof AnalyzeSongInputError || error instanceof CorrectionsConflict || error instanceof StemInputError || error instanceof SongInputError;
 }
 
 async function analyzeSong(engine: Engine, args: AnalyzeSongArgs): Promise<ToolResult> {
@@ -228,14 +273,15 @@ const stemsSchema = z.object(Object.fromEntries(STEM_NAMES.map((name) => [name, 
 export function analyzeSongDef(engine: Engine): ToolDef {
   return {
     name: "analyze_song",
-    description: `Analyse a song for a lyric video and keep the result on the song asset: a variable-tempo beat map with bar lines (bar k starts at downbeats[k]), sections, drum hits (kick, snare, hat, impacts, risers, fills) and stem envelopes, in the shapes lyric_video reads. op=run analyses the song (audio asset); it separates stems with ElevenLabs (drums, bass, vocals, other, piano, guitar, each saved as its own audio asset) unless stems gives stem asset ids or the song already has stems. Without stems or ELEVENLABS_API_KEY it analyses the mix: mode mix, low_confidence and no kick, snare or hat lists. lyrics_asset_id and display_asset_id name the lyric sheet (as sung) and the display sheet (as read), script assets; the sheet's section tags name the sections once the words are timed, until then the song is one unconfirmed section. Results are cached by the song, its stems, sheets and corrections: run returns status cached when nothing changed, force analyses again (stems already separated are reused). A run waits up to ${RUN_WAIT_MS / 1000} s and otherwise returns status running: follow it with op=get. op=get returns the same summary, missing, stale (what changed since), the running job and what the next run would cost; include adds raw lists (beats, downbeats, tempo, hits, envelopes, words, display) for start to end, and picture=true returns a beat strip (sections, bar numbers, beats, envelopes, hits, words). op=set_bars fixes the bars: phase is the beat (0 to 3) that starts bar 0 (null follows the kick vote again), with an optional bpm_hint or tempo_range; it needs expected_revision (the corrections revision) and re-derives bars, sections and hits. Only stem separation is paid: ${STEM_PRICE_NOTE} get and set_bars are free.`,
+    description: `Analyse a song for a lyric video and keep the result on the song asset: a variable-tempo beat map with bar lines (bar k starts at downbeats[k]), sections, drum hits (kick, snare, hat, impacts, risers, fills) and stem envelopes, and with a lyric sheet every sung word's time, the on-screen lyric lines and an ear-check list, in the shapes lyric_video reads. op=run analyses the song (audio asset); it separates stems with ElevenLabs (drums, bass, vocals, other, piano, guitar, each saved as its own audio asset) unless stems gives stem asset ids or the song already has stems. Without stems or ELEVENLABS_API_KEY it analyses the mix: mode mix, low_confidence and no kick, snare or hat lists. lyrics_asset_id names the lyric sheet as sung (a script asset: one line per sung line, section tags in [brackets], numbers and symbols spelled as sung, Latin script): run aligns its words to the vocal stem, or the mix without stems, with ElevenLabs forced alignment, names the sections from its tags, and ranks in ear_check the lines to check by ear (untimed or interpolated words, words out of order, gaps over 1 s inside a line, words over 1.2 s). display_asset_id names the display sheet, the lyrics as they appear on screen, line for line with the lyric sheet ("TEXT|n" shows n sung words as one token); without one the lyric sheet's lines are shown. A lyric sheet with digits or symbols, or a display line that does not consume its lyric line's words, is refused before anything is paid. check_sung=true also transcribes the vocal with ElevenLabs Scribe and lists in sung_check the lines where the take sings other words than the sheet. The sheets and check_sung default to those of the last run; null drops a sheet. Results are cached by the song, its stems, sheets and corrections: run returns status cached when nothing changed, force analyses again (stems, the alignment and the sung check already paid for are reused). A run waits up to ${RUN_WAIT_MS / 1000} s and otherwise returns status running: follow it with op=get. op=get returns the same summary, missing, stale (what changed since), the running job and what the next run would cost; include adds raw lists (beats, downbeats, tempo, hits, envelopes, words, display) for start to end, and picture=true returns a beat strip (sections, bar numbers, beats, envelopes, hits, words). op=set_bars fixes the bars: phase is the beat (0 to 3) that starts bar 0 (null follows the kick vote again), with an optional bpm_hint or tempo_range; it needs expected_revision (the corrections revision) and re-derives bars, sections and hits. Paid parts of run: stem separation (${STEM_PRICE_NOTE}), forced alignment and the sung check (0.20 USD an hour of song each); cost_usd sums what this run paid. get and set_bars are free.`,
     schema: {
-      op: z.enum(["run", "get", "set_bars"]).describe("run analyses (paid only for stem separation), get reads the analysis, set_bars corrects the bar phase or tempo"),
+      op: z.enum(["run", "get", "set_bars"]).describe("run analyses (paid for stem separation, forced alignment and the sung check when they are not cached), get reads the analysis, set_bars corrects the bar phase or tempo"),
       asset_id: z.string().describe("Song audio asset id"),
       book_id: z.string().describe("Book id"),
       lyrics_asset_id: z.string().nullable().optional().describe("run: script asset holding the lyric sheet as sung, with [Verse] or [Chorus] tags (default: the sheet of the last run; null analyses without one)"),
       display_asset_id: z.string().nullable().optional().describe("run: script asset holding the display sheet, the lyrics as they appear on screen (default: the sheet of the last run; null analyses without one)"),
       stems: stemsSchema.optional().describe("run: stem audio asset ids to use instead of separating the song"),
+      check_sung: z.boolean().optional().describe("run: also transcribe the vocal and list the lines sung with other words than the lyric sheet (paid; default: as the last run)"),
       force: z.boolean().optional().default(false).describe("run: analyse again even when nothing changed"),
       include: z.array(z.enum(SUMMARY_INCLUDES)).optional().describe("get: raw lists to add for start to end"),
       picture: z.boolean().optional().default(false).describe("get: also return a beat strip picture for start to end"),

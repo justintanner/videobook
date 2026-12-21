@@ -1,8 +1,9 @@
 import { decodeMonoSamples } from "../audio-samples.js";
 import { buildBeatMap, DRUM_SAMPLE_RATE, MIX_SAMPLE_RATE } from "./beat-map.js";
 import type { BeatMapConfig, BeatMapResult } from "./beat-map.js";
-import { measureSong } from "./measure.js";
-import type { SongMeasurement, SongMeasureRequest } from "./measure.js";
+import { measureSong, measureSongStemLag } from "./measure.js";
+import type { SongMeasurement, SongMeasureRequest, StemLagRequest } from "./measure.js";
+import type { StemLag } from "./stem-lag.js";
 
 const DEFAULT_MAX_SECONDS = 1800;
 
@@ -23,11 +24,12 @@ export type BeatMapWorkerRequest =
       config?: BeatMapConfig;
     };
 
-export type SongWorkerRequest = BeatMapWorkerRequest | ({ kind: "song" } & SongMeasureRequest);
+export type SongWorkerRequest = BeatMapWorkerRequest | ({ kind: "song" } & SongMeasureRequest) | ({ kind: "stem-lag" } & StemLagRequest);
 
 export interface SongWorkerResponse {
   beats?: BeatMapResult;
   song?: SongMeasurement;
+  stemLag?: { lag: StemLag | null };
   error?: string;
 }
 
@@ -72,6 +74,7 @@ async function handleRequest(message: BeatMapWorkerRequest): Promise<BeatMapResu
 
 async function respond(message: SongWorkerRequest): Promise<SongWorkerResponse> {
   if (message.kind === "song") return { song: await measureSong(message, controller.signal) };
+  if (message.kind === "stem-lag") return { stemLag: { lag: await measureSongStemLag(message, controller.signal) } };
   return { beats: await handleRequest(message) };
 }
 

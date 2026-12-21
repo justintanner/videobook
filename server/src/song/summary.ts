@@ -11,6 +11,7 @@ export interface SummaryWindow {
 }
 
 const EAR_CHECK_ITEMS = 20;
+const SUNG_LINES = 20;
 
 function wordStatistics(document: SongAnalysisDocument): Record<string, number> | null {
   const words = document.words?.words;
@@ -20,9 +21,37 @@ function wordStatistics(document: SongAnalysisDocument): Record<string, number> 
   return {
     count: words.length,
     timed: timed.length,
+    interpolated: words.filter((word) => word.src === "interp").length,
     lines: document.words?.lines.length ?? 0,
+    gaps: document.words?.gaps.length ?? 0,
     min_conf: confidences.length > 0 ? roundTo(Math.min(...confidences), 3) : 0,
     mean_conf: confidences.length > 0 ? roundTo(confidences.reduce((sum, value) => sum + value, 0) / confidences.length, 3) : 0,
+  };
+}
+
+function alignmentSummary(document: SongAnalysisDocument): Record<string, unknown> | null {
+  const alignment = document.alignment;
+  if (!alignment) return null;
+  return {
+    aligner: alignment.aligner,
+    audio: alignment.source,
+    mapped_by: alignment.via,
+    loss: roundTo(alignment.loss, 3),
+    lag_ms: roundTo(alignment.lagSeconds * 1000, 2),
+    aligned_at: alignment.alignedAt,
+  };
+}
+
+function sungSummary(document: SongAnalysisDocument): Record<string, unknown> | null {
+  const check = document.sungCheck;
+  if (!check) return null;
+  return {
+    audio: check.source,
+    model: check.model,
+    heard_words: check.heardWords,
+    lines_sung_differently: check.lines.length,
+    lines: check.lines.slice(0, SUNG_LINES),
+    checked_at: check.checkedAt,
   };
 }
 
@@ -84,7 +113,9 @@ export function songSummary(document: SongAnalysisDocument, revision: number): R
     })),
     sections_from: document.sectionsFrom,
     words: wordStatistics(document),
+    alignment: alignmentSummary(document),
     ear_check: (document.earCheck ?? []).slice(0, EAR_CHECK_ITEMS),
+    sung_check: sungSummary(document),
     hits: {
       kick: hits.kick.length,
       snare: hits.snare.length,

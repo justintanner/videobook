@@ -2,7 +2,7 @@ import type { Engine } from "videobook-engine";
 import { runSidecarAnalysis } from "../analysis-sidecars.js";
 import { registerJobHandler } from "../queue.js";
 import type { SongPlan, SongPlanRequest } from "../song/analyze.js";
-import { measureSongDocument, planSong, SONG_ANALYZER, songDuration } from "../song/analyze.js";
+import { measureSongDocument, planSong, readSongAnalysisDocument, SONG_ANALYZER, songDuration } from "../song/analyze.js";
 import { SONG_ANALYSIS, SONG_JOB_TYPE, songAnalysisRecord } from "../song/components.js";
 import type { StemAssets } from "../song/stems.js";
 import { recordStems, separateStems } from "../song/stems.js";
@@ -15,12 +15,15 @@ type AnalyzeSongPayload = {
   lyricsAssetId?: string | null;
   displayAssetId?: string | null;
   separate?: boolean;
+  checkSung?: boolean;
   force?: boolean;
 };
 
 export interface AnalyzeSongJobResult {
   cached: boolean;
   separated: boolean;
+  alignedSeconds: number | null;
+  transcribedSeconds: number | null;
 }
 
 function planRequest(job: AnalyzeSongPayload, stems: StemAssets | null): SongPlanRequest {
@@ -30,6 +33,7 @@ function planRequest(job: AnalyzeSongPayload, stems: StemAssets | null): SongPla
     lyricsAssetId: job.lyricsAssetId ?? null,
     displayAssetId: job.displayAssetId ?? null,
     separate: false,
+    checkSung: job.checkSung === true,
   };
 }
 
@@ -45,13 +49,20 @@ async function withStems(engine: Engine, job: AnalyzeSongPayload, signal: AbortS
 async function analyzeSong(engine: Engine, job: AnalyzeSongPayload, signal: AbortSignal): Promise<AnalyzeSongJobResult> {
   const { plan, separated } = await withStems(engine, job, signal);
   const record = songAnalysisRecord(plan.inputs);
+  const previous = await readSongAnalysisDocument(engine, plan.song.artifactId);
+  const paid: Pick<AnalyzeSongJobResult, "alignedSeconds" | "transcribedSeconds"> = { alignedSeconds: null, transcribedSeconds: null };
   const outcome = await runSidecarAnalysis(engine, SONG_ANALYSIS, {
     force: job.force === true,
     record: async () => songAnalysisRecord((await planSong(engine, planRequest(job, job.stems ?? null))).inputs),
-    compute: () => measureSongDocument(plan, record.key, signal),
-    provenance: { analyzer: SONG_ANALYZER, provider: plan.stems?.source === "elevenlabs" ? "elevenlabs" : null, model: plan.stems?.separator ?? null },
+    compute: async () => {
+      const measured = await measureSongDocument(engine, plan, record.key, previous, signal);
+      paid.alignedSeconds = measured.alignedSeconds;
+      paid.transcribedSeconds = measured.transcribedSeconds;
+      return measured.document;
+    },
+    provenance: { analyzer: SONG_ANALYZER, provider: plan.stems?.source === "elevenlabs" || plan.alignment ? "elevenlabs" : null, model: plan.stems?.separator ?? null },
   });
-  return { cached: outcome.cached, separated };
+  return { cached: outcome.cached, separated, ...paid };
 }
 
 export function registerAnalyzeSongJob(engine: Engine): void {

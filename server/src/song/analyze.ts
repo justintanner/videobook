@@ -4,25 +4,34 @@ import { getApiKey } from "../api-key.js";
 import { probeVideo } from "../ffmpeg.js";
 import type { SongMedia } from "../lyric-video/media.js";
 import { songMedia } from "../lyric-video/media.js";
+import type { AlignmentMapping, SongWords } from "./align.js";
+import { finishWords, mapAlignment, SONG_ALIGNER } from "./align.js";
+import type { AlignmentPlan, AlignmentSource } from "./alignment.js";
+import { alignmentPlan, songAlignment } from "./alignment.js";
 import type { BeatMapResult } from "./beat-map.js";
 import type { SongAnalysisInputs, SongInputHash, StemPlan } from "./components.js";
 import { SONG_ANALYSIS } from "./components.js";
 import type { SongCorrections } from "./corrections.js";
 import { beatMapConfig, correctionsHash, readSongCorrections } from "./corrections.js";
 import type { DisplayLine } from "./display.js";
+import { buildDisplayLines, starterLine, validateDisplay } from "./display.js";
 import type { EarCheckLine } from "./ear-check.js";
+import { buildEarCheck } from "./ear-check.js";
 import type { HitsResult } from "./hits.js";
-import type { SongWord } from "./lyric-sheet.js";
-import { parseBlocks } from "./lyric-sheet.js";
-import { runSongWorker } from "./run-worker.js";
+import { lyricLines, parseBlocks, sheetErrors } from "./lyric-sheet.js";
+import { runSongWorker, runStemLagWorker } from "./run-worker.js";
 import type { SectionsSource } from "./sections.js";
 import type { StemLag } from "./stem-lag.js";
 import type { SongStems, StemAssets, StemSource } from "./stems.js";
 import { recordedStems, STEM_SEPARATOR, stemAssets, stemFiles, stemHashes, stemPaths } from "./stems.js";
+import type { SungCheck } from "./sung.js";
+import { checkSung, reusableSungCheck } from "./sung.js";
 
 export const SONG_ANALYZER = "videobook-song-1";
 const SONG_MAX_SECONDS = 1200;
 const SHEET_FILE = "original.md";
+const SHEET_ERRORS_SHOWN = 8;
+const EAR_CHECK_CONF_MIN = 0;
 
 export interface SongSheet extends SongInputHash {
   text: string;
@@ -34,6 +43,7 @@ export interface SongPlanRequest {
   lyricsAssetId?: string | null;
   displayAssetId?: string | null;
   separate: boolean;
+  checkSung?: boolean;
 }
 
 export interface SongPlan {
@@ -42,14 +52,20 @@ export interface SongPlan {
   separate: boolean;
   lyrics: SongSheet | null;
   display: SongSheet | null;
+  displayLines: string[] | null;
+  alignment: AlignmentPlan | null;
+  checkSung: boolean;
   corrections: SongCorrections;
   inputs: SongAnalysisInputs;
 }
 
-export interface SongWords {
-  words: SongWord[];
-  lines: Array<{ line: number; text: string; t0: number | null; t1: number | null }>;
-  gaps: Array<{ t0: number; t1: number; after_word: number }>;
+export interface SongAlignmentSummary {
+  aligner: string;
+  source: AlignmentSource;
+  via: AlignmentMapping;
+  loss: number;
+  lagSeconds: number;
+  alignedAt: string;
 }
 
 export interface SongAnalysisDocument {
@@ -70,22 +86,30 @@ export interface SongAnalysisDocument {
   hits: HitsResult;
   display: DisplayLine[] | null;
   earCheck: EarCheckLine[] | null;
+  alignment: SongAlignmentSummary | null;
+  sungCheck: SungCheck | null;
   sectionsFrom: SectionsSource;
   correctionsRevision: number;
   notes: string[];
 }
 
-export class SongInputMissing extends Error {}
+interface MeasuredSong {
+  document: SongAnalysisDocument;
+  alignedSeconds: number | null;
+  transcribedSeconds: number | null;
+}
+
+export class SongInputError extends Error {}
 
 async function songSheet(engine: Engine, artifactId: string, role: string): Promise<SongSheet> {
   const id = artifactId.replace(/^@/u, "");
   const artifact = engine.artifacts.get(id);
-  if (!artifact.ok) throw new SongInputMissing(`The ${role} sheet ${artifactId} was not found`);
+  if (!artifact.ok) throw new SongInputError(`The ${role} sheet ${artifactId} was not found`);
   const manifest = await engine.files.manifest(artifact.value.artifactId);
   const file = manifest.ok ? manifest.value.files.find((entry) => entry.name === SHEET_FILE) : undefined;
-  if (!file) throw new SongInputMissing(`The ${role} sheet must be a script asset with ${SHEET_FILE}; ${artifact.value.artifactId} is a ${artifact.value.kind} asset without one`);
+  if (!file) throw new SongInputError(`The ${role} sheet must be a script asset with ${SHEET_FILE}; ${artifact.value.artifactId} is a ${artifact.value.kind} asset without one`);
   const read = await engine.files.read(artifact.value.artifactId, SHEET_FILE);
-  if (!read.ok) throw new SongInputMissing(read.error.message);
+  if (!read.ok) throw new SongInputError(read.error.message);
   return { artifactId: artifact.value.artifactId, sourceHash: file.objectHash, text: read.value.toString("utf8") };
 }
 
@@ -98,20 +122,52 @@ function sheetHash(sheet: SongSheet | null): SongInputHash | null {
   return sheet ? { artifactId: sheet.artifactId, sourceHash: sheet.sourceHash } : null;
 }
 
-export async function planSong(engine: Engine, request: SongPlanRequest): Promise<SongPlan> {
-  const song = await songMedia(engine, request.songArtifactId.replace(/^@/u, ""));
-  const supplied = request.stems ? { source: "supplied" as const, separator: null, files: await stemFiles(engine, request.stems) } : null;
-  const stems = supplied ?? await recordedStems(engine, song);
-  const separate = !stems && request.separate && getApiKey("ELEVENLABS_API_KEY") !== null;
+function checkedLyricLines(lyrics: SongSheet): string[] {
+  const lines = lyricLines(lyrics.text);
+  if (lines.length === 0) throw new SongInputError(`The lyric sheet ${lyrics.artifactId} has no lyric lines: write one line per sung line, with section tags in [brackets]`);
+  const errors = sheetErrors(lines);
+  if (errors.length === 0) return lines;
+  const more = errors.length > SHEET_ERRORS_SHOWN ? ` (and ${errors.length - SHEET_ERRORS_SHOWN} more)` : "";
+  throw new SongInputError(`The lyric sheet ${lyrics.artifactId} must be spelled as sung before it is aligned: ${errors.slice(0, SHEET_ERRORS_SHOWN).join("; ")}${more}. Put the on-screen spelling in the display sheet.`);
+}
+
+function checkedDisplayLines(display: SongSheet, lines: readonly string[]): string[] {
+  const shown = lyricLines(display.text);
+  const problems = validateDisplay(lines, shown);
+  if (problems.length === 0) return shown;
+  const listed = problems.map((problem) => (problem.line === null ? problem.msg : `line ${problem.line + 1}: ${problem.msg} ("${problem.display}" for "${problem.sung}")`));
+  throw new SongInputError(`The display sheet ${display.artifactId} does not match the lyric sheet: ${listed.join("; ")}. Each display line must consume its lyric line's sung words ("TEXT|n" shows n words as one token).`);
+}
+
+async function sheets(engine: Engine, request: SongPlanRequest): Promise<{ lyrics: SongSheet | null; lines: string[] | null; display: SongSheet | null; displayLines: string[] | null }> {
   const lyrics = request.lyricsAssetId ? await songSheet(engine, request.lyricsAssetId, "lyrics") : null;
   const display = request.displayAssetId ? await songSheet(engine, request.displayAssetId, "display") : null;
+  if (display && !lyrics) throw new SongInputError("display_asset_id needs lyrics_asset_id: the display sheet is laid over the lyric sheet's timed words");
+  const lines = lyrics ? checkedLyricLines(lyrics) : null;
+  const displayLines = display && lines ? checkedDisplayLines(display, lines) : null;
+  return { lyrics, lines, display, displayLines };
+}
+
+export async function planSong(engine: Engine, request: SongPlanRequest): Promise<SongPlan> {
+  const song = await songMedia(engine, request.songArtifactId.replace(/^@/u, ""));
+  const { lyrics, lines, display, displayLines } = await sheets(engine, request);
+  const supplied = request.stems ? { source: "supplied" as const, separator: null, files: await stemFiles(engine, request.stems) } : null;
+  const stems = supplied ?? await recordedStems(engine, song);
+  const keyed = getApiKey("ELEVENLABS_API_KEY") !== null;
+  const separate = !stems && request.separate && keyed;
+  const planned = lines ? await alignmentPlan(engine, song, stems, lines) : null;
+  const alignment = planned && (planned.cached || keyed) ? planned : null;
   const corrections = await readSongCorrections(engine, song.artifactId);
+  const sung = alignment !== null && keyed && request.checkSung === true;
   return {
     song,
     stems,
     separate,
     lyrics,
     display,
+    displayLines,
+    alignment,
+    checkSung: sung,
     corrections,
     inputs: {
       songArtifactId: song.artifactId,
@@ -120,6 +176,8 @@ export async function planSong(engine: Engine, request: SongPlanRequest): Promis
       lyrics: sheetHash(lyrics),
       display: sheetHash(display),
       correctionsHash: correctionsHash(corrections),
+      aligner: alignment ? SONG_ALIGNER : null,
+      checkSung: sung,
     },
   };
 }
@@ -129,40 +187,105 @@ export async function songDuration(song: SongMedia, signal?: AbortSignal): Promi
   return probe.audioDuration ?? probe.duration;
 }
 
-export async function measureSongDocument(plan: SongPlan, key: string, signal: AbortSignal): Promise<SongAnalysisDocument> {
+function workerStems(plan: SongPlan) {
+  return plan.stems ? stemPaths(plan.stems.files) : null;
+}
+
+async function alignmentLag(plan: SongPlan, signal: AbortSignal): Promise<StemLag | null | undefined> {
+  if (!plan.alignment || plan.alignment.cached || plan.alignment.source !== "vocals") return undefined;
+  return runStemLagWorker({ mixPath: plan.song.path, stems: workerStems(plan), maxSeconds: SONG_MAX_SECONDS }, signal);
+}
+
+interface TimedWords {
+  words: SongWords;
+  summary: SongAlignmentSummary;
+  alignedSeconds: number | null;
+}
+
+async function timedWords(engine: Engine, plan: SongPlan, stemLag: StemLag | null | undefined, signal: AbortSignal): Promise<TimedWords | null> {
+  if (!plan.alignment) return null;
+  const durationSeconds = await songDuration(plan.song, signal);
+  const aligned = await songAlignment(engine, plan.song.artifactId, plan.alignment, { lagSeconds: stemLag?.seconds ?? 0, durationSeconds }, signal);
+  const mapped = mapAlignment(plan.alignment.lines, aligned.document.response);
+  return {
+    words: finishWords(mapped.words, plan.alignment.lines),
+    summary: {
+      aligner: aligned.document.aligner,
+      source: aligned.document.audio.source,
+      via: mapped.via,
+      loss: aligned.document.response.loss,
+      lagSeconds: aligned.document.audio.lagSeconds,
+      alignedAt: aligned.document.alignedAt,
+    },
+    alignedSeconds: aligned.aligned ? durationSeconds : null,
+  };
+}
+
+function displayFor(plan: SongPlan, words: SongWords, notes: string[]): DisplayLine[] | null {
+  const specs = plan.displayLines ?? plan.alignment!.lines.map(starterLine);
+  if (!plan.displayLines) notes.push("no display sheet: the lyric sheet's lines are shown as sung");
+  const built = buildDisplayLines(words.words, specs);
+  if (built.ok) return built.lines;
+  notes.push(...built.errors.map((error) => `display not built: ${error}`));
+  return null;
+}
+
+async function sungCheckFor(engine: Engine, plan: SongPlan, words: SongWords | null, previous: SungCheck | null | undefined): Promise<{ check: SungCheck | null; transcribedSeconds: number | null }> {
+  if (!plan.checkSung || !plan.alignment || !words) return { check: null, transcribedSeconds: null };
+  const reused = reusableSungCheck(previous, plan.alignment);
+  if (reused) return { check: reused, transcribedSeconds: null };
+  return { check: await checkSung(engine, plan.song.artifactId, plan.alignment, words.lines), transcribedSeconds: await songDuration(plan.song) };
+}
+
+export async function measureSongDocument(engine: Engine, plan: SongPlan, key: string, previous: SongAnalysisDocument | null, signal: AbortSignal): Promise<MeasuredSong> {
+  const stemLag = await alignmentLag(plan, signal);
+  const timed = await timedWords(engine, plan, stemLag, signal);
+  const words = timed?.words ?? null;
   const measured = await runSongWorker({
     mixPath: plan.song.path,
-    stems: plan.stems ? stemPaths(plan.stems.files) : null,
+    stems: workerStems(plan),
     config: beatMapConfig(plan.corrections),
     blocks: plan.lyrics ? parseBlocks(plan.lyrics.text) : [],
+    words: words?.words ?? [],
+    ...(stemLag === undefined ? {} : { stemLag }),
     maxSeconds: SONG_MAX_SECONDS,
   }, signal);
+  const notes = [...measured.notes];
+  if (plan.lyrics && !plan.alignment) notes.push("no ELEVENLABS_API_KEY: the lyric sheet was not aligned, so words, display and the sections from its tags are missing");
+  const display = words ? displayFor(plan, words, notes) : null;
+  const sung = await sungCheckFor(engine, plan, words, previous?.sungCheck);
   return {
-    version: 1,
-    analyzer: SONG_ANALYZER,
-    key,
-    analyzedAt: new Date().toISOString(),
-    audio: { artifactId: plan.song.artifactId, sourceHash: plan.song.songHash, duration: measured.beats.duration },
-    stems: measured.beats.stems,
-    stemAssets: plan.stems ? stemAssets(plan.stems.files) : null,
-    stemSource: plan.stems?.source ?? null,
-    stemLag: measured.stemLag,
-    lyricsAssetId: plan.lyrics?.artifactId ?? null,
-    displayAssetId: plan.display?.artifactId ?? null,
-    inputs: {
-      stems: plan.inputs.stems.kind === "stems" ? plan.inputs.stems.stems : null,
-      lyrics: plan.inputs.lyrics,
-      display: plan.inputs.display,
-      correctionsHash: plan.inputs.correctionsHash,
+    document: {
+      version: 1,
+      analyzer: SONG_ANALYZER,
+      key,
+      analyzedAt: new Date().toISOString(),
+      audio: { artifactId: plan.song.artifactId, sourceHash: plan.song.songHash, duration: measured.beats.duration },
+      stems: measured.beats.stems,
+      stemAssets: plan.stems ? stemAssets(plan.stems.files) : null,
+      stemSource: plan.stems?.source ?? null,
+      stemLag: measured.stemLag,
+      lyricsAssetId: plan.lyrics?.artifactId ?? null,
+      displayAssetId: plan.display?.artifactId ?? null,
+      inputs: {
+        stems: plan.inputs.stems.kind === "stems" ? plan.inputs.stems.stems : null,
+        lyrics: plan.inputs.lyrics,
+        display: plan.inputs.display,
+        correctionsHash: plan.inputs.correctionsHash,
+      },
+      beats: measured.beats,
+      words,
+      hits: measured.hits,
+      display,
+      earCheck: words && plan.alignment ? buildEarCheck(words.words, plan.alignment.lines, { confMin: EAR_CHECK_CONF_MIN }) : null,
+      alignment: timed?.summary ?? null,
+      sungCheck: sung.check,
+      sectionsFrom: measured.sectionsFrom,
+      correctionsRevision: plan.corrections.revision,
+      notes,
     },
-    beats: measured.beats,
-    words: null,
-    hits: measured.hits,
-    display: null,
-    earCheck: null,
-    sectionsFrom: measured.sectionsFrom,
-    correctionsRevision: plan.corrections.revision,
-    notes: measured.notes,
+    alignedSeconds: timed?.alignedSeconds ?? null,
+    transcribedSeconds: sung.transcribedSeconds,
   };
 }
 

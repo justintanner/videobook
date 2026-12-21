@@ -1,7 +1,8 @@
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { BeatMapResult } from "./beat-map.js";
-import type { SongMeasurement, SongMeasureRequest } from "./measure.js";
+import type { SongMeasurement, SongMeasureRequest, StemLagRequest } from "./measure.js";
+import type { StemLag } from "./stem-lag.js";
 import type { BeatMapWorkerRequest, SongWorkerRequest, SongWorkerResponse } from "./worker.js";
 
 export function runBeatMapWorker(request: BeatMapWorkerRequest, signal: AbortSignal): Promise<BeatMapResult> {
@@ -10,6 +11,10 @@ export function runBeatMapWorker(request: BeatMapWorkerRequest, signal: AbortSig
 
 export function runSongWorker(request: SongMeasureRequest, signal: AbortSignal): Promise<SongMeasurement> {
   return runWorker({ kind: "song", ...request }, signal, (message) => message.song);
+}
+
+export async function runStemLagWorker(request: StemLagRequest, signal: AbortSignal): Promise<StemLag | null> {
+  return (await runWorker({ kind: "stem-lag", ...request }, signal, (message) => message.stemLag)).lag;
 }
 
 async function runWorker<T>(

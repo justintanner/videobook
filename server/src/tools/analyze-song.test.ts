@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import type { ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,12 +8,16 @@ import type { Client } from "@modelcontextprotocol/client";
 import type { Engine } from "videobook-engine";
 import { findAudioFile } from "videobook-engine";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { decodeMonoSamples } from "../audio-samples.js";
 import { createEngineForTest } from "../engine.js";
-import { runFfmpeg } from "../ffmpeg.js";
+import { probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { configureProviderEndpoints } from "../media/endpoints.js";
 import { toolSpendsMoney } from "../paid-tools.js";
 import { waitForBookQueuesIdleForTests } from "../queue.js";
 import { scoreBeats } from "../song/score.js";
+import { measureStemLag } from "../song/stem-lag.js";
+import type { ScriptedWord } from "../song/test-alignment.js";
+import { forcedAlignmentResponse } from "../song/test-alignment.js";
 import { encodeTestWav, makeTestSong } from "../song/test-song.js";
 import type { TestSongResult } from "../song/test-song.js";
 import { writeTestZip } from "../song/test-zip.js";
@@ -33,8 +38,10 @@ type Summary = {
   beats: number;
   sections: Section[];
   sections_from: string;
-  words: null;
+  words: { count: number; timed: number; interpolated: number; lines: number; gaps: number } | null;
+  alignment: { audio: string; mapped_by: string; lag_ms: number } | null;
   ear_check: unknown[];
+  sung_check: { audio: string; heard_words: number; lines_sung_differently: number; lines: unknown[] } | null;
   hits: { kick: number; snare: number; hat: number };
   stems: Record<string, string> | null;
   stem_source: string | null;
@@ -43,19 +50,38 @@ type Summary = {
   notes: string[];
   analyzed_at: string;
   cost_usd: number | null;
+  paid?: string[];
+  priced_usd?: number;
   unpriced?: string[];
   missing?: boolean;
   stale?: string[];
   next_run?: { cached: boolean; paid: string[]; estimate_usd: number | null; mode: string };
-  include?: { beats?: number[]; downbeats?: number[] };
+  include?: { beats?: number[]; downbeats?: number[]; words?: Array<{ w: string; line: number; t0: number; t1: number; src: string }>; display?: Array<{ line: number; text: string; t0: number }> };
 };
 
 type Call = { isError: boolean; text: string; images: Array<{ data: string; mimeType: string }> };
 
-type StemRequest = { url: string; contentType: string; body: Buffer };
+type StubRequest = { url: string; contentType: string; body: Buffer };
+
+type HeardWord = { text: string; start: number; end: number };
 
 const STEM_ORDER = ["bass", "piano", "vocals", "guitar", "other", "drums"] as const;
 const SHEET = "[Verse 1]\nwe were young and free\nrunning through the night\n[Chorus]\nhold on to the light\nhold on to the light\n";
+const SUNG_TEXT = "we were young and free\nrunning through the night\nhold on to the light\nhold on to the light";
+const ALIGNMENT_USD_PER_SECOND = 0.2 / 3600;
+
+function scripted(index: number): ScriptedWord {
+  const start = 2 + index * 1.2;
+  return { start, end: start + 0.5 };
+}
+
+function startOf(index: number): number {
+  return Math.round(scripted(index).start * 1000) / 1000;
+}
+
+function sungWords(text: string): HeardWord[] {
+  return text.split(/\s+/u).map((word, index) => ({ text: word, ...scripted(index) }));
+}
 
 function beatErrors(reference: readonly number[], detected: readonly number[]): { within30: number; median: number } {
   const inner = reference.filter((t) => t > 2 && t < 28);
@@ -71,23 +97,56 @@ describe("analyze_song tool", () => {
   let song: TestSongResult;
   let mixWav: Buffer;
   let stemArchive: Buffer;
-  let stemRequests: StemRequest[] = [];
+  let stemRequests: StubRequest[] = [];
+  let alignmentStatus = 200;
+  let heard: HeardWord[] = [];
   let restoreEndpoints: () => void = () => undefined;
   const savedKey = process.env.ELEVENLABS_API_KEY;
+
+  function formOf(request: StubRequest): Promise<FormData> {
+    return new Response(new Uint8Array(request.body), { headers: { "content-type": request.contentType } }).formData();
+  }
+
+  function sendJson(response: ServerResponse, status: number, body: unknown): void {
+    response.statusCode = status;
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify(body));
+  }
+
+  async function answer(request: StubRequest, response: ServerResponse): Promise<void> {
+    if (request.url === "/v1/music/stem-separation") {
+      response.setHeader("Content-Type", "application/zip");
+      response.setHeader("Content-Disposition", "attachment; filename=stems.zip");
+      response.end(stemArchive);
+      return;
+    }
+    if (request.url === "/v1/forced-alignment") {
+      if (alignmentStatus !== 200) return sendJson(response, alignmentStatus, { detail: { status: "invalid_text", message: "The text could not be aligned to the audio" } });
+      return sendJson(response, 200, forcedAlignmentResponse(String((await formOf(request)).get("text")).replaceAll("\r\n", "\n"), scripted));
+    }
+    if (request.url === "/v1/speech-to-text") {
+      const words = heard.flatMap((word, index) => [
+        ...(index > 0 ? [{ text: " ", start: heard[index - 1]!.end, end: word.start, type: "spacing", speaker_id: null }] : []),
+        { ...word, type: "word", speaker_id: null, logprob: -0.1 },
+      ]);
+      return sendJson(response, 200, { language_code: "en", language_probability: 0.98, text: heard.map((word) => word.text).join(" "), words, channel_index: 0, transcription_id: null, audio_duration_secs: 30 });
+    }
+    response.statusCode = 404;
+    response.end();
+  }
 
   const stub = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
-      stemRequests.push({ url: request.url ?? "", contentType: String(request.headers["content-type"] ?? ""), body: Buffer.concat(chunks) });
-      if (request.method !== "POST" || request.url !== "/v1/music/stem-separation") {
+      const received = { url: request.url ?? "", contentType: String(request.headers["content-type"] ?? ""), body: Buffer.concat(chunks) };
+      stemRequests.push(received);
+      if (request.method !== "POST") {
         response.statusCode = 404;
         response.end();
         return;
       }
-      response.setHeader("Content-Type", "application/zip");
-      response.setHeader("Content-Disposition", "attachment; filename=stems.zip");
-      response.end(stemArchive);
+      void answer(received, response);
     });
   });
 
@@ -149,6 +208,8 @@ describe("analyze_song tool", () => {
 
   beforeEach(() => {
     stemRequests = [];
+    alignmentStatus = 200;
+    heard = sungWords(SUNG_TEXT);
     delete process.env.ELEVENLABS_API_KEY;
     restoreEndpoints = configureProviderEndpoints({ elevenlabsBaseURL: `http://127.0.0.1:${(stub.address() as AddressInfo).port}` });
   });
@@ -205,7 +266,7 @@ describe("analyze_song tool", () => {
     const read = await call({ op: "get", asset_id: songId, picture: true, include: ["beats", "downbeats"] });
     expect(read.isError, read.text).toBe(false);
     const got = JSON.parse(read.text) as Summary;
-    const { status: _forcedStatus, cost_usd: _forcedCost, ...forcedSummary } = forced;
+    const { status: _forcedStatus, cost_usd: _forcedCost, paid: _forcedPaid, ...forcedSummary } = forced;
     expect(got).toMatchObject({ ...forcedSummary, missing: false, stale: [], next_run: { cached: true, paid: [], estimate_usd: 0, mode: "stems" } });
     expect(got.include?.downbeats).toEqual(got.include?.beats?.filter((_, index) => index % 4 === 1));
     const accuracy = beatErrors(song.beats, got.include?.beats ?? []);
@@ -253,7 +314,7 @@ describe("analyze_song tool", () => {
     const result = await analysed({ op: "run", asset_id: songId });
 
     expect(stemRequests.map((request) => request.url)).toEqual(["/v1/music/stem-separation"]);
-    const form = await new Response(new Uint8Array(stemRequests[0]!.body), { headers: { "content-type": stemRequests[0]!.contentType } }).formData();
+    const form = await formOf(stemRequests[0]!);
     expect(form.get("stem_variation_id")).toBe("six_stems_v1");
     expect(Buffer.from(await (form.get("file") as File).arrayBuffer()).equals(mixWav)).toBe(true);
     expect(result).toMatchObject({ status: "completed", mode: "stems", stem_source: "elevenlabs", low_confidence: false, cost_usd: null, unpriced: ["stem separation"] });
@@ -339,4 +400,148 @@ describe("analyze_song tool", () => {
     expect((await call({ op: "run", asset_id: lyrics })).text).toMatch(/lyric video needs a song/u);
     expect(engine.jobs.queue.list({ type: "analyze_song", limit: 100 }).filter((job) => job.payload.sourceAssetId === songId)).toEqual([]);
   });
+
+  async function sidecarJson(artifactId: string, name: string): Promise<unknown> {
+    const read = await engine.files.read(artifactId, name);
+    if (!read.ok) throw new Error(read.error.message);
+    return JSON.parse(read.value.toString("utf8")) as unknown;
+  }
+
+  async function dotfiles(artifactId: string): Promise<string[]> {
+    const manifest = await engine.files.manifest(artifactId, { includeDotfiles: true });
+    if (!manifest.ok) throw new Error(manifest.error.message);
+    return manifest.value.files.map((file) => file.name).filter((name) => name.startsWith("."));
+  }
+
+  it("aligns the sheet on the trimmed vocal stem through a stand-in for forced alignment and prices it per second", async () => {
+    process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-key";
+    const songId = await addFile("audio", "Aligned Song", "original.wav", mixWav);
+    const lyrics = await addFile("script", "Lyrics", "original.md", SHEET);
+
+    const result = await analysed({ op: "run", asset_id: songId, lyrics_asset_id: lyrics });
+
+    expect(stemRequests.map((request) => request.url)).toEqual(["/v1/music/stem-separation", "/v1/forced-alignment"]);
+    const form = await formOf(stemRequests[1]!);
+    expect(form.get("text")).toBe(SUNG_TEXT.replaceAll("\n", "\r\n"));
+    const flacPath = join(dir, "aligned-upload.flac");
+    await writeFile(flacPath, Buffer.from(await (form.get("file") as File).arrayBuffer()));
+    const flac = await probeVideo(flacPath);
+    expect(flac).toMatchObject({ audioCodec: "flac", audioStream: { audio: { sampleRateHz: 16000, channels: 1 } } });
+    expect(flac.audioDuration).toBeCloseTo(30, 1);
+    const vocalsPath = join(dir, "vocals-reference.wav");
+    await writeFile(vocalsPath, encodeTestWav(song.stems.vocals));
+    const sent = await decodeMonoSamples(flacPath, { sampleRate: 11025, maxSeconds: 40 });
+    const reference = await decodeMonoSamples(vocalsPath, { sampleRate: 11025, maxSeconds: 40 });
+    expect(Math.abs(measureStemLag(reference, sent, 11025)?.seconds ?? 1)).toBeLessThan(0.002);
+
+    expect(result).toMatchObject({
+      status: "completed", sections_from: "lyrics tags", cost_usd: null, unpriced: ["stem separation"], paid: ["stem separation", "forced alignment"],
+      words: { count: 19, timed: 19, interpolated: 0, lines: 4, gaps: 0 },
+      alignment: { audio: "vocals", mapped_by: "words" },
+    });
+    expect(result.priced_usd).toBeCloseTo(30 * ALIGNMENT_USD_PER_SECOND, 6);
+    expect(result.alignment?.lag_ms).toBeCloseTo((1105 / 44100) * 1000, 0);
+    expect(result.notes).not.toContain("the sheet has section tags but no word timing yet: one unconfirmed section until the lyrics are aligned");
+    const chorus = result.sections.find((section) => section.name.startsWith("chorus"));
+    expect(chorus?.source).toBe("lyrics-tag");
+    expect(chorus?.t0).toBeLessThanOrEqual(scripted(9).start);
+    expect(chorus?.t0).toBeGreaterThan(scripted(9).start - 2.05);
+
+    const stored = await sidecarJson(songId, ".song-alignment.json") as { text: string; audio: { source: string }; response: { words: Array<{ text: string; start: number }> } };
+    expect(stored).toMatchObject({ text: SUNG_TEXT, audio: { source: "vocals" } });
+    expect(stored.response.words.filter((word) => word.text.trim()).map((word) => word.start)).toEqual(Array.from({ length: 19 }, (_, k) => scripted(k).start));
+    const read = await analysed({ op: "get", asset_id: songId, include: ["words", "display", "downbeats"] });
+    expect(read.include?.downbeats?.some((downbeat) => Math.abs(downbeat - (chorus?.t0 ?? 0)) < 0.06)).toBe(true);
+    expect(read.include?.words?.map((word) => word.t0)).toEqual(Array.from({ length: 19 }, (_, k) => startOf(k)));
+    expect(read.include?.words?.map((word) => word.line)).toEqual([0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3]);
+    expect(read.include?.display?.map((line) => [line.line, line.text, line.t0])).toEqual([
+      [0, "we were young and free", startOf(0)],
+      [1, "running through the night", startOf(5)],
+      [2, "hold on to the light", startOf(9)],
+      [3, "hold on to the light", startOf(14)],
+    ]);
+
+    const rows = engine.usage.recent(20).filter((row) => row.provider === "elevenlabs" && row.artifactId === songId);
+    expect(rows).toHaveLength(2);
+    const aligned = rows.find((row) => row.costUsd !== null);
+    expect(aligned).toMatchObject({ status: "completed" });
+    expect(aligned?.costUsd).toBeCloseTo(30 * ALIGNMENT_USD_PER_SECOND, 9);
+    expect(rows.filter((row) => row.costUsd === null)).toHaveLength(1);
+
+    expect(await analysed({ op: "run", asset_id: songId })).toMatchObject({ status: "cached", cost_usd: 0 });
+    expect(await analysed({ op: "run", asset_id: songId, force: true })).toMatchObject({ status: "completed", cost_usd: 0, paid: [] });
+    expect(stemRequests).toHaveLength(2);
+
+    const edited = await engine.files.write(lyrics, "original.md", SHEET.replace("young and free", "young and wild"));
+    if (!edited.ok) throw new Error(edited.error.message);
+    expect(await analysed({ op: "get", asset_id: songId })).toMatchObject({
+      stale: ["the lyrics sheet changed"], next_run: { cached: false, paid: ["forced alignment"], estimate_usd: expect.closeTo(30 * ALIGNMENT_USD_PER_SECOND, 6) },
+    });
+    const realigned = await analysed({ op: "run", asset_id: songId });
+    expect(stemRequests.map((request) => request.url).slice(2)).toEqual(["/v1/forced-alignment"]);
+    expect((await formOf(stemRequests[2]!)).get("text")).toBe(SUNG_TEXT.replace("young and free", "young and wild").replaceAll("\n", "\r\n"));
+    expect(realigned).toMatchObject({ status: "completed", paid: ["forced alignment"] });
+    expect(realigned.cost_usd).toBeCloseTo(30 * ALIGNMENT_USD_PER_SECOND, 6);
+  }, testBudget(240_000));
+
+  it("returns isError and keeps no alignment when the service answers 422", async () => {
+    process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-key";
+    alignmentStatus = 422;
+    const songId = await addFile("audio", "Unalignable", "original.wav", mixWav);
+    const lyrics = await addFile("script", "Lyrics", "original.md", SHEET);
+
+    const result = await call({ op: "run", asset_id: songId, lyrics_asset_id: lyrics, stems: await stemAssets() });
+
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/^Song analysis failed: .*(422|could not be aligned)/u);
+    expect(stemRequests.map((request) => request.url)).toEqual(["/v1/forced-alignment"]);
+    expect(await dotfiles(songId)).not.toContain(".song-alignment.json");
+    expect(await dotfiles(songId)).not.toContain(".song-analysis.json");
+  }, testBudget(120_000));
+
+  it("refuses a display sheet that consumes the wrong words, and a sheet with digits, before any paid call", async () => {
+    process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-key";
+    const songId = await addFile("audio", "Refused", "original.wav", mixWav);
+    const lyrics = await addFile("script", "Lyrics", "original.md", SHEET);
+    const display = await addFile("script", "Display", "original.md", "[Verse 1]\nWE'RE|2 young\nrunning through the night\n[Chorus]\nhold on to the light\nhold on to the light\n");
+    const digits = await addFile("script", "Digits", "original.md", "[Verse]\nwe were 22\n");
+
+    const wrong = await call({ op: "run", asset_id: songId, lyrics_asset_id: lyrics, display_asset_id: display });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.text).toMatch(/^The display sheet .*line 1: display consumes 3 of 5 sung words/u);
+    expect((await call({ op: "run", asset_id: songId, lyrics_asset_id: digits })).text).toMatch(/must be spelled as sung before it is aligned: line 1 "we were 22": digits are not aligned/u);
+    expect((await call({ op: "run", asset_id: songId, display_asset_id: display, lyrics_asset_id: null })).text).toMatch(/display_asset_id needs lyrics_asset_id/u);
+    expect(stemRequests).toEqual([]);
+    expect(engine.jobs.queue.list({ type: "analyze_song", limit: 100 }).filter((job) => job.payload.sourceAssetId === songId)).toEqual([]);
+  }, testBudget(60_000));
+
+  it("lists the lines sung with other words with check_sung and keeps the check on later runs", async () => {
+    process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-key";
+    heard = sungWords(SUNG_TEXT.replace("the night", "the day"));
+    const songId = await addFile("audio", "Sung", "original.wav", mixWav);
+    const lyrics = await addFile("script", "Lyrics", "original.md", SHEET);
+    const display = await addFile("script", "Display", "original.md", "[Verse 1]\nWE'RE|2 young and free\nrunning through the night\n[Chorus]\nhold on to the light\n*HOLD* ON to the light\n");
+    const stems = await stemAssets();
+
+    const result = await analysed({ op: "run", asset_id: songId, lyrics_asset_id: lyrics, display_asset_id: display, stems, check_sung: true });
+
+    expect(stemRequests.map((request) => request.url)).toEqual(["/v1/forced-alignment", "/v1/speech-to-text"]);
+    const scribe = await formOf(stemRequests[1]!);
+    expect(scribe.get("model_id")).toBe("scribe_v2");
+    expect(Buffer.from(await (scribe.get("file") as File).arrayBuffer()).equals(encodeTestWav(song.stems.vocals))).toBe(true);
+    expect(result).toMatchObject({
+      status: "completed", paid: ["forced alignment", "sung check"],
+      sung_check: { audio: "vocals", heard_words: 19, lines_sung_differently: 1, lines: [{ line: 1, sheet: "running through the night", heard: "running through the day", similarity: 0.75 }] },
+    });
+    expect(result.cost_usd).toBeCloseTo(2 * 30 * ALIGNMENT_USD_PER_SECOND, 6);
+    const read = await analysed({ op: "get", asset_id: songId, include: ["display"] });
+    expect(read.include?.display?.map((line) => line.text)).toEqual(["WE'RE young and free", "running through the night", "hold on to the light", "HOLD ON to the light"]);
+
+    expect(await analysed({ op: "run", asset_id: songId })).toMatchObject({ status: "cached", sung_check: { lines_sung_differently: 1 } });
+    const rebarred = await analysed({ op: "set_bars", asset_id: songId, expected_revision: 0, phase: 2 });
+    expect(rebarred).toMatchObject({ status: "completed", paid: [], cost_usd: 0, sung_check: { lines_sung_differently: 1 } });
+    expect(stemRequests).toHaveLength(2);
+    expect(await analysed({ op: "run", asset_id: songId, check_sung: false })).toMatchObject({ status: "completed", sung_check: null, cost_usd: 0 });
+    expect(stemRequests).toHaveLength(2);
+  }, testBudget(180_000));
 });

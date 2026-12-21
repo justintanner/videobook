@@ -232,6 +232,10 @@ function kieSunoApiId(provider: Provider, path: string): string | undefined {
   return match[1] ? "suno/sounds-generate" : "suno/generate";
 }
 
+function elevenLabsQuoteEndpoint(provider: Provider, path: string): string | undefined {
+  return provider === "elevenlabs" && /\/v1\/forced-alignment$/u.test(path) ? "forced-alignment" : undefined;
+}
+
 function nunchuxKlingEndpoint(provider: Provider, path: string): string | undefined {
   return provider === "nunchux" ? NUNCHUX_KLING_PATH.exec(path)?.[1] : undefined;
 }
@@ -273,7 +277,7 @@ function isBillable(provider: Provider, path: string, method: string): boolean {
   if (provider === "fal") return !/\/requests\//u.test(path)
     && (/^\/(fal-ai|alibaba)\//u.test(path) || modelEntry(`fal:${path.slice(1)}`) !== undefined);
   if (provider === "alibaba") return path.includes("/services/aigc/") || path.includes("/services/audio/tts/");
-  if (provider === "elevenlabs") return /\/(text-to-speech|speech-to-text|speech-to-speech|sound-generation|audio-isolation|music)(\/|$)/u.test(path);
+  if (provider === "elevenlabs") return /\/(text-to-speech|speech-to-text|speech-to-speech|sound-generation|audio-isolation|music|forced-alignment)(\/|$)/u.test(path);
   if (provider === "machgen") return path === "/api/v0/generate";
   if (provider === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");
   if (provider === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path) || nunchuxKlingEndpoint(provider, path) !== undefined;
@@ -584,7 +588,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
         ? endpoint
         : provider === "wavespeed" || provider === "google" || provider === "flow2api"
           ? model
-          : kieSunoApiId(provider, url.pathname) ?? klingEndpoint;
+          : kieSunoApiId(provider, url.pathname) ?? elevenLabsQuoteEndpoint(provider, url.pathname) ?? klingEndpoint;
       const explicitQuote = quotedEstimates.getStore();
       const quoted = explicitQuote ?? usageQuote({
         provider, method, dotPath: httpDotPath(url.pathname), payload,
@@ -691,6 +695,20 @@ function liveSessionEstimate(model: string, seconds: number, videoSeconds: numbe
   try {
     const estimate = cost.estimate({ provider: "openai", payload: { model }, costHints: { durationSeconds: seconds, inputDurationSeconds: Math.min(videoSeconds, seconds) } });
     return estimate.warnings.length === 0 && Number.isFinite(estimate.usd) ? estimate : null;
+  } catch {
+    return null;
+  }
+}
+
+export function elevenLabsSecondsCostUsd(request: { endpoint?: string; model?: string }, seconds: number): number | null {
+  try {
+    const estimate = cost.estimate({
+      provider: "elevenlabs",
+      payload: request.model ? { model_id: request.model } : {},
+      ...(request.endpoint ? { endpoint: request.endpoint } : {}),
+      costHints: { durationSeconds: seconds },
+    });
+    return estimate.warnings.length === 0 && Number.isFinite(estimate.usd) ? estimate.usd : null;
   } catch {
     return null;
   }

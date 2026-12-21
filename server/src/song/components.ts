@@ -12,6 +12,8 @@ export const SONG_JOB_TYPE = "analyze_song";
 
 export const SONG_STEMS: SidecarAnalysisSpec = { ...SONG_SIDECARS.stems, version: 1, jobType: SONG_JOB_TYPE };
 
+export const SONG_ALIGNMENT: SidecarAnalysisSpec = { ...SONG_SIDECARS.alignment, version: 1, jobType: SONG_JOB_TYPE };
+
 export const SONG_ANALYSIS: SidecarAnalysisSpec = { ...SONG_SIDECARS.analysis, version: 1, jobType: SONG_JOB_TYPE };
 
 export interface SongInputHash {
@@ -31,6 +33,16 @@ export interface SongAnalysisInputs {
   lyrics: SongInputHash | null;
   display: SongInputHash | null;
   correctionsHash: string;
+  aligner: string | null;
+  checkSung: boolean;
+}
+
+export interface SongAlignmentInputs {
+  songArtifactId: string;
+  songHash: string;
+  audio: SongInputHash;
+  textHash: string;
+  aligner: string;
 }
 
 function stemTokens(plan: StemPlan): string[] {
@@ -47,7 +59,16 @@ export function songAnalysisRecord(inputs: SongAnalysisInputs): SidecarInput {
   const key = analysisComponentKey(SONG_ANALYSIS, {
     sourceHash: inputs.songHash,
     dependencies: [...stemTokens(inputs.stems), `lyrics:${inputs.lyrics?.sourceHash ?? ""}`, `display:${inputs.display?.sourceHash ?? ""}`],
-    options: { song: inputs.songArtifactId, corrections: inputs.correctionsHash, alignment: null },
+    options: { song: inputs.songArtifactId, corrections: inputs.correctionsHash, alignment: inputs.aligner, sung: inputs.checkSung },
   });
   return { artifactId: inputs.songArtifactId, key, sourceHash: inputs.songHash };
+}
+
+export function songAlignmentRecord(inputs: SongAlignmentInputs): SidecarInput {
+  const key = analysisComponentKey(SONG_ALIGNMENT, {
+    sourceHash: inputs.audio.sourceHash,
+    dependencies: [`song:${inputs.songHash}`, `text:${inputs.textHash}`],
+    options: { song: inputs.songArtifactId, audio: inputs.audio.artifactId, aligner: inputs.aligner },
+  });
+  return { artifactId: inputs.songArtifactId, key, sourceHash: inputs.audio.sourceHash };
 }
