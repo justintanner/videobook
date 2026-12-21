@@ -1,6 +1,7 @@
 import type { LyricFrameProbe } from "../remotion/lyric-video/types.js";
 
 const LAYER_RULE = 3;
+const ENGINE_PATH = /^.*?\/engine\//u;
 
 export interface GateToken {
   txt: string;
@@ -116,6 +117,14 @@ export function gateFrame(token: GateToken, fps: number): number {
   return Math.ceil((token.t0 + hold) * fps);
 }
 
+export function middleFrame(shot: GateShot, fps: number): number {
+  return Math.round(((shot.t0 + shot.t1) / 2) * fps);
+}
+
+export function isLyricLine(line: GateLine): boolean {
+  return (line.kind ?? "lyric") === "lyric";
+}
+
 function probeIndex(probes: readonly LyricFrameProbe[]): Map<number, LyricFrameProbe> {
   return new Map(probes.map((probe) => [probe.frame, probe]));
 }
@@ -123,7 +132,7 @@ function probeIndex(probes: readonly LyricFrameProbe[]): Map<number, LyricFrameP
 export function lyricGate(lines: readonly GateLine[], probes: readonly LyricFrameProbe[], fps: number): LyricGateResult {
   const byFrame = probeIndex(probes);
   const checks = lines
-    .filter((line) => (line.kind ?? "lyric") === "lyric")
+    .filter(isLyricLine)
     .flatMap((line) => line.tokens.map((token, index): LyricGateCheck => {
       const frame = gateFrame(token, fps);
       const key = token.t0.toFixed(2);
@@ -138,7 +147,7 @@ export function lyricGate(lines: readonly GateLine[], probes: readonly LyricFram
 export function layerCheck(shots: readonly GateShot[], probes: readonly LyricFrameProbe[], fps: number, rule: number = LAYER_RULE): LayerCheckResult {
   const byFrame = probeIndex(probes);
   const rows = shots.map((shot): LayerRow => {
-    const frame = Math.round(((shot.t0 + shot.t1) / 2) * fps);
+    const frame = middleFrame(shot, fps);
     const layers = (byFrame.get(frame)?.layers ?? null) as FrameLayers | null;
     const names = strings(layers?.layers);
     const total = count(layers?.count);
@@ -153,4 +162,15 @@ export function missingMedia(probes: readonly LyricFrameProbe[], info: Record<st
   const files = [...engine.missingMedia, ...engine.pageMissing.map((src) => ({ src, why: "a data script did not load" }))];
   const frames = probes.filter((probe) => probe.missing.length > 0).map((probe) => ({ frame: probe.frame, t: probe.t, missing: [...probe.missing] }));
   return { files, frames };
+}
+
+function projectPath(src: string): string {
+  return src.replace(ENGINE_PATH, "");
+}
+
+export function missingMediaNames(report: MissingMediaReport): string[] {
+  const files = report.files.map((file) => (file.why ? `${projectPath(file.src)} (${file.why})` : projectPath(file.src)));
+  const named = new Set(report.files.map((file) => projectPath(file.src)));
+  const framed = report.frames.flatMap((frame) => frame.missing.map(projectPath)).filter((src) => !named.has(src));
+  return [...new Set([...files, ...framed])];
 }

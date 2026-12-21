@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -12,7 +12,7 @@ import type { EngineAnalysis, EngineSource } from "./export.js";
 import type { BoardDocument, BoardShot } from "./model.js";
 import { boardDocumentSchema } from "./model.js";
 import type { StagedLyricProject } from "./stage.js";
-import { withStagedLyricProject } from "./stage.js";
+import { clipFrameIndices, withStagedLyricProject } from "./stage.js";
 import { demoBoard, demoDisplay, demoEngineAnalysis, demoPlateSources } from "./test-analysis.js";
 
 type Rgb = [number, number, number];
@@ -56,8 +56,18 @@ function sources(): Map<string, EngineSource> {
   ]);
 }
 
-function stage<T>(document: BoardDocument, songAnalysis: EngineAnalysis, run: (project: StagedLyricProject) => Promise<T>, sourceMap = sources()): Promise<T> {
-  return withStagedLyricProject(document, songAnalysis, sourceMap, { bundleDir, requestId: randomUUID(), signal: new AbortController().signal }, run);
+function stage<T>(document: BoardDocument, songAnalysis: EngineAnalysis, run: (project: StagedLyricProject) => Promise<T>, sourceMap = sources(), frames?: number[]): Promise<T> {
+  return withStagedLyricProject(document, songAnalysis, sourceMap, { bundleDir, requestId: randomUUID(), signal: new AbortController().signal, ...(frames ? { frames } : {}) }, run);
+}
+
+async function clipFiles(project: StagedLyricProject): Promise<Map<string, Array<{ name: string; ino: number; bytes: Buffer }>>> {
+  const clips = new Map<string, Array<{ name: string; ino: number; bytes: Buffer }>>();
+  for (const job of project.exported.media.clips) {
+    const dir = join(project.dir, "engine", job.dir);
+    const names = (await readdir(dir)).sort();
+    clips.set(job.name, await Promise.all(names.map(async (name) => ({ name, ino: (await stat(join(dir, name))).ino, bytes: await readFile(join(dir, name)) }))));
+  }
+  return clips;
 }
 
 async function pixelAt(file: string, u: number, v: number): Promise<Rgb> {
@@ -218,6 +228,42 @@ describe("withStagedLyricProject", () => {
     expect(result.names).toHaveLength(26);
     expect(result.held.length).toBeGreaterThan(0);
     expect(result.held.every((frame) => frame.equals(result.last))).toBe(true);
+  }, testBudget(60_000));
+
+  it("picks a clip's frames for the render frames asked for, plus its first and last", () => {
+    expect(clipFrameIndices({ firstFrame: 0, frames: 50 }, [5, 30, 50, 200])).toEqual([0, 5, 30, 49]);
+    expect(clipFrameIndices({ firstFrame: 48, frames: 26 }, [5, 30, 50, 73, 74])).toEqual([0, 2, 25]);
+  });
+
+  it("stages only the frames asked for, the same pictures a full staging cuts, and links every other frame to the one before it", async () => {
+    const document = board(24, [videoShot("s001", 0, 2, SCENES, 1), videoShot("s002", 2, 3, SCENES, 0)]);
+    const frames = [5, 30, 50, 200];
+    const full = await stage(document, analysis(3), clipFiles);
+    const picked = await stage(document, analysis(3), async (project) => ({ files: await clipFiles(project), short: project.shortClips }), sources(), frames);
+
+    expect(picked.short).toEqual([]);
+    for (const [clip, indices] of [["s001-1", [0, 5, 30, 49]], ["s002-1", [0, 2, 25]]] as const) {
+      const all = full.get(clip)!;
+      const some = picked.files.get(clip)!;
+      expect(some.map((file) => file.name)).toEqual(all.map((file) => file.name));
+      expect(new Set(some.map((file) => file.ino)).size).toBe(indices.length);
+      for (const index of indices) expect(some[index]!.bytes.equals(all[index]!.bytes), `${clip} frame ${index}`).toBe(true);
+      for (const [index, file] of some.entries()) {
+        const source = [...indices].reverse().find((present) => present <= index)!;
+        expect(file.ino, `${clip} frame ${index}`).toBe(some[source]!.ino);
+      }
+    }
+  }, testBudget(60_000));
+
+  it("says when footage ends before a picked clip's last frame, and links the frames it lacks", async () => {
+    const result = await stage(board(24, [videoShot("s001", 0, 1, SCENES, 5)]), analysis(1), async (project) => ({
+      short: project.shortClips,
+      files: (await clipFiles(project)).get("s001-1")!,
+    }), sources(), [3]);
+
+    expect(result.short).toEqual([{ clip: "s001-1", planned: 26, extracted: 4 }]);
+    expect(result.files).toHaveLength(26);
+    expect(new Set(result.files.slice(3).map((file) => file.ino)).size).toBe(1);
   }, testBudget(60_000));
 
   it("turns an image into a plate of at most 2400 px with no depth, and gives a shot with no source no EDL entry", async () => {

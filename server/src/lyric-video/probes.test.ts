@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LyricFrameProbe } from "../remotion/lyric-video/types.js";
-import { engineInfo, gateFrame, layerCheck, lyricGate, missingMedia } from "./probes.js";
+import { engineInfo, gateFrame, layerCheck, lyricGate, middleFrame, missingMedia, missingMediaNames } from "./probes.js";
 
 function probe(frame: number, drawn: string[], layers: string[] = [], missing: string[] = []): LyricFrameProbe {
   return { frame, t: frame / 24, drawn, layers: { count: layers.length, layers }, missing };
@@ -39,6 +39,19 @@ describe("lyric video probes", () => {
       files: [{ src: "http://h/p/plates/grad-c.jpg", why: "plate 'grad-c'" }, { src: "asset:edl.js", why: "a data script did not load" }],
       frames: [{ frame: 170, t: 170 / 24, missing: ["http://h/p/plates/grad-c.jpg"] }],
     });
+  });
+
+  it("names missing media by its path in the project, once each", () => {
+    const url = "http://localhost:3000/lyric-video-r1/engine/plates/grad-c.jpg";
+    expect(missingMediaNames({
+      files: [{ src: url, why: "plate 'grad-c'" }, { src: "clip:s001-1", why: "used by the EDL but not in window.CLIPS" }],
+      frames: [{ frame: 170, t: 170 / 24, missing: [url, "http://localhost:3000/lyric-video-r1/engine/clips/s002-1/f00004.jpg"] }],
+    })).toEqual([
+      "plates/grad-c.jpg (plate 'grad-c')",
+      "clip:s001-1 (used by the EDL but not in window.CLIPS)",
+      "clips/s002-1/f00004.jpg",
+    ]);
+    expect(middleFrame({ id: "s001", t0: 0, t1: 3 }, 24)).toBe(36);
   });
 
   it("reads the engine's info with safe defaults", () => {

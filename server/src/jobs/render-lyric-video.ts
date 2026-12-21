@@ -13,7 +13,7 @@ import { renderLyricFrames } from "../lyric-video/frames.js";
 import type { SongMedia } from "../lyric-video/media.js";
 import { boardMedia, songMedia } from "../lyric-video/media.js";
 import type { EngineInfo, LayerCheckResult, LyricGateResult, MissingMediaReport } from "../lyric-video/probes.js";
-import { engineInfo, layerCheck, lyricGate, missingMedia } from "../lyric-video/probes.js";
+import { engineInfo, layerCheck, lyricGate, missingMedia, missingMediaNames } from "../lyric-video/probes.js";
 import type { LyricRenderStage, LyricVideoRenderRequest } from "../lyric-video/request.js";
 import { LYRIC_VIDEO_OPERATION, LYRIC_VIDEO_RENDER_JOB, lyricVideoDestination, readLyricRenderRequest, writeLyricRenderProgress } from "../lyric-video/request.js";
 import type { SongAnalysis } from "../lyric-video/song-analysis.js";
@@ -96,12 +96,6 @@ function progress(context: RenderContext, stage: LyricRenderStage, framesDone: n
   writeLyricRenderProgress(context.engine, context.request.requestId, { stage, framesDone, framesTotal });
 }
 
-function missingNames(report: MissingMediaReport): string[] {
-  const files = report.files.map((file) => (file.why ? `${file.src} (${file.why})` : file.src));
-  const framed = report.frames.flatMap((frame) => frame.missing);
-  return [...new Set([...files, ...framed])];
-}
-
 function gateFailure(gate: LyricGateResult): string {
   const listed = gate.failures.slice(0, LISTED_FAILURES).map((check) => `"${check.txt}" (line ${check.line ?? "-"}, ${check.t0.toFixed(2)} s)`);
   const more = gate.failures.length > LISTED_FAILURES ? ` and ${gate.failures.length - LISTED_FAILURES} more` : "";
@@ -110,7 +104,7 @@ function gateFailure(gate: LyricGateResult): string {
 
 function frameFailures(checks: FrameChecks): string[] {
   const failures: string[] = [];
-  const missing = missingNames(checks.missingMedia);
+  const missing = missingMediaNames(checks.missingMedia);
   if (missing.length > 0) failures.push(`missing media: ${missing.join(", ")}`);
   if (!checks.lyricGate.ok) failures.push(gateFailure(checks.lyricGate));
   return failures;
@@ -241,7 +235,7 @@ function summary(request: LyricVideoRenderRequest, checks: LyricVideoChecks, dur
     draft: checks.failures.length > 0,
     failures: checks.failures,
     lyric_gate: checks.lyricGate.gate,
-    missing_media: missingNames(checks.missingMedia),
+    missing_media: missingMediaNames(checks.missingMedia),
     flashes: checks.flash.flashes,
     worst_flashes_per_second: checks.flash.worstPerSecond,
     encode_verified: checks.encode.ok,

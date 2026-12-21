@@ -9,11 +9,23 @@ interface EngineApi {
   info?: () => Record<string, unknown>;
 }
 
+interface DeviceSpec {
+  kind?: unknown;
+  alias?: unknown;
+  role?: unknown;
+  keys?: unknown;
+  defaults?: unknown;
+  doc?: unknown;
+  example?: unknown;
+}
+
 interface EngineWindow {
   booted?: Promise<boolean>;
   drawn?: (t: number) => Promise<string[]>;
   ENGINE?: EngineApi;
   SLOP?: { missing?: string[] };
+  DEV?: { REG?: Record<string, DeviceSpec> };
+  DEV_LOADING?: Promise<unknown>;
 }
 
 interface Deferred {
@@ -49,17 +61,39 @@ function engineSource(input: EngineSourceInput): string {
   return `${staticFile("lyric-engine/index.html")}?${query.toString()}`;
 }
 
-async function engineInfo(win: EngineWindow): Promise<Record<string, unknown>> {
+function plain(value: unknown): unknown {
+  try {
+    return JSON.parse(JSON.stringify(value ?? null)) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+async function deviceCatalogue(win: EngineWindow): Promise<unknown[]> {
+  await win.DEV_LOADING;
+  return Object.values(win.DEV?.REG ?? {}).map((spec) => plain({
+    kind: spec.kind,
+    aliases: spec.alias ?? [],
+    role: spec.role,
+    keys: spec.keys,
+    defaults: spec.defaults ?? {},
+    doc: spec.doc ?? null,
+    example: spec.example ?? null,
+  }));
+}
+
+async function engineInfo(win: EngineWindow, catalogue: boolean): Promise<Record<string, unknown>> {
   const engine = win.ENGINE;
   if (!engine?.info) return { ready: false };
   await engine.checkMedia?.();
-  return { ...engine.info(), pageMissing: [...(win.SLOP?.missing ?? [])] };
+  const info = { ...engine.info(), pageMissing: [...(win.SLOP?.missing ?? [])] };
+  return catalogue ? { ...info, catalogue: await deviceCatalogue(win) } : info;
 }
 
-async function probeFrame(win: EngineWindow, frame: number, t: number, withInfo: boolean): Promise<LyricFrameProbe> {
+async function probeFrame(win: EngineWindow, frame: number, t: number, withInfo: boolean, catalogue: boolean): Promise<LyricFrameProbe> {
   if (!win.booted || !win.drawn) throw new Error("the lyric engine page did not load its timeline");
   await win.booted;
-  const info = withInfo ? await engineInfo(win) : null;
+  const info = withInfo ? await engineInfo(win, catalogue) : null;
   const drawn = await win.drawn(t);
   const engine = win.ENGINE;
   return {
@@ -88,7 +122,7 @@ export const LyricVideoComposition: React.FC<LyricVideoProps> = (props) => {
     handle.current = id;
     let live = true;
     loaded.current.promise
-      .then(() => probeFrame(iframe.current?.contentWindow as EngineWindow, frame, t, frame === props.infoFrame))
+      .then(() => probeFrame(iframe.current?.contentWindow as EngineWindow, frame, t, frame === props.infoFrame, props.catalogue))
       .then((next) => {
         if (live) setProbe(next);
       })
@@ -96,7 +130,7 @@ export const LyricVideoComposition: React.FC<LyricVideoProps> = (props) => {
     return () => {
       live = false;
     };
-  }, [frame, t, props.infoFrame, props.frameTimeoutMs]);
+  }, [frame, t, props.infoFrame, props.catalogue, props.frameTimeoutMs]);
 
   useLayoutEffect(() => {
     if (!probe || probe.frame !== frame || handle.current === null) return;

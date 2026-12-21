@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { runFfmpeg } from "./ffmpeg.js";
+import { pixelText } from "./pixel-text.js";
 import { segmentText } from "./segment-digits.js";
 
 const SHEET_BACKGROUND = "#030907";
@@ -17,6 +18,7 @@ const MAX_LABEL_HEIGHT = 22;
 const GRID_DIVISIONS = 10;
 const GRID_LABEL_MIN_TILE = 300;
 const JPEG_QUALITY = 82;
+const SEGMENT_LABEL = /^[0-9.:\- ]*$/u;
 
 export type FractionRect = {
   x: number;
@@ -118,7 +120,8 @@ function labelHeight(layout: SheetLayout): number {
 
 function labelSvg(label: string, origin: TileOrigin, layout: SheetLayout): string {
   if (label === "") return "";
-  const text = segmentText(label, { x: origin.left + 2 * LABEL_PADDING, y: origin.top + 2 * LABEL_PADDING, height: labelHeight(layout), fill: LABEL_FILL });
+  const draw = SEGMENT_LABEL.test(label) ? segmentText : pixelText;
+  const text = draw(label, { x: origin.left + 2 * LABEL_PADDING, y: origin.top + 2 * LABEL_PADDING, height: labelHeight(layout), fill: LABEL_FILL });
   const backing = `<rect x="${origin.left + LABEL_PADDING}" y="${origin.top + LABEL_PADDING}" width="${text.width + 2 * LABEL_PADDING}" height="${text.height + 2 * LABEL_PADDING}" fill="${LABEL_BACKING}"/>`;
   return backing + text.svg;
 }

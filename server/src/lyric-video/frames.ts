@@ -23,6 +23,10 @@ export interface LyricRenderSize {
   fps: number;
 }
 
+export interface LyricTimesOptions extends LyricRenderSize {
+  catalogue?: boolean;
+}
+
 export interface LyricFramesOptions extends LyricRenderSize {
   outputDir: string;
   durationInFrames: number;
@@ -151,7 +155,7 @@ function chunkRanges(total: number, size: number): Array<[number, number]> {
   return ranges;
 }
 
-function props(projectDir: string, size: LyricRenderSize, durationInFrames: number, times: number[] | null): LyricVideoProps {
+function props(projectDir: string, size: LyricTimesOptions, durationInFrames: number, times: number[] | null): LyricVideoProps {
   return {
     projectDir,
     width: size.width,
@@ -160,6 +164,7 @@ function props(projectDir: string, size: LyricRenderSize, durationInFrames: numb
     durationInFrames,
     times,
     infoFrame: 0,
+    catalogue: size.catalogue === true,
     cacheMiB: CACHE_MIB,
     frameTimeoutMs: FRAME_TIMEOUT_MS,
   };
@@ -203,7 +208,7 @@ export async function renderLyricFrames(projectDir: string, options: LyricFrames
   return { ...report, frames: options.durationInFrames, outputDir: options.outputDir };
 }
 
-export async function renderLyricTimes(projectDir: string, times: readonly number[], size: LyricRenderSize, signal: AbortSignal): Promise<LyricTimesResult> {
+export async function renderLyricTimes(projectDir: string, times: readonly number[], size: LyricTimesOptions, signal: AbortSignal): Promise<LyricTimesResult> {
   signal.throwIfAborted();
   if (times.length === 0) return { ...emptyReport(), frames: [] };
   const bundleDir = await getSharedBundleLocation();

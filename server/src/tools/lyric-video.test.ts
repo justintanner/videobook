@@ -180,4 +180,14 @@ describe("lyric_video", () => {
     expect(await refused({ op: "status" })).toBe("This song has no lyric video render yet.");
     expect(engine.jobs.queue.list({ type: "render_lyric_video", limit: 10 })).toEqual([]);
   });
+
+  it("refuses a check with no storyboard, no shots or no analysis, before queueing anything", async () => {
+    expect(await refused({ asset_id: bareSongId, op: "check" })).toBe("This song has no storyboard yet: draft one first.");
+    const empty = { version: 1, songArtifactId: bareSongId, fps: 24, size: { width: 360, height: 640 }, look: {}, shots: [] };
+    const saved = await ok<Saved>({ asset_id: bareSongId, op: "update", expected_revision: 0, document: empty });
+    expect(await refused({ asset_id: bareSongId, op: "check" })).toBe("The storyboard has no shots to check.");
+    await ok<Saved>({ asset_id: bareSongId, op: "update", expected_revision: saved.revision, document: { ...empty, shots: [{ id: "s001", t0: 0, t1: 8 }] } });
+    expect(await refused({ asset_id: bareSongId, op: "check" })).toContain("has no lyric analysis");
+    expect(engine.jobs.queue.list({ type: "check_lyric_video", limit: 10 })).toEqual([]);
+  });
 });

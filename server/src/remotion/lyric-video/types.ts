@@ -6,6 +6,7 @@ export interface LyricVideoProps extends Record<string, unknown> {
   durationInFrames: number;
   times: number[] | null;
   infoFrame: number | null;
+  catalogue: boolean;
   cacheMiB: number;
   frameTimeoutMs: number;
 }

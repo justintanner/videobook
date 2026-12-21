@@ -82,6 +82,13 @@ describe("frame sheet", () => {
     expect(backing.red).toBeLessThan(40);
   });
 
+  it("writes a label with letters, such as a shot id and its time, in pixel type", async () => {
+    const labelled = await composeFrameSheet([{ path: grey, label: "s001 1.50" }, { path: grey, label: "8.88" }], LAYOUT);
+    const corner = { left: GAP, top: GAP, width: 120, height: 30 };
+    expect(await brightPixels(labelled.jpeg, corner)).toBeGreaterThan(60);
+    expect(await brightPixels(labelled.jpeg, { ...corner, left: 2 * GAP + TILE_WIDTH })).toBeGreaterThan(60);
+  });
+
   it("draws the outline in amber and the grid in cyan at tenths of the tile", async () => {
     const outline = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
     const sheet = await composeFrameSheet([{ path: black, label: "", outline }, { path: black, label: "", grid: true }], LAYOUT);

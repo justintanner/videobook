@@ -86,6 +86,7 @@ const defaultLyricVideoProps: LyricVideoProps = {
   durationInFrames: 24,
   times: null,
   infoFrame: null,
+  catalogue: false,
   cacheMiB: 320,
   frameTimeoutMs: 180_000,
 };
