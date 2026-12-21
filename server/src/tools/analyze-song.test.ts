@@ -26,6 +26,18 @@ import { createTestClient } from "../test-client.js";
 
 type Section = { name: string; t0: number; t1: number; bar0: number; bar1: number; source: string; unconfirmed?: boolean };
 
+type EarCheckLine = { line: number; kinds: string[]; msgs: string[] };
+
+type Impact = { t: number; score: number };
+
+type Corrections = {
+  bars: unknown;
+  sections: Array<{ name: string; t0?: number; bar?: number; line?: number }> | null;
+  hits: { add: Impact[]; drop: number[] } | null;
+  word_fixes: number;
+  orphaned_fixes: Array<{ line: number; word: string; line_text: string; t0: number; t1: number; note: string | null }>;
+};
+
 type Summary = {
   asset_id: string;
   status?: string;
@@ -40,7 +52,9 @@ type Summary = {
   sections_from: string;
   words: { count: number; timed: number; interpolated: number; lines: number; gaps: number } | null;
   alignment: { audio: string; mapped_by: string; lag_ms: number } | null;
-  ear_check: unknown[];
+  ear_check: EarCheckLine[];
+  corrections: Corrections;
+  fixed?: Array<{ line: number; word: string; t0: number; t1: number }>;
   sung_check: { audio: string; heard_words: number; lines_sung_differently: number; lines: unknown[] } | null;
   hits: { kick: number; snare: number; hat: number };
   stems: Record<string, string> | null;
@@ -56,7 +70,13 @@ type Summary = {
   missing?: boolean;
   stale?: string[];
   next_run?: { cached: boolean; paid: string[]; estimate_usd: number | null; mode: string };
-  include?: { beats?: number[]; downbeats?: number[]; words?: Array<{ w: string; line: number; t0: number; t1: number; src: string }>; display?: Array<{ line: number; text: string; t0: number }> };
+  include?: {
+    beats?: number[];
+    downbeats?: number[];
+    words?: Array<{ w: string; line: number; t0: number; t1: number; src: string }>;
+    display?: Array<{ line: number; text: string; t0: number }>;
+    hits?: { impacts: Array<{ t: number; score: number }> };
+  };
 };
 
 type Call = { isError: boolean; text: string; images: Array<{ data: string; mimeType: string }> };
@@ -100,6 +120,7 @@ describe("analyze_song tool", () => {
   let stemRequests: StubRequest[] = [];
   let alignmentStatus = 200;
   let heard: HeardWord[] = [];
+  let timing: (index: number) => ScriptedWord = scripted;
   let restoreEndpoints: () => void = () => undefined;
   const savedKey = process.env.ELEVENLABS_API_KEY;
 
@@ -122,7 +143,7 @@ describe("analyze_song tool", () => {
     }
     if (request.url === "/v1/forced-alignment") {
       if (alignmentStatus !== 200) return sendJson(response, alignmentStatus, { detail: { status: "invalid_text", message: "The text could not be aligned to the audio" } });
-      return sendJson(response, 200, forcedAlignmentResponse(String((await formOf(request)).get("text")).replaceAll("\r\n", "\n"), scripted));
+      return sendJson(response, 200, forcedAlignmentResponse(String((await formOf(request)).get("text")).replaceAll("\r\n", "\n"), timing));
     }
     if (request.url === "/v1/speech-to-text") {
       const words = heard.flatMap((word, index) => [
@@ -210,6 +231,7 @@ describe("analyze_song tool", () => {
     stemRequests = [];
     alignmentStatus = 200;
     heard = sungWords(SUNG_TEXT);
+    timing = scripted;
     delete process.env.ELEVENLABS_API_KEY;
     restoreEndpoints = configureProviderEndpoints({ elevenlabsBaseURL: `http://127.0.0.1:${(stub.address() as AddressInfo).port}` });
   });
@@ -232,7 +254,7 @@ describe("analyze_song tool", () => {
     expect(tool?.description).toContain("publishes no price");
     expect(toolSpendsMoney("analyze_song", { op: "run" })).toBe(true);
     expect(toolSpendsMoney("analyze_song", { op: "get" })).toBe(false);
-    expect(toolSpendsMoney("analyze_song", { op: "set_bars" })).toBe(false);
+    for (const op of ["set_bars", "fix_words", "set_sections", "fix_hits"]) expect(toolSpendsMoney("analyze_song", { op })).toBe(false);
   });
 
   it("analyses a song from stem assets, caches it, recomputes on force and draws a beat strip", async () => {
@@ -397,6 +419,10 @@ describe("analyze_song tool", () => {
     expect((await call({ op: "run", asset_id: songId, stems: { drums: lyrics } })).text).toMatch(/drums stem must be an audio asset/u);
     expect((await call({ op: "run", asset_id: songId, lyrics_asset_id: songId })).text).toMatch(/lyrics sheet must be a script asset/u);
     expect((await call({ op: "set_bars", asset_id: songId, expected_revision: 0, phase: 1 })).text).toMatch(/has no analysis yet/u);
+    expect((await call({ op: "fix_words", asset_id: songId, expected_revision: 0, word: 0, shift: 0.1 })).text).toMatch(/has no analysis yet/u);
+    expect((await call({ op: "set_sections", asset_id: songId, expected_revision: 0, sections: null })).text).toMatch(/has no analysis yet/u);
+    expect((await call({ op: "fix_hits", asset_id: songId, expected_revision: 0, drop_hits: [1] })).text).toMatch(/has no analysis yet/u);
+    expect((await call({ op: "fix_words", asset_id: songId, word: 0, shift: 0.1 })).text).toMatch(/fix_words needs expected_revision/u);
     expect((await call({ op: "run", asset_id: lyrics })).text).toMatch(/lyric video needs a song/u);
     expect(engine.jobs.queue.list({ type: "analyze_song", limit: 100 }).filter((job) => job.payload.sourceAssetId === songId)).toEqual([]);
   });
@@ -544,4 +570,121 @@ describe("analyze_song tool", () => {
     expect(await analysed({ op: "run", asset_id: songId, check_sung: false })).toMatchObject({ status: "completed", sung_check: null, cost_usd: 0 });
     expect(stemRequests).toHaveLength(2);
   }, testBudget(180_000));
+
+  async function alignedSong(label: string, sheet: string = SHEET): Promise<{ songId: string; lyrics: string; first: Summary }> {
+    process.env.ELEVENLABS_API_KEY = "offline-elevenlabs-key";
+    const songId = await addFile("audio", label, "original.wav", mixWav);
+    const lyrics = await addFile("script", "Lyrics", "original.md", sheet);
+    const first = await analysed({ op: "run", asset_id: songId, lyrics_asset_id: lyrics, stems: await stemAssets() });
+    return { songId, lyrics, first };
+  }
+
+  it("fixes a word and shifts a line against the corrections revision, and both survive force", async () => {
+    timing = (index) => {
+      const word = scripted(index);
+      if (index === 3) return { start: word.start, end: word.start + 1.6 };
+      if (index >= 9 && index <= 13) return { start: word.start - 3, end: word.end - 3 };
+      return word;
+    };
+    const { songId, first } = await alignedSong("Fixed Song");
+    expect(first.ear_check.map((line) => [line.line, line.kinds])).toEqual([[2, ["order"]], [0, ["length"]]]);
+    expect(first.ear_check[0]!.msgs).toEqual([`word 9 "hold" starts at 9.80 s, before word 8 "night" (11.60 s)`]);
+    const chorusBefore = first.sections.find((section) => section.name.startsWith("chorus"))!;
+
+    const wordFixed = await analysed({ op: "fix_words", asset_id: songId, expected_revision: 0, word: 3, t1: 6.1, note: "the held note ends on the snare" });
+    expect(wordFixed).toMatchObject({
+      status: "completed", revision: 1, paid: [], cost_usd: 0,
+      fixed: [{ line: 0, word: "and", t0: startOf(3), t1: 6.1 }], corrections: { word_fixes: 1, orphaned_fixes: [] },
+    });
+    expect(wordFixed.ear_check.map((line) => line.line)).toEqual([2]);
+
+    const lineShifted = await analysed({ op: "fix_words", asset_id: songId, expected_revision: 1, line: 2, shift: 3 });
+    expect(lineShifted).toMatchObject({ revision: 2, ear_check: [], corrections: { word_fixes: 6 } });
+    const chorus = lineShifted.sections.find((section) => section.name.startsWith("chorus"))!;
+    expect(chorus.t0).toBeGreaterThan(chorusBefore.t0);
+    expect(chorus.t0).toBeLessThanOrEqual(startOf(9));
+    expect(chorus.t0).toBeGreaterThan(startOf(9) - 2.05);
+
+    const read = await analysed({ op: "get", asset_id: songId, include: ["words", "display"] });
+    expect(read).toMatchObject({ stale: [], next_run: { cached: true, paid: [] } });
+    expect(read.include?.words?.filter((word) => word.src === "manual").map((word) => [word.w, word.t0, word.t1])).toEqual([
+      ["and", startOf(3), 6.1], ...["hold", "on", "to", "the", "light"].map((w, k) => [w, startOf(9 + k), startOf(9 + k) + 0.5]),
+    ]);
+    expect(read.include?.display?.[2]).toMatchObject({ line: 2, t0: startOf(9) });
+
+    const forced = await analysed({ op: "run", asset_id: songId, force: true });
+    expect(forced).toMatchObject({ status: "completed", revision: 2, paid: [], cost_usd: 0, ear_check: [], corrections: { word_fixes: 6 } });
+    expect((await analysed({ op: "get", asset_id: songId, include: ["words"] })).include?.words).toEqual(read.include?.words);
+    expect(stemRequests.map((request) => request.url)).toEqual(["/v1/forced-alignment"]);
+
+    const refused = await call({ op: "fix_words", asset_id: songId, expected_revision: 1, word: 0, shift: 0.1 });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/revision 2, not 1/u);
+    expect((await call({ op: "fix_words", asset_id: songId, expected_revision: 2, word: 0, t0: 29.8, t1: 31 })).text).toMatch(/bad times for word 0 "we": 29.8 to 31 s/u);
+    expect((await analysed({ op: "get", asset_id: songId })).revision).toBe(2);
+  }, testBudget(240_000));
+
+  it("keeps a fix whose word left the sheet as orphaned, follows a fixed line to its new place and clears fixes", async () => {
+    const { songId, lyrics } = await alignedSong("Edited Song");
+    await analysed({ op: "fix_words", asset_id: songId, expected_revision: 0, word: 2, t0: 4.3, t1: 5 });
+    await analysed({ op: "fix_words", asset_id: songId, expected_revision: 1, word: 16, t0: 21.5, t1: 22.1, note: "late" });
+
+    const edited = await engine.files.write(lyrics, "original.md", `[Intro]\noh oh\n${SHEET.replace("young and free", "wild and free")}`);
+    if (!edited.ok) throw new Error(edited.error.message);
+    const stale = await call({ op: "fix_words", asset_id: songId, expected_revision: 2, word: 0, shift: 0.1 });
+    expect(stale.text).toMatch(/^fix_words is free and only re-derives the analysis from what is cached, but the lyrics sheet changed: call analyze_song op=run first/u);
+
+    const realigned = await analysed({ op: "run", asset_id: songId });
+    const orphaned = [{ line: 0, word: "young", line_text: "we were young and free", t0: 4.3, t1: 5, note: null }];
+    expect(realigned).toMatchObject({ status: "completed", paid: ["forced alignment"], revision: 2, corrections: { word_fixes: 1, orphaned_fixes: orphaned } });
+    const read = await analysed({ op: "get", asset_id: songId, include: ["words"] });
+    expect(read.corrections.orphaned_fixes).toEqual(orphaned);
+    expect(read.include?.words?.filter((word) => word.src === "manual").map((word) => [word.line, word.w, word.t0, word.t1])).toEqual([[4, "to", 21.5, 22.1]]);
+    expect(read.include?.words?.filter((word) => word.w === "to").map((word) => word.line)).toEqual([3, 4]);
+
+    const cleared = await analysed({ op: "fix_words", asset_id: songId, expected_revision: 2, line: 4, clear: true });
+    expect(cleared).toMatchObject({ revision: 3, corrections: { word_fixes: 0, orphaned_fixes: orphaned } });
+    expect((await analysed({ op: "get", asset_id: songId, include: ["words"] })).include?.words?.some((word) => word.src === "manual")).toBe(false);
+    expect(stemRequests.filter((request) => request.url === "/v1/forced-alignment")).toHaveLength(2);
+  }, testBudget(240_000));
+
+  it("replaces every section with set_sections, names them from the tags again with null, and adds and drops impacts", async () => {
+    const { songId, first } = await alignedSong("Sectioned Song");
+    expect(first.sections_from).toBe("lyrics tags");
+    const downbeats = (await analysed({ op: "get", asset_id: songId, include: ["downbeats"] })).include?.downbeats ?? [];
+    const sections = [{ name: "verse1", bar: 1 }, { name: "chorus1", line: 2 }, { name: "outro", t0: 25.1 }];
+
+    const set = await analysed({ op: "set_sections", asset_id: songId, expected_revision: 0, sections });
+    expect(set).toMatchObject({ status: "completed", revision: 1, paid: [], sections_from: "override", corrections: { sections } });
+    expect(set.sections.map((section) => [section.name, section.source])).toEqual([["intro", "set"], ["verse1", "set"], ["chorus1", "set"], ["outro", "set"]]);
+    expect(set.sections[1]!.t0).toBeCloseTo(downbeats[1]!, 3);
+    expect(set.sections[2]!.t0).toBeLessThanOrEqual(startOf(9));
+    expect(set.sections[2]!.t0).toBeGreaterThan(startOf(9) - 2.05);
+    const nearest = downbeats.reduce((best, d) => (Math.abs(d - 25.1) < Math.abs(best - 25.1) ? d : best));
+    expect(set.sections[3]!.t0).toBeCloseTo(nearest, 3);
+    expect((await analysed({ op: "run", asset_id: songId, force: true })).sections).toEqual(set.sections);
+
+    expect((await call({ op: "set_sections", asset_id: songId, expected_revision: 1, sections: [{ name: "x", bar: 999 }] })).text).toMatch(/bar 999 is outside/u);
+    expect((await call({ op: "set_sections", asset_id: songId, expected_revision: 1, sections: [{ name: "x" }] })).text).toMatch(/section 0 \("x"\) needs exactly one of t0/u);
+    expect((await call({ op: "set_sections", asset_id: songId, expected_revision: 1, sections: [] })).text).toMatch(/at least one section/u);
+    expect((await call({ op: "set_sections", asset_id: songId, expected_revision: 1 })).text).toMatch(/set_sections needs sections/u);
+    expect((await call({ op: "set_sections", asset_id: songId, expected_revision: 0, sections: null })).text).toMatch(/revision 1, not 0/u);
+
+    const restored = await analysed({ op: "set_sections", asset_id: songId, expected_revision: 1, sections: null });
+    expect(restored).toMatchObject({ revision: 2, sections_from: "lyrics tags", sections: first.sections, corrections: { sections: null } });
+
+    const impacts = (await analysed({ op: "get", asset_id: songId, include: ["hits"] })).include?.hits?.impacts ?? [];
+    expect(impacts.length).toBeGreaterThan(0);
+    const free = [4, 8, 16, 20, 24, 27].find((t) => impacts.every((hit) => Math.abs(hit.t - t) > 2.5))!;
+    const fixed = await analysed({ op: "fix_hits", asset_id: songId, expected_revision: 2, add_hits: [{ t: free, strength: 0.9 }], drop_hits: [impacts[0]!.t] });
+    expect(fixed).toMatchObject({ revision: 3, corrections: { hits: { add: [{ t: free, strength: 0.9 }], drop: [impacts[0]!.t] } } });
+    const after = (await analysed({ op: "get", asset_id: songId, include: ["hits"] })).include?.hits?.impacts ?? [];
+    expect(after).toContainEqual({ t: free, score: 0.9 });
+    expect(after.some((hit) => Math.abs(hit.t - impacts[0]!.t) < 0.3)).toBe(false);
+    expect((await call({ op: "fix_hits", asset_id: songId, expected_revision: 3, add_hits: [{ t: 31, strength: 0.5 }] })).text).toMatch(/inside the song/u);
+    const cleared = await analysed({ op: "fix_hits", asset_id: songId, expected_revision: 3, add_hits: null, drop_hits: null });
+    expect(cleared).toMatchObject({ revision: 4, corrections: { hits: null } });
+    expect((await analysed({ op: "get", asset_id: songId, include: ["hits"] })).include?.hits?.impacts).toEqual(impacts);
+    expect(stemRequests.map((request) => request.url)).toEqual(["/v1/forced-alignment"]);
+  }, testBudget(240_000));
 });

@@ -84,7 +84,7 @@ describe("song sections", () => {
 
   it("replaces every section with the manual override", () => {
     const words = phraseWords(phrases);
-    const input = { ...sectionsInput(song, TAGGED, words), override: [{ name: "verse1", bar: 1 }, { name: "chorus1", line: 2 }, { name: "outro", t0: 35.1 }] };
+    const input = { ...sectionsInput(song, TAGGED, words), override: [{ name: "verse1", bar: 1 }, { name: "chorus1", line: 1 }, { name: "outro", t0: 35.1 }] };
     const result = buildSections(input);
     expect(result.from).toBe("override");
     expect(result.sections.map((s) => [s.name, s.source])).toEqual([["intro", "set"], ["verse1", "set"], ["chorus1", "set"], ["outro", "set"]]);
@@ -93,6 +93,15 @@ describe("song sections", () => {
     const nearest = song.downbeats.reduce((best, d) => (Math.abs(d - 35.1) < Math.abs(best - 35.1) ? d : best));
     expect(result.sections[3]!.t0).toBeCloseTo(nearest, 3);
     expect(() => parseOverride([{ name: "x", bar: 999 }], input)).toThrow(/bar 999 is outside/);
-    expect(() => parseOverride([{ name: "x", line: 9 }], input)).toThrow(/lyric line 9 has no aligned word/);
+    expect(() => parseOverride([{ name: "x", line: 9 }], input)).toThrow(/lyric line 9 \(counted from 0\) has no aligned word/);
+  });
+
+  it("names the sections from the tags again, with a note, when the manual sections no longer fit", () => {
+    const words = phraseWords(phrases);
+    const tagged = buildSections(sectionsInput(song, TAGGED, words));
+    const result = buildSections({ ...sectionsInput(song, TAGGED, words), override: [{ name: "verse1", bar: 999 }] });
+    expect(result.from).toBe(tagged.from);
+    expect(result.sections).toEqual(tagged.sections);
+    expect(result.notes[0]).toMatch(/^the manual sections were not used \(sections: bar 999 is outside .*\): set them again with set_sections$/u);
   });
 });

@@ -249,10 +249,14 @@ function wordGaps(words: readonly SongWord[]): WordGap[] {
   });
 }
 
+export function songWords(words: readonly SongWord[], lines: readonly string[]): SongWords {
+  return { words: [...words], lines: lineTimings(words, lines), gaps: wordGaps(words) };
+}
+
 export function finishWords(words: readonly AlignedWord[], lines: readonly string[]): SongWords {
   const finished = words.map(aligned);
   const groups = lineIndices(finished);
   for (const indices of groups) between(finished, indices);
   for (const indices of groups) atEdges(finished, indices);
-  return { words: finished, lines: lineTimings(finished, lines), gaps: wordGaps(finished) };
+  return songWords(finished, lines);
 }

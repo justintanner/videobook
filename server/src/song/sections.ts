@@ -288,7 +288,9 @@ function snapNearest(t: number, downbeats: readonly number[]): number {
   return best;
 }
 
-function overrideStart(entry: SectionOverride, input: SectionsInput, pickup: number): number {
+export type OverrideTiming = Pick<SectionsInput, "beats" | "downbeats" | "words">;
+
+function overrideStart(entry: SectionOverride, input: OverrideTiming, pickup: number): number {
   const { downbeats, beats, words } = input;
   if (entry.t0 !== undefined) return downbeats.length > 0 ? snapNearest(entry.t0, downbeats) : entry.t0;
   if (entry.bar !== undefined) {
@@ -298,14 +300,14 @@ function overrideStart(entry: SectionOverride, input: SectionsInput, pickup: num
   }
   if (entry.line !== undefined) {
     const n = Math.trunc(entry.line);
-    const starts = words.filter((w) => w.t0 !== null && w.line === n - 1).map((w) => w.t0!);
-    if (starts.length === 0) throw new Error(`sections: lyric line ${n} has no aligned word (align the lyrics first, or give seconds or a bar)`);
+    const starts = words.filter((w) => w.t0 !== null && w.line === n).map((w) => w.t0!);
+    if (starts.length === 0) throw new Error(`sections: lyric line ${n} (counted from 0) has no aligned word (align the lyrics first, or give seconds or a bar)`);
     return snapStart(Math.min(...starts), downbeats, beats, pickup);
   }
   throw new Error("sections: each entry needs a name and either t0 (seconds), bar or line");
 }
 
-export function parseOverride(override: readonly SectionOverride[], input: SectionsInput, pickup: number = PICKUP_BEATS): Array<[number, string]> {
+export function parseOverride(override: readonly SectionOverride[], input: OverrideTiming, pickup: number = PICKUP_BEATS): Array<[number, string]> {
   const starts: Array<[number, string]> = [];
   for (const entry of override) starts.push([overrideStart(entry, input, pickup), entry.name || `section${starts.length + 1}`]);
   return starts.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
@@ -338,8 +340,24 @@ function toSection(s: MeasuredSegment, emax: number, downbeats: readonly number[
   return row;
 }
 
-function namedSegments(input: SectionsInput, pickup: number): { segs: MeasuredSegment[]; from: SectionsSource; notes: string[] } {
-  if (input.override && input.override.length > 0) return { segs: measure(overrideSegments(input, pickup), input), from: "override", notes: [] };
+interface NamedSegments {
+  segs: MeasuredSegment[];
+  from: SectionsSource;
+  notes: string[];
+}
+
+function overridden(input: SectionsInput, pickup: number): NamedSegments {
+  try {
+    return { segs: measure(overrideSegments(input, pickup), input), from: "override", notes: [] };
+  } catch (error) {
+    const tagged = namedSegments({ ...input, override: undefined }, pickup);
+    const reason = error instanceof Error ? error.message : String(error);
+    return { ...tagged, notes: [`the manual sections were not used (${reason}): set them again with set_sections`, ...tagged.notes] };
+  }
+}
+
+function namedSegments(input: SectionsInput, pickup: number): NamedSegments {
+  if (input.override && input.override.length > 0) return overridden(input, pickup);
   const tagged = input.blocks.some((b) => b.tag);
   const notes: string[] = [];
   if (tagged && input.words.length > 0) {

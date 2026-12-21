@@ -49,8 +49,8 @@ function isTimed(w: SongWord): w is TimedWord {
 function sheetItems(sheet: readonly string[], words: readonly SongWord[]): EarCheckItem[] {
   const linesWithWords = new Set(words.map((w) => w.line));
   return sheet.flatMap((text, line): EarCheckItem[] => {
-    if (!/[A-Za-z]/.test(text)) return [{ kind: "letters", line, t0: null, t1: null, msg: `line ${line + 1} "${text}" has no letters: write it as sung in the lyric sheet` }];
-    if (!linesWithWords.has(line) && splitWords(text).length > 0) return [{ kind: "missing", line, t0: null, t1: null, msg: `line ${line + 1} "${text}" has no timing` }];
+    if (!/[A-Za-z]/.test(text)) return [{ kind: "letters", line, t0: null, t1: null, msg: `line ${line} "${text}" has no letters: write it as sung in the lyric sheet` }];
+    if (!linesWithWords.has(line) && splitWords(text).length > 0) return [{ kind: "missing", line, t0: null, t1: null, msg: `line ${line} "${text}" has no timing` }];
     return [];
   });
 }
@@ -60,7 +60,7 @@ function wordItems(words: readonly SongWord[]): EarCheckItem[] {
   let previous: TimedWord | null = null;
   for (const w of words) {
     if (!isTimed(w)) {
-      items.push({ kind: "missing", line: w.line, word: w.i, t0: null, t1: null, msg: `word ${w.i} "${w.w}" (line ${w.line + 1}) has no timing` });
+      items.push({ kind: "missing", line: w.line, word: w.i, t0: null, t1: null, msg: `word ${w.i} "${w.w}" (line ${w.line}) has no timing` });
       continue;
     }
     if (previous && w.t0 < previous.t0 - ORDER_SLACK_SECONDS) {
@@ -81,7 +81,7 @@ function gapItems(words: readonly SongWord[]): EarCheckItem[] {
   return timed.slice(1).flatMap((b, k): EarCheckItem[] => {
     const a = timed[k]!;
     if (a.line !== b.line || b.t0 - a.t1 <= GAP_SECONDS) return [];
-    const msg = `${seconds(b.t0 - a.t1)} s gap inside line ${a.line + 1} after "${a.w}" (${seconds(a.t1)}-${seconds(b.t0)} s): a delay throw or an ad-lib taken as a word?`;
+    const msg = `${seconds(b.t0 - a.t1)} s gap inside line ${a.line} after "${a.w}" (${seconds(a.t1)}-${seconds(b.t0)} s): a delay throw or an ad-lib taken as a word?`;
     return [{ kind: "gap", line: a.line, word: a.i, t0: a.t1, t1: b.t0, msg }];
   });
 }
@@ -105,7 +105,7 @@ function lowConfidenceItems(words: readonly SongWord[], confMin: number): EarChe
       words: ws.map((w) => w.i),
       t0: Math.min(...ws.map((w) => w.t0)),
       t1: Math.max(...ws.map((w) => w.t1)),
-      msg: `line ${line + 1}: ${listed}${ws.length > 8 ? " ..." : ""}`,
+      msg: `line ${line}: ${listed}${ws.length > 8 ? " ..." : ""}`,
     };
   });
 }

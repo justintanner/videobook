@@ -5,14 +5,14 @@ import { probeVideo } from "../ffmpeg.js";
 import type { SongMedia } from "../lyric-video/media.js";
 import { songMedia } from "../lyric-video/media.js";
 import type { AlignmentMapping, SongWords } from "./align.js";
-import { finishWords, mapAlignment, SONG_ALIGNER } from "./align.js";
+import { finishWords, mapAlignment, SONG_ALIGNER, songWords } from "./align.js";
 import type { AlignmentPlan, AlignmentSource } from "./alignment.js";
 import { alignmentPlan, songAlignment } from "./alignment.js";
 import type { BeatMapResult } from "./beat-map.js";
 import type { SongAnalysisInputs, SongInputHash, StemPlan } from "./components.js";
 import { SONG_ANALYSIS } from "./components.js";
 import type { SongCorrections } from "./corrections.js";
-import { beatMapConfig, correctionsHash, readSongCorrections } from "./corrections.js";
+import { applyWordFixes, beatMapConfig, correctionsHash, hitEdits, readSongCorrections, sectionOverride } from "./corrections.js";
 import type { DisplayLine } from "./display.js";
 import { buildDisplayLines, starterLine, validateDisplay } from "./display.js";
 import type { EarCheckLine } from "./ear-check.js";
@@ -206,9 +206,10 @@ async function timedWords(engine: Engine, plan: SongPlan, stemLag: StemLag | nul
   if (!plan.alignment) return null;
   const durationSeconds = await songDuration(plan.song, signal);
   const aligned = await songAlignment(engine, plan.song.artifactId, plan.alignment, { lagSeconds: stemLag?.seconds ?? 0, durationSeconds }, signal);
-  const mapped = mapAlignment(plan.alignment.lines, aligned.document.response);
+  const lines = plan.alignment.lines;
+  const mapped = mapAlignment(lines, aligned.document.response);
   return {
-    words: finishWords(mapped.words, plan.alignment.lines),
+    words: songWords(applyWordFixes(finishWords(mapped.words, lines).words, lines, plan.corrections.words ?? []), lines),
     summary: {
       aligner: aligned.document.aligner,
       source: aligned.document.audio.source,
@@ -247,6 +248,8 @@ export async function measureSongDocument(engine: Engine, plan: SongPlan, key: s
     config: beatMapConfig(plan.corrections),
     blocks: plan.lyrics ? parseBlocks(plan.lyrics.text) : [],
     words: words?.words ?? [],
+    sections: sectionOverride(plan.corrections),
+    hitEdits: hitEdits(plan.corrections),
     ...(stemLag === undefined ? {} : { stemLag }),
     maxSeconds: SONG_MAX_SECONDS,
   }, signal);

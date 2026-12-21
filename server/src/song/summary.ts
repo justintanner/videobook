@@ -1,4 +1,6 @@
 import type { SongAnalysisDocument } from "./analyze.js";
+import type { SongCorrections } from "./corrections.js";
+import { correctionsSummary } from "./corrections.js";
 import { roundTo } from "./dsp.js";
 
 export const SUMMARY_INCLUDES = ["beats", "downbeats", "tempo", "hits", "envelopes", "words", "display"] as const;
@@ -89,11 +91,11 @@ function included(document: SongAnalysisDocument, include: readonly SummaryInclu
   return Object.fromEntries(include.map((name) => [name, parts[name]()]));
 }
 
-export function songSummary(document: SongAnalysisDocument, revision: number): Record<string, unknown> {
+export function songSummary(document: SongAnalysisDocument, corrections: SongCorrections): Record<string, unknown> {
   const { beats, hits } = document;
   return {
     asset_id: document.audio.artifactId,
-    revision,
+    revision: corrections.revision,
     duration: document.audio.duration,
     mode: document.stems,
     low_confidence: beats.low_confidence,
@@ -116,6 +118,7 @@ export function songSummary(document: SongAnalysisDocument, revision: number): R
     alignment: alignmentSummary(document),
     ear_check: (document.earCheck ?? []).slice(0, EAR_CHECK_ITEMS),
     sung_check: sungSummary(document),
+    corrections: correctionsSummary(corrections, document.words?.lines.map((line) => line.text) ?? null),
     hits: {
       kick: hits.kick.length,
       snare: hits.snare.length,

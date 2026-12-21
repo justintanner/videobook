@@ -53,7 +53,7 @@ describe("song ear-check list", () => {
 
   it("reports a sung line with no words as missing", () => {
     const items = earCheckItems(WORDS.filter((w) => w.line !== 1), SHEET);
-    expect(items.filter((i) => i.kind === "missing").map((i) => [i.line, i.msg])).toContainEqual([1, 'line 2 "second line" has no timing']);
+    expect(items.filter((i) => i.kind === "missing").map((i) => [i.line, i.msg])).toContainEqual([1, 'line 1 "second line" has no timing']);
   });
 
   it("gives an empty list for a clean alignment", () => {

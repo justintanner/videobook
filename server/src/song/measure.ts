@@ -2,10 +2,10 @@ import { decodeMonoSamples } from "../audio-samples.js";
 import type { BeatMapConfig, BeatMapResult } from "./beat-map.js";
 import { buildBeatMap, DRUM_SAMPLE_RATE, MIX_SAMPLE_RATE } from "./beat-map.js";
 import { envelope24 } from "./dsp.js";
-import type { HitsAudio, HitsResult } from "./hits.js";
+import type { HitsAudio, HitsEdits, HitsResult } from "./hits.js";
 import { analyseHits, HITS_SAMPLE_RATE } from "./hits.js";
 import type { LyricBlock, SongWord } from "./lyric-sheet.js";
-import type { SectionsSource } from "./sections.js";
+import type { SectionOverride, SectionsSource } from "./sections.js";
 import { buildSections } from "./sections.js";
 import type { StemLag } from "./stem-lag.js";
 import { alignStem, measureStemLag, STEM_LAG_SAMPLE_RATE, STEM_LAG_WINDOW_SECONDS } from "./stem-lag.js";
@@ -24,6 +24,8 @@ export interface SongMeasureRequest extends StemLagRequest {
   config: BeatMapConfig;
   blocks: LyricBlock[];
   words: SongWord[];
+  sections: SectionOverride[] | null;
+  hitEdits: HitsEdits;
   stemLag?: StemLag | null;
 }
 
@@ -129,9 +131,10 @@ export async function measureSong(request: SongMeasureRequest, signal: AbortSign
     duration: beats.duration,
     mixEnvelope,
     vocalsEnvelope,
+    ...(request.sections ? { override: request.sections } : {}),
   });
   const audio = await hitsAudio(request, lagSeconds, decoder);
-  const hits = analyseHits(audio.audio, beats.beats, beats.downbeats);
+  const hits = analyseHits(audio.audio, beats.beats, beats.downbeats, request.hitEdits);
   if (!audio.drums) notes.push("no drum stem: kick, snare and hat lists left empty");
   return {
     beats: { ...beats, sections: sections.sections, notes: [...beats.notes, ...sections.notes] },
