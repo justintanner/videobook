@@ -16,6 +16,7 @@ const JOB_TIMEOUTS_MS = new Map<string, number>([
   ["render_lyric_video", 120 * 60_000],
   ["check_lyric_video", 30 * 60_000],
   ["lyric_video_devices", 10 * 60_000],
+  ["analyze_song", 30 * 60_000],
   ["osg_placement", 5 * 60_000],
   ["graphics_regions", 5 * 60_000],
   ["analyze_image_subjects", 30 * 60_000],

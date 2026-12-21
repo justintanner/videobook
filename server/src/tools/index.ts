@@ -65,6 +65,7 @@ import { readTranscriptDef } from "./read-transcript.js";
 import { analyzeVideoDef } from "./analyze-video.js";
 import { watchVideoDef } from "./watch-video.js";
 import { lyricVideoDef } from "./lyric-video.js";
+import { analyzeSongDef } from "./analyze-song.js";
 import { translateSubtitlesDef } from "./translate-subtitles.js";
 
 import { renderVideoDef } from "./render.js";
@@ -159,6 +160,7 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     analyzeVideoDef(engine),
     watchVideoDef(engine),
     lyricVideoDef(engine),
+    analyzeSongDef(engine),
     translateSubtitlesDef(engine),
     isolateVocalsDef(engine),
     cleanVideoAudioDef(engine),

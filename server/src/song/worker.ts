@@ -1,10 +1,12 @@
 import { decodeMonoSamples } from "../audio-samples.js";
 import { buildBeatMap, DRUM_SAMPLE_RATE, MIX_SAMPLE_RATE } from "./beat-map.js";
 import type { BeatMapConfig, BeatMapResult } from "./beat-map.js";
+import { measureSong } from "./measure.js";
+import type { SongMeasurement, SongMeasureRequest } from "./measure.js";
 
 const DEFAULT_MAX_SECONDS = 1800;
 
-export type SongWorkerRequest =
+export type BeatMapWorkerRequest =
   | {
       kind: "files";
       mixPath: string;
@@ -21,8 +23,11 @@ export type SongWorkerRequest =
       config?: BeatMapConfig;
     };
 
+export type SongWorkerRequest = BeatMapWorkerRequest | ({ kind: "song" } & SongMeasureRequest);
+
 export interface SongWorkerResponse {
   beats?: BeatMapResult;
+  song?: SongMeasurement;
   error?: string;
 }
 
@@ -37,7 +42,7 @@ async function send(message: SongWorkerResponse): Promise<void> {
   });
 }
 
-async function handleRequest(message: SongWorkerRequest): Promise<BeatMapResult> {
+async function handleRequest(message: BeatMapWorkerRequest): Promise<BeatMapResult> {
   if (message.kind === "samples") {
     return buildBeatMap(
       {
@@ -65,10 +70,14 @@ async function handleRequest(message: SongWorkerRequest): Promise<BeatMapResult>
   return buildBeatMap({ mix, drums }, message.config);
 }
 
+async function respond(message: SongWorkerRequest): Promise<SongWorkerResponse> {
+  if (message.kind === "song") return { song: await measureSong(message, controller.signal) };
+  return { beats: await handleRequest(message) };
+}
+
 process.once("message", async (message: SongWorkerRequest) => {
   try {
-    const beats = await handleRequest(message);
-    await send({ beats });
+    await send(await respond(message));
   } catch (error) {
     if (process.connected) {
       await send({ error: error instanceof Error ? error.message : String(error) });

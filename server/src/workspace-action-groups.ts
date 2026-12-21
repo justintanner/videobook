@@ -41,7 +41,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "audio_mix", "extract_audio", "make_cover_song",
     "extend_audio_asset", "remove_sound", "replace_video_audio", "transcribe",
     "read_transcript", "translate_subtitles", "isolate_vocals", "clean_video_audio",
-    "export_transcript_srt",
+    "export_transcript_srt", "analyze_song",
   ],
   Images: [
     "invert_image", "concat_images", "describe_image",

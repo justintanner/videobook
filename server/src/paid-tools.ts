@@ -22,6 +22,7 @@ export const BILLABLE_TOOL_OPERATIONS: Readonly<Record<string, ReadonlySet<strin
   caption_video: new Set(["prepare"]),
   video_graphics: new Set(["suggest", "detect_regions"]),
   relayout_notebook: new Set(["group"]),
+  analyze_song: new Set(["run"]),
 };
 
 export function toolSpendsMoney(name: string, args?: Record<string, unknown>): boolean {

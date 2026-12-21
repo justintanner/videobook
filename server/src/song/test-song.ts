@@ -301,3 +301,23 @@ export function makeTestSong(options: TestSongOptions = {}): TestSongResult {
     syllables,
   };
 }
+
+export function encodeTestWav(samples: Float32Array, sampleRate: number = TEST_SONG_SAMPLE_RATE): Buffer {
+  const dataBytes = samples.length * 4;
+  const buffer = Buffer.alloc(44 + dataBytes);
+  buffer.write("RIFF", 0, "ascii");
+  buffer.writeUInt32LE(36 + dataBytes, 4);
+  buffer.write("WAVE", 8, "ascii");
+  buffer.write("fmt ", 12, "ascii");
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(3, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 4, 28);
+  buffer.writeUInt16LE(4, 32);
+  buffer.writeUInt16LE(32, 34);
+  buffer.write("data", 36, "ascii");
+  buffer.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < samples.length; i += 1) buffer.writeFloatLE(samples[i]!, 44 + i * 4);
+  return buffer;
+}

@@ -57,6 +57,7 @@ import { registerAnalyzeAliveCaptionsJob } from "./analyze-alive-captions.js";
 import { registerCaptionAnalysisJobs } from "./caption-analysis.js";
 import { registerRenderCaptionsJob } from "./render-captions.js";
 import { registerRenderLyricVideoJob } from "./render-lyric-video.js";
+import { registerAnalyzeSongJob } from "./analyze-song.js";
 import { registerCheckLyricVideoJobs } from "./check-lyric-video.js";
 import { registerRenderGraphicsJob } from "./render-graphics.js";
 import { registerSuggestGraphicsJob } from "./suggest-graphics.js";
@@ -147,6 +148,7 @@ export function registerAllJobHandlers(
   registerCaptionAnalysisJobs(engine);
   registerRenderCaptionsJob(engine);
   registerRenderLyricVideoJob(engine);
+  registerAnalyzeSongJob(engine);
   registerCheckLyricVideoJobs(engine);
   registerRenderGraphicsJob(engine);
   registerSuggestGraphicsJob(engine);
