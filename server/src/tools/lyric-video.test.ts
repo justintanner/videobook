@@ -9,8 +9,7 @@ import { createEngineForTest } from "../engine.js";
 import { runFfmpeg } from "../ffmpeg.js";
 import { BOARD_FILE } from "../lyric-video/board-store.js";
 import type { BoardDocument } from "../lyric-video/model.js";
-import { SONG_ANALYSIS_FILE } from "../lyric-video/song-analysis.js";
-import { demoSongAnalysisDocument } from "../lyric-video/test-analysis.js";
+import { writeDemoSongAnalysis } from "../lyric-video/test-analysis.js";
 import { createTestClient } from "../test-client.js";
 import { testBudget } from "../test-budget.js";
 
@@ -79,6 +78,18 @@ describe("lyric_video", () => {
     return created.value.artifactId;
   }
 
+  async function sheetAsset(text: string): Promise<string> {
+    const created = await engine.artifacts.create("script", "Lyric sheet");
+    if (!created.ok) throw new Error(created.error.message);
+    await writeSheet(created.value.artifactId, text);
+    return created.value.artifactId;
+  }
+
+  async function writeSheet(artifactId: string, text: string): Promise<void> {
+    const written = await engine.files.write(artifactId, "original.md", text);
+    if (!written.ok) throw new Error(written.error.message);
+  }
+
   beforeAll(async () => {
     tempDir = await mkdtemp(join(tmpdir(), "videobook-lyric-video-tool-"));
     client = await createTestClient(tempDir);
@@ -86,8 +97,7 @@ describe("lyric_video", () => {
     await client.callTool({ name: "create_project", arguments: { book_id: BOOK } });
     songId = await audioAsset("Demo song");
     bareSongId = await audioAsset("Unanalysed song");
-    const analysis = await engine.files.write(songId, SONG_ANALYSIS_FILE, JSON.stringify(demoSongAnalysisDocument(songId)));
-    if (!analysis.ok) throw new Error(analysis.error.message);
+    await writeDemoSongAnalysis(engine, songId);
     const image = await engine.artifacts.create("image", "Blue plate");
     if (!image.ok) throw new Error(image.error.message);
     imageId = image.value.artifactId;
@@ -110,8 +120,8 @@ describe("lyric_video", () => {
     await expect(ok<BoardRead>({})).resolves.toMatchObject({ asset_id: songId, revision: 0, board: null, analysis: { ready: true, duration: 8 }, render: null });
     const bare = await ok<BoardRead>({ asset_id: bareSongId });
     expect(bare.analysis.ready).toBe(false);
-    expect(bare.analysis.problem).toContain("has no lyric analysis");
-    expect(await refused({ asset_id: bareSongId, op: "draft" })).toContain("has no lyric analysis");
+    expect(bare.analysis.problem).toBe(`Song ${bareSongId} has no song analysis yet: call analyze_song op=run asset_id=${bareSongId} lyrics_asset_id=<the lyric sheet as sung> first.`);
+    expect(await refused({ asset_id: bareSongId, op: "draft" })).toBe(bare.analysis.problem);
     expect(await refused({ op: "status" })).toBe("This song has no lyric video render yet.");
     expect(await refused({ op: "render" })).toBe("This song has no lyric video board yet: draft one first.");
   });
@@ -187,7 +197,35 @@ describe("lyric_video", () => {
     const saved = await ok<Saved>({ asset_id: bareSongId, op: "update", expected_revision: 0, document: empty });
     expect(await refused({ asset_id: bareSongId, op: "check" })).toBe("The storyboard has no shots to check.");
     await ok<Saved>({ asset_id: bareSongId, op: "update", expected_revision: saved.revision, document: { ...empty, shots: [{ id: "s001", t0: 0, t1: 8 }] } });
-    expect(await refused({ asset_id: bareSongId, op: "check" })).toContain("has no lyric analysis");
+    expect(await refused({ asset_id: bareSongId, op: "check" })).toContain("has no song analysis yet");
+    expect(engine.jobs.queue.list({ type: "check_lyric_video", limit: 10 })).toEqual([]);
+  });
+
+  it("refuses to draft, audit or render from a stale or untimed analysis, naming the analyze_song call to make", async () => {
+    const sheet = "[Verse]\nhello slop world\nrender every word\n";
+    const sheetId = await sheetAsset(sheet);
+    const sungId = await audioAsset("Sung song");
+    await writeDemoSongAnalysis(engine, sungId, { lyricsAssetId: sheetId });
+    const drafted = await ok<Saved>({ asset_id: sungId, op: "draft" });
+
+    await writeSheet(sheetId, sheet.replace("every word", "every line"));
+    const stale = `The analysis of song ${sungId} is stale (the lyrics sheet changed): call analyze_song op=run asset_id=${sungId} again first.`;
+    expect((await ok<BoardRead>({ asset_id: sungId })).analysis).toEqual({ ready: false, problem: stale });
+    expect(await refused({ asset_id: sungId, op: "draft", expected_revision: drafted.revision })).toBe(stale);
+    expect(await refused({ asset_id: sungId, op: "audit" })).toBe(stale);
+    expect(await refused({ asset_id: sungId, op: "check" })).toBe(stale);
+    expect(await refused({ asset_id: sungId, op: "render" })).toBe(stale);
+
+    await writeSheet(sheetId, sheet);
+    expect((await ok<BoardRead>({ asset_id: sungId })).analysis).toEqual({ ready: true, duration: 8 });
+    expect((await ok<AuditRead>({ asset_id: sungId, op: "audit" })).revision).toBe(drafted.revision);
+
+    const untimedId = await audioAsset("Untimed song");
+    await writeDemoSongAnalysis(engine, untimedId, { untimed: true });
+    expect(await refused({ asset_id: untimedId, op: "draft" })).toBe(
+      `The analysis of song ${untimedId} has no timed words: it was made without a lyric sheet. Call analyze_song op=run asset_id=${untimedId} lyrics_asset_id=<the lyric sheet as sung> first.`,
+    );
+    expect(engine.jobs.queue.list({ type: "render_lyric_video", limit: 10 })).toEqual([]);
     expect(engine.jobs.queue.list({ type: "check_lyric_video", limit: 10 })).toEqual([]);
   });
 });

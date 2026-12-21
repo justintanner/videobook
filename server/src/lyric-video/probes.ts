@@ -31,6 +31,14 @@ export interface LyricGateCheck {
   drawn: boolean | null;
 }
 
+export interface LyricOnset {
+  line: number | null;
+  index: number;
+  txt: string;
+  t0: number;
+  frame: number | null;
+}
+
 export interface LyricGateResult {
   checked: number;
   passed: number;
@@ -142,6 +150,21 @@ export function lyricGate(lines: readonly GateLine[], probes: readonly LyricFram
   const failures = checks.filter((check) => check.drawn !== true);
   const passed = checks.length - failures.length;
   return { checked: checks.length, passed, ok: failures.length === 0, gate: `${passed}/${checks.length}`, failures };
+}
+
+function firstFrames(probes: readonly LyricFrameProbe[]): Map<string, number> {
+  const first = new Map<string, number>();
+  for (const probe of [...probes].sort((a, b) => a.frame - b.frame)) {
+    for (const key of probe.drawn) if (!first.has(key)) first.set(key, probe.frame);
+  }
+  return first;
+}
+
+export function lyricOnsets(lines: readonly GateLine[], probes: readonly LyricFrameProbe[]): LyricOnset[] {
+  const first = firstFrames(probes);
+  return lines
+    .filter(isLyricLine)
+    .flatMap((line) => line.tokens.map((token, index): LyricOnset => ({ line: line.line, index, txt: token.txt, t0: token.t0, frame: first.get(token.t0.toFixed(2)) ?? null })));
 }
 
 export function layerCheck(shots: readonly GateShot[], probes: readonly LyricFrameProbe[], fps: number, rule: number = LAYER_RULE): LayerCheckResult {

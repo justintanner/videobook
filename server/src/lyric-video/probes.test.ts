@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LyricFrameProbe } from "../remotion/lyric-video/types.js";
-import { engineInfo, gateFrame, layerCheck, lyricGate, middleFrame, missingMedia, missingMediaNames } from "./probes.js";
+import { engineInfo, gateFrame, layerCheck, lyricGate, lyricOnsets, middleFrame, missingMedia, missingMediaNames } from "./probes.js";
 
 function probe(frame: number, drawn: string[], layers: string[] = [], missing: string[] = []): LyricFrameProbe {
   return { frame, t: frame / 24, drawn, layers: { count: layers.length, layers }, missing };
@@ -22,6 +22,15 @@ describe("lyric video probes", () => {
     expect(result).toMatchObject({ checked: 3, passed: 2, ok: false, gate: "2/3" });
     expect(result.failures).toEqual([{ line: 0, index: 1, txt: "world", t0: 1.5, frame: 37, key: "1.50", drawn: false }]);
     expect(lyricGate(LINES, [probe(27, ["1.00"])], 24).failures.map((f) => f.drawn)).toEqual([null, null]);
+  });
+
+  it("finds the first frame that drew each sung token, whatever order the probes came in", () => {
+    const probes = [probe(40, ["1.00", "1.50"]), probe(25, ["1.00"]), probe(24, []), probe(37, ["1.00", "1.50", "3.00"])];
+    expect(lyricOnsets(LINES, probes)).toEqual([
+      { line: 0, index: 0, txt: "Hello", t0: 1.0, frame: 25 },
+      { line: 0, index: 1, txt: "world", t0: 1.5, frame: 37 },
+      { line: 1, index: 0, txt: "again", t0: 4.0, frame: null },
+    ]);
   });
 
   it("counts the layers at each shot's middle frame", () => {

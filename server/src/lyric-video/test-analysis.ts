@@ -1,9 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Engine } from "videobook-engine";
+import type { SongAnalysisDocument } from "../song/analyze.js";
+import { SONG_ANALYZER } from "../song/analyze.js";
+import type { SongInputHash } from "../song/components.js";
+import { SONG_ANALYSIS_FILE } from "../song/components.js";
+import { correctionsHash, readSongCorrections } from "../song/corrections.js";
 import { roundTo, searchSorted } from "../song/dsp.js";
 import type { DisplayLine } from "../song/display.js";
 import type { EngineAnalysis, EngineSource } from "./export.js";
 import type { BoardAnalysis, BoardDocument, BoardLine, BoardShot } from "./model.js";
+import { songMedia } from "./media.js";
 import { DEMO_PROJECT_DIR } from "./test-demo-project.js";
 
 interface SyntheticWord {
@@ -55,17 +62,48 @@ export function demoEngineAnalysis(): EngineAnalysis {
   } as EngineAnalysis;
 }
 
-export function demoSongAnalysisDocument(songArtifactId: string): Record<string, unknown> {
+export interface DemoSongAnalysisOptions {
+  lyricsAssetId?: string;
+  untimed?: boolean;
+}
+
+async function sheetHash(engine: Engine, artifactId: string): Promise<SongInputHash> {
+  const manifest = await engine.files.manifest(artifactId);
+  const file = manifest.ok ? manifest.value.files.find((entry) => entry.name === "original.md") : undefined;
+  if (!file) throw new Error(`${artifactId} has no original.md`);
+  return { artifactId, sourceHash: file.objectHash };
+}
+
+export async function writeDemoSongAnalysis(engine: Engine, songArtifactId: string, options: DemoSongAnalysisOptions = {}): Promise<SongAnalysisDocument> {
   const analysis = demoEngineAnalysis();
-  return {
+  const song = await songMedia(engine, songArtifactId);
+  const corrections = await readSongCorrections(engine, songArtifactId);
+  const lyrics = options.lyricsAssetId ? await sheetHash(engine, options.lyricsAssetId) : null;
+  const document = {
     version: 1,
-    analyzer: "demo-fixture",
-    audio: { artifactId: songArtifactId, sourceHash: "fixture", duration: analysis.beats.duration },
+    analyzer: SONG_ANALYZER,
+    key: `demo-fixture-${song.songHash}`,
+    analyzedAt: new Date().toISOString(),
+    audio: { artifactId: songArtifactId, sourceHash: song.songHash, duration: analysis.beats.duration },
     stems: "mix",
+    stemAssets: null,
+    stemSource: null,
+    stemLag: null,
+    lyricsAssetId: lyrics?.artifactId ?? null,
+    displayAssetId: null,
+    inputs: { stems: null, lyrics, display: null, correctionsHash: correctionsHash(corrections) },
     ...analysis,
+    ...(options.untimed ? { words: null, display: null } : {}),
     earCheck: null,
-    correctionsRevision: 0,
-  };
+    alignment: null,
+    sungCheck: null,
+    sectionsFrom: "lyrics tags",
+    correctionsRevision: corrections.revision,
+    notes: [],
+  } as unknown as SongAnalysisDocument;
+  const written = await engine.files.write(songArtifactId, SONG_ANALYSIS_FILE, JSON.stringify(document));
+  if (!written.ok) throw new Error(written.error.message);
+  return document;
 }
 
 const DEMO_SHOT_FIELDS = ["id", "t0", "t1", "section", "lines", "lead_on_screen", "framing", "camera", "type", "devices", "transition_in"] as const;

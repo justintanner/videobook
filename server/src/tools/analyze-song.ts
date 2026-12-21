@@ -5,7 +5,9 @@ import { requestSidecarAnalysis } from "../analysis-sidecars.js";
 import type { AnalyzeSongJobResult } from "../jobs/analyze-song.js";
 import { waitForBookJob } from "../queue.js";
 import type { SongAnalysisDocument, SongPlan, SongPlanRequest } from "../song/analyze.js";
-import { planSong, readSongAnalysisDocument, SongInputError, songDuration } from "../song/analyze.js";
+import {
+  CORRECTIONS_CHANGED, hasSungCheck, planSong, readSongAnalysisDocument, rederiveRequest, SongInputError, songDuration, staleReasons,
+} from "../song/analyze.js";
 import { alignmentCostUsd } from "../song/alignment.js";
 import { beatStrip } from "../song/beat-strip.js";
 import { SONG_ANALYSIS, songAnalysisRecord } from "../song/components.js";
@@ -74,7 +76,6 @@ type Finished =
 
 const RUN_WAIT_MS = 240_000;
 const STEM_PRICE_NOTE = "ElevenLabs bills stem separation in credits and publishes no price for it, so its usage row is unpriced.";
-const CORRECTIONS_CHANGED = "the corrections changed since this analysis";
 
 class AnalyzeSongInputError extends Error {}
 
@@ -169,28 +170,6 @@ async function runAnalysis(engine: Engine, args: AnalyzeSongArgs): Promise<ToolR
   return analysed(engine, args.book_id, await planSong(engine, request), request, args.force === true);
 }
 
-function hasSungCheck(document: SongAnalysisDocument | null): boolean {
-  return Boolean(document?.sungCheck);
-}
-
-function sameStems(document: SongAnalysisDocument, plan: SongPlan): boolean {
-  const current = plan.inputs.stems.kind === "stems" ? plan.inputs.stems.stems : null;
-  const before = document.inputs.stems;
-  if (!current || !before) return !current && !before;
-  const names = new Set([...Object.keys(current), ...Object.keys(before)]);
-  return [...names].every((name) => current[name]?.sourceHash === before[name]?.sourceHash && current[name]?.artifactId === before[name]?.artifactId);
-}
-
-function staleReasons(document: SongAnalysisDocument, plan: SongPlan): string[] {
-  const reasons: string[] = [];
-  if (document.audio.sourceHash !== plan.song.songHash) reasons.push("the song's audio changed");
-  if (!sameStems(document, plan)) reasons.push("the song's stems changed");
-  if (document.inputs.lyrics?.sourceHash !== plan.inputs.lyrics?.sourceHash) reasons.push("the lyrics sheet changed");
-  if (document.inputs.display?.sourceHash !== plan.inputs.display?.sourceHash) reasons.push("the display sheet changed");
-  if (document.inputs.correctionsHash !== plan.inputs.correctionsHash) reasons.push(CORRECTIONS_CHANGED);
-  return reasons;
-}
-
 function plannedParts(plan: SongPlan, document: SongAnalysisDocument | null, seconds: number): PaidPart[] {
   const alignment = plan.alignment;
   const aligns = alignment !== null && (plan.separate || !alignment.cached);
@@ -262,16 +241,6 @@ function barCorrection(args: AnalyzeSongArgs, current: BarCorrection | null | un
   const bpmHint = args.bpm_hint === undefined ? current?.bpmHint ?? null : args.bpm_hint;
   if (args.phase === null && bpmHint === null && range === null) return null;
   return { phase: args.phase, bpmHint, tempoRange: range };
-}
-
-function rederiveRequest(artifactId: string, document: SongAnalysisDocument): SongPlanRequest {
-  return {
-    songArtifactId: artifactId,
-    lyricsAssetId: document.lyricsAssetId,
-    displayAssetId: document.displayAssetId,
-    separate: false,
-    checkSung: hasSungCheck(document),
-  };
 }
 
 function ensureFree(op: string, plan: SongPlan, document: SongAnalysisDocument): void {

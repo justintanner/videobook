@@ -11,9 +11,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEngineForTest } from "../engine.js";
 import { FFMPEG, probeVideo, runFfmpeg } from "../ffmpeg.js";
 import type { BoardDocument } from "../lyric-video/model.js";
-import { SONG_ANALYSIS_FILE } from "../lyric-video/song-analysis.js";
-import { demoBoard, demoSongAnalysisDocument } from "../lyric-video/test-analysis.js";
+import { demoBoard, writeDemoSongAnalysis } from "../lyric-video/test-analysis.js";
 import { registerMediaProbe } from "../notebook-media-ops.js";
+import { SONG_ANALYSIS_FILE } from "../song/components.js";
 import { queue, waitForBookQueuesIdleForTests } from "../queue.js";
 import { getSharedBundleLocation } from "../remotion/shared-bundle.js";
 import { createTestClient } from "../test-client.js";
@@ -69,6 +69,7 @@ describe("lyric_video render", () => {
   let videoId = "";
   let imageId = "";
   let notebookId = "";
+  let analysisKey = "";
 
   async function call<T>(args: Record<string, unknown>): Promise<T> {
     const result = await client.callTool({ name: "lyric_video", arguments: { book_id: BOOK, asset_id: songId, notebook_id: notebookId, ...args } });
@@ -152,8 +153,7 @@ describe("lyric_video render", () => {
     const song = join(tempDir, "song.wav");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", `sine=frequency=220:sample_rate=44100:duration=${SECONDS}`, "-f", "lavfi", "-i", `sine=frequency=880:sample_rate=44100:duration=${SECONDS}:beep_factor=4`, "-filter_complex", "amix=inputs=2", song]);
     songId = await asset("audio", "Demo song", "original.wav", await readFile(song));
-    const analysis = await engine.files.write(songId, SONG_ANALYSIS_FILE, JSON.stringify(demoSongAnalysisDocument(songId)));
-    if (!analysis.ok) throw new Error(analysis.error.message);
+    analysisKey = (await writeDemoSongAnalysis(engine, songId)).key;
 
     const footage = join(tempDir, "red.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", `color=c=0x${RED.map((v) => v.toString(16).padStart(2, "0")).join("")}:s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${SECONDS}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", footage]);
@@ -217,6 +217,7 @@ describe("lyric_video render", () => {
       songArtifactId: songId,
       songHash: songManifest.value.files.find((file) => file.name === "original.wav")?.objectHash,
       analysisHash: songManifest.value.files.find((file) => file.name === SONG_ANALYSIS_FILE)?.objectHash,
+      analysisKey,
       boardRevision: 1,
       vendoredCommit: expect.stringMatching(/^[0-9a-f]{40}$/),
       draft: false,

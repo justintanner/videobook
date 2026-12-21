@@ -1,7 +1,7 @@
 import type { TempoPoint } from "../song/beat-map.js";
 import type { DisplayLine } from "../song/display.js";
 import { median, roundTo } from "../song/dsp.js";
-import type { Fill, HitPoint, Riser } from "../song/hits.js";
+import type { Fill, HitPoint, HitsEnvelopes, Riser } from "../song/hits.js";
 import type { BoardAnalysis, BoardDocument, BoardLine, BoardShot, BoardWord, VideoSegment } from "./model.js";
 import { SHOT_ID_PATTERN, timedWords } from "./model.js";
 import type { GateLine } from "./probes.js";
@@ -43,7 +43,7 @@ export interface AnalysisHits {
   risers: readonly Riser[];
   fills: readonly Fill[];
   vocal_entries: readonly number[];
-  env24: Readonly<Record<string, readonly number[]>>;
+  env24: { readonly [K in keyof HitsEnvelopes]: readonly number[] };
 }
 
 export interface EngineAnalysis extends BoardAnalysis {

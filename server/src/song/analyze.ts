@@ -32,6 +32,7 @@ const SONG_MAX_SECONDS = 1200;
 const SHEET_FILE = "original.md";
 const SHEET_ERRORS_SHOWN = 8;
 const EAR_CHECK_CONF_MIN = 0;
+export const CORRECTIONS_CHANGED = "the corrections changed since this analysis";
 
 export interface SongSheet extends SongInputHash {
   text: string;
@@ -298,4 +299,44 @@ export async function readSongAnalysisDocument(engine: Engine, songArtifactId: s
   const document = json as Partial<SongAnalysisDocument>;
   if (document.version !== 1 || document.analyzer !== SONG_ANALYZER || !document.beats || !document.audio) return null;
   return document as SongAnalysisDocument;
+}
+
+export function hasSungCheck(document: SongAnalysisDocument | null): boolean {
+  return Boolean(document?.sungCheck);
+}
+
+export function rederiveRequest(artifactId: string, document: SongAnalysisDocument): SongPlanRequest {
+  return {
+    songArtifactId: artifactId,
+    lyricsAssetId: document.lyricsAssetId,
+    displayAssetId: document.displayAssetId,
+    separate: false,
+    checkSung: hasSungCheck(document),
+  };
+}
+
+function sameStems(document: SongAnalysisDocument, plan: SongPlan): boolean {
+  const current = plan.inputs.stems.kind === "stems" ? plan.inputs.stems.stems : null;
+  const before = document.inputs.stems;
+  if (!current || !before) return !current && !before;
+  const names = new Set([...Object.keys(current), ...Object.keys(before)]);
+  return [...names].every((name) => current[name]?.sourceHash === before[name]?.sourceHash && current[name]?.artifactId === before[name]?.artifactId);
+}
+
+export function staleReasons(document: SongAnalysisDocument, plan: SongPlan): string[] {
+  const reasons: string[] = [];
+  if (document.audio.sourceHash !== plan.song.songHash) reasons.push("the song's audio changed");
+  if (!sameStems(document, plan)) reasons.push("the song's stems changed");
+  if (document.inputs.lyrics?.sourceHash !== plan.inputs.lyrics?.sourceHash) reasons.push("the lyrics sheet changed");
+  if (document.inputs.display?.sourceHash !== plan.inputs.display?.sourceHash) reasons.push("the display sheet changed");
+  if (document.inputs.correctionsHash !== plan.inputs.correctionsHash) reasons.push(CORRECTIONS_CHANGED);
+  return reasons;
+}
+
+export async function staleSongAnalysis(engine: Engine, songArtifactId: string, document: SongAnalysisDocument): Promise<string[]> {
+  try {
+    return staleReasons(document, await planSong(engine, rederiveRequest(songArtifactId, document)));
+  } catch (error) {
+    return [error instanceof Error ? error.message : String(error)];
+  }
 }

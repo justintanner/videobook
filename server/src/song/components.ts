@@ -1,6 +1,7 @@
 import { analysisComponentKey } from "../analysis-components.js";
 import type { SidecarAnalysisSpec, SidecarInput } from "../analysis-sidecars.js";
-import { SONG_ANALYSIS_FILE } from "../lyric-video/song-analysis.js";
+
+export const SONG_ANALYSIS_FILE = ".song-analysis.json";
 
 const SONG_SIDECARS = {
   stems: { component: "song-stems", sidecar: ".song-stems.json" },

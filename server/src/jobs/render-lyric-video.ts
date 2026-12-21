@@ -12,8 +12,8 @@ import type { LyricFramesResult } from "../lyric-video/frames.js";
 import { renderLyricFrames } from "../lyric-video/frames.js";
 import type { SongMedia } from "../lyric-video/media.js";
 import { boardMedia, songMedia } from "../lyric-video/media.js";
-import type { EngineInfo, LayerCheckResult, LyricGateResult, MissingMediaReport } from "../lyric-video/probes.js";
-import { engineInfo, layerCheck, lyricGate, missingMedia, missingMediaNames } from "../lyric-video/probes.js";
+import type { EngineInfo, LayerCheckResult, LyricGateResult, LyricOnset, MissingMediaReport } from "../lyric-video/probes.js";
+import { engineInfo, layerCheck, lyricGate, lyricOnsets, missingMedia, missingMediaNames } from "../lyric-video/probes.js";
 import type { LyricRenderStage, LyricVideoRenderRequest } from "../lyric-video/request.js";
 import { LYRIC_VIDEO_OPERATION, LYRIC_VIDEO_RENDER_JOB, lyricVideoDestination, readLyricRenderRequest, writeLyricRenderProgress } from "../lyric-video/request.js";
 import type { SongAnalysis } from "../lyric-video/song-analysis.js";
@@ -45,6 +45,7 @@ interface RenderLyricVideoPayload {
 
 interface FrameChecks {
   lyricGate: LyricGateResult;
+  lyricOnsets: LyricOnset[];
   missingMedia: MissingMediaReport;
   layers: LayerCheckResult;
   engine: EngineInfo;
@@ -123,8 +124,10 @@ function refuse(failures: readonly string[]): never {
 
 function frameChecks(context: RenderContext, project: StagedLyricProject, frames: LyricFramesResult): FrameChecks {
   const fps = context.request.board.fps;
+  const lines = gateLines(context.analysis.analysis);
   return {
-    lyricGate: lyricGate(gateLines(context.analysis.analysis), frames.probes, fps),
+    lyricGate: lyricGate(lines, frames.probes, fps),
+    lyricOnsets: lyricOnsets(lines, frames.probes),
     missingMedia: missingMedia(frames.probes, frames.info),
     layers: layerCheck(context.request.board.shots, frames.probes, fps),
     engine: engineInfo(frames.info),
@@ -203,6 +206,7 @@ async function writeOutput(context: RenderContext, checks: LyricVideoChecks): Pr
     songArtifactId: request.songArtifactId,
     songHash: request.songHash,
     analysisHash: request.analysisHash,
+    analysisKey: context.analysis.analysisKey,
     boardRevision: request.boardRevision,
     vendoredCommit: await vendoredEngineCommit(),
     size: request.board.size,

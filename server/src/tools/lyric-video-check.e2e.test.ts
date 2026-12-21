@@ -10,8 +10,7 @@ import { createEngineForTest } from "../engine.js";
 import { probeVideo, runFfmpeg } from "../ffmpeg.js";
 import { BOARD_FILE } from "../lyric-video/board-store.js";
 import type { BoardDocument } from "../lyric-video/model.js";
-import { SONG_ANALYSIS_FILE } from "../lyric-video/song-analysis.js";
-import { demoBoard, demoSongAnalysisDocument } from "../lyric-video/test-analysis.js";
+import { demoBoard, writeDemoSongAnalysis } from "../lyric-video/test-analysis.js";
 import { registerMediaProbe } from "../notebook-media-ops.js";
 import { queue, waitForBookQueuesIdleForTests } from "../queue.js";
 import { createTestClient } from "../test-client.js";
@@ -131,8 +130,7 @@ describe("lyric_video devices and check", () => {
     const song = join(tempDir, "song.wav");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", `sine=frequency=220:sample_rate=44100:duration=${SECONDS}`, song]);
     songId = await asset("audio", "Demo song", "original.wav", await readFile(song));
-    const analysis = await engine.files.write(songId, SONG_ANALYSIS_FILE, JSON.stringify(demoSongAnalysisDocument(songId)));
-    if (!analysis.ok) throw new Error(analysis.error.message);
+    await writeDemoSongAnalysis(engine, songId);
 
     const footage = join(tempDir, "red.mp4");
     await runFfmpeg(["-y", "-f", "lavfi", "-i", `testsrc2=s=${WIDTH}x${HEIGHT}:r=${FPS}:d=${SECONDS}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", footage]);
