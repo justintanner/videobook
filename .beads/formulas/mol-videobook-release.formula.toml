@@ -79,7 +79,7 @@ default = ""
 
 [vars.run_target]
 description = "Gas City run target for release step execution."
-default = "videobook/videobook.opus_5p5"
+default = "videobook/videobook.opus_5p6"
 
 [[steps]]
 id = "release"
