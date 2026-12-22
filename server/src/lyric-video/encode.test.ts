@@ -78,7 +78,7 @@ describe("encodeMaster and verifyMaster", () => {
   it("rejects a file without the colour tags, with a missing frame or without audio, and says why", async () => {
     const expected = { frames: 24, fps: FPS, width: WIDTH, height: HEIGHT };
     const plain = out("plain.mp4");
-    await runFfmpeg(["-y", "-framerate", String(FPS), "-i", join(framesDir, "f%05d.jpg"), "-i", song, "-frames:v", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", plain]);
+    await runFfmpeg(["-y", "-framerate", String(FPS), "-i", join(framesDir, "f%05d.jpg"), "-i", song, "-frames:v", "24", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-colorspace", "unknown", "-c:a", "aac", "-shortest", plain]);
     const untagged = await verifyMaster(plain, expected);
     expect(untagged.ok).toBe(false);
     expect(untagged.problems).toEqual(expect.arrayContaining([

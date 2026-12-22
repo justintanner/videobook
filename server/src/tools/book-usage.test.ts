@@ -20,9 +20,9 @@ import { configureProviderEndpoints } from "../media/endpoints.js";
 import { parseModelId } from "../media/model-id.js";
 import { buildWireRequest } from "../media/request.js";
 import { isKieVeoModel } from "../media/wire.js";
-import { runGenerateMedia, type GenerateMediaJob } from "../jobs/generate-media.js";
+import { registerGenerateMediaJob, type GenerateMediaJob } from "../jobs/generate-media.js";
 import { notebookCellDefinitionFingerprint, registerRunNotebookJob } from "../jobs/run-notebook.js";
-import { queue, setEngineRoot, waitForJob, type JobHandlerContext } from "../queue.js";
+import { queue, setEngineRoot, waitForJob, waitForBookJob } from "../queue.js";
 import { testBudget } from "../test-budget.js";
 import { bookUsageDef } from "./book-usage.js";
 import { estimateCostDef } from "./estimate-cost.js";
@@ -1018,29 +1018,21 @@ describe("provider usage through real HTTP and engine storage", () => {
     const restoreEstimator = installFalDynamicEstimator(null);
     const bookId = engine.book.get().bookId;
     try {
-      setEngineRoot(root);
+      await setEngineRoot(root, engine);
+      registerGenerateMediaJob(engine);
       registerRunNotebookJob(engine);
-      const imageAsset = await engine.artifacts.create("img", "ref");
-      if (!imageAsset.ok) throw new Error(imageAsset.error.message);
-      await engine.files.write(imageAsset.value.artifactId, "original.png", Buffer.from([137, 80, 78, 71]));
       const created = await engine.notebooks.create("plan-quote-test");
       if (!created.ok) throw new Error(created.error.message);
       const notebookId = created.value.id;
       const runId = "01990000-0000-7000-8000-000000000123";
       const planId = "01990000-0000-7000-8000-000000000456";
-      const imageCell = engine.notebooks.createCell({
-        type: "image",
-        label: "Ref",
-        slot: { row: 0, column: 0 },
-        outputArtifactId: imageAsset.value.artifactId,
-      });
       const producer = engine.notebooks.createCell({
         type: "generate_video",
         label: "HeyGen Video",
         slot: { row: 0, column: 1 },
         provider: "fal",
-        model: "fal:heygen/heygen-video/reference-to-video",
-        operation: "reference_to_video",
+        model: "fal:heygen/heygen-video/text-to-video",
+        operation: "text_to_video",
         tool: "generate_video",
         prompt: "Presenter waves at the camera",
         inputs: {
@@ -1050,10 +1042,8 @@ describe("provider usage through real HTTP and engine storage", () => {
       });
       const baseDoc = {
         ...created.value,
-        cells: [imageCell, producer],
-        edges: [
-          engine.notebooks.createEdge({ source: imageCell.id, target: producer.id, targetInput: "image" }),
-        ],
+        cells: [producer],
+        edges: [],
       };
       const plan = {
         planId,
@@ -1066,7 +1056,7 @@ describe("provider usage through real HTTP and engine storage", () => {
           tool: "run_notebook_cell",
           input: { notebook_id: notebookId, cell_id: producer.id },
           provider: "fal",
-          model: "fal:heygen/heygen-video/reference-to-video",
+          model: "fal:heygen/heygen-video/text-to-video",
           estimatedCostUsd: 1.23,
         }],
       };
@@ -1084,6 +1074,7 @@ describe("provider usage through real HTTP and engine storage", () => {
       if (!saved.ok) throw new Error(saved.error.message);
 
       const jobId = `run-notebook-plan-${Date.now()}`;
+      reply = { request_id: "heygen-planned", status: "IN_QUEUE" };
       await queue.enqueue(jobId, {
         type: "run_notebook",
         bookId,
@@ -1099,20 +1090,11 @@ describe("provider usage through real HTTP and engine storage", () => {
       const mediaJob = queuedGenerate!.payload as unknown as GenerateMediaJob;
       expect(mediaJob.quotedEstimate).toMatchObject({ usd: 1.23, source: "per-unit-table" });
 
-      const controller = new AbortController();
-      const ctx: JobHandlerContext = {
-        jobId: 1,
-        signal: controller.signal,
-        setLease: () => {},
-        getOwnerId: () => { throw new Error("no active lease"); },
-        markAssetFailureHandled: () => {},
-      };
-      reply = { request_id: "heygen-planned", status: "IN_QUEUE" };
-      await runGenerateMedia(engine, { ...mediaJob, refs: { image: ["https://example.test/ref.png"] } }, ctx);
+      await waitForBookJob(bookId, queuedGenerate!.id, testBudget(10_000));
 
       const row = engine.usage.find("fal", "heygen-planned");
       expect(row).toMatchObject({
-        model: "heygen/heygen-video/reference-to-video",
+        model: "heygen/heygen-video/text-to-video",
         status: "pending",
         basis: "estimated",
         estimateSource: "per-unit-table",
