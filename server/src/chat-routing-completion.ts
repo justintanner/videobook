@@ -3,7 +3,7 @@ import { chatRouteAvailable, type ChatModelOption, type ChatRouteApi } from "./c
 import { buildLanguageResponses, refusal, routedJsonText } from "./language-responses.js";
 import { providerEndpoints } from "./media/endpoints.js";
 import { firstResponseText, intelligenceRequest } from "./openai-intelligence.js";
-import { createAnthropic, createKie, createKimiCoding } from "./usage-providers.js";
+import { createAnthropic, createKie } from "./usage-providers.js";
 
 export { routedJsonText } from "./language-responses.js";
 
@@ -35,7 +35,6 @@ const ROUTE_LIMITS: Record<ChatRouteApi, RouteLimits> = {
   "kie-codex-responses": { maxOutputTokens: 2048, timeoutMs: 120_000 },
   "anthropic-messages": { maxOutputTokens: 16_000, timeoutMs: 120_000 },
   "kie-anthropic-messages": { maxOutputTokens: 16_000, timeoutMs: 180_000 },
-  "kimi-coding-messages": { maxOutputTokens: 16_000, timeoutMs: 120_000 },
   "google-generate-content": { maxOutputTokens: 32_768, timeoutMs: 300_000 },
 };
 
@@ -93,25 +92,12 @@ async function kieAnthropicRoute(route: ChatModelOption, call: ChatRoutingCall, 
   return messagesText(route, response);
 }
 
-async function kimiCodingRoute(route: ChatModelOption, call: ChatRoutingCall, limits: RouteLimits): Promise<string> {
-  const baseURL = providerEndpoints().kimiCodingBaseURL;
-  const kimi = createKimiCoding({ apiKey: requireApiKey(route.credential), timeout: limits.timeoutMs, ...(baseURL ? { baseURL } : {}) });
-  const response = await kimi.post.coding.v1.messages({
-    model: route.model,
-    max_tokens: limits.maxOutputTokens,
-    system: call.instructions,
-    messages: [{ role: "user", content: call.input }],
-  }, call.signal);
-  return messagesText(route, response);
-}
-
 const ROUTE_CALLS: Record<ChatRouteApi, (route: ChatModelOption, call: ChatRoutingCall, limits: RouteLimits) => Promise<string>> = {
   "openai-responses": responsesRoute,
   "xai-responses": responsesRoute,
   "kie-codex-responses": responsesRoute,
   "anthropic-messages": anthropicRoute,
   "kie-anthropic-messages": kieAnthropicRoute,
-  "kimi-coding-messages": kimiCodingRoute,
   "google-generate-content": responsesRoute,
 };
 

@@ -18,6 +18,7 @@ export interface EngineMenuItem {
   provider: string | null
   billing: ChatBilling | null
   rate: string | null
+  allowance: string | null
   detail: string | null
   note: string | null
   checked: boolean
@@ -69,8 +70,9 @@ function modelItems(input: ChatModelMenuInput): readonly EngineMenuItem[] {
       provider: model.providerLabel,
       billing: model.billing,
       rate: formatRateDetail(model.rate, model.billing),
+      allowance: model.allowance?.summary ?? null,
       detail: [model.providerLabel, billingLabel, compactRate].filter(Boolean).join(' · '),
-      note: model.description,
+      note: model.allowance ? null : model.description,
       checked: model.id === input.selectedModel,
       choice: { kind: 'model', model: model.id },
     }
@@ -85,6 +87,7 @@ function speechItems(selected: VoiceMode): readonly EngineMenuItem[] {
     provider: null,
     billing: null,
     rate: null,
+    allowance: null,
     detail: null,
     note: VOICE_MODE_NOTES[mode],
     checked: mode === selected,

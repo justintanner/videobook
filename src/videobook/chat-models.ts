@@ -1,4 +1,11 @@
-import { parseModelRate, type ModelBilling, type ModelRate } from './model-rate'
+import {
+  parseModelBilling,
+  parseModelRate,
+  parsePlanAllowance,
+  type ModelBilling,
+  type ModelRate,
+  type PlanAllowance,
+} from './model-rate'
 import { recordValue } from './value-decoders'
 
 export type ChatBilling = ModelBilling
@@ -15,6 +22,7 @@ export interface ChatModelOption {
   credential: string
   available: boolean
   rate?: ModelRate | null
+  allowance?: PlanAllowance | null
 }
 
 export interface ChatModelCatalog {
@@ -55,10 +63,11 @@ function chatModelOption(entry: unknown): ChatModelOption[] {
     providerLabel,
     model,
     reasoning: stringField(source, 'reasoning') ?? '',
-    billing: source.billing === 'plan' ? 'plan' : 'paid',
+    billing: parseModelBilling(source.billing) ?? 'paid',
     credential: stringField(source, 'credential') ?? '',
     available: source.available !== false,
     rate: parseModelRate(source.rate),
+    allowance: parsePlanAllowance(source.allowance),
   }]
 }
 
@@ -121,5 +130,13 @@ export function chatModelDisplayName(model: Pick<ChatModelOption, 'model' | 'lab
 }
 
 export function chatBillingLabel(billing: ChatBilling): string {
-  return billing === 'plan' ? 'Usage plan' : 'Pay-per-use API'
+  if (billing === 'plan') return 'Usage plan'
+  if (billing === 'plan-credits') return 'Plan credits + API'
+  return 'Pay-per-use API'
+}
+
+export function chatProviderShortLabel(provider: string, providerLabel: string): string {
+  if (provider === 'google') return 'Vertex'
+  if (provider === 'gemini') return 'AI Studio'
+  return providerLabel
 }

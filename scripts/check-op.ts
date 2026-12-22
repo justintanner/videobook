@@ -6,7 +6,6 @@ const secretKeys = [
   'XAI_API_KEY',
   'X_CLIENT_ID',
   'X_CLIENT_SECRET',
-  'KIMI_CODING_API_KEY',
   'FAL_API_KEY',
   'FAL_ADMIN_API_KEY',
   'DASHSCOPE_API_KEY',

@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (192)
+## MCP endpoints (191)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
@@ -33,7 +33,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `change_video_speed` — Change video playback speed (speed up or slow down), for the whole clip or only a section (for example 'speed up the last six seconds' sets start_seconds to duration minus 6). Operates in-place with git versioning.
 - `chat` — Route one composer request through the app's chat model: runs reads, starts full-clip URL downloads and audio extraction without approval, and returns reviewable plans for edits and generation. Agents should call the specific tools directly instead.
 - `check_duplicate_bytes` — Find existing book files with the same immutable content hash before import
-- `check_kimi_coding_api` — Check whether the Kimi Coding API is reachable and its configured API key is valid
 - `clean_video_audio` — Clean a video's audio in place with ElevenLabs Voice Isolator: dialogue first, a quiet denoised bed for important sounds, edge fades and optional subtle music. The picture is unchanged.
 - `commit_edit_intent` — Commit an unchanged previewed CommandPlan edit stage atomically
 - `concat_images` — Combine 1-9 image assets into one new image sheet, each fit without stretching; one or two inputs use a two-slot sheet (landscape side by side, portrait stacked).
@@ -203,7 +202,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `watch_video` — Play a video with its sound to GPT-Live once, in real time, and return its spoken answer to a question about what it saw and heard: what happens in each shot, what the sound is, what looks or sounds wrong. analyze_video reads sampled frames and the transcript; this model takes picture and sound together, as a viewer would. It gives an impression, not a measurement: it does not verify lip sync or frame timing. The call takes the clip's length plus about 40 s. It is billed by OpenAI per second of session at 0.07 USD a minute, about 0.08 USD for a 30 s clip. It watches at most 180 s per call: give start and end for a longer video. Returns status cached when this question was already answered for the current video and part; force asks again. Needs OPENAI_API_KEY.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode, in place with history, or on a copy with output new. preview true changes nothing: it returns each zoom's visible area and a picture of the held frames, to check the framing first.
 
-## Slash actions (233; 95 dedicated command routes)
+## Slash actions (232; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -232,7 +231,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/chain` — Run several existing book actions in order, passing earlier outputs to later steps with {$ref:{step_id,output}}. Steps are {id, tool, params}; ids are unique and start with a letter. Paid steps pause for review. action: run, status, cancel, or approve with chain_id and step_id to let a paused step continue.; MCP: `chain`
 - `/character` (aliases: `/character-new`) — Create a reusable character entity from a name and prompt, optionally with reference images such as @a1; MCP: `create_entity`
 - `/chat` — Route one composer request through the app's chat model: runs reads, starts full-clip URL downloads and audio extraction without approval, and returns reviewable plans for edits and generation. Agents should call the specific tools directly instead.; MCP: `chat`
-- `/check-kimi-coding-api` — Check whether the Kimi Coding API is reachable and its configured API key is valid; MCP: `check_kimi_coding_api`
 - `/clean-audio` — Clean a video's audio in place with ElevenLabs while preserving vocals and key sound effects; MCP: `clean_video_audio`
 - `/close` — Close the active viewer, panel, or browser and return to the idle screen; UI: `close_viewer`
 - `/collapse` — Close the project selector (left), chat controls (right), or both; UI: `sidebar_collapse`

@@ -18,7 +18,6 @@ const FFMPEG: string = require("ffmpeg-static");
 
 const hasKieKey = !!process.env.KIE_API_KEY;
 const hasOpenAiKey = !!process.env.OPENAI_API_KEY;
-const hasKimiKey = !!process.env.KIMI_CODING_API_KEY;
 
 type TextContent = Array<{ type: string; text: string }>;
 type ManifestFile = { name: string; size_bytes: number };
@@ -637,18 +636,6 @@ describe("MCP tools e2e", () => {
     });
     expect(result.isError).toBe(true);
     expect(parseText(result)).toContain("start_time must be less than end_time");
-  });
-
-  // ── Section 12: API status ─────────────────────────────────────
-
-  it("api_status returns error without KIMI_CODING_API_KEY", async () => {
-    if (hasKimiKey) return; // skip check when key is set
-    const result = await client.callTool({
-      name: "check_kimi_coding_api",
-      arguments: {},
-    });
-    expect(result.isError).toBe(true);
-    expect(parseText(result)).toContain("KIMI_CODING_API_KEY");
   });
 
   // ── Section 13: Transcribe (requires ELEVENLABS_API_KEY) ─────────

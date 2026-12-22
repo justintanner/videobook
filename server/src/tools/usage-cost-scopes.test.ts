@@ -74,26 +74,30 @@ describe("usage cost by notebook cell, run and job", () => {
     expect(models["openai:gpt-6.3-astra"]).toMatchObject({
       providerLabel: "OpenAI",
       modelLabel: "GPT-6.3 Astra",
-      billing: "paid",
+      billing: "plan-credits",
       rate: { kind: "tokens", inputUsdPerMillion: 8, outputUsdPerMillion: 40, cacheReadUsdPerMillion: 0.4 },
+      allowance: { summary: expect.stringContaining("ChatGPT Pro") },
     });
     expect(models["kie:gpt-6-3-astra"]).toMatchObject({
       providerLabel: "Kie",
       modelLabel: "GPT-6.3 Astra",
       billing: "paid",
       rate: { kind: "tokens", inputUsdPerMillion: 2.4, outputUsdPerMillion: 12, cacheReadUsdPerMillion: 0.12 },
+      allowance: null,
     });
     expect(models["gemini:gemini-4-neon"]).toMatchObject({
       providerLabel: "Google AI Studio",
       modelLabel: "Gemini 4 Neon",
-      billing: "paid",
+      billing: "plan-credits",
       rate: { kind: "tokens", inputUsdPerMillion: 3, outputUsdPerMillion: 15, cacheReadUsdPerMillion: 0.15 },
+      allowance: { summary: expect.stringContaining("Google AI Pro") },
     });
     expect(models["flow2api:nano-banana-3"]).toMatchObject({
       providerLabel: "Flow2API",
       modelLabel: "Nano Banana 3",
       billing: "plan",
       rate: null,
+      allowance: null,
     });
     expect(models["fal:fal-ai/flux-2-flex"]).toMatchObject({
       providerLabel: "FAL",

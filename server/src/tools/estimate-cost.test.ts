@@ -249,9 +249,8 @@ describe("estimate_cost tool", () => {
       { tool_name: "chat", input: { message, model: "openai:gpt-6.3-astra" } },
       { tool_name: "chat", input: { message, model: "anthropic:claude-fable-5-2" } },
       { tool_name: "chat", input: { message, model: "kie:gpt-6-3-astra" } },
-      { tool_name: "chat", input: { message, model: "kimicoding:k3" } },
     ]);
-    const [astra, astra63, fable, kie, kimi] = payload.per_call.map((entry) => entry.estimate);
+    const [astra, astra63, fable, kie] = payload.per_call.map((entry) => entry.estimate);
     expect(astra!.usd).toBeCloseTo(forecastLanguageCall("gpt-6-astra", message).usd, 9);
     expect(astra63!.usd).toBeGreaterThan(0);
     expect(astra63!.usd).toBeCloseTo(forecastLanguageCall("gpt-6.3-astra", message).usd, 9);
@@ -259,8 +258,6 @@ describe("estimate_cost tool", () => {
     expect(fable!.usd).toBeCloseTo(forecastMessagesCall("claude-fable-5-2", message).usd, 9);
     expect(kie!.usd).toBeCloseTo(astra!.usd, 9);
     expect(kie!.notes).toContain("Api City cannot forecast Astra 6.3 (Kie); this is the gpt-6-astra forecast.");
-    expect(kimi).toMatchObject({ usd: 0, source: "free" });
-    expect(kimi!.notes).toContain("Kimi K3 (Kimi Coding) runs on a usage plan with no per-call charge.");
   });
 
   it("returns the model's validation error for invalid options", async () => {

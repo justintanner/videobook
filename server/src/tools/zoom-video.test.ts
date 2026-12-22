@@ -26,7 +26,7 @@ const FPS = 30;
 const SECONDS = 4;
 const PROVIDER_KEYS = [
   "OPENAI_API_KEY", "KIE_API_KEY", "ELEVENLABS_API_KEY", "FAL_API_KEY", "FAL_ADMIN_API_KEY",
-  "XAI_API_KEY", "MACHGEN_API_KEY", "KIMI_CODING_API_KEY", "WAVESPEED_API_KEY", "DASHSCOPE_API_KEY",
+  "XAI_API_KEY", "MACHGEN_API_KEY", "WAVESPEED_API_KEY", "DASHSCOPE_API_KEY",
 ] as const;
 
 function text(result: { content?: unknown }): string {

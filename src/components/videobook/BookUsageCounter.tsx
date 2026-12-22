@@ -37,6 +37,7 @@ function ActiveModelRow({ task, model }: { task: 'Chat' | 'Analysis'; model: Cha
       </div>
       <strong className="book-usage-active-model">{model.providerLabel} · {chatModelDisplayName(model)}</strong>
       <small className="book-usage-rate">{formatRateDetail(model.rate, model.billing)}</small>
+      {model.allowance && <small className="book-usage-allowance">{model.allowance.summary}</small>}
     </div>
   )
 }
@@ -160,6 +161,7 @@ export function BookUsageCounter({
                         <UsageBillingBadge billing={info.billing} />
                       </div>
                       {rate && <small className="book-usage-rate">{rate}</small>}
+                      {info.allowance && <small className="book-usage-allowance">{info.allowance.summary}</small>}
                       <small>{group.count} {group.count === 1 ? 'request' : 'requests'}{groupTokens > 0 ? ` · ${formatUsageTokens(groupTokens)} tokens` : ''}</small>
                     </div>
                     <span>{usageCostLabel(group)}</span>
@@ -184,7 +186,7 @@ export function BookUsageCounter({
               <span>{entry.status === 'pending' ? 'Pending' : entryCost(entry)}</span>
             </div>
           })}</section> : <p className="book-usage-empty">New AI activity will appear here.</p>}
-          <footer>Tracked since {new Date(snapshot.trackedSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.<br />Rates from Apicity. Estimates use recorded provider rates. Earlier usage is not included.</footer>
+          <footer>Tracked since {new Date(snapshot.trackedSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.<br />Rates from Apicity. Eligible plan credits offset provider API charges. Earlier usage is not included.</footer>
         </>}
       </div>
     </div>

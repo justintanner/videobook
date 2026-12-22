@@ -14,7 +14,6 @@ import { videobookDomainDefs } from "./videobook-domain.js";
 import { semanticSearchDefs } from "./semantic-search.js";
 import { commandPlanDefs } from "./command-plan.js";
 import { exportSequenceDefs } from "./export-sequence.js";
-import { apiStatusDef } from "./api-status.js";
 import { providerKeyStatusDef } from "./provider-key-status.js";
 import { setEnvSecretDef } from "./set-env-secret.js";
 import { mediaLibraryDefs } from "./media-library.js";
@@ -264,7 +263,6 @@ export function getAllToolDefs(
     ...bookArchiveDefs(books),
     trendingResearchDef(books),
     remakeVideoDef(engine, books),
-    apiStatusDef(),
     listChatModelsDef(),
     setAnalysisModelDef(),
     providerKeyStatusDef(),

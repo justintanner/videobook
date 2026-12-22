@@ -56,14 +56,26 @@ describe("provider key status", () => {
     const billing = Object.fromEntries(result.providers.map((p) => [p.envKey, p.billing]));
     expect(billing).toMatchObject({
       KIE_API_KEY: "paid",
-      OPENAI_API_KEY: "paid",
-      ANTHROPIC_API_KEY: "paid",
-      GEMINI_API_KEY: "paid",
+      ELEVENLABS_API_KEY: "plan-credits",
+      OPENAI_API_KEY: "plan-credits",
+      XAI_API_KEY: "paid",
+      ANTHROPIC_API_KEY: "plan-credits",
+      GEMINI_API_KEY: "plan-credits",
       GOOGLE_API_KEY: "paid",
-      KIMI_CODING_API_KEY: "plan",
       FLOW2API_API_KEY: "plan",
       X_CLIENT_ID: null,
       B2_BUCKET: null,
+    });
+    const allowances = Object.fromEntries(result.providers.map((p) => [p.envKey, p.allowance?.summary ?? null]));
+    expect(allowances).toMatchObject({
+      OPENAI_API_KEY: expect.stringContaining("ChatGPT Pro"),
+      ANTHROPIC_API_KEY: expect.stringContaining("Claude Max"),
+      GEMINI_API_KEY: expect.stringContaining("Google AI Pro"),
+      ELEVENLABS_API_KEY: expect.stringContaining("Monthly plan credits"),
+      GOOGLE_API_KEY: null,
+      KIE_API_KEY: null,
+      XAI_API_KEY: null,
+      FLOW2API_API_KEY: null,
     });
     expect(result.providers.slice(0, 5).map((p) => p.envKey))
       .toEqual(["KIE_API_KEY", "ELEVENLABS_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY", "ANTHROPIC_API_KEY"]);

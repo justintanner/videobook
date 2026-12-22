@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { DEFAULT_ANALYSIS_MODEL, readAnalysisModel } from "./analysis-settings.js";
-import { lookupApicityRate } from "./apicity-rates.js";
+import { lookupApicityRate, lookupPlanAllowance, providerBillingFor, type ModelBilling } from "./apicity-rates.js";
 import { currentBookContext } from "./book-context.js";
 import { getApiKey } from "./api-key.js";
 import type { ManagedEnvKey } from "./env-secrets.js";
 import type { ToolDef } from "./tools/tool-def.js";
 
-export const CHAT_ROUTE_PROVIDERS = ["openai", "anthropic", "google", "kie", "kimicoding", "xai", "gemini"] as const;
+export const CHAT_ROUTE_PROVIDERS = ["openai", "anthropic", "google", "kie", "xai", "gemini"] as const;
 
 export type ChatRouteProvider = typeof CHAT_ROUTE_PROVIDERS[number];
 
@@ -16,10 +16,9 @@ export type ChatRouteApi =
   | "kie-codex-responses"
   | "anthropic-messages"
   | "kie-anthropic-messages"
-  | "kimi-coding-messages"
   | "google-generate-content";
 
-export type ChatBilling = "plan" | "paid";
+export type ChatBilling = ModelBilling;
 
 export type ChatReasoning = "medium" | "high" | "xhigh" | "adaptive";
 
@@ -32,7 +31,6 @@ const CHAT_MODEL_IDS = [
   "anthropic:claude-fable-5-2",
   "kie:claude-opus-5-5",
   "google:gemini-4-neon",
-  "kimicoding:k3",
   "xai:grok-4.7",
   "gemini:gemini-4-neon",
 ] as const;
@@ -69,7 +67,6 @@ const CHAT_PROVIDER_LABELS: Record<ChatRouteProvider, string> = {
   gemini: "Google AI Studio",
   xai: "xAI",
   kie: "Kie",
-  kimicoding: "Kimi Coding",
 };
 
 export const DEFAULT_CHAT_MODEL: ChatModelId = "openai:gpt-6-astra";
@@ -83,7 +80,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Astra 6.3",
     description: "OpenAI's newest Astra through the OpenAI API",
     reasoning: "medium",
-    billing: "paid",
+    billing: providerBillingFor("openai"),
     credential: "OPENAI_API_KEY",
     api: "openai-responses",
   },
@@ -95,7 +92,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Astra",
     description: "Routes every composer request and configures its tools",
     reasoning: "medium",
-    billing: "paid",
+    billing: providerBillingFor("openai"),
     credential: "OPENAI_API_KEY",
     api: "openai-responses",
   },
@@ -107,7 +104,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Astra 6.3",
     description: "OpenAI's newest Astra through Kie, billed in Kie credits",
     reasoning: "medium",
-    billing: "paid",
+    billing: providerBillingFor("kie"),
     credential: "KIE_API_KEY",
     api: "kie-codex-responses",
   },
@@ -119,7 +116,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Astra",
     description: "Astra through Kie, billed in Kie credits",
     reasoning: "medium",
-    billing: "paid",
+    billing: providerBillingFor("kie"),
     credential: "KIE_API_KEY",
     api: "kie-codex-responses",
   },
@@ -131,7 +128,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Opus 5.5",
     description: "Claude Opus 5.5 through the Anthropic API",
     reasoning: "adaptive",
-    billing: "paid",
+    billing: providerBillingFor("anthropic"),
     credential: "ANTHROPIC_API_KEY",
     api: "anthropic-messages",
   },
@@ -143,7 +140,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Fable 5.2",
     description: "Claude Fable 5.2 through the Anthropic API",
     reasoning: "adaptive",
-    billing: "paid",
+    billing: providerBillingFor("anthropic"),
     credential: "ANTHROPIC_API_KEY",
     api: "anthropic-messages",
   },
@@ -155,7 +152,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Opus 5.5",
     description: "Claude Opus 5.5 through Kie, billed in Kie credits",
     reasoning: "adaptive",
-    billing: "paid",
+    billing: providerBillingFor("kie"),
     credential: "KIE_API_KEY",
     api: "kie-anthropic-messages",
   },
@@ -167,21 +164,9 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Neon 4",
     description: "Gemini 4 Neon at its highest thinking level through Vertex AI",
     reasoning: "xhigh",
-    billing: "paid",
+    billing: providerBillingFor("google"),
     credential: "GOOGLE_API_KEY",
     api: "google-generate-content",
-  },
-  {
-    id: "kimicoding:k3",
-    provider: "kimicoding",
-    providerLabel: CHAT_PROVIDER_LABELS.kimicoding,
-    model: "k3",
-    label: "Kimi K3",
-    description: "Kimi K3 on the Kimi Coding plan",
-    reasoning: "high",
-    billing: "plan",
-    credential: "KIMI_CODING_API_KEY",
-    api: "kimi-coding-messages",
   },
   {
     id: "xai:grok-4.7",
@@ -191,7 +176,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Grok 4.7",
     description: "Grok 4.7 through the xAI API",
     reasoning: "medium",
-    billing: "paid",
+    billing: providerBillingFor("xai"),
     credential: "XAI_API_KEY",
     api: "xai-responses",
   },
@@ -203,7 +188,7 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     label: "Neon 4",
     description: "Gemini 4 Neon through the Gemini API with a Google AI Studio key",
     reasoning: "xhigh",
-    billing: "paid",
+    billing: providerBillingFor("gemini"),
     credential: "GEMINI_API_KEY",
     api: "google-generate-content",
   },
@@ -292,6 +277,7 @@ function publicModel(option: LanguageModelOption) {
     credential: option.credential,
     available: chatRouteAvailable(option),
     rate: lookupApicityRate(option.provider, option.model, option.billing),
+    allowance: lookupPlanAllowance(option.provider),
   };
 }
 

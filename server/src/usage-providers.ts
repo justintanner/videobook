@@ -3,7 +3,6 @@ import { createEndless as endless } from "@apicity/endless";
 import { createOmkar as omkar } from "@apicity/omkar";
 import { createTiktokCreativeCenter as tiktokCreativeCenter } from "@apicity/tiktok-creative-center";
 import { createFreeMediaUpload as freemediaupload } from "@apicity/free-media-upload";
-import { createKimiCoding as kimicoding } from "@apicity/kimicoding";
 import { createXOAuth as xoauth } from "@apicity/x";
 import { createX as x } from "@apicity/x";
 import { createOpenAi as openai } from "@apicity/openai";
@@ -94,10 +93,6 @@ export function createX(options: Parameters<typeof x>[0]): ReturnType<typeof x> 
 
 export function createXOAuth(options: Parameters<typeof xoauth>[0]): ReturnType<typeof xoauth> {
   return capturedProvider("x", (fetch) => xoauth({ ...options, fetch }), options?.fetch);
-}
-
-export function createKimiCoding(options: Parameters<typeof kimicoding>[0]): ReturnType<typeof kimicoding> {
-  return capturedProvider("kimicoding", (fetch) => kimicoding({ ...options, fetch }), options?.fetch);
 }
 
 export function createFreeMediaUpload(options: Parameters<typeof freemediaupload>[0] = {}): ReturnType<typeof freemediaupload> {

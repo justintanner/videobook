@@ -159,7 +159,7 @@ describe('book usage counter in the real browser', () => {
     const panelText = await panel.innerText()
     expect(panelText).toMatch(/active models/iu)
     expect(panelText).toContain('OpenAI · GPT-4o')
-    expect(panelText).toContain('Pay-per-use API')
+    expect(panelText).toContain('Plan credits + API')
     expect(panelText).toContain('$2.50 / $10 per 1M')
     expect(panelText).toContain('1,500 / 500')
     expect(panelText).toContain('Tracked since')

@@ -21,7 +21,7 @@ type Mode = "ok" | "refusal" | "description";
 const DESCRIPTION = { prompt: "A red sailboat on a lake.", tags: [], shot: "wide", pose: "" };
 
 const DECISION = { tool: "slash_commands", params: {}, message: "Listing the commands." };
-const ROUTE_KEYS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "KIE_API_KEY", "GOOGLE_API_KEY", "KIMI_CODING_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY"] as const;
+const ROUTE_KEYS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "KIE_API_KEY", "GOOGLE_API_KEY", "XAI_API_KEY", "GEMINI_API_KEY"] as const;
 const KEY = "offline-astra-key";
 
 function messagesBody(model: unknown, mode: Mode): Record<string, unknown> {
@@ -110,7 +110,6 @@ describe("Chat and analysis provider and model routes", () => {
       googleBaseURL: `${baseURL}/v1`,
       xaiBaseURL: `${baseURL}/xai`,
       geminiBaseURL: `${baseURL}/v1beta`,
-      kimiCodingBaseURL: `${baseURL}/coding/`,
     });
     root = await mkdtemp(join(tmpdir(), "videobook-astra-routes-"));
     engine = createEngineForTest(join(root, "book"));
@@ -141,7 +140,6 @@ describe("Chat and analysis provider and model routes", () => {
     ["anthropic:claude-opus-5-5", "/v1/messages", { model: "claude-opus-5-5", max_tokens: 16000, thinking: { type: "adaptive" }, messages: [{ role: "user" }] }],
     ["anthropic:claude-fable-5-2", "/v1/messages", { model: "claude-fable-5-2", thinking: { type: "adaptive" } }],
     ["kie:claude-opus-5-5", "/anthropic/v1/messages", { model: "claude-opus-5-5", thinking: { type: "adaptive" } }],
-    ["kimicoding:k3", "/coding/v1/messages", { model: "k3", max_tokens: 16000 }],
     ["xai:grok-4.7", "/xai/responses", { model: "grok-4.7", store: false, text: { format: { type: "json_object" } } }],
     ["gemini:gemini-4-neon", "/v1beta/models/gemini-4-neon:generateContent", { generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "XHIGH" } } }],
     ["google:gemini-4-neon", "/v1/publishers/google/models/gemini-4-neon:generateContent", {
@@ -160,17 +158,16 @@ describe("Chat and analysis provider and model routes", () => {
   });
 
   it("sends each provider's own credential header", async () => {
-    for (const model of ["anthropic:claude-opus-5-5", "kie:claude-opus-5-5", "google:gemini-4-neon", "kimicoding:k3"]) await chat(model);
+    for (const model of ["anthropic:claude-opus-5-5", "kie:claude-opus-5-5", "google:gemini-4-neon"]) await chat(model);
     expect(requests.map(({ path, headers }) => [path, headers["x-api-key"] ?? headers["x-goog-api-key"] ?? headers.authorization])).toEqual([
       ["/v1/messages", KEY],
       ["/anthropic/v1/messages", `Bearer ${KEY}`],
       ["/v1/publishers/google/models/gemini-4-neon:generateContent", KEY],
-      ["/coding/v1/messages", expect.stringContaining(KEY)],
     ]);
   });
 
-  it("records paid Anthropic and Kie chat usage with token prices and leaves the Kimi Coding plan unbilled", async () => {
-    for (const model of ["anthropic:claude-opus-5-5", "kie:claude-opus-5-5", "kie:gpt-6-astra", "kimicoding:k3"]) await chat(model);
+  it("records Anthropic and Kie chat usage with token prices", async () => {
+    for (const model of ["anthropic:claude-opus-5-5", "kie:claude-opus-5-5", "kie:gpt-6-astra"]) await chat(model);
     const usage = engine.usage.recent(20);
     expect(usage.find((entry) => entry.provider === "anthropic")).toMatchObject({
       model: "claude-opus-5-5", activity: "chat", status: "completed", tokenBased: true, inputTokens: 1000, outputTokens: 200,
@@ -182,7 +179,6 @@ describe("Chat and analysis provider and model routes", () => {
       ["gpt-6-astra", "chat", "completed"],
     ]);
     expect(kie.find((entry) => entry.model === "claude-opus-5-5")?.costUsd).toBeCloseTo(1000 * 1.6 / 1e6 + 200 * 8 / 1e6, 9);
-    expect(usage.some((entry) => entry.provider === "kimicoding")).toBe(false);
   });
 
   it("prices GPT-6.3 Astra and Fable 5.2 usage at their Api City rates", async () => {
@@ -260,26 +256,26 @@ describe("Chat and analysis provider and model routes", () => {
     const catalog = chatModelCatalog();
     expect(catalog.defaultModel).toBe("openai:gpt-6-astra");
     expect(catalog.models.map(({ id, billing, available }) => [id, billing, available])).toEqual([
-      ["openai:gpt-6.3-astra", "paid", true],
-      ["openai:gpt-6-astra", "paid", true],
+      ["openai:gpt-6.3-astra", "plan-credits", true],
+      ["openai:gpt-6-astra", "plan-credits", true],
       ["kie:gpt-6-3-astra", "paid", true],
       ["kie:gpt-6-astra", "paid", true],
-      ["anthropic:claude-opus-5-5", "paid", true],
-      ["anthropic:claude-fable-5-2", "paid", true],
+      ["anthropic:claude-opus-5-5", "plan-credits", true],
+      ["anthropic:claude-fable-5-2", "plan-credits", true],
       ["kie:claude-opus-5-5", "paid", true],
       ["google:gemini-4-neon", "paid", true],
-      ["kimicoding:k3", "plan", true],
       ["xai:grok-4.7", "paid", true],
-      ["gemini:gemini-4-neon", "paid", true],
+      ["gemini:gemini-4-neon", "plan-credits", true],
     ]);
     for (const key of ["OPENAI_API_KEY", "KIE_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY"]) delete process.env[key];
     process.env.ANTHROPIC_API_KEY = "test-placeholder";
     const fallback = chatModelCatalog();
     expect(fallback.defaultModel).toBe("google:gemini-4-neon");
-    expect(fallback.models.filter((model) => model.available).map((model) => model.id)).toEqual(["google:gemini-4-neon", "kimicoding:k3"]);
+    expect(fallback.models.filter((model) => model.available).map((model) => model.id)).toEqual(["google:gemini-4-neon"]);
     const listed = await client.callTool({ name: "list_chat_models", arguments: {} });
     expect(JSON.parse((listed.content as Array<{ text: string }>)[0]!.text)).toEqual(fallback);
-    expect(CHAT_MODEL_OPTIONS.filter((option) => option.billing === "plan").map((option) => option.credential)).toEqual(["KIMI_CODING_API_KEY"]);
+    expect([...new Set(CHAT_MODEL_OPTIONS.filter((option) => option.billing === "plan-credits").map((option) => option.credential))])
+      .toEqual(["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY"]);
   });
 
   async function selectAnalysis(model: string) {

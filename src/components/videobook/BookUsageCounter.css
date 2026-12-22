@@ -123,6 +123,11 @@
   color: #b5f5d2;
   background: rgba(114, 231, 170, 0.16);
 }
+.book-usage-billing-plan-credits {
+  border-color: rgba(99, 199, 216, 0.38);
+  color: #a3e3ee;
+  background: rgba(99, 199, 216, 0.14);
+}
 .book-usage-billing-paid {
   border-color: rgba(244, 183, 64, 0.4);
   color: #f7cb6e;
@@ -132,6 +137,11 @@
   display: block;
   color: #a9d6bf;
   font-size: 11px;
+}
+.book-usage-popover small.book-usage-allowance {
+  display: block;
+  color: #a3e3ee;
+  font-size: 10.5px;
 }
 .book-usage-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 14px; }
 .book-usage-totals small { display: block; font-size: 10px; color: #8eaa98; text-transform: uppercase; letter-spacing: .06em; }

@@ -1,6 +1,12 @@
 import { recordValue } from './value-decoders'
 
-export type ModelBilling = 'plan' | 'paid'
+export type ModelBilling = 'plan' | 'plan-credits' | 'paid'
+
+export interface PlanAllowance {
+  summary: string
+  detail: string
+  docsUrl?: string
+}
 
 export type ModelRate =
   | {
@@ -23,6 +29,21 @@ export type ModelRate =
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+export function parseModelBilling(value: unknown): ModelBilling | null {
+  if (value === 'plan' || value === 'plan-credits' || value === 'paid') return value
+  return null
+}
+
+export function parsePlanAllowance(value: unknown): PlanAllowance | null {
+  const source = recordValue(value)
+  if (!source) return null
+  const summary = typeof source.summary === 'string' && source.summary.trim() ? source.summary.trim() : null
+  const detail = typeof source.detail === 'string' && source.detail.trim() ? source.detail.trim() : null
+  if (!summary || !detail) return null
+  const docsUrl = typeof source.docsUrl === 'string' && source.docsUrl.trim() ? source.docsUrl.trim() : undefined
+  return docsUrl ? { summary, detail, docsUrl } : { summary, detail }
 }
 
 export function parseModelRate(value: unknown): ModelRate | null {
@@ -109,16 +130,6 @@ export function formatRateCompact(rate: ModelRate | null | undefined, billing: M
   if (rate.kind === 'dynamic') return 'Dynamic rate'
   if (rate.kind === 'tokens') {
     return `${formatUsdAmount(rate.inputUsdPerMillion)} / ${formatUsdAmount(rate.outputUsdPerMillion)} per 1M`
-  }
-  return formatPerUnit(rate, '/')
-}
-
-export function formatRatePill(rate: ModelRate | null | undefined, billing: ModelBilling): string | null {
-  if (billing === 'plan') return null
-  if (!rate) return null
-  if (rate.kind === 'dynamic') return 'Dynamic'
-  if (rate.kind === 'tokens') {
-    return `${formatUsdAmount(rate.inputUsdPerMillion)}/${formatUsdAmount(rate.outputUsdPerMillion)} per 1M`
   }
   return formatPerUnit(rate, '/')
 }

@@ -87,6 +87,10 @@ function CredentialRow({ provider, editor, busy }: { provider: SettingsProvider;
       <div className="settings-row-copy">
         <strong>{label}</strong>
         <span className="settings-row-detail">{credentialDetail(provider)}</span>
+        {provider.allowance && <span className="settings-row-allowance" title={provider.allowance.detail}>
+          {provider.allowance.summary}
+          {provider.allowance.docsUrl && <> · <a href={provider.allowance.docsUrl} target="_blank" rel="noreferrer">How to claim</a></>}
+        </span>}
       </div>
       {provider.billing && <BillingBadge billing={provider.billing} />}
       <span className={`settings-status settings-key-${provider.keyStatus}`}>{statusLabel(provider.keyStatus)}</span>
@@ -217,8 +221,11 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
               : loading ? <SkeletonRows count={2} label="Loading models…" />
               : <p className="settings-note">Refresh to load model settings.</p>}
             {analysis.error && <p className="settings-error" role="alert">{analysis.error}</p>}
-            <p className="settings-note">For Gemini 4 Neon with Google AI plan credits, choose Google AI Studio and use a paid Gemini API key. <a
-              href="https://aistudio.google.com/docs/google-ai-plans#claim-api-credits" target="_blank" rel="noreferrer">How to claim credits</a></p>
+            <p className="settings-note">
+              <strong>Usage plan</strong> is included in a subscription ($0/call).{' '}
+              <strong>Plan credits + API</strong> draws from eligible monthly subscription credits before pay-per-use API billing.{' '}
+              <strong>Pay-per-use API</strong> bills each call at provider API rates.
+            </p>
           </section>
           <section className="settings-section settings-providers" aria-labelledby="settings-providers-heading">
             <div className="settings-section-heading">

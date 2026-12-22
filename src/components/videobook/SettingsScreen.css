@@ -192,6 +192,7 @@
 }
 
 .settings-billing-plan { border-color: rgba(114, 231, 170, 0.35); color: #b5f5d2; background: rgba(114, 231, 170, 0.16); }
+.settings-billing-plan-credits { border-color: rgba(99, 199, 216, 0.38); color: #a3e3ee; background: rgba(99, 199, 216, 0.14); }
 .settings-billing-paid { border-color: rgba(244, 183, 64, 0.4); color: #f7cb6e; background: rgba(244, 183, 64, 0.1); }
 
 .settings-model {
@@ -247,14 +248,20 @@
 
 .settings-model-rate {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
+  flex-direction: column;
+  gap: 6px;
   padding-top: 8px;
   border-top: 1px solid rgba(101, 190, 145, 0.14);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.settings-model-rate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
 }
 
 .settings-model-rate-route {
@@ -264,6 +271,27 @@
 
 .settings-model-rate-price {
   color: #7fa992;
+}
+
+.settings-model-allowance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #a3e3ee;
+  font-size: 12px;
+}
+
+.settings-row-allowance {
+  color: #a3e3ee;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.settings-row-allowance a {
+  position: relative;
+  z-index: 1;
 }
 
 .settings-model-missing {

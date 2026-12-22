@@ -25,21 +25,28 @@ In **Settings → Chat & analysis**, select a provider and model for each task. 
 
 **Analysis** handles text, images and video frames, including notebook analysis, descriptions, prompt rewriting, translation and subtitle placement. The server saves one choice for all projects. The default is OpenAI GPT-5.6 Sol. Changing this setting applies to future jobs. A missing analysis key does not switch the job to another provider. A different provider or model can require fresh analysis.
 
-| Provider | API key | Chat and analysis routes | Additional routes |
-|----------|---------|--------------------------|-------------------|
-| Kie | `KIE_API_KEY` | `kie:gpt-6-3-astra`, `kie:gpt-6-astra` | `kie:gpt-5-6-sol` for analysis, `kie:claude-opus-5-5` for chat |
-| OpenAI | `OPENAI_API_KEY` | `openai:gpt-6.3-astra`, `openai:gpt-6-astra` | `openai:gpt-5.6-sol` for analysis |
-| xAI | `XAI_API_KEY` | `xai:grok-4.7` | |
-| Google AI Studio | `GEMINI_API_KEY` | `gemini:gemini-4-neon` | |
-| Google Vertex AI | `GOOGLE_API_KEY` | `google:gemini-4-neon` | |
-| Anthropic | `ANTHROPIC_API_KEY` | | `anthropic:claude-opus-5-5`, `anthropic:claude-fable-5-2` for chat |
-| Kimi Coding | `KIMI_CODING_API_KEY` | | `kimicoding:k3` for chat |
+| Provider | API key | Billing | Chat and analysis routes | Additional routes |
+|----------|---------|---------|--------------------------|-------------------|
+| Kie | `KIE_API_KEY` | Pay-per-use API | `kie:gpt-6-3-astra`, `kie:gpt-6-astra` | `kie:gpt-5-6-sol` for analysis, `kie:claude-opus-5-5` for chat |
+| OpenAI | `OPENAI_API_KEY` | Plan credits + API | `openai:gpt-6.3-astra`, `openai:gpt-6-astra` | `openai:gpt-5.6-sol` for analysis |
+| xAI | `XAI_API_KEY` | Pay-per-use API | `xai:grok-4.7` | |
+| Google AI Studio | `GEMINI_API_KEY` | Plan credits + API | `gemini:gemini-4-neon` | |
+| Google Vertex AI | `GOOGLE_API_KEY` | Pay-per-use API | `google:gemini-4-neon` | |
+| Anthropic | `ANTHROPIC_API_KEY` | Plan credits + API | | `anthropic:claude-opus-5-5`, `anthropic:claude-fable-5-2` for chat |
 
 With `npm run dev`, the 1Password template loads the Gemini API key from `op://Apicity/GEMINI_API_KEY/password` and the Vertex AI key from `op://Apicity/GOOGLE_API_KEY/password`. Restart the dev server after changing these references.
 
-For Gemini 4 Neon with eligible Google AI Pro or Ultra plan credits, [claim monthly credits in Google AI Studio](https://aistudio.google.com/docs/google-ai-plans#claim-api-credits), add the associated paid Gemini API key as `GEMINI_API_KEY`, and choose **Google AI Studio**. API calls can incur charges beyond the credits. Vertex AI uses a separate endpoint and key.
+Videobook distinguishes three provider billing modes:
 
-Kimi Coding uses a subscription. The other language providers charge per call, including Kie credits. `list_chat_models` reports billing and availability for both selectors. `estimate_cost` uses OpenAI and Anthropic forecasts where available. For unsupported paid routes it identifies the substitute forecast, GPT-6 Astra for chat or GPT-5.6 Sol for analysis.
+- **Usage plan** — included in a flat/quota subscription at $0 per call (`Flow2API`).
+- **Plan credits + API** — eligible subscriptions grant monthly API credits or tokens before pay-per-use API billing applies:
+  - **OpenAI**: [ChatGPT Pro ($100/$200/$500/mo) and Business ($20–$100/seat, up to $500/mo)](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions) include monthly API credits when linked to your API org (no rollover); opt-in data sharing also adds 250K–1M complimentary daily tokens.
+  - **Google AI Studio**: [Google AI Pro ($10/mo), Ultra 5x ($40/mo), and Ultra 20x ($100/mo)](https://aistudio.google.com/docs/google-ai-plans#claim-api-credits) include monthly Gemini API credits (valid 12 months) for paid `GEMINI_API_KEY` keys. Vertex AI (`GOOGLE_API_KEY`) uses a separate endpoint and billing setup.
+  - **Anthropic**: [Claude Max ($100/mo), Ultra ($200/mo), and Team ($20–$100/seat, up to $500/mo)](https://support.anthropic.com/en/articles/11090124-monthly-api-credits-for-max-ultra-and-team-plans) include monthly Claude API credits when linked to a Claude Console org (no rollover).
+  - **ElevenLabs**: [Subscriptions include monthly credits](https://elevenlabs.io/pricing) shared across web and API with pay-as-you-go overflow.
+- **Pay-per-use API** — every call bills at provider API rates or prepaid API credits (`Kie`, `xAI`, `Google Vertex AI`, `FAL`, `DashScope`, `MachGen`, `WaveSpeed`, `Nunchux`).
+
+`list_chat_models` reports billing, Apicity rates, plan credit allowances, and key availability for both selectors. `estimate_cost` uses OpenAI and Anthropic forecasts where available. For unsupported paid routes it identifies the substitute forecast, GPT-6 Astra for chat or GPT-5.6 Sol for analysis.
 
 **Media services** includes Flow2API for Nano Banana 3 and Omni generation. Media generation, transcription, live video review and tools that explicitly request a specific service keep their own provider settings.
 

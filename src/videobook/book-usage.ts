@@ -1,5 +1,12 @@
 import type { UsageEntry, UsageRollupGroup, UsageRollupTotals, UsageSummary, UsageTotals } from 'videobook-engine'
-import { parseModelRate, type ModelBilling, type ModelRate } from './model-rate'
+import {
+  parseModelBilling,
+  parseModelRate,
+  parsePlanAllowance,
+  type ModelBilling,
+  type ModelRate,
+  type PlanAllowance,
+} from './model-rate'
 import { recordValue } from './value-decoders'
 
 export interface UsageModelMeta {
@@ -7,6 +14,7 @@ export interface UsageModelMeta {
   modelLabel: string
   billing: ModelBilling
   rate: ModelRate | null
+  allowance?: PlanAllowance | null
 }
 
 export type UsageScope = { id: string; totals: UsageRollupTotals; calls: UsageEntry[]; runs?: UsageRollupGroup[] }
@@ -27,7 +35,6 @@ const FALLBACK_PROVIDER_LABELS: Readonly<Record<string, string>> = {
   gemini: 'Google AI Studio',
   xai: 'xAI',
   kie: 'Kie',
-  kimicoding: 'Kimi Coding',
   fal: 'FAL',
   alibaba: 'Alibaba',
   dashscope: 'DashScope',
@@ -38,7 +45,8 @@ const FALLBACK_PROVIDER_LABELS: Readonly<Record<string, string>> = {
   flow2api: 'Flow2API',
 }
 
-const FALLBACK_PLAN_PROVIDERS: ReadonlySet<string> = new Set(['kimicoding', 'flow2api'])
+const FALLBACK_PLAN_PROVIDERS: ReadonlySet<string> = new Set(['flow2api'])
+const FALLBACK_PLAN_CREDITS_PROVIDERS: ReadonlySet<string> = new Set(['openai', 'anthropic', 'gemini', 'elevenlabs'])
 
 function parseUsageModels(value: unknown): Readonly<Record<string, UsageModelMeta>> | undefined {
   const source = recordValue(value)
@@ -50,8 +58,9 @@ function parseUsageModels(value: unknown): Readonly<Record<string, UsageModelMet
     models[key] = {
       providerLabel: raw.providerLabel,
       modelLabel: raw.modelLabel,
-      billing: raw.billing === 'plan' ? 'plan' : 'paid',
+      billing: parseModelBilling(raw.billing) ?? 'paid',
       rate: parseModelRate(raw.rate),
+      allowance: parsePlanAllowance(raw.allowance),
     }
   }
   return models
@@ -65,12 +74,18 @@ export function usageModelInfo(
   const fromServer = snapshot?.models?.[`${provider}:${model}`]
   if (fromServer) return fromServer
   const key = provider.trim().toLowerCase()
+  const billing: ModelBilling = FALLBACK_PLAN_PROVIDERS.has(key)
+    ? 'plan'
+    : FALLBACK_PLAN_CREDITS_PROVIDERS.has(key)
+      ? 'plan-credits'
+      : 'paid'
   return {
     providerLabel: FALLBACK_PROVIDER_LABELS[key]
       ?? (key ? key.replaceAll('_', ' ').replace(/^./u, (char) => char.toUpperCase()) : 'Provider'),
     modelLabel: model,
-    billing: FALLBACK_PLAN_PROVIDERS.has(key) ? 'plan' : 'paid',
+    billing,
     rate: null,
+    allowance: null,
   }
 }
 

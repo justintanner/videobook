@@ -6,17 +6,28 @@ import { parseBookUsage } from '@/videobook/book-usage'
 import type { ChatModelOption } from '@/videobook/chat-models'
 
 const chatModel: ChatModelOption = {
-  id: 'kimicoding:k3',
-  label: 'Kimi K3',
-  description: 'Kimi K3 on the Kimi Coding plan',
-  provider: 'kimicoding',
-  providerLabel: 'Kimi Coding',
-  model: 'k3',
-  reasoning: 'high',
-  billing: 'plan',
-  credential: 'KIMI_CODING_API_KEY',
+  id: 'gemini:gemini-4-neon',
+  label: 'Neon 4',
+  description: 'Gemini 4 Neon through Google AI Studio',
+  provider: 'gemini',
+  providerLabel: 'Google AI Studio',
+  model: 'gemini-4-neon',
+  reasoning: 'xhigh',
+  billing: 'plan-credits',
+  credential: 'GEMINI_API_KEY',
   available: true,
-  rate: null,
+  rate: {
+    kind: 'tokens',
+    inputUsdPerMillion: 3,
+    outputUsdPerMillion: 15,
+    cacheReadUsdPerMillion: 0.15,
+    asOf: '2026-12-13',
+  },
+  allowance: {
+    summary: 'Google AI Pro $10/mo · Ultra 5x $40/mo · Ultra 20x $100/mo',
+    detail: 'Eligible Google AI Pro and Ultra plans include monthly Gemini API credits.',
+    docsUrl: 'https://aistudio.google.com/docs/google-ai-plans#claim-api-credits',
+  },
 }
 
 const analysisModel: ChatModelOption = {
@@ -176,8 +187,12 @@ describe('BookUsageCounter cost analysis presentation', () => {
         'openai:gpt-6.3-astra': {
           providerLabel: 'OpenAI',
           modelLabel: 'GPT-6.3 Astra',
-          billing: 'paid',
+          billing: 'plan-credits',
           rate: { kind: 'tokens', inputUsdPerMillion: 8, outputUsdPerMillion: 40, cacheReadUsdPerMillion: 0.4, asOf: '2026-12-13' },
+          allowance: {
+            summary: 'ChatGPT Pro $100–$500/mo · Business up to $500/mo',
+            detail: 'Eligible ChatGPT Pro and Business plans include monthly API credits.',
+          },
         },
         'flow2api:nano-banana-3': {
           providerLabel: 'Flow2API',
@@ -205,13 +220,17 @@ describe('BookUsageCounter cost analysis presentation', () => {
     }))
 
     expect(html).toContain('aria-label="Active models"')
-    expect(html).toContain('Kimi Coding · Kimi K3')
-    expect(html).toContain('Included in usage plan · $0 per call')
+    expect(html).toContain('Google AI Studio · Gemini 4 Neon')
+    expect(html).toContain('Plan credits + API')
+    expect(html).toContain('$3 in / $15 out per 1M tokens · $0.15 cached')
+    expect(html).toContain('Google AI Pro $10/mo · Ultra 5x $40/mo · Ultra 20x $100/mo')
     expect(html).toContain('Kie · GPT-6.3 Astra')
     expect(html).toContain('$2.40 in / $12 out per 1M tokens · $0.12 cached')
 
     const breakdown = html.slice(html.indexOf('aria-label="Usage by activity"'), html.indexOf('aria-label="Recent usage"'))
     expect(breakdown).toContain('OpenAI · GPT-6.3 Astra')
+    expect(breakdown).toContain('Plan credits + API')
+    expect(breakdown).toContain('ChatGPT Pro $100–$500/mo · Business up to $500/mo')
     expect(breakdown).toContain('$8 / $40 per 1M')
     expect(breakdown).toContain('Flow2API · Nano Banana 3')
     expect(breakdown).toContain('Usage plan')
@@ -222,6 +241,7 @@ describe('BookUsageCounter cost analysis presentation', () => {
 
     const recent = html.slice(html.indexOf('aria-label="Recent usage"'))
     expect(recent).toContain('OpenAI · GPT-6.3 Astra')
+    expect(recent).toContain('Plan credits + API')
     expect(recent).toContain('$8 / $40 per 1M')
     expect(recent).toContain('Flow2API · Nano Banana 3')
     expect(recent).toContain('Included in plan')

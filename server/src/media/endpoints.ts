@@ -10,7 +10,6 @@ export interface ProviderEndpoints {
   xaiBaseURL?: string;
   openaiBaseURL?: string;
   anthropicBaseURL?: string;
-  kimiCodingBaseURL?: string;
   alibabaBaseURL?: string;
   googleBaseURL?: string;
   geminiBaseURL?: string;

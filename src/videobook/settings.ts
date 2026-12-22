@@ -1,10 +1,13 @@
-export type SettingsBilling = 'plan' | 'paid'
+import { parseModelBilling, parsePlanAllowance, type ModelBilling, type PlanAllowance } from './model-rate'
+
+export type SettingsBilling = ModelBilling
 
 export interface SettingsProvider {
   envKey: string
   provider: string
   label: string
   billing: SettingsBilling | null
+  allowance: PlanAllowance | null
   keyStatus: string
   maskedKey: string | null
   editable: boolean
@@ -67,7 +70,8 @@ export function parseSettingsProviders(value: unknown): SettingsProvider[] {
       envKey: provider.envKey,
       provider: provider.provider,
       label: provider.label,
-      billing: provider.billing === 'plan' || provider.billing === 'paid' ? provider.billing : null,
+      billing: parseModelBilling(provider.billing),
+      allowance: parsePlanAllowance(provider.allowance),
       keyStatus: typeof provider.keyStatus === 'string' ? provider.keyStatus : 'missing',
       maskedKey: typeof provider.maskedKey === 'string' ? provider.maskedKey : null,
       editable: provider.editable === true && provider.source !== '1password',

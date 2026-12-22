@@ -109,7 +109,7 @@ describe('workspace action launcher with real endpoints', () => {
     appUrl = `http://127.0.0.1:${vitePort}`
     const env = {
       ...process.env, PORT: String(mcpPort), OPENAI_API_KEY: '', KIE_API_KEY: 'test-workspace-actions-e2e', FAL_API_KEY: 'test-workspace-actions-e2e',
-      KIMI_CODING_API_KEY: '', DASHSCOPE_API_KEY: '', ELEVENLABS_API_KEY: '',
+      DASHSCOPE_API_KEY: '', ELEVENLABS_API_KEY: '',
       VIDEOBOOK_LIBRARY_DIR: join(rootDir, 'books'), VIDEOBOOK_APP_STATE_PATH: join(rootDir, 'runtime/app-state.json'),
       VIDEOBOOK_DOWNLOADS_DIR: join(rootDir, 'downloads'), X_CLIENT_ID: '', X_CLIENT_SECRET: '', XAI_API_KEY: '',
     }
@@ -913,7 +913,7 @@ describe('built-in sound preview and apply without provider credentials', () => 
         ...process.env,
         ...Object.fromEntries(Object.keys(process.env).filter(key => key.endsWith('_API_KEY')).map(key => [key, ''])),
         PORT: String(port), OPENAI_API_KEY: '', KIE_API_KEY: '', FAL_API_KEY: '', ELEVENLABS_API_KEY: '',
-        KIMI_CODING_API_KEY: '', DASHSCOPE_API_KEY: '', XAI_API_KEY: '',
+        DASHSCOPE_API_KEY: '', XAI_API_KEY: '',
         VIDEOBOOK_LIBRARY_DIR: join(root, 'books'), VIDEOBOOK_APP_STATE_PATH: join(root, 'runtime/app-state.json'),
       }
       localServer = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)
@@ -1023,7 +1023,7 @@ describe('local zoom picked on the Actions sheet preview', () => {
         ...process.env,
         ...Object.fromEntries(Object.keys(process.env).filter(key => key.endsWith('_API_KEY')).map(key => [key, ''])),
         PORT: String(port), OPENAI_API_KEY: '', KIE_API_KEY: '', FAL_API_KEY: '', ELEVENLABS_API_KEY: '',
-        KIMI_CODING_API_KEY: '', DASHSCOPE_API_KEY: '', XAI_API_KEY: '',
+        DASHSCOPE_API_KEY: '', XAI_API_KEY: '',
         VIDEOBOOK_LIBRARY_DIR: join(root, 'books'), VIDEOBOOK_APP_STATE_PATH: join(root, 'runtime/app-state.json'),
       }
       localServer = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)

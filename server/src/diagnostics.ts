@@ -124,7 +124,7 @@ const ENUM_FIELDS = {
   status: ["ok", "error"],
   modality: ["visual", "audio", "metadata"],
   reason: ["unbounded", "zero", "missing-adapter", "missing-rates", "missing-selector", "estimator-threw", "estimate-error"],
-  provider: ["kie", "fal", "alibaba", "elevenlabs", "openai", "anthropic", "kimicoding", "xai", "acestep", "machgen", "wavespeed", "nunchux", "google", "flow2api"],
+  provider: ["kie", "fal", "alibaba", "elevenlabs", "openai", "anthropic", "xai", "acestep", "machgen", "wavespeed", "nunchux", "google", "flow2api"],
   stage: ["submit-kie", "submit-queued-kie", "submit-veo", "index-progressive"],
   signal: ["SIGTERM", "SIGKILL", "SIGINT", "SIGABRT", "SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGHUP"],
 } as const;

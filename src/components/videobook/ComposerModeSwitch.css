@@ -69,7 +69,8 @@
 
 .composer-mode-picker {
   flex: 1 1 auto;
-  padding: 0 10px 0 12px;
+  gap: 6px;
+  padding: 0 8px 0 10px;
   border-left-color: rgba(114, 231, 170, 0.28);
   border-radius: 0 var(--dock-radius) var(--dock-radius) 0;
 }
@@ -91,11 +92,29 @@
   background: rgba(114, 231, 170, 0.14);
 }
 
-.composer-mode-provider {
+.composer-mode-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.composer-mode-dot-plan {
+  background: var(--green);
+}
+
+.composer-mode-dot-plan-credits {
+  background: var(--cyan);
+}
+
+.composer-mode-dot-paid {
+  background: #f4b740;
+}
+
+.composer-mode-engine {
   min-width: 0;
-  max-width: 112px;
+  max-width: 152px;
   overflow: hidden;
-  color: #a9d6bf;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -105,19 +124,10 @@
   color: #6f9a82;
 }
 
-.composer-mode-engine {
-  min-width: 0;
-  max-width: 144px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.composer-mode-rate {
+.composer-mode-provider {
   flex: 0 0 auto;
   color: #7fa992;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -256,7 +266,7 @@
   right: 0;
   bottom: calc(100% + 8px);
   z-index: 30;
-  width: min(416px, calc(100vw - 32px));
+  width: min(392px, calc(100vw - 32px));
   max-height: min(420px, 60dvh);
   margin: 0;
   padding: 6px;
@@ -382,6 +392,12 @@
   background: rgba(114, 231, 170, 0.16);
 }
 
+.composer-engine-billing-plan-credits {
+  border-color: rgba(99, 199, 216, 0.38);
+  color: #a3e3ee;
+  background: rgba(99, 199, 216, 0.14);
+}
+
 .composer-engine-billing-paid {
   border-color: rgba(244, 183, 64, 0.4);
   color: #f7cb6e;
@@ -392,6 +408,12 @@
   color: #c6f2d8;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.composer-engine-allowance {
+  color: #a3e3ee;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .composer-engine-note {
@@ -439,20 +461,13 @@
   }
 }
 
-@media (max-width: 1120px) {
-  .composer-mode-rate {
-    display: none;
-  }
-}
-
 @media (max-width: 900px) {
-  .composer-mode-billing,
   .composer-chat-head-rate {
     display: none;
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 760px) {
   .composer-mode-provider,
   .composer-mode-sep {
     display: none;
@@ -470,7 +485,7 @@
   }
 
   .composer-mode-engine {
-    max-width: 84px;
+    max-width: 104px;
   }
 
   .composer-chat-head-meta {

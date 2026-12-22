@@ -54,8 +54,14 @@ export function ModelPicker({ task, detail, models, selected, disabled, onChange
       </label>
     </div>
     {current && <div className="settings-model-rate">
-      <span className="settings-model-rate-route">{current.providerLabel} · {chatModelDisplayName(current)}</span>
-      <span className="settings-model-rate-price">{formatRateDetail(current.rate, current.billing)}</span>
+      <div className="settings-model-rate-row">
+        <span className="settings-model-rate-route">{current.providerLabel} · {chatModelDisplayName(current)}</span>
+        <span className="settings-model-rate-price">{formatRateDetail(current.rate, current.billing)}</span>
+      </div>
+      {current.allowance && <div className="settings-model-allowance" title={current.allowance.detail}>
+        <span>Monthly plan credits: {current.allowance.summary}</span>
+        {current.allowance.docsUrl && <a href={current.allowance.docsUrl} target="_blank" rel="noreferrer">How to claim</a>}
+      </div>}
     </div>}
     {current && !current.available && <span className="settings-model-missing">Add a key for {current.providerLabel} under API keys or choose another provider.</span>}
   </div>

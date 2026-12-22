@@ -4,6 +4,7 @@ import {
   asChatModelCatalog,
   chatBillingLabel,
   chatModelDisplayName,
+  chatProviderShortLabel,
   emptyChatModelCatalog,
   resolveChatModelSelection,
   selectableChatModels,
@@ -12,8 +13,8 @@ import {
 import {
   formatRateCompact,
   formatRateDetail,
-  formatRatePill,
   parseModelRate,
+  parsePlanAllowance,
 } from '../../src/videobook/model-rate'
 import {
   mcpToolLabel,
@@ -39,28 +40,39 @@ describe('chat model catalog', () => {
     const catalog = asChatModelCatalog({
       defaultModel: 'openai:gpt-6-astra',
       models: [
-        route('openai:gpt-6-astra'),
-        route('anthropic:claude-fable-5-2', { label: 'Fable 5.2', providerLabel: 'Anthropic', reasoning: 'adaptive', credential: 'ANTHROPIC_API_KEY', available: false }),
-        route('kimicoding:k3', { label: 'Kimi K3', providerLabel: 'Kimi Coding', billing: 'plan', credential: 'KIMI_CODING_API_KEY' }),
+        route('openai:gpt-6-astra', {
+          billing: 'plan-credits',
+          allowance: {
+            summary: 'ChatGPT Pro $100–$500/mo · Business up to $500/mo',
+            detail: 'Eligible ChatGPT Pro and Business plans include monthly API credits.',
+            docsUrl: 'https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions',
+          },
+        }),
+        route('anthropic:claude-fable-5-2', { label: 'Fable 5.2', providerLabel: 'Anthropic', billing: 'plan-credits', reasoning: 'adaptive', credential: 'ANTHROPIC_API_KEY', available: false }),
+        route('xai:grok-4.7', { label: 'Grok 4.7', providerLabel: 'xAI', billing: 'paid', credential: 'XAI_API_KEY' }),
         { id: 'broken' },
       ],
     })
     expect(catalog.defaultModel).toBe('openai:gpt-6-astra')
     expect(catalog.models.map(model => [model.id, model.billing, model.available])).toEqual([
-      ['openai:gpt-6-astra', 'paid', true],
-      ['anthropic:claude-fable-5-2', 'paid', false],
-      ['kimicoding:k3', 'plan', true],
+      ['openai:gpt-6-astra', 'plan-credits', true],
+      ['anthropic:claude-fable-5-2', 'plan-credits', false],
+      ['xai:grok-4.7', 'paid', true],
     ])
-    expect(selectableChatModels(catalog, 'openai:gpt-6-astra').map(model => model.id)).toEqual(['openai:gpt-6-astra', 'kimicoding:k3'])
+    expect(catalog.models[0]?.allowance?.summary).toContain('ChatGPT Pro')
+    expect(selectableChatModels(catalog, 'openai:gpt-6-astra').map(model => model.id)).toEqual(['openai:gpt-6-astra', 'xai:grok-4.7'])
     expect(chatBillingLabel('plan')).toBe('Usage plan')
+    expect(chatBillingLabel('plan-credits')).toBe('Plan credits + API')
     expect(chatBillingLabel('paid')).toBe('Pay-per-use API')
+    expect(chatProviderShortLabel('google', 'Google Vertex AI')).toBe('Vertex')
+    expect(chatProviderShortLabel('gemini', 'Google AI Studio')).toBe('AI Studio')
+    expect(chatProviderShortLabel('openai', 'OpenAI')).toBe('OpenAI')
   })
 
-  it('parses and formats Apicity token, per-unit, dynamic, and usage-plan rates', () => {
+  it('parses and formats Apicity token, per-unit, dynamic, plan-credits, and usage-plan rates', () => {
     const astraRate = parseModelRate({ kind: 'tokens', inputUsdPerMillion: 8, outputUsdPerMillion: 40, cacheReadUsdPerMillion: 0.4, asOf: '2026-12-13' })
-    expect(formatRateCompact(astraRate, 'paid')).toBe('$8 / $40 per 1M')
-    expect(formatRatePill(astraRate, 'paid')).toBe('$8/$40 per 1M')
-    expect(formatRateDetail(astraRate, 'paid')).toBe('$8 in / $40 out per 1M tokens · $0.40 cached')
+    expect(formatRateCompact(astraRate, 'plan-credits')).toBe('$8 / $40 per 1M')
+    expect(formatRateDetail(astraRate, 'plan-credits')).toBe('$8 in / $40 out per 1M tokens · $0.40 cached')
 
     const kieOpus = parseModelRate({ kind: 'tokens', inputUsdPerMillion: 1.6, outputUsdPerMillion: 8, asOf: '2026-11-04' })
     expect(formatRateCompact(kieOpus, 'paid')).toBe('$1.60 / $8 per 1M')
@@ -70,22 +82,26 @@ describe('chat model catalog', () => {
     expect(formatRateCompact(seedance, 'paid')).toBe('$0.085–$1.255/s')
 
     const eleven = parseModelRate({ kind: 'perUnit', unit: 'characters', minUsd: 0.00008, maxUsd: 0.00008, asOf: '2026-12-11' })
-    expect(formatRateCompact(eleven, 'paid')).toBe('$0.08/1K chars')
+    expect(formatRateCompact(eleven, 'plan-credits')).toBe('$0.08/1K chars')
 
     const scribe = parseModelRate({ kind: 'perUnit', unit: 'seconds', minUsd: 0.2 / 3600, maxUsd: 0.2 / 3600, asOf: '2026-12-11' })
-    expect(formatRateCompact(scribe, 'paid')).toBe('$0.20/hr')
+    expect(formatRateCompact(scribe, 'plan-credits')).toBe('$0.20/hr')
 
     const live = parseModelRate({ kind: 'perUnit', unit: 'seconds', minUsd: 0.05 / 60, maxUsd: 0.05 / 60, asOf: '2026-12-11' })
-    expect(formatRateCompact(live, 'paid')).toBe('$0.05/min')
+    expect(formatRateCompact(live, 'plan-credits')).toBe('$0.05/min')
 
     const dynamic = parseModelRate({ kind: 'dynamic' })
     expect(formatRateCompact(dynamic, 'paid')).toBe('Dynamic rate')
-    expect(formatRatePill(dynamic, 'paid')).toBe('Dynamic')
 
     expect(formatRateCompact(null, 'plan')).toBe('Included in plan')
-    expect(formatRatePill(null, 'plan')).toBeNull()
     expect(formatRateDetail(null, 'plan')).toBe('Included in usage plan · $0 per call')
     expect(formatRateDetail(null, 'paid')).toBe('Rate unavailable in Apicity')
+    expect(parsePlanAllowance({ summary: 'Google AI Pro $10/mo', detail: 'Claim in AI Studio', docsUrl: 'https://aistudio.google.com/docs/google-ai-plans#claim-api-credits' })).toEqual({
+      summary: 'Google AI Pro $10/mo',
+      detail: 'Claim in AI Studio',
+      docsUrl: 'https://aistudio.google.com/docs/google-ai-plans#claim-api-credits',
+    })
+    expect(parsePlanAllowance({ summary: 'missing detail' })).toBeNull()
   })
 
   it('starts empty without fabricating Astra when the payload is missing and falls back when a persisted selection or key is stale', () => {

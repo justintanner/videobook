@@ -33,7 +33,7 @@ const testChatModels: readonly ChatModelOption[] = [
     providerLabel: 'Google AI Studio',
     model: 'gemini-4-neon',
     reasoning: 'xhigh',
-    billing: 'paid',
+    billing: 'plan-credits',
     credential: 'GEMINI_API_KEY',
     available: true,
     rate: {
@@ -43,19 +43,31 @@ const testChatModels: readonly ChatModelOption[] = [
       cacheReadUsdPerMillion: 0.15,
       asOf: '2026-12-13',
     },
+    allowance: {
+      summary: 'Google AI Pro $10/mo · Ultra 5x $40/mo · Ultra 20x $100/mo',
+      detail: 'Eligible Google AI Pro and Ultra plans include monthly Gemini API credits.',
+      docsUrl: 'https://aistudio.google.com/docs/google-ai-plans#claim-api-credits',
+    },
   },
   {
-    id: 'kimicoding:k3',
-    label: 'Kimi K3',
-    description: 'Kimi K3 on the Kimi Coding plan',
-    provider: 'kimicoding',
-    providerLabel: 'Kimi Coding',
-    model: 'k3',
-    reasoning: 'high',
-    billing: 'plan',
-    credential: 'KIMI_CODING_API_KEY',
+    id: 'google:gemini-4-neon',
+    label: 'Neon 4',
+    description: 'Gemini 4 Neon at its highest thinking level through Vertex AI',
+    provider: 'google',
+    providerLabel: 'Google Vertex AI',
+    model: 'gemini-4-neon',
+    reasoning: 'xhigh',
+    billing: 'paid',
+    credential: 'GOOGLE_API_KEY',
     available: true,
-    rate: null,
+    rate: {
+      kind: 'tokens',
+      inputUsdPerMillion: 3,
+      outputUsdPerMillion: 15,
+      cacheReadUsdPerMillion: 0.15,
+      asOf: '2026-12-13',
+    },
+    allowance: null,
   },
 ]
 
@@ -247,21 +259,22 @@ describe('CommandComposer controls', () => {
     expect(playback).toContain('aria-label="Message log"')
   })
 
-  it('shows the live selected provider, model, billing mode and Apicity rate on the bar', () => {
+  it('keeps the composer bar trigger compact with short provider, model, and billing dot while keeping full details in title', () => {
     const html = renderComposer(true)
 
     expect(controlMarkup(html, 'Chat model')).toContain('aria-haspopup="menu"')
-    expect(html).toContain('>Google AI Studio</span>')
+    expect(controlMarkup(html, 'Chat model')).toContain('Google AI Studio · Gemini 4 Neon · Plan credits + API')
+    expect(html).toContain('composer-mode-dot-plan-credits')
     expect(html).toContain('>Gemini 4 Neon</span>')
-    expect(html).toContain('>Pay-per-use API</span>')
-    expect(html).toContain('>$3/$15 per 1M</span>')
+    expect(html).toContain('>AI Studio</span>')
+    expect(html).not.toContain('composer-mode-billing')
+    expect(html).not.toContain('composer-mode-rate')
     expect(html).not.toContain('Astra')
 
-    const planHtml = renderComposer(false, null, { selectedModel: 'kimicoding:k3' })
-    expect(planHtml).toContain('>Kimi Coding</span>')
-    expect(planHtml).toContain('>Kimi K3</span>')
-    expect(planHtml).toContain('>Usage plan</span>')
-    expect(planHtml).not.toContain('Pay-per-use API')
+    const vertexHtml = renderComposer(false, null, { selectedModel: 'google:gemini-4-neon' })
+    expect(vertexHtml).toContain('composer-mode-dot-paid')
+    expect(vertexHtml).toContain('>Gemini 4 Neon</span>')
+    expect(vertexHtml).toContain('>Vertex</span>')
 
     const unloaded = renderComposer(false, null, { chatModels: [], selectedModel: 'gemini:gemini-4-neon' })
     expect(unloaded).not.toContain('Astra')
@@ -274,20 +287,27 @@ describe('CommandComposer controls', () => {
       selectedModel: defaultTestModel,
       modelSelectable: true,
     }))
-    expect(models.map((item) => item.label)).toEqual(['Gemini 4 Neon', 'Kimi K3'])
-    expect(models.find((item) => item.label === 'Gemini 4 Neon')).toMatchObject({
+    expect(models.map((item) => [item.provider, item.label])).toEqual([
+      ['Google AI Studio', 'Gemini 4 Neon'],
+      ['Google Vertex AI', 'Gemini 4 Neon'],
+    ])
+    expect(models[0]).toMatchObject({
       provider: 'Google AI Studio',
+      billing: 'plan-credits',
+      rate: '$3 in / $15 out per 1M tokens · $0.15 cached',
+      allowance: 'Google AI Pro $10/mo · Ultra 5x $40/mo · Ultra 20x $100/mo',
+      note: null,
+      detail: 'Google AI Studio · Plan credits + API · $3 / $15 per 1M',
+    })
+    expect(models[1]).toMatchObject({
+      provider: 'Google Vertex AI',
       billing: 'paid',
       rate: '$3 in / $15 out per 1M tokens · $0.15 cached',
-      detail: 'Google AI Studio · Pay-per-use API · $3 / $15 per 1M',
+      allowance: null,
+      note: 'Gemini 4 Neon at its highest thinking level through Vertex AI',
+      detail: 'Google Vertex AI · Pay-per-use API · $3 / $15 per 1M',
     })
-    expect(models.find((item) => item.label === 'Kimi K3')).toMatchObject({
-      provider: 'Kimi Coding',
-      billing: 'plan',
-      rate: 'Included in usage plan · $0 per call',
-      detail: 'Kimi Coding · Usage plan · Included in plan',
-    })
-    expect(models.filter((item) => item.checked).map((item) => item.label)).toEqual(['Gemini 4 Neon'])
+    expect(models.filter((item) => item.checked).map((item) => item.id)).toEqual(['model:gemini:gemini-4-neon'])
 
     const speech = engineMenuItems(speechMenu('openai'))
     expect(speech.map((item) => item.label)).toEqual(['Auto', 'OpenAI', 'xAI'])
@@ -375,7 +395,7 @@ describe('CommandComposer controls', () => {
     expect(html).toContain('>Gemini 4 Neon</h2>')
     expect(html).toContain('composer-chat-head-meta')
     expect(html).toContain('Google AI Studio')
-    expect(html).toContain('Pay-per-use API')
+    expect(html).toContain('Plan credits + API')
     expect(html).toContain('$3 / $15 per 1M')
     expect(controlMarkup(html, COMPOSER_DOCK_HIDE_LABEL)).toContain('data-composer-dock-hide')
   })
