@@ -1,8 +1,11 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MANAGED_ENV_KEYS, createSecretStore, type SecretStore } from "../env-secrets.js";
+import { configureProviderEndpoints } from "../media/endpoints.js";
 import { getProviderKeyStatus } from "./provider-key-status.js";
 
 describe("provider key status", () => {
@@ -59,6 +62,7 @@ describe("provider key status", () => {
       ELEVENLABS_API_KEY: "plan-credits",
       OPENAI_API_KEY: "plan-credits",
       XAI_API_KEY: "paid",
+      XAI_MANAGEMENT_API_KEY: null,
       ANTHROPIC_API_KEY: "plan-credits",
       GEMINI_API_KEY: "plan-credits",
       GOOGLE_API_KEY: "paid",
@@ -254,8 +258,69 @@ describe("provider key status", () => {
       label: "xAI",
       keyStatus: "configured",
       maskedKey: "real-l********",
+      credits: { status: "unavailable", value: null },
       tokenLookup: { status: "ok", value: 5, model: "grok-test" },
     });
+  });
+
+  it("reads xAI prepaid credits and current usage for the inference key's team with separate billing access", async () => {
+    const store = await makeStore("XAI_API_KEY=local-inference\n");
+    const requests: string[] = [];
+    let total = "-4350";
+    let preview = true;
+    let denied = false;
+    const server = createServer((request, response) => {
+      const path = request.url ?? "";
+      requests.push(path);
+      const billing = path.startsWith("/management/billing/teams/team-a/");
+      const expected = billing ? "local-management" : "local-inference";
+      response.setHeader("Content-Type", "application/json");
+      if (request.headers.authorization !== `Bearer ${expected}` || (billing && denied)) {
+        response.writeHead(403).end(JSON.stringify({ error: "private billing error local-management" }));
+      } else if (path === "/api/api-key") {
+        response.end(JSON.stringify({ team_id: "team-a" }));
+      } else if (path === "/api/tokenize-text") {
+        response.end(JSON.stringify({ token_ids: [1, 2, 3] }));
+      } else if (billing && path.endsWith("/prepaid/balance")) {
+        response.end(JSON.stringify({ total: { val: total }, changes: [{ invoiceId: "private invoice" }] }));
+      } else if (billing && path.endsWith("/postpaid/invoice/preview") && preview) {
+        response.end(JSON.stringify({ coreInvoice: { prepaidCredits: { val: total }, prepaidCreditsUsed: { val: "-315" } } }));
+      } else {
+        response.writeHead(404).end();
+      }
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const restore = configureProviderEndpoints({ xaiBaseURL: `${origin}/api`, xaiManagementBaseURL: `${origin}/management` });
+    const status = async () => {
+      const { providers } = await getProviderKeyStatus({ store });
+      expect(JSON.stringify(providers)).not.toMatch(/local-inference|local-management|private billing error|private invoice|team-a/u);
+      const xai = providers.find(row => row.envKey === "XAI_API_KEY")!;
+      expect(xai.tokenLookup).toMatchObject({ status: "ok", value: 3 });
+      return xai.credits;
+    };
+    try {
+      await store.setEnvSecret("XAI_MANAGEMENT_API_KEY", "test-placeholder");
+      expect(await status()).toMatchObject({ status: "unavailable", value: null });
+      expect(requests).toEqual(["/api/tokenize-text"]);
+      await store.setEnvSecret("XAI_MANAGEMENT_API_KEY", "local-management");
+      expect(await status()).toMatchObject({
+        status: "ok", value: 43.5, unit: "USD", estimatedRemainingUsd: 40.35, fetchedAt: expect.any(String),
+      });
+      preview = false;
+      total = "0";
+      const zero = await status();
+      expect(zero).toMatchObject({ status: "ok", value: 0, unit: "USD" });
+      expect(zero).not.toHaveProperty("estimatedRemainingUsd");
+      total = "";
+      expect(await status()).toMatchObject({ status: "error", value: null });
+      denied = true;
+      expect(await status()).toMatchObject({ status: "error", value: null });
+    } finally {
+      restore();
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 
   it("sanitizes credit endpoint errors", async () => {

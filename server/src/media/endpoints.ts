@@ -8,6 +8,7 @@ export interface ProviderEndpoints {
   wavespeedBaseURL?: string;
   nunchuxBaseURL?: string;
   xaiBaseURL?: string;
+  xaiManagementBaseURL?: string;
   openaiBaseURL?: string;
   anthropicBaseURL?: string;
   alibabaBaseURL?: string;

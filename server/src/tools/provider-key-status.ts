@@ -1,10 +1,9 @@
 import { createElevenLabs, createKie, createOpenAi, createXai } from "../usage-providers.js";
 import { type ElevenLabsUserSubscriptionResponse } from "@apicity/elevenlabs";
 import { lookupPlanAllowance, providerBillingFor, type ModelBilling, type PlanAllowance } from "../apicity-rates.js";
-
-
-
 import { isPlaceholderApiKey } from "../api-key.js";
+import { providerEndpoints } from "../media/endpoints.js";
+import { readXaiCredits } from "../xai-credits.js";
 import {
   getDefaultSecretStore,
   isSecretEnvKey,
@@ -43,7 +42,8 @@ interface CreditLookupResult {
 interface CreditsInfo {
   status: LookupStatus;
   value: number | null;
-  unit: "credits";
+  unit: "credits" | "USD";
+  estimatedRemainingUsd?: number;
   fetchedAt: string | null;
   message: string | null;
 }
@@ -88,6 +88,7 @@ const KEY_REGISTRY: Record<ManagedEnvKey, KeyRegistryEntry> = {
   ELEVENLABS_API_KEY: { provider: "elevenlabs", label: "ElevenLabs", live: "elevenlabs-credits" },
   OPENAI_API_KEY: { provider: "openai", label: "OpenAI", live: "openai-tokens" },
   XAI_API_KEY: { provider: "xai", label: "xAI", live: "xai-tokens" },
+  XAI_MANAGEMENT_API_KEY: { provider: "xai", label: "xAI management key" },
   ANTHROPIC_API_KEY: { provider: "anthropic", label: "Anthropic" },
   X_CLIENT_ID: { provider: "x", label: "X OAuth" },
   X_CLIENT_SECRET: { provider: "x", label: "X OAuth" },
@@ -117,6 +118,7 @@ const ROW_ORDER: readonly ManagedEnvKey[] = [
   "OPENAI_API_KEY",
   "XAI_API_KEY",
   "ANTHROPIC_API_KEY",
+  "XAI_MANAGEMENT_API_KEY",
   "X_CLIENT_ID",
   "X_CLIENT_SECRET",
   "FAL_API_KEY",
@@ -214,7 +216,7 @@ async function readOpenAiTokens(apiKey: string): Promise<TokenLookupResult> {
 }
 
 async function readXaiTokens(apiKey: string): Promise<TokenLookupResult> {
-  const provider = createXai({ apiKey, timeout: 30_000 });
+  const provider = createXai({ apiKey, baseURL: providerEndpoints().xaiBaseURL, timeout: 30_000 });
   const response = await provider.post.v1.tokenizeText({
     model: XAI_TOKEN_LOOKUP_MODEL,
     text: TOKEN_LOOKUP_TEXT,
@@ -292,7 +294,7 @@ function buildKeyBase(envKey: ManagedEnvKey, store: SecretStore): { base: KeyBas
       envKey,
       provider: entry.provider,
       label: entry.label,
-      billing: billingForEntry(entry),
+      billing: envKey === "XAI_MANAGEMENT_API_KEY" ? null : billingForEntry(entry),
       allowance: allowanceForEntry(entry),
       keyStatus,
       maskedKey,
@@ -351,28 +353,30 @@ async function creditLookupInfo(base: KeyBase, apiKey: string, readCredits: Cred
   }
 }
 
-async function tokenLookupKeyInfo(base: KeyBase, apiKey: string, readTokens: TokenReader): Promise<ProviderKeyInfo> {
-  const credits = unavailableCredits(NO_CREDITS_MESSAGE);
+async function lookupTokens(apiKey: string, readTokens: TokenReader): Promise<TokenLookupInfo> {
   try {
     const result = await readTokens(apiKey);
     return {
-      ...base,
-      credits,
-      tokenLookup: {
-        status: "ok",
-        value: result.value,
-        unit: "tokens",
-        model: result.model,
-        fetchedAt: new Date().toISOString(),
-        message: null,
-      },
+      status: "ok",
+      value: result.value,
+      unit: "tokens",
+      model: result.model,
+      fetchedAt: new Date().toISOString(),
+      message: null,
     };
   } catch (error) {
-    return {
-      ...base,
-      credits,
-      tokenLookup: tokenLookupInfo("error", sanitizeMessage(error, apiKey)),
-    };
+    return tokenLookupInfo("error", sanitizeMessage(error, apiKey));
+  }
+}
+
+async function xaiCredits(apiKey: string, store: SecretStore): Promise<CreditsInfo> {
+  const { value: managementKey } = buildKeyBase("XAI_MANAGEMENT_API_KEY", store);
+  if (!managementKey) return unavailableCredits("An xAI management key is required for the prepaid balance");
+  try {
+    const balance = await readXaiCredits(apiKey, managementKey);
+    return { status: "ok", ...balance, fetchedAt: new Date().toISOString(), message: null };
+  } catch {
+    return creditsInfo("error", "Could not read the xAI team balance. Check billing access and refresh.");
   }
 }
 
@@ -388,14 +392,18 @@ export async function getProviderKeyStatus(deps: ProviderKeyStatusDeps = {}): Pr
   };
 
   const providers = await Promise.all(
-    ROW_ORDER.map((envKey) => {
+    ROW_ORDER.map(async (envKey) => {
       const { base, value } = buildKeyBase(envKey, store);
       const live = KEY_REGISTRY[envKey].live;
-      if (!live || value === null) return Promise.resolve(statusOnlyInfo(base));
+      if (!live || value === null) return statusOnlyInfo(base);
       if (live === "kie-credits" || live === "elevenlabs-credits") {
         return creditLookupInfo(base, value, creditReaders[live]);
       }
-      return tokenLookupKeyInfo(base, value, tokenReaders[live]);
+      const [credits, tokenLookup] = await Promise.all([
+        live === "xai-tokens" ? xaiCredits(value, store) : unavailableCredits(NO_CREDITS_MESSAGE),
+        lookupTokens(value, tokenReaders[live]),
+      ]);
+      return { ...base, credits, tokenLookup };
     }),
   );
 

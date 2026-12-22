@@ -1,6 +1,7 @@
 OPENAI_API_KEY=op://Apicity/OPENAI_API_KEY/password
 KIE_API_KEY=op://Apicity/KIE_API_KEY/password
 XAI_API_KEY=op://Apicity/XAI_API_KEY/password
+XAI_MANAGEMENT_API_KEY=op://Apicity/XAI_MANAGEMENT_API_KEY/password
 X_CLIENT_ID=op://Apicity/X_CLIENT_ID/password
 X_CLIENT_SECRET=op://Apicity/X_CLIENT_SECRET/password
 FAL_API_KEY=op://Apicity/FAL_API_KEY/password

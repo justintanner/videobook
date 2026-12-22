@@ -138,7 +138,7 @@ picks TikTok refuses with status code 10231),
 
 ## Provider keys
 
-The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `KIE_API_KEY`, `XAI_API_KEY`, `FAL_API_KEY`,
+The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `KIE_API_KEY`, `XAI_API_KEY`, `XAI_MANAGEMENT_API_KEY`, `FAL_API_KEY`,
 `FAL_ADMIN_API_KEY`,
 `DASHSCOPE_API_KEY`, `ELEVENLABS_API_KEY`,
 `MACHGEN_API_KEY`, `WAVESPEED_API_KEY`, `NUNCHUX_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`,
@@ -148,6 +148,8 @@ The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `KIE_API_KEY`, `XAI_API_KEY`
 without any of them; tools that need one report which.
 
 Under **Settings → Chat & analysis** you can select the provider and model for each task separately. Chat applies to this browser. Analysis applies to future work in all projects on this server. For Gemini 4 Neon, Google AI Studio uses `GEMINI_API_KEY` and Vertex AI uses `GOOGLE_API_KEY`. Eligible subscriptions include monthly API credits for [OpenAI](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions), [Google AI Studio](https://aistudio.google.com/docs/google-ai-plans#claim-api-credits), and [Anthropic](https://support.anthropic.com/en/articles/11090124-monthly-api-credits-for-max-ultra-and-team-plans). Flow2API is a media generation service on a usage plan.
+
+**Settings → API credits** links to your OpenAI and Google AI Studio balances. To check the xAI team's prepaid balance on refresh, add a [management key](https://docs.grok.com/developers/management-api-guide) with billing read access under **xAI balance access**. This key is optional for chat and generation.
 
 A key can come from four places. The first one that has it wins:
 

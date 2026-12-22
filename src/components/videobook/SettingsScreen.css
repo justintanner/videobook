@@ -70,15 +70,14 @@
 }
 
 .settings-columns {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  align-items: start;
   gap: 40px 48px;
 }
 
 .settings-column {
   display: flex;
-  flex: 1 1 440px;
   flex-direction: column;
   gap: 40px;
   min-width: 0;
@@ -98,6 +97,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .settings-section-heading {
@@ -299,6 +299,69 @@
   font-size: 13px;
 }
 
+.settings-credit {
+  gap: 6px;
+  padding: 14px 16px 16px;
+}
+
+.settings-credit-header,
+.settings-credit-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.settings-credit-header {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-credit-header h3 {
+  margin: 0;
+  color: #e1ffed;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.settings-credit-header a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.settings-credit a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.settings-credit-plan {
+  display: grid;
+  gap: 2px;
+  color: #a3e3ee;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+
+.settings-credit-balance {
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-credit-balance strong {
+  color: #e1ffed;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.settings-credit-balance .settings-row-detail {
+  flex-basis: 100%;
+}
+
 .settings-screen button {
   display: inline-flex;
   align-items: center;
@@ -463,6 +526,7 @@
   .settings-columns, .settings-column { gap: 28px; }
   .settings-list { border-radius: 12px; }
   .settings-row { padding: 8px 8px 8px 14px; }
+  .settings-credit { padding: 12px 14px 14px; }
   .settings-credential .settings-row-main { position: relative; flex-wrap: wrap; gap: 6px 8px; min-height: 44px; }
   .settings-credential .settings-row-copy { flex: 1 1 120px; }
   .settings-credential .settings-row-copy strong { font-size: 15px; }

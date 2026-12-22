@@ -50,6 +50,14 @@ Videobook distinguishes three provider billing modes:
 
 **Media services** includes Flow2API for Nano Banana 3 and Omni generation. Media generation, transcription, live video review and tools that explicitly request a specific service keep their own provider settings.
 
+## API credits
+
+**Settings → API credits** shows OpenAI, Google AI Studio and xAI regardless of the models you select. Use **View balance** to check [OpenAI credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) or [Google AI Studio billing](https://aistudio.google.com/billing). The monthly plan amounts describe what eligible subscriptions include. If you use Vertex AI, check [Google Cloud credits](https://console.cloud.google.com/billing/credits) separately.
+
+For xAI, set `XAI_API_KEY` under **API keys** and `XAI_MANAGEMENT_API_KEY` under **xAI balance access**. Use a [management key](https://docs.grok.com/developers/management-api-guide) with billing read access for the same team. The development template reads both keys from the Apicity vault.
+
+Opening Settings or choosing **Refresh** checks the team linked to the API key. Videobook shows the [posted prepaid balance](https://docs.grok.com/developers/rest-api-reference/management/billing) in USD and the time of the check. When the current invoice preview matches that balance, **Estimated remaining** subtracts the prepaid credits already used this cycle. If the preview is unavailable, the posted balance may still include credits spent this cycle. Check [xAI billing](https://console.x.ai/team/default/billing) for the provider's figure.
+
 ## Media binaries
 
 `VIDEOBOOK_FFMPEG_PATH`, `VIDEOBOOK_FFPROBE_PATH` and `VIDEOBOOK_YTDLP_PATH`

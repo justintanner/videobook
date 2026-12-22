@@ -1,6 +1,6 @@
 import { chatBillingLabel, chatModelDisplayName, type ChatBilling, type ChatModelOption } from '@/videobook/chat-models'
 import { formatRateCompact, formatRateDetail } from '@/videobook/model-rate'
-import { languageKeyRank } from '@/videobook/settings'
+import { hasCreditRow, languageKeyRank } from '@/videobook/settings'
 
 interface ModelPickerProps {
   task: 'Chat' | 'Analysis'
@@ -58,7 +58,7 @@ export function ModelPicker({ task, detail, models, selected, disabled, onChange
         <span className="settings-model-rate-route">{current.providerLabel} · {chatModelDisplayName(current)}</span>
         <span className="settings-model-rate-price">{formatRateDetail(current.rate, current.billing)}</span>
       </div>
-      {current.allowance && <div className="settings-model-allowance" title={current.allowance.detail}>
+      {current.allowance && !hasCreditRow(current.credential) && <div className="settings-model-allowance" title={current.allowance.detail}>
         <span>Monthly plan credits: {current.allowance.summary}</span>
         {current.allowance.docsUrl && <a href={current.allowance.docsUrl} target="_blank" rel="noreferrer">How to claim</a>}
       </div>}

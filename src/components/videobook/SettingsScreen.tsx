@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { BillingBadge, ModelPicker } from './ModelSettings'
+import { ProviderCredits } from './ProviderCredits'
 import { BusyIndicator } from './BusyIndicator'
 import { HarCaptureSettings } from './HarCaptureSettings'
 import { LoadingScanBar, SkeletonMetricCards, SkeletonRows } from './LoadingSkeleton'
@@ -9,7 +10,7 @@ import { useAnalysisModel } from '@/videobook/useAnalysisModel'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { SCHEMA_VERSION } from 'videobook-engine/catalog-metadata'
 import enginePackage from 'videobook-engine/package.json'
-import { languageKeyRank, settingLabel, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
+import { hasCreditRow, languageKeyRank, settingLabel, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
 import { useSettingsEditor } from '@/videobook/useSettingsEditor'
 import type { XConnectionState } from '@/videobook/x-connection'
 import { XConnectionCard } from './XConnectionCard'
@@ -87,7 +88,7 @@ function CredentialRow({ provider, editor, busy }: { provider: SettingsProvider;
       <div className="settings-row-copy">
         <strong>{label}</strong>
         <span className="settings-row-detail">{credentialDetail(provider)}</span>
-        {provider.allowance && <span className="settings-row-allowance" title={provider.allowance.detail}>
+        {provider.allowance && !hasCreditRow(provider.envKey) && <span className="settings-row-allowance" title={provider.allowance.detail}>
           {provider.allowance.summary}
           {provider.allowance.docsUrl && <> · <a href={provider.allowance.docsUrl} target="_blank" rel="noreferrer">How to claim</a></>}
         </span>}
@@ -127,6 +128,7 @@ function Disclosure({ summary, children }: { summary: string; children: ReactNod
 
 const SECTION_LINKS = [
   { id: 'settings-models-heading', label: 'Chat & analysis' },
+  { id: 'settings-credits-heading', label: 'Credits' },
   { id: 'settings-providers-heading', label: 'API keys' },
   { id: 'settings-media-heading', label: 'Media' },
   { id: 'settings-accounts-heading', label: 'Accounts' },
@@ -177,7 +179,8 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
   const editor = useSettingsEditor(onSave)
   const analysis = useAnalysisModel(call, onCatalogChange)
   const modelKeys = new Set(catalog.models.concat(catalog.analysis?.models ?? []).map(model => model.credential))
-  const aiProviders = providers.filter(provider => !APPLICATION_PROVIDERS.includes(provider.provider))
+  const managementKey = providers.find(provider => provider.envKey === 'XAI_MANAGEMENT_API_KEY')
+  const aiProviders = providers.filter(provider => provider !== managementKey && !APPLICATION_PROVIDERS.includes(provider.provider))
   const languageKeys = aiProviders.filter(provider => modelKeys.has(provider.envKey))
     .sort((left, right) => languageKeyRank(left.envKey) - languageKeyRank(right.envKey))
   const mediaKeys = aiProviders.filter(provider => !modelKeys.has(provider.envKey))
@@ -190,7 +193,7 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
       <header>
         <div>
           <h1>Settings</h1>
-          <p>Manage models, API keys, accounts and storage on this computer.</p>
+          <p>Manage models, credits, API keys, accounts and storage on this computer.</p>
         </div>
         <div className="settings-refresh">
           <span role="status">{loading ? 'Refreshing…' : refreshed ? 'Up to date' : ''}</span>
@@ -205,28 +208,35 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
       <SectionJump />
 
       <div className="settings-columns">
+        <section className="settings-section" aria-labelledby="settings-models-heading">
+          <div className="settings-section-heading">
+            <h2 id="settings-models-heading">Chat &amp; analysis</h2>
+            {analysis.saving && <span role="status">Saving…</span>}
+          </div>
+          {catalog.models.length ? <div className="settings-list">
+            <ModelPicker task="Chat" detail="Composer requests in this browser" models={catalog.models}
+              selected={selectedChatModel} disabled={disabled} onChange={onChatModelChange} />
+            {catalog.analysis && <ModelPicker task="Analysis" detail="Text, images and video frames across all projects"
+              models={catalog.analysis.models} selected={catalog.analysis.selected}
+              disabled={disabled || !call} onChange={model => void analysis.save(model)} />}
+          </div>
+            : loading ? <SkeletonRows count={2} label="Loading models…" />
+            : <p className="settings-note">Refresh to load model settings.</p>}
+          {analysis.error && <p className="settings-error" role="alert">{analysis.error}</p>}
+          <p className="settings-note">
+            <strong>Usage plan</strong> is included in a subscription ($0/call).{' '}
+            <strong>Plan credits + API</strong> draws from eligible monthly subscription credits before pay-per-use API billing.{' '}
+            <strong>Pay-per-use API</strong> bills each call at provider API rates.
+          </p>
+        </section>
+        <section className="settings-section settings-credits" aria-labelledby="settings-credits-heading">
+          <div className="settings-section-heading"><h2 id="settings-credits-heading">API credits</h2></div>
+          <ProviderCredits providers={providers} catalog={catalog} loading={loading} />
+          {managementKey && <Disclosure summary="xAI balance access">
+            <CredentialRows providers={[managementKey]} editor={editor} busy={busy || analysis.saving} />
+          </Disclosure>}
+        </section>
         <div className="settings-column">
-          <section className="settings-section" aria-labelledby="settings-models-heading">
-            <div className="settings-section-heading">
-              <h2 id="settings-models-heading">Chat &amp; analysis</h2>
-              {analysis.saving && <span role="status">Saving…</span>}
-            </div>
-            {catalog.models.length ? <div className="settings-list">
-              <ModelPicker task="Chat" detail="Composer requests in this browser" models={catalog.models}
-                selected={selectedChatModel} disabled={disabled} onChange={onChatModelChange} />
-              {catalog.analysis && <ModelPicker task="Analysis" detail="Text, images and video frames across all projects"
-                models={catalog.analysis.models} selected={catalog.analysis.selected}
-                disabled={disabled || !call} onChange={model => void analysis.save(model)} />}
-            </div>
-              : loading ? <SkeletonRows count={2} label="Loading models…" />
-              : <p className="settings-note">Refresh to load model settings.</p>}
-            {analysis.error && <p className="settings-error" role="alert">{analysis.error}</p>}
-            <p className="settings-note">
-              <strong>Usage plan</strong> is included in a subscription ($0/call).{' '}
-              <strong>Plan credits + API</strong> draws from eligible monthly subscription credits before pay-per-use API billing.{' '}
-              <strong>Pay-per-use API</strong> bills each call at provider API rates.
-            </p>
-          </section>
           <section className="settings-section settings-providers" aria-labelledby="settings-providers-heading">
             <div className="settings-section-heading">
               <h2 id="settings-providers-heading">API keys</h2>

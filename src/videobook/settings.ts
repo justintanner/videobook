@@ -2,12 +2,17 @@ import { parseModelBilling, parsePlanAllowance, type ModelBilling, type PlanAllo
 
 export type SettingsBilling = ModelBilling
 
+type CreditBalance =
+  | { status: 'ok'; postedUsd: number; estimatedRemainingUsd: number | null; fetchedAt: string }
+  | { status: 'error' }
+
 export interface SettingsProvider {
   envKey: string
   provider: string
   label: string
   billing: SettingsBilling | null
   allowance: PlanAllowance | null
+  balance: CreditBalance | null
   keyStatus: string
   maskedKey: string | null
   editable: boolean
@@ -28,6 +33,16 @@ export type SettingsStorageSnapshot =
   | { bookId: string; status: 'error'; error: string }
 
 const languageKeyOrder = ['KIE_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY']
+
+export const creditProviders = [
+  { envKey: 'OPENAI_API_KEY', label: 'OpenAI', billingUrl: 'https://platform.openai.com/settings/organization/billing/credit-grants' },
+  { envKey: 'GEMINI_API_KEY', label: 'Google AI Studio', billingUrl: 'https://aistudio.google.com/billing' },
+  { envKey: 'XAI_API_KEY', label: 'xAI', billingUrl: 'https://console.x.ai/team/default/billing' },
+] as const
+
+export function hasCreditRow(key: string): boolean {
+  return creditProviders.some(provider => provider.envKey === key)
+}
 
 export function languageKeyRank(key: string): number {
   const index = languageKeyOrder.indexOf(key)
@@ -59,6 +74,21 @@ function objectValue(value: unknown): Record<string, unknown> | null {
     : null
 }
 
+function parseCreditBalance(value: unknown): CreditBalance | null {
+  const credits = objectValue(value)
+  if (credits?.status === 'error') return { status: 'error' }
+  if (credits?.status !== 'ok' || credits.unit !== 'USD') return null
+  if (typeof credits.value !== 'number' || !Number.isFinite(credits.value)
+    || typeof credits.fetchedAt !== 'string' || !Number.isFinite(Date.parse(credits.fetchedAt))) return { status: 'error' }
+  const remaining = credits.estimatedRemainingUsd
+  return {
+    status: 'ok',
+    postedUsd: credits.value,
+    estimatedRemainingUsd: typeof remaining === 'number' && Number.isFinite(remaining) ? remaining : null,
+    fetchedAt: credits.fetchedAt,
+  }
+}
+
 export function parseSettingsProviders(value: unknown): SettingsProvider[] {
   const data = objectValue(value)
   if (!Array.isArray(data?.providers)) throw new Error('Could not read provider settings')
@@ -72,6 +102,7 @@ export function parseSettingsProviders(value: unknown): SettingsProvider[] {
       label: provider.label,
       billing: parseModelBilling(provider.billing),
       allowance: parsePlanAllowance(provider.allowance),
+      balance: parseCreditBalance(provider.credits),
       keyStatus: typeof provider.keyStatus === 'string' ? provider.keyStatus : 'missing',
       maskedKey: typeof provider.maskedKey === 'string' ? provider.maskedKey : null,
       editable: provider.editable === true && provider.source !== '1password',
