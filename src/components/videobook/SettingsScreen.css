@@ -241,6 +241,31 @@
   cursor: default;
 }
 
+.settings-model .settings-row-main {
+  flex-wrap: wrap;
+}
+
+.settings-model-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(101, 190, 145, 0.14);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-model-rate-route {
+  color: #a9d6bf;
+  font-weight: 500;
+}
+
+.settings-model-rate-price {
+  color: #7fa992;
+}
+
 .settings-model-missing {
   color: #f7cb6e;
   font-size: 13px;
@@ -410,7 +435,8 @@
   .settings-columns, .settings-column { gap: 28px; }
   .settings-list { border-radius: 12px; }
   .settings-row { padding: 8px 8px 8px 14px; }
-  .settings-credential .settings-row-main { position: relative; min-height: 44px; }
+  .settings-credential .settings-row-main { position: relative; flex-wrap: wrap; gap: 6px 8px; min-height: 44px; }
+  .settings-credential .settings-row-copy { flex: 1 1 120px; }
   .settings-credential .settings-row-copy strong { font-size: 15px; }
   .settings-credential .settings-row-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .settings-screen .settings-credential button.settings-quiet { position: static; width: 32px; min-width: 0; padding: 0; }

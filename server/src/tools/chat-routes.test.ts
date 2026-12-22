@@ -219,6 +219,19 @@ describe("Chat and analysis provider and model routes", () => {
     });
   });
 
+  it("records Google AI Studio chat calls under provider gemini distinct from Vertex AI google", async () => {
+    const result = await chat("gemini:gemini-4-neon");
+    expect(result.isError, result.text).toBe(false);
+    expect(engine.usage.recent(5).find((entry) => entry.provider === "gemini")).toMatchObject({
+      provider: "gemini",
+      model: "gemini-4-neon",
+      activity: "chat",
+      status: "completed",
+      inputTokens: 1000,
+      outputTokens: 200,
+    });
+  });
+
   it.each(["anthropic:claude-opus-5-5", "google:gemini-4-neon"])("returns a %s refusal without a second attempt", async (model) => {
     mode = "refusal";
     const result = await chat(model);

@@ -20,7 +20,12 @@ import type { UsageQuote } from "./usage-quote.js";
 
 const COST_PACKAGE_VERSION = installedPackageVersion("@apicity/cost");
 
-type Provider = "openai" | "anthropic" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google" | "flow2api";
+type Provider = "openai" | "anthropic" | "xai" | "kie" | "fal" | "alibaba" | "elevenlabs" | "machgen" | "wavespeed" | "nunchux" | "google" | "gemini" | "flow2api";
+type CostProvider = Exclude<Provider, "gemini" | "flow2api">;
+
+function pricingProvider(provider: Provider): Exclude<Provider, "gemini"> {
+  return provider === "gemini" ? "google" : provider;
+}
 type RecordValue = Record<string, unknown>;
 type Price = Pick<UsageEntry, "costUsd" | "basis" | "rateSource" | "pricingVersion" | "warnings" | "units" | "unit">;
 const incomplete = new WeakSet<Engine>();
@@ -134,8 +139,9 @@ export async function settleFinishedUsage(engine: Engine): Promise<void> {
 }
 
 function rateFor(provider: Provider, model: string): ModelPricing | undefined {
-  if (provider === "flow2api") return undefined;
-  const rates = PRICING[provider] as Record<string, ModelPricing> | undefined;
+  const resolved = pricingProvider(provider);
+  if (resolved === "flow2api") return undefined;
+  const rates = PRICING[resolved as CostProvider] as Record<string, ModelPricing> | undefined;
   return rates?.[model];
 }
 
@@ -173,7 +179,8 @@ function catalogQuote(estimate: CostEstimate): UsageQuote | null {
 }
 
 async function priceRequest(provider: Provider, model: string, payload: RecordValue, endpoint: string | undefined, hints?: CostHints, baseURL?: string): Promise<PricedRequest> {
-  if (provider === "flow2api") {
+  const resolved = pricingProvider(provider);
+  if (resolved === "flow2api") {
     return {
       costUsd: 0,
       basis: "free",
@@ -186,9 +193,9 @@ async function priceRequest(provider: Provider, model: string, payload: RecordVa
     };
   }
   try {
-    const request: EstimateRequest = { provider, payload, baseURL, ...(endpoint ? { endpoint } : {}), ...(hints ? { costHints: hints } : {}) };
+    const request: EstimateRequest = { provider: resolved, payload, baseURL, ...(endpoint ? { endpoint } : {}), ...(hints ? { costHints: hints } : {}) };
     let estimate: CostEstimate;
-    if (provider === "fal" && endpoint) {
+    if (resolved === "fal" && endpoint) {
       const { estimateFalRequest } = await import("./media/cost.js");
       estimate = await estimateFalRequest(endpoint, payload, hints);
     } else {
@@ -241,13 +248,15 @@ function nunchuxKlingEndpoint(provider: Provider, path: string): string | undefi
 }
 
 function catalogMedia(provider: Provider, model: string, path: string): Media | undefined {
-  return modelEntry(provider === "fal" ? `fal:${path.slice(1)}` : `${provider}:${kieSunoApiId(provider, path) ?? model}`)?.media;
+  const resolved = pricingProvider(provider);
+  return modelEntry(resolved === "fal" ? `fal:${path.slice(1)}` : `${resolved}:${kieSunoApiId(resolved, path) ?? model}`)?.media;
 }
 
 function endpointModel(provider: Provider, endpoint: string): string {
-  if (provider === "fal") return endpoint;
-  if (provider === "wavespeed") return endpoint.replace(/^api\/v3\//u, "");
-  if (provider === "google" || provider === "flow2api") {
+  const resolved = pricingProvider(provider);
+  if (resolved === "fal") return endpoint;
+  if (resolved === "wavespeed") return endpoint.replace(/^api\/v3\//u, "");
+  if (resolved === "google" || resolved === "flow2api") {
     const match = /\/models\/([^/:]+):generateContent$/u.exec(endpoint);
     if (match?.[1]) return match[1];
   }
@@ -269,20 +278,21 @@ function activityFor(provider: Provider, model: string, path: string, operation 
 
 function isBillable(provider: Provider, path: string, method: string): boolean {
   if (method !== "POST") return false;
-  if (provider === "openai" || provider === "xai") return /\/(responses|chat\/completions|images\/(generations|edits)|videos\/(generations|edits|extensions)|audio\/(speech|transcriptions|translations)|embeddings|tts|stt)$/u.test(path);
-  if (provider === "anthropic") return /\/v1\/messages$/u.test(path);
-  if (provider === "kie") return /\/(createTask|veo\/(generate|extend))$/u.test(path)
+  const resolved = pricingProvider(provider);
+  if (resolved === "openai" || resolved === "xai") return /\/(responses|chat\/completions|images\/(generations|edits)|videos\/(generations|edits|extensions)|audio\/(speech|transcriptions|translations)|embeddings|tts|stt)$/u.test(path);
+  if (resolved === "anthropic") return /\/v1\/messages$/u.test(path);
+  if (resolved === "kie") return /\/(createTask|veo\/(generate|extend))$/u.test(path)
     || /^\/(anthropic\/v1\/messages|codex\/v1\/responses)$/u.test(path)
-    || kieSunoApiId(provider, path) !== undefined;
-  if (provider === "fal") return !/\/requests\//u.test(path)
+    || kieSunoApiId(resolved, path) !== undefined;
+  if (resolved === "fal") return !/\/requests\//u.test(path)
     && (/^\/(fal-ai|alibaba)\//u.test(path) || modelEntry(`fal:${path.slice(1)}`) !== undefined);
-  if (provider === "alibaba") return path.includes("/services/aigc/") || path.includes("/services/audio/tts/");
-  if (provider === "elevenlabs") return /\/(text-to-speech|speech-to-text|speech-to-speech|sound-generation|audio-isolation|music|forced-alignment)(\/|$)/u.test(path);
-  if (provider === "machgen") return path === "/api/v0/generate";
-  if (provider === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");
-  if (provider === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path) || nunchuxKlingEndpoint(provider, path) !== undefined;
-  if (provider === "google") return /(?::generateContent|\/interactions)$/u.test(path);
-  if (provider === "flow2api") return /:generateContent$/u.test(path);
+  if (resolved === "alibaba") return path.includes("/services/aigc/") || path.includes("/services/audio/tts/");
+  if (resolved === "elevenlabs") return /\/(text-to-speech|speech-to-text|speech-to-speech|sound-generation|audio-isolation|music|forced-alignment)(\/|$)/u.test(path);
+  if (resolved === "machgen") return path === "/api/v0/generate";
+  if (resolved === "wavespeed") return path.startsWith("/api/v3/") && !path.startsWith("/api/v3/predictions/");
+  if (resolved === "nunchux") return NUNCHUX_SUBMIT_PATH.test(path) || nunchuxKlingEndpoint(resolved, path) !== undefined;
+  if (resolved === "google") return /(?::generateContent|\/interactions)$/u.test(path);
+  if (resolved === "flow2api") return /:generateContent$/u.test(path);
   return /\/(videos|images)(\/|$)/u.test(path);
 }
 
@@ -586,12 +596,12 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
       const activity = provider === "machgen" ? machgenActivity(payload) : activityFor(provider, model, url.pathname, context.operation);
       const quoteEndpoint = provider === "fal"
         ? endpoint
-        : provider === "wavespeed" || provider === "google" || provider === "flow2api"
+        : provider === "wavespeed" || provider === "google" || provider === "gemini" || provider === "flow2api"
           ? model
           : kieSunoApiId(provider, url.pathname) ?? elevenLabsQuoteEndpoint(provider, url.pathname) ?? klingEndpoint;
       const explicitQuote = quotedEstimates.getStore();
       const quoted = explicitQuote ?? usageQuote({
-        provider, method, dotPath: httpDotPath(url.pathname), payload,
+        provider: pricingProvider(provider), method, dotPath: httpDotPath(url.pathname), payload,
         ...(quoteEndpoint ? { endpoint: quoteEndpoint } : {}),
         ...(hints ? { costHints: hints } : {}),
       });
@@ -630,7 +640,7 @@ export function providerUsageFetch(provider: Provider, transport: typeof fetch =
       const body = json ? object(await cloneHeldForBody(response).json()) : {};
       const externalId = remoteId(body, url, method);
       const exchange: ProviderExchange = {
-        provider, method, url: url.href, status: response.status,
+        provider: pricingProvider(provider), method, url: url.href, status: response.status,
         requestBody: payload, responseBody: body,
         responseHeaders: Object.fromEntries(response.headers.entries()),
       };

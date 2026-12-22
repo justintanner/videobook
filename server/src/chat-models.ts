@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DEFAULT_ANALYSIS_MODEL, readAnalysisModel } from "./analysis-settings.js";
+import { lookupApicityRate } from "./apicity-rates.js";
 import { currentBookContext } from "./book-context.js";
 import { getApiKey } from "./api-key.js";
 import type { ManagedEnvKey } from "./env-secrets.js";
@@ -290,6 +291,7 @@ function publicModel(option: LanguageModelOption) {
     billing: option.billing,
     credential: option.credential,
     available: chatRouteAvailable(option),
+    rate: lookupApicityRate(option.provider, option.model, option.billing),
   };
 }
 

@@ -46,7 +46,8 @@ import {
   commandHistoryPage,
   navigateCommandHistory,
 } from '@/videobook/command-history'
-import type { ChatModelOption } from '@/videobook/chat-models'
+import { chatBillingLabel, chatModelDisplayName, type ChatModelOption } from '@/videobook/chat-models'
+import { formatRateCompact } from '@/videobook/model-rate'
 import {
   mcpCallsRunning,
   type McpCallLog,
@@ -944,7 +945,9 @@ export function CommandComposer({
   }
   const closeInPanel = composerDockCloseInPanel(closeOwner)
   const chatHeaderVisible = dockIsOpen && !closeInPanel && !reviewPriority && !actionDiscovery
-  const chatTitle = chatModels.find(model => model.id === selectedModel)?.label ?? null
+  const selectedChatModelOption = chatModels.find(model => model.id === selectedModel) ?? null
+  const chatTitle = selectedChatModelOption ? chatModelDisplayName(selectedChatModelOption) : null
+  const chatHeadRate = selectedChatModelOption ? formatRateCompact(selectedChatModelOption.rate, selectedChatModelOption.billing) : null
   useDockEscape({
     enabled: closeInPanel,
     scopeSelector: '.command-composer-contextual',
@@ -1018,6 +1021,15 @@ export function CommandComposer({
           tone="neutral"
           kind="CHAT"
           title={chatTitle}
+          extras={selectedChatModelOption ? (
+            <span className="composer-chat-head-meta">
+              <span>{selectedChatModelOption.providerLabel}</span>
+              <span className={`composer-engine-billing composer-engine-billing-${selectedChatModelOption.billing}`}>
+                {chatBillingLabel(selectedChatModelOption.billing)}
+              </span>
+              {chatHeadRate && <span className="composer-chat-head-rate">{chatHeadRate}</span>}
+            </span>
+          ) : null}
           close={(
             <DockClose
               label={COMPOSER_DOCK_HIDE_LABEL}

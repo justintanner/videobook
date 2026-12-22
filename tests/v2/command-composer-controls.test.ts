@@ -36,6 +36,13 @@ const testChatModels: readonly ChatModelOption[] = [
     billing: 'paid',
     credential: 'GEMINI_API_KEY',
     available: true,
+    rate: {
+      kind: 'tokens',
+      inputUsdPerMillion: 3,
+      outputUsdPerMillion: 15,
+      cacheReadUsdPerMillion: 0.15,
+      asOf: '2026-12-13',
+    },
   },
   {
     id: 'kimicoding:k3',
@@ -48,6 +55,7 @@ const testChatModels: readonly ChatModelOption[] = [
     billing: 'plan',
     credential: 'KIMI_CODING_API_KEY',
     available: true,
+    rate: null,
   },
 ]
 
@@ -239,13 +247,21 @@ describe('CommandComposer controls', () => {
     expect(playback).toContain('aria-label="Message log"')
   })
 
-  it('shows the live selected model by name on the bar and keeps its provider and billing for the menu', () => {
+  it('shows the live selected provider, model, billing mode and Apicity rate on the bar', () => {
     const html = renderComposer(true)
 
     expect(controlMarkup(html, 'Chat model')).toContain('aria-haspopup="menu"')
-    expect(html).toContain('>Neon 4</span>')
+    expect(html).toContain('>Google AI Studio</span>')
+    expect(html).toContain('>Gemini 4 Neon</span>')
+    expect(html).toContain('>Pay-per-use API</span>')
+    expect(html).toContain('>$3/$15 per 1M</span>')
     expect(html).not.toContain('Astra')
-    expect(html).not.toContain('Google AI Studio · Paid')
+
+    const planHtml = renderComposer(false, null, { selectedModel: 'kimicoding:k3' })
+    expect(planHtml).toContain('>Kimi Coding</span>')
+    expect(planHtml).toContain('>Kimi K3</span>')
+    expect(planHtml).toContain('>Usage plan</span>')
+    expect(planHtml).not.toContain('Pay-per-use API')
 
     const unloaded = renderComposer(false, null, { chatModels: [], selectedModel: 'gemini:gemini-4-neon' })
     expect(unloaded).not.toContain('Astra')
@@ -258,9 +274,20 @@ describe('CommandComposer controls', () => {
       selectedModel: defaultTestModel,
       modelSelectable: true,
     }))
-    expect(models.map((item) => item.label)).toEqual(['Neon 4', 'Kimi K3'])
-    expect(models.find((item) => item.label === 'Neon 4')?.detail).toBe('Google AI Studio · Paid')
-    expect(models.filter((item) => item.checked).map((item) => item.label)).toEqual(['Neon 4'])
+    expect(models.map((item) => item.label)).toEqual(['Gemini 4 Neon', 'Kimi K3'])
+    expect(models.find((item) => item.label === 'Gemini 4 Neon')).toMatchObject({
+      provider: 'Google AI Studio',
+      billing: 'paid',
+      rate: '$3 in / $15 out per 1M tokens · $0.15 cached',
+      detail: 'Google AI Studio · Pay-per-use API · $3 / $15 per 1M',
+    })
+    expect(models.find((item) => item.label === 'Kimi K3')).toMatchObject({
+      provider: 'Kimi Coding',
+      billing: 'plan',
+      rate: 'Included in usage plan · $0 per call',
+      detail: 'Kimi Coding · Usage plan · Included in plan',
+    })
+    expect(models.filter((item) => item.checked).map((item) => item.label)).toEqual(['Gemini 4 Neon'])
 
     const speech = engineMenuItems(speechMenu('openai'))
     expect(speech.map((item) => item.label)).toEqual(['Auto', 'OpenAI', 'xAI'])
@@ -342,10 +369,14 @@ describe('CommandComposer controls', () => {
     for (const tag of html.match(/<button[^>]*>/g) ?? []) expect(tag).toMatch(/aria-label="[^"]+"/)
   })
 
-  it('titles the open chat with its model and closes it from that header', () => {
+  it('titles the open chat with its model, provider, billing and rate and closes it from that header', () => {
     const html = renderComposer(false, null, { dockOpen: true })
     expect(html).toContain('>CHAT<')
-    expect(html).toContain('>Neon 4</h2>')
+    expect(html).toContain('>Gemini 4 Neon</h2>')
+    expect(html).toContain('composer-chat-head-meta')
+    expect(html).toContain('Google AI Studio')
+    expect(html).toContain('Pay-per-use API')
+    expect(html).toContain('$3 / $15 per 1M')
     expect(controlMarkup(html, COMPOSER_DOCK_HIDE_LABEL)).toContain('data-composer-dock-hide')
   })
 

@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef } from 'react'
 import type { UsageEntry } from 'videobook-engine'
 import type { BookUsageSnapshot } from '@/videobook/book-usage'
-import { formatUsageCost, formatUsageTokens, usageActivityLabels, usageCostLabel } from '@/videobook/book-usage'
+import { formatUsageCost, formatUsageTokens, usageActivityLabels, usageCostLabel, usageModelInfo } from '@/videobook/book-usage'
+import { chatBillingLabel, chatModelDisplayName, type ChatBilling, type ChatModelOption } from '@/videobook/chat-models'
+import { formatRateCompact, formatRateDetail } from '@/videobook/model-rate'
 import { usageTotalFigures } from '@/videobook/usage-cost'
 import { SkeletonMetricCards } from './LoadingSkeleton'
 import './BookUsageCounter.css'
@@ -12,12 +14,54 @@ type Props = {
   snapshot: BookUsageSnapshot | null
   stale: boolean
   onRetry: () => void
+  activeChatModel?: ChatModelOption | null
+  activeAnalysisModel?: ChatModelOption | null
 }
 
 function entryCost(entry: UsageEntry): string {
   if (entry.basis === 'free') return entry.status === 'failed' ? 'Not billed' : formatUsageCost(0)
   if (entry.costUsd === null || (entry.status !== 'completed' && entry.basis !== 'reported' && entry.inputTokens === null && entry.outputTokens === null)) return 'Unpriced'
   return `${entry.basis === 'estimated' ? '~' : ''}${formatUsageCost(entry.costUsd)}`
+}
+
+function UsageBillingBadge({ billing }: { billing: ChatBilling }) {
+  return <span className={`book-usage-billing book-usage-billing-${billing}`}>{chatBillingLabel(billing)}</span>
+}
+
+function ActiveModelRow({ task, model }: { task: 'Chat' | 'Analysis'; model: ChatModelOption }) {
+  return (
+    <div className="book-usage-active-row">
+      <div className="book-usage-active-head">
+        <span className="book-usage-active-task">{task}</span>
+        <UsageBillingBadge billing={model.billing} />
+      </div>
+      <strong className="book-usage-active-model">{model.providerLabel} · {chatModelDisplayName(model)}</strong>
+      <small className="book-usage-rate">{formatRateDetail(model.rate, model.billing)}</small>
+    </div>
+  )
+}
+
+function triggerTitle(activeChatModel: ChatModelOption | null | undefined, activeAnalysisModel: ChatModelOption | null | undefined): string {
+  const parts = ['Tokens and cost for this book']
+  if (activeChatModel) {
+    const rate = formatRateCompact(activeChatModel.rate, activeChatModel.billing)
+    parts.push(`Chat: ${activeChatModel.providerLabel} ${chatModelDisplayName(activeChatModel)} (${chatBillingLabel(activeChatModel.billing)}${rate ? ` · ${rate}` : ''})`)
+  }
+  if (activeAnalysisModel) {
+    const rate = formatRateCompact(activeAnalysisModel.rate, activeAnalysisModel.billing)
+    parts.push(`Analysis: ${activeAnalysisModel.providerLabel} ${chatModelDisplayName(activeAnalysisModel)} (${chatBillingLabel(activeAnalysisModel.billing)}${rate ? ` · ${rate}` : ''})`)
+  }
+  return parts.join(' · ')
+}
+
+function recentMeasure(entry: UsageEntry): string | null {
+  if (entry.inputTokens !== null || entry.outputTokens !== null) {
+    return `${formatUsageTokens((entry.inputTokens ?? 0) + (entry.outputTokens ?? 0))} tokens`
+  }
+  if (entry.units !== null && entry.unit) {
+    return `${formatUsageTokens(entry.units)} ${entry.unit}`
+  }
+  return null
 }
 
 function useUsagePopover() {
@@ -38,7 +82,15 @@ function useUsagePopover() {
   return { id, buttonRef, panelRef, position }
 }
 
-export function BookUsageCounter({ bookName, enabled, snapshot, stale, onRetry }: Props) {
+export function BookUsageCounter({
+  bookName,
+  enabled,
+  snapshot,
+  stale,
+  onRetry,
+  activeChatModel,
+  activeAnalysisModel,
+}: Props) {
   const { id, buttonRef, panelRef, position } = useUsagePopover()
   const totals = snapshot?.totals
   const tokens = totals ? formatUsageTokens(totals.inputTokens + totals.outputTokens) : '—'
@@ -50,7 +102,7 @@ export function BookUsageCounter({ bookName, enabled, snapshot, stale, onRetry }
     <div className="book-usage" data-composer-focus="preserve">
       <button ref={buttonRef} type="button" className="book-usage-trigger" popoverTarget={id} disabled={!enabled}
         aria-label={`Book usage: ${tokens} tokens, ${cost}${stale ? ', stale' : partial ? ', incomplete' : ''}`}
-        title="Tokens and cost for this book">
+        title={triggerTitle(activeChatModel, activeAnalysisModel)}>
         <span className="book-usage-tokens">{tokens}<small> tokens</small></span>
         <span className="book-usage-divider" aria-hidden="true">·</span>
         <span>{cost}</span>
@@ -58,6 +110,13 @@ export function BookUsageCounter({ bookName, enabled, snapshot, stale, onRetry }
       </button>
       <div ref={panelRef} id={id} popover="auto" role="dialog" aria-label="Book usage" className="book-usage-popover" onToggle={position}>
         <header><div><h2>Book usage</h2><p>{bookName}</p></div><button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label="Close book usage">×</button></header>
+        {(activeChatModel || activeAnalysisModel) && (
+          <section className="book-usage-active" aria-label="Active models">
+            <h3>Active models</h3>
+            {activeChatModel && <ActiveModelRow task="Chat" model={activeChatModel} />}
+            {activeAnalysisModel && <ActiveModelRow task="Analysis" model={activeAnalysisModel} />}
+          </section>
+        )}
         {stale && <p className="book-usage-notice">Usage may be out of date. <button type="button" onClick={onRetry}>Retry</button></p>}
         {!snapshot
           ? stale
@@ -90,12 +149,42 @@ export function BookUsageCounter({ bookName, enabled, snapshot, stale, onRetry }
               const unpriced = groups.reduce((sum, group) => sum + group.unpriced, 0)
               const estimated = groups.some((group) => group.estimatedUsd > 0)
               return <details key={activity}><summary><span>{usageActivityLabels[activity]}</span><span>{usd === 0 && unpriced ? 'Unpriced' : `${estimated ? '~' : ''}${formatUsageCost(usd)}`}</span></summary>
-                {groups.map((group) => <div key={`${group.provider}:${group.model}`} className="book-usage-model"><div><strong>{group.model}</strong><small>{group.provider} · {group.count} requests · {formatUsageTokens(group.inputTokens + group.outputTokens)} tokens</small></div><span>{usageCostLabel(group)}</span></div>)}
+                {groups.map((group) => {
+                  const info = usageModelInfo(snapshot, group.provider, group.model)
+                  const rate = formatRateCompact(info.rate, info.billing)
+                  const groupTokens = group.inputTokens + group.outputTokens
+                  return <div key={`${group.provider}:${group.model}`} className="book-usage-model">
+                    <div>
+                      <div className="book-usage-entry-head">
+                        <strong title={group.model}>{info.providerLabel} · {info.modelLabel}</strong>
+                        <UsageBillingBadge billing={info.billing} />
+                      </div>
+                      {rate && <small className="book-usage-rate">{rate}</small>}
+                      <small>{group.count} {group.count === 1 ? 'request' : 'requests'}{groupTokens > 0 ? ` · ${formatUsageTokens(groupTokens)} tokens` : ''}</small>
+                    </div>
+                    <span>{usageCostLabel(group)}</span>
+                  </div>
+                })}
               </details>
             })}
           </section>
-          {snapshot.recent.length > 0 ? <section className="book-usage-recent" aria-label="Recent usage"><h3>Recent usage</h3>{snapshot.recent.map((entry) => <div key={entry.id}><div><strong>{entry.model}</strong><small>{usageActivityLabels[entry.activity]} · {entry.status} · {new Date(entry.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{entry.units !== null && entry.unit && ` · ${formatUsageTokens(entry.units)} ${entry.unit}`}</small></div><span>{entry.status === 'pending' ? 'Pending' : entryCost(entry)}</span></div>)}</section> : <p className="book-usage-empty">New AI activity will appear here.</p>}
-          <footer>Tracked since {new Date(snapshot.trackedSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.<br />Estimates use recorded provider rates. Earlier usage is not included.</footer>
+          {snapshot.recent.length > 0 ? <section className="book-usage-recent" aria-label="Recent usage"><h3>Recent usage</h3>{snapshot.recent.map((entry) => {
+            const info = usageModelInfo(snapshot, entry.provider, entry.model)
+            const rate = formatRateCompact(info.rate, info.billing)
+            const measure = recentMeasure(entry)
+            return <div key={entry.id}>
+              <div>
+                <div className="book-usage-entry-head">
+                  <strong title={entry.model}>{info.providerLabel} · {info.modelLabel}</strong>
+                  <UsageBillingBadge billing={info.billing} />
+                </div>
+                {rate && <small className="book-usage-rate">{rate}</small>}
+                <small>{usageActivityLabels[entry.activity]} · {entry.status} · {new Date(entry.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{measure ? ` · ${measure}` : ''}</small>
+              </div>
+              <span>{entry.status === 'pending' ? 'Pending' : entryCost(entry)}</span>
+            </div>
+          })}</section> : <p className="book-usage-empty">New AI activity will appear here.</p>}
+          <footer>Tracked since {new Date(snapshot.trackedSince).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.<br />Rates from Apicity. Estimates use recorded provider rates. Earlier usage is not included.</footer>
         </>}
       </div>
     </div>

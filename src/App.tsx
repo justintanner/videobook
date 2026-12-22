@@ -1560,6 +1560,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     ready: mcp.state === 'ready',
     call,
   })
+  const activeChatModel = chatModelCatalog.models.find((model) => model.id === chatModel) ?? null
   const activeAnalysisModel = selectedAnalysisModel(chatModelCatalog)
   const activeAnalysisModelLabel = activeAnalysisModel?.label ?? null
   const activeAnalysisModelProvider = activeAnalysisModel?.providerLabel ?? null
@@ -10591,6 +10592,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             snapshot={bookUsage.snapshot}
             stale={bookUsage.stale}
             onRetry={bookUsage.retry}
+            activeChatModel={activeChatModel}
+            activeAnalysisModel={activeAnalysisModel}
           />
         </div>
         <TopbarActivityBar

@@ -1,4 +1,5 @@
 import { chatBillingLabel, chatModelDisplayName, type ChatBilling, type ChatModelOption } from '@/videobook/chat-models'
+import { formatRateCompact, formatRateDetail } from '@/videobook/model-rate'
 import { languageKeyRank } from '@/videobook/settings'
 
 interface ModelPickerProps {
@@ -36,17 +37,26 @@ export function ModelPicker({ task, detail, models, selected, disabled, onChange
             if (next) onChange(next.id)
           }}>
           {providers.map(provider => <option key={provider.provider} value={provider.provider} disabled={!provider.available}>
-            {provider.providerLabel}{!provider.available ? ' · key required' : ''}
+            {provider.providerLabel} · {chatBillingLabel(provider.billing)}{!provider.available ? ' · key required' : ''}
           </option>)}
         </select>
       </label>
       <label>Model
         <select aria-label={`${task} model`} value={selected} disabled={disabled || !current?.available}
           onChange={event => onChange(event.target.value)}>
-          {choices.map(model => <option key={model.id} value={model.id} disabled={!model.available}>{chatModelDisplayName(model)}</option>)}
+          {choices.map(model => {
+            const rate = formatRateCompact(model.rate, model.billing)
+            return <option key={model.id} value={model.id} disabled={!model.available}>
+              {chatModelDisplayName(model)}{rate ? ` · ${rate}` : ''}
+            </option>
+          })}
         </select>
       </label>
     </div>
+    {current && <div className="settings-model-rate">
+      <span className="settings-model-rate-route">{current.providerLabel} · {chatModelDisplayName(current)}</span>
+      <span className="settings-model-rate-price">{formatRateDetail(current.rate, current.billing)}</span>
+    </div>}
     {current && !current.available && <span className="settings-model-missing">Add a key for {current.providerLabel} under API keys or choose another provider.</span>}
   </div>
 }

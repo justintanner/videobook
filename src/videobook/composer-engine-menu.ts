@@ -1,4 +1,5 @@
-import { chatBillingLabel, type ChatModelOption } from './chat-models'
+import { chatBillingLabel, chatModelDisplayName, type ChatBilling, type ChatModelOption } from './chat-models'
+import { formatRateCompact, formatRateDetail } from './model-rate'
 import type { VoiceMode } from '../../server/src/voice-contract'
 
 // Each half of the composer's right-hand cluster carries its own engine menu:
@@ -12,12 +13,12 @@ export type EngineMenuChoice =
 
 export interface EngineMenuItem {
   id: string
-  /** Position among every item across every group, for roving focus. */
   position: number
   label: string
-  /** Small text beside the label: a chat route's provider and billing. */
+  provider: string | null
+  billing: ChatBilling | null
+  rate: string | null
   detail: string | null
-  /** One line explaining the option, under the label. */
   note: string | null
   checked: boolean
   choice: EngineMenuChoice
@@ -58,15 +59,22 @@ export function voiceModeLabel(mode: VoiceMode): string {
 
 function modelItems(input: ChatModelMenuInput): readonly EngineMenuItem[] {
   if (!input.modelSelectable) return []
-  return input.chatModels.map((model, position) => ({
-    id: `model:${model.id}`,
-    position,
-    label: model.label,
-    detail: `${model.providerLabel} · ${chatBillingLabel(model.billing)}`,
-    note: model.description,
-    checked: model.id === input.selectedModel,
-    choice: { kind: 'model', model: model.id },
-  }))
+  return input.chatModels.map((model, position) => {
+    const billingLabel = chatBillingLabel(model.billing)
+    const compactRate = formatRateCompact(model.rate, model.billing)
+    return {
+      id: `model:${model.id}`,
+      position,
+      label: chatModelDisplayName(model),
+      provider: model.providerLabel,
+      billing: model.billing,
+      rate: formatRateDetail(model.rate, model.billing),
+      detail: [model.providerLabel, billingLabel, compactRate].filter(Boolean).join(' · '),
+      note: model.description,
+      checked: model.id === input.selectedModel,
+      choice: { kind: 'model', model: model.id },
+    }
+  })
 }
 
 function speechItems(selected: VoiceMode): readonly EngineMenuItem[] {
@@ -74,6 +82,9 @@ function speechItems(selected: VoiceMode): readonly EngineMenuItem[] {
     id: `speech:${mode}`,
     position,
     label: VOICE_MODE_LABELS[mode],
+    provider: null,
+    billing: null,
+    rate: null,
     detail: null,
     note: VOICE_MODE_NOTES[mode],
     checked: mode === selected,

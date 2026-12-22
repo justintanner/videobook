@@ -10,6 +10,12 @@ import {
   selectedAnalysisModel,
 } from '../../src/videobook/chat-models'
 import {
+  formatRateCompact,
+  formatRateDetail,
+  formatRatePill,
+  parseModelRate,
+} from '../../src/videobook/model-rate'
+import {
   mcpToolLabel,
   shouldNotifyMcpActivity,
 } from '../../src/videobook/mcp-activity'
@@ -47,7 +53,39 @@ describe('chat model catalog', () => {
     ])
     expect(selectableChatModels(catalog, 'openai:gpt-6-astra').map(model => model.id)).toEqual(['openai:gpt-6-astra', 'kimicoding:k3'])
     expect(chatBillingLabel('plan')).toBe('Usage plan')
-    expect(chatBillingLabel('paid')).toBe('Paid')
+    expect(chatBillingLabel('paid')).toBe('Pay-per-use API')
+  })
+
+  it('parses and formats Apicity token, per-unit, dynamic, and usage-plan rates', () => {
+    const astraRate = parseModelRate({ kind: 'tokens', inputUsdPerMillion: 8, outputUsdPerMillion: 40, cacheReadUsdPerMillion: 0.4, asOf: '2026-12-13' })
+    expect(formatRateCompact(astraRate, 'paid')).toBe('$8 / $40 per 1M')
+    expect(formatRatePill(astraRate, 'paid')).toBe('$8/$40 per 1M')
+    expect(formatRateDetail(astraRate, 'paid')).toBe('$8 in / $40 out per 1M tokens · $0.40 cached')
+
+    const kieOpus = parseModelRate({ kind: 'tokens', inputUsdPerMillion: 1.6, outputUsdPerMillion: 8, asOf: '2026-11-04' })
+    expect(formatRateCompact(kieOpus, 'paid')).toBe('$1.60 / $8 per 1M')
+    expect(formatRateDetail(kieOpus, 'paid')).toBe('$1.60 in / $8 out per 1M tokens')
+
+    const seedance = parseModelRate({ kind: 'perUnit', unit: 'seconds', minUsd: 0.085, maxUsd: 1.255, asOf: '2026-12-13' })
+    expect(formatRateCompact(seedance, 'paid')).toBe('$0.085–$1.255/s')
+
+    const eleven = parseModelRate({ kind: 'perUnit', unit: 'characters', minUsd: 0.00008, maxUsd: 0.00008, asOf: '2026-12-11' })
+    expect(formatRateCompact(eleven, 'paid')).toBe('$0.08/1K chars')
+
+    const scribe = parseModelRate({ kind: 'perUnit', unit: 'seconds', minUsd: 0.2 / 3600, maxUsd: 0.2 / 3600, asOf: '2026-12-11' })
+    expect(formatRateCompact(scribe, 'paid')).toBe('$0.20/hr')
+
+    const live = parseModelRate({ kind: 'perUnit', unit: 'seconds', minUsd: 0.05 / 60, maxUsd: 0.05 / 60, asOf: '2026-12-11' })
+    expect(formatRateCompact(live, 'paid')).toBe('$0.05/min')
+
+    const dynamic = parseModelRate({ kind: 'dynamic' })
+    expect(formatRateCompact(dynamic, 'paid')).toBe('Dynamic rate')
+    expect(formatRatePill(dynamic, 'paid')).toBe('Dynamic')
+
+    expect(formatRateCompact(null, 'plan')).toBe('Included in plan')
+    expect(formatRatePill(null, 'plan')).toBeNull()
+    expect(formatRateDetail(null, 'plan')).toBe('Included in usage plan · $0 per call')
+    expect(formatRateDetail(null, 'paid')).toBe('Rate unavailable in Apicity')
   })
 
   it('starts empty without fabricating Astra when the payload is missing and falls back when a persisted selection or key is stale', () => {

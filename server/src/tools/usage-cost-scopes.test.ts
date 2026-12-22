@@ -61,6 +61,54 @@ describe("usage cost by notebook cell, run and job", () => {
     expect(book.recent).toHaveLength(4);
   });
 
+  it("includes provider labels, model labels, billing modes, and Apicity rates in get_book_usage", async () => {
+    record({ id: "openai-chat", provider: "openai", model: "gpt-6.3-astra", activity: "chat", status: "completed", basis: "estimated", costUsd: 0.02, inputTokens: 1000, outputTokens: 300, tokenBased: true, createdAt: 1 });
+    record({ id: "kie-chat", provider: "kie", model: "gpt-6-3-astra", activity: "chat", status: "completed", basis: "estimated", costUsd: 0.006, inputTokens: 1000, outputTokens: 300, tokenBased: true, createdAt: 2 });
+    record({ id: "gemini-chat", provider: "gemini", model: "gemini-4-neon", activity: "analysis", status: "completed", basis: "unknown", inputTokens: 1000, outputTokens: 200, tokenBased: true, createdAt: 3 });
+    record({ id: "flow2api-img", provider: "flow2api", model: "nano-banana-3", activity: "images", status: "completed", basis: "free", costUsd: 0, createdAt: 4 });
+    record({ id: "fal-dynamic", provider: "fal", model: "fal-ai/flux-2-flex", activity: "images", status: "completed", basis: "estimated", costUsd: 0.21, createdAt: 5 });
+    record({ id: "fal-static", provider: "fal", model: "fal-ai/nano-banana", activity: "images", status: "completed", basis: "estimated", costUsd: 0.04, createdAt: 6 });
+
+    const report = await usage();
+    const models = report.models as Record<string, Record<string, unknown>>;
+    expect(models["openai:gpt-6.3-astra"]).toMatchObject({
+      providerLabel: "OpenAI",
+      modelLabel: "GPT-6.3 Astra",
+      billing: "paid",
+      rate: { kind: "tokens", inputUsdPerMillion: 8, outputUsdPerMillion: 40, cacheReadUsdPerMillion: 0.4 },
+    });
+    expect(models["kie:gpt-6-3-astra"]).toMatchObject({
+      providerLabel: "Kie",
+      modelLabel: "GPT-6.3 Astra",
+      billing: "paid",
+      rate: { kind: "tokens", inputUsdPerMillion: 2.4, outputUsdPerMillion: 12, cacheReadUsdPerMillion: 0.12 },
+    });
+    expect(models["gemini:gemini-4-neon"]).toMatchObject({
+      providerLabel: "Google AI Studio",
+      modelLabel: "Gemini 4 Neon",
+      billing: "paid",
+      rate: { kind: "tokens", inputUsdPerMillion: 3, outputUsdPerMillion: 15, cacheReadUsdPerMillion: 0.15 },
+    });
+    expect(models["flow2api:nano-banana-3"]).toMatchObject({
+      providerLabel: "Flow2API",
+      modelLabel: "Nano Banana 3",
+      billing: "plan",
+      rate: null,
+    });
+    expect(models["fal:fal-ai/flux-2-flex"]).toMatchObject({
+      providerLabel: "FAL",
+      modelLabel: "Flux 2 Flex",
+      billing: "paid",
+      rate: { kind: "dynamic" },
+    });
+    expect(models["fal:fal-ai/nano-banana"]).toMatchObject({
+      providerLabel: "FAL",
+      modelLabel: "Nano Banana",
+      billing: "paid",
+      rate: { kind: "perUnit", unit: "images", minUsd: 0.0398, maxUsd: 0.0398 },
+    });
+  });
+
   it("splits a cell's totals by run so each take carries its own cost", async () => {
     seedRun();
     record({ id: "e", provider: "kie", model: "bytedance/seedance-2-5", activity: "video", status: "pending", basis: "estimated", costUsd: 1.71, estimateUsd: 1.71, cellId: CELL, runId: "run-later", createdAt: 5 });

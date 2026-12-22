@@ -37,13 +37,26 @@ describe("chat models", () => {
     expect(INTELLIGENCE_MODEL).toBe("gpt-5.6-sol");
   });
 
-  it("publishes a client-safe catalog through MCP", async () => {
+  it("publishes a client-safe catalog with Apicity rates through MCP", async () => {
     const result = await listChatModelsDef().handler({});
-    const catalog = JSON.parse(result.content[0]!.text) as { defaultModel: string; models: Array<Record<string, unknown>> };
+    const catalog = JSON.parse(result.content[0]!.text) as {
+      defaultModel: string;
+      models: Array<Record<string, unknown>>;
+      analysis: { selected: string; models: Array<Record<string, unknown>> };
+    };
     expect(catalog.models).toHaveLength(CHAT_MODEL_OPTIONS.length);
     for (const model of catalog.models) {
-      expect(Object.keys(model).sort()).toEqual(["available", "billing", "credential", "description", "id", "label", "model", "provider", "providerLabel", "reasoning"]);
+      expect(Object.keys(model).sort()).toEqual(["available", "billing", "credential", "description", "id", "label", "model", "provider", "providerLabel", "rate", "reasoning"]);
     }
+    const byId = (list: Array<Record<string, unknown>>, id: string) => list.find((entry) => entry.id === id);
+    expect(byId(catalog.models, "openai:gpt-6.3-astra")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 8, outputUsdPerMillion: 40, cacheReadUsdPerMillion: 0.4 });
+    expect(byId(catalog.models, "kie:gpt-6-3-astra")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 2.4, outputUsdPerMillion: 12, cacheReadUsdPerMillion: 0.12 });
+    expect(byId(catalog.models, "google:gemini-4-neon")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 3, outputUsdPerMillion: 15, cacheReadUsdPerMillion: 0.15 });
+    expect(byId(catalog.models, "gemini:gemini-4-neon")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 3, outputUsdPerMillion: 15, cacheReadUsdPerMillion: 0.15 });
+    expect(byId(catalog.models, "xai:grok-4.7")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 2, outputUsdPerMillion: 6, cacheReadUsdPerMillion: 0.5 });
+    expect(byId(catalog.models, "kimicoding:k3")?.rate).toBeNull();
+    expect(byId(catalog.analysis.models, "openai:gpt-5.6-sol")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 5, outputUsdPerMillion: 30, cacheReadUsdPerMillion: 0.5 });
+    expect(byId(catalog.analysis.models, "kie:gpt-5-6-sol")?.rate).toMatchObject({ kind: "tokens", inputUsdPerMillion: 1.4, outputUsdPerMillion: 8.4, cacheReadUsdPerMillion: 0.14 });
   });
 
   it("builds chat Responses requests with the resolved model, medium reasoning, and no sampling params", async () => {

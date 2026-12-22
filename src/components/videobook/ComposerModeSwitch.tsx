@@ -8,7 +8,8 @@ import {
   type RefObject,
 } from 'react'
 import { Check, ChevronDown, Phone, WandSparkles } from 'lucide-react'
-import type { ChatModelOption } from '@/videobook/chat-models'
+import { chatBillingLabel, chatModelDisplayName, type ChatBilling, type ChatModelOption } from '@/videobook/chat-models'
+import { formatRateDetail, formatRatePill } from '@/videobook/model-rate'
 import type { VoiceConversation } from '@/videobook/use-voice-conversation'
 import type { VoicePhase } from '../../../server/src/voice-contract'
 import { composerActivityStatus } from '@/videobook/composer-status'
@@ -61,7 +62,10 @@ interface EnginePickerProps {
   label: string
   menuLabel: string
   title?: string
+  provider?: string | null
   name: string | null
+  billing?: ChatBilling | null
+  rate?: string | null
   icon?: ReactNode
   groups: readonly EngineMenuGroup[]
   disabled: boolean
@@ -147,15 +151,14 @@ function EngineMenuList({ menuRef, index, label, groups, onKeyDown, onPick }: {
     {groups.map((group: EngineMenuGroup) => [
       <li key={`${group.id}-label`} role="presentation" className="composer-engine-group">{group.label}</li>,
       ...group.items.map((item) => {
-        // The option is named by its label alone so screen readers announce the
-        // model name, not the whole row; provider, billing and note stay separate.
         const noteId = `${item.id.replace(':', '-')}-note`
+        const accessibleName = item.provider ? `${item.provider} · ${item.label}` : item.label
         return <li key={item.id} role="none">
           <button
             type="button"
             role="menuitemradio"
             aria-checked={item.checked}
-            aria-label={item.label}
+            aria-label={accessibleName}
             aria-describedby={item.note ? noteId : undefined}
             autoFocus={item.position === index}
             tabIndex={item.position === index ? 0 : -1}
@@ -167,9 +170,15 @@ function EngineMenuList({ menuRef, index, label, groups, onKeyDown, onPick }: {
             </span>
             <span className="composer-engine-copy">
               <span className="composer-engine-head">
-                <strong>{item.label}</strong>
-                {item.detail && <small>{item.detail}</small>}
+                <span className="composer-engine-identity">
+                  <strong>{item.label}</strong>
+                  {item.provider && <span className="composer-engine-provider">{item.provider}</span>}
+                </span>
+                {item.billing
+                  ? <span className={`composer-engine-billing composer-engine-billing-${item.billing}`}>{chatBillingLabel(item.billing)}</span>
+                  : item.detail && <small>{item.detail}</small>}
               </span>
+              {item.rate && <small className="composer-engine-rate">{item.rate}</small>}
               {item.note && <small id={noteId} className="composer-engine-note">{item.note}</small>}
             </span>
           </button>
@@ -179,7 +188,7 @@ function EngineMenuList({ menuRef, index, label, groups, onKeyDown, onPick }: {
   </ul>
 }
 
-function EnginePicker({ label, menuLabel, title, name, icon, groups, disabled, voicePhase, onChoose }: EnginePickerProps) {
+function EnginePicker({ label, menuLabel, title, provider, name, billing, rate, icon, groups, disabled, voicePhase, onChoose }: EnginePickerProps) {
   const { rootRef, triggerRef, menuRef, open, index, toggle, close, handleKey } = useEngineMenu(groups)
   const closed = disabled || groups.length === 0
   const pick = (choice: EngineMenuChoice) => {
@@ -200,7 +209,11 @@ function EnginePicker({ label, menuLabel, title, name, icon, groups, disabled, v
       onClick={toggle}
     >
       {icon}
+      {provider && <span className="composer-mode-provider">{provider}</span>}
+      {provider && name && <span className="composer-mode-sep" aria-hidden="true">·</span>}
       {name && <span className="composer-mode-engine">{name}</span>}
+      {billing && <span className={`composer-mode-billing composer-engine-billing composer-engine-billing-${billing}`}>{chatBillingLabel(billing)}</span>}
+      {rate && <span className="composer-mode-rate">{rate}</span>}
       {(!closed || (!name && groups.length > 0)) && <ChevronDown className="composer-mode-chevron" aria-hidden="true" />}
     </button>
     {open && <EngineMenuList
@@ -277,8 +290,15 @@ export function ComposerModeSwitch({
   const speechInChatMenu = compact && Boolean(voice) && !context
   const chatGroups = speechInChatMenu ? combineEngineMenus([...modelGroups, ...speechMenu(voiceMode)]) : modelGroups
   const selectedModelOption = chatModels.find((model) => model.id === selectedModel) ?? chatModels[0]
-  const engineName = context ? context.label : selectedModelOption?.label ?? null
-  const engineTitle = context ? context.description : selectedModelOption?.description
+  const engineProvider = !context && selectedModelOption ? selectedModelOption.providerLabel : null
+  const engineName = context ? context.label : selectedModelOption ? chatModelDisplayName(selectedModelOption) : null
+  const engineBilling = !context && selectedModelOption ? selectedModelOption.billing : null
+  const engineRate = !context && selectedModelOption ? formatRatePill(selectedModelOption.rate, selectedModelOption.billing) : null
+  const engineTitle = context
+    ? context.description
+    : selectedModelOption
+      ? `${selectedModelOption.providerLabel} · ${chatModelDisplayName(selectedModelOption)} · ${chatBillingLabel(selectedModelOption.billing)} · ${formatRateDetail(selectedModelOption.rate, selectedModelOption.billing)} — ${selectedModelOption.description}`
+      : undefined
 
   const chooseEngine = (choice: EngineMenuChoice) => {
     if (choice.kind === 'model') onModelChange(choice.model)
@@ -322,7 +342,10 @@ export function ComposerModeSwitch({
         label={context ? 'Composer context' : 'Chat model'}
         menuLabel={speechInChatMenu ? 'Chat model and speech' : 'Chat model'}
         title={engineTitle}
+        provider={compact ? null : engineProvider}
         name={compact && !context ? null : engineName}
+        billing={compact ? null : engineBilling}
+        rate={compact ? null : engineRate}
         icon={context ? <WandSparkles size={13} aria-hidden="true" /> : undefined}
         groups={chatGroups}
         disabled={modelSelectionDisabled || sending}

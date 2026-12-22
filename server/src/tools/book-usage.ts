@@ -1,6 +1,7 @@
 import type { Engine, UsageEntry } from "videobook-engine";
 import { z } from "zod";
 import type { ToolDef } from "./tool-def.js";
+import { usageModelMeta, type UsageModelMeta } from "../apicity-rates.js";
 import { settleFinishedUsage, usageIncomplete } from "../provider-usage.js";
 
 const SCOPE_CALLS = 200;
@@ -38,6 +39,19 @@ function scopeArgs(value: unknown): { cellId?: string; runId?: string } {
   return { ...(cellId ? { cellId } : {}), ...(runId ? { runId } : {}) };
 }
 
+function usageModels(
+  items: ReadonlyArray<{ provider: string; model: string }>,
+): Record<string, UsageModelMeta> {
+  const models: Record<string, UsageModelMeta> = {};
+  for (const item of items) {
+    const key = `${item.provider}:${item.model}`;
+    if (!Object.hasOwn(models, key)) {
+      models[key] = usageModelMeta(item.provider, item.model);
+    }
+  }
+  return models;
+}
+
 export function bookUsageDef(engine: Engine): ToolDef {
   return {
     name: "get_book_usage",
@@ -53,16 +67,27 @@ export function bookUsageDef(engine: Engine): ToolDef {
     handler: async (args) => {
       await settleFinishedUsage(engine);
       const { cellId, runId } = scopeArgs(args.scope);
+      const summary = engine.usage.summary();
+      const recent = engine.usage.recent();
+      const cell = cellId ? { id: cellId, ...cellScope(engine, cellId) } : undefined;
+      const run = runId ? { id: runId, ...runScope(engine, runId) } : undefined;
+      const models = usageModels([
+        ...summary.groups,
+        ...recent,
+        ...(cell?.calls ?? []),
+        ...(run?.calls ?? []),
+      ]);
       return {
         content: [{
           type: "text",
           text: JSON.stringify({
-            ...engine.usage.summary(),
+            ...summary,
             rollup: engine.usage.rollup().totals,
-            recent: engine.usage.recent(),
+            recent,
+            models,
             incomplete: usageIncomplete(engine),
-            ...(cellId ? { cell: { id: cellId, ...cellScope(engine, cellId) } } : {}),
-            ...(runId ? { run: { id: runId, ...runScope(engine, runId) } } : {}),
+            ...(cell ? { cell } : {}),
+            ...(run ? { run } : {}),
           }),
         }],
       };

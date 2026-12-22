@@ -1,6 +1,7 @@
+import { parseModelRate, type ModelBilling, type ModelRate } from './model-rate'
 import { recordValue } from './value-decoders'
 
-export type ChatBilling = 'plan' | 'paid'
+export type ChatBilling = ModelBilling
 
 export interface ChatModelOption {
   id: string
@@ -13,6 +14,7 @@ export interface ChatModelOption {
   billing: ChatBilling
   credential: string
   available: boolean
+  rate?: ModelRate | null
 }
 
 export interface ChatModelCatalog {
@@ -56,6 +58,7 @@ function chatModelOption(entry: unknown): ChatModelOption[] {
     billing: source.billing === 'plan' ? 'plan' : 'paid',
     credential: stringField(source, 'credential') ?? '',
     available: source.available !== false,
+    rate: parseModelRate(source.rate),
   }]
 }
 
@@ -118,5 +121,5 @@ export function chatModelDisplayName(model: Pick<ChatModelOption, 'model' | 'lab
 }
 
 export function chatBillingLabel(billing: ChatBilling): string {
-  return billing === 'plan' ? 'Usage plan' : 'Paid'
+  return billing === 'plan' ? 'Usage plan' : 'Pay-per-use API'
 }

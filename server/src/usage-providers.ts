@@ -81,7 +81,7 @@ export function createGemini(options: Parameters<typeof google>[0]): ReturnType<
       url.pathname = url.pathname.replace("/publishers/google/models/", "/models/");
       return transport(input instanceof Request ? new Request(url, input) : url, init);
     },
-  }), providerUsageFetch("google", options.fetch));
+  }), providerUsageFetch("gemini", options.fetch));
 }
 
 export function createGoogle(options: Parameters<typeof google>[0]): ReturnType<typeof google> {

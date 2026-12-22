@@ -91,11 +91,33 @@
   background: rgba(114, 231, 170, 0.14);
 }
 
+.composer-mode-provider {
+  min-width: 0;
+  max-width: 112px;
+  overflow: hidden;
+  color: #a9d6bf;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-mode-sep {
+  flex: 0 0 auto;
+  color: #6f9a82;
+}
+
 .composer-mode-engine {
   min-width: 0;
-  max-width: 132px;
+  max-width: 144px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-mode-rate {
+  flex: 0 0 auto;
+  color: #7fa992;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -234,9 +256,12 @@
   right: 0;
   bottom: calc(100% + 8px);
   z-index: 30;
-  width: min(336px, calc(100vw - 32px));
+  width: min(416px, calc(100vw - 32px));
+  max-height: min(420px, 60dvh);
   margin: 0;
   padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--dock-field-border);
   border-radius: var(--dock-card-radius);
   background: var(--dock-card-bg);
@@ -305,14 +330,27 @@
 
 .composer-engine-head {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
 }
 
-.composer-engine-head > strong {
+.composer-engine-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.composer-engine-identity > strong {
   color: #e1ffed;
   font-size: var(--dock-control-font);
   font-weight: 500;
+}
+
+.composer-engine-provider {
+  color: #a9d6bf;
+  font-size: 11px;
 }
 
 .composer-engine-head > small {
@@ -321,10 +359,60 @@
   font-size: 11px;
 }
 
+.composer-engine-billing {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.composer-engine-head > .composer-engine-billing {
+  margin-left: auto;
+}
+
+.composer-engine-billing-plan {
+  border-color: rgba(114, 231, 170, 0.35);
+  color: #b5f5d2;
+  background: rgba(114, 231, 170, 0.16);
+}
+
+.composer-engine-billing-paid {
+  border-color: rgba(244, 183, 64, 0.4);
+  color: #f7cb6e;
+  background: rgba(244, 183, 64, 0.1);
+}
+
+.composer-engine-rate {
+  color: #c6f2d8;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .composer-engine-note {
   color: #7fa992;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.composer-chat-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #a9d6bf;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.composer-chat-head-rate {
+  color: #7fa992;
 }
 
 @media (pointer: coarse) {
@@ -351,6 +439,26 @@
   }
 }
 
+@media (max-width: 1120px) {
+  .composer-mode-rate {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .composer-mode-billing,
+  .composer-chat-head-rate {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+  .composer-mode-provider,
+  .composer-mode-sep {
+    display: none;
+  }
+}
+
 @media (max-width: 600px) {
   .composer-mode-switch {
     gap: 8px;
@@ -362,7 +470,11 @@
   }
 
   .composer-mode-engine {
-    max-width: 72px;
+    max-width: 84px;
+  }
+
+  .composer-chat-head-meta {
+    display: none;
   }
 }
 
