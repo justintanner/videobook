@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
-import { asChatModelCatalog } from '@/videobook/chat-models'
+import { asChatModelCatalog, emptyChatModelCatalog } from '@/videobook/chat-models'
 import { parseSettingsProviders } from '@/videobook/settings'
 import { initialXConnectionState } from '@/videobook/x-connection'
 
@@ -85,5 +85,28 @@ describe('Chat and analysis settings', () => {
     expect(keys.match(/settings-billing-plan/gu)).toHaveLength(1)
     expect(keys.match(/settings-billing-paid/gu)).toHaveLength(1)
     expect(html.slice(html.indexOf('id="settings-accounts-heading"'))).not.toContain('settings-billing')
+  })
+
+  it('does not fabricate Astra when the live catalog has not loaded yet', () => {
+    const html = renderToStaticMarkup(createElement(SettingsScreen, {
+      providers: [],
+      loading: false,
+      error: null,
+      refreshed: false,
+      storage: null,
+      bookId: '',
+      bookName: null,
+      connection: initialXConnectionState,
+      busy: false,
+      onRefresh: noopAsync,
+      onSave: noopAsync,
+      onConnect: ignore,
+      catalog: emptyChatModelCatalog,
+      onCatalogChange: ignore,
+      selectedChatModel: '',
+      onChatModelChange: ignore,
+    }))
+    expect(html).toContain('Refresh to load model settings.')
+    expect(html).not.toContain('Astra')
   })
 })

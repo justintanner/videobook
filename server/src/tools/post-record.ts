@@ -11,7 +11,7 @@ import { postAnalysisTarget } from "../posts/post-copy.js";
 import { cancelScheduledPost } from "../scheduled-posts.js";
 import { freshPostLanguage } from "../lightning-defaults.js";
 import { POST_COPY_LANGUAGES } from "../posts/post-copy-format.js";
-import { getApiKey } from "../api-key.js";
+import { analysisApiKey, analysisRoute } from "../chat-models.js";
 import { analyzeVideoJobPayload } from "./analyze-video.js";
 
 const book = { book_id: z.string() };
@@ -26,7 +26,7 @@ function define(name: string, description: string, schema: ToolDef["schema"], ha
 }
 
 async function draftPostCopyTool(engine: Engine, args: Record<string, unknown>): Promise<unknown> {
-  if (!getApiKey("OPENAI_API_KEY")) throw new Error("OPENAI_API_KEY is not set");
+  if (!analysisApiKey()) throw new Error(`${analysisRoute().credential} is not set`);
   const bookId = String(args.book_id);
   const postCellId = String(args.post_cell_id);
   const post = getPost(engine, postCellId);

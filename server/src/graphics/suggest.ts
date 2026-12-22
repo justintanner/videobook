@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Engine } from "videobook-engine";
-import { getApiKey } from "../api-key.js";
-import { chatIntelligenceRequestOptions } from "../chat-models.js";
+import { analysisApiKey, analysisRoute } from "../chat-models.js";
 import type { ClipAnalysis } from "../clip-context.js";
 import { clipAnalysisLines, readClipAnalysis, readClipTranscript } from "../clip-context.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { ResponsesFn } from "../openai-intelligence.js";
-import { buildIntelligenceResponses, firstResponseText, intelligenceRequest } from "../openai-intelligence.js";
+import { firstResponseText, intelligenceRequest } from "../openai-intelligence.js";
 import { queue } from "../queue.js";
 import { sourceChain } from "./credit.js";
 import { readGraphicsDraft } from "./drafts.js";
@@ -177,12 +177,12 @@ function optionText(value: unknown): string {
   return (WRAPPED.exec(single)?.[1] ?? single).trim();
 }
 
-function parseOptions(raw: string): string[] {
+function parseOptions(raw: string, modelLabel: string): string[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error("Astra returned suggestions that are not JSON.");
+    throw new Error(`${modelLabel} returned suggestions that are not JSON.`);
   }
   const record = parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
   const seen = new Set<string>();
@@ -192,13 +192,12 @@ function parseOptions(raw: string): string[] {
     seen.add(key);
     return true;
   });
-  if (options.length === 0) throw new Error("Astra returned no usable suggestions.");
+  if (options.length === 0) throw new Error(`${modelLabel} returned no usable suggestions.`);
   return options.slice(0, MAX_OPTIONS);
 }
 
-export function graphicsSuggestResponses(apiKey: string | undefined): ResponsesFn {
-  const astra = chatIntelligenceRequestOptions();
-  return buildIntelligenceResponses(apiKey, { timeout: SUGGEST_TIMEOUT_MS, retries: 1, model: astra.model, reasoningEffort: astra.reasoningEffort });
+export function graphicsSuggestResponses(apiKey?: string): ResponsesFn {
+  return buildAnalysisResponses(apiKey, { timeout: SUGGEST_TIMEOUT_MS });
 }
 
 export async function suggestGraphicsText(
@@ -209,20 +208,20 @@ export async function suggestGraphicsText(
   signal?: AbortSignal,
 ): Promise<GraphicsSuggestions> {
   const { prompt, context } = await suggestPrompt(engine, artifactId, request);
-  const options = chatIntelligenceRequestOptions();
+  const route = analysisRoute();
   const response = await responses(intelligenceRequest({
     input: [{ role: "user", content: prompt }],
     text: { format: { type: "json_schema", name: "graphics_suggestions", schema: SUGGEST_JSON_SCHEMA, strict: true } },
     max_output_tokens: 4096,
-  }, options), signal);
+  }, { model: route.model }), signal);
   return {
     asset_id: artifactId,
     kind: request.kind,
     slot: GRAPHICS_SUGGEST_SLOTS[request.kind],
     language: request.language,
     text: request.kind === "translate" ? request.text : null,
-    options: parseOptions(firstResponseText(response)),
-    model: options.model,
+    options: parseOptions(firstResponseText(response), route.label),
+    model: route.model,
     context,
   };
 }
@@ -234,8 +233,8 @@ export async function requestGraphicsSuggestions(
   input: GraphicsSuggestInput,
 ): Promise<GraphicsSuggestions> {
   const request = await graphicsSuggestRequest(engine, artifactId, input);
-  if (!getApiKey("OPENAI_API_KEY")) {
-    throw new GraphicsServiceError("not_ready", "Suggestions need an OpenAI API key, and OPENAI_API_KEY is not set.");
+  if (!analysisApiKey()) {
+    throw new GraphicsServiceError("not_ready", `Suggestions need an analysis API key, and ${analysisRoute().credential} is not set.`);
   }
   return queue.enqueueAndWait<GraphicsSuggestions>(
     `graphics-suggest-${artifactId}-${randomUUID()}`,

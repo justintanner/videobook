@@ -262,7 +262,7 @@ Review is what the action sheet asks before Run action. A tool billed per operat
 | `upload_file` | `command.upload` | Import opens a native file picker and uploads media through the file workflow; users do not enter base64 data. |
 | `record_prompt` | `tool.chat` | Records text entered through the composer and generation editors; browsing history is a separate action. |
 | `slash_commands` | `command.actions` | Loads slash suggestions and dynamic project shortcuts in the Actions launcher. |
-| `draft_post_copy` | `command.post` | Drafts the caption and tags in the post sheet from the clip analysis, and rewrites them with an Astra prompt. |
+| `draft_post_copy` | `command.post` | Drafts the caption and tags in the post sheet from the clip analysis, and rewrites them with a prompt. |
 | `check_duplicate_bytes` | `command.upload` | Checks existing immutable bytes during Import before uploading a file. |
 | `remember_generation_provider` | `command.actions` | The generation Provider select stores the book's chosen provider for that model family. Changing the model does not write it, and users do not type this command. |
 | `set_notebook_cell_inputs` | `tool.set_notebook_cell_input` | The generation editor writes a cell's whole input layout when inputs are dragged between slots, reordered or removed. |

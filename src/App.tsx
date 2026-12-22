@@ -506,12 +506,12 @@ import {
   type InitialWorkspacePayload,
 } from '@/videobook/initial-workspace'
 import {
-  asChatModelCatalog,
-  fallbackChatModelCatalog,
-  resolveChatModelSelection,
+  analysisModelByName,
   selectableChatModels,
+  selectedAnalysisModel,
   type ChatModelCatalog,
 } from '@/videobook/chat-models'
+import { useChatModels } from '@/videobook/useChatModels'
 import {
   chainStepReview,
   routedActionReview,
@@ -1054,13 +1054,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const [inspectorActionHost, setInspectorActionHost] = useState<HTMLDivElement | null>(null)
   const [workspacePreview, setWorkspacePreview] = useState<{ media?: WorkspaceMediaPreview; initialFrame?: number; turnId?: number; opener: HTMLElement | null } | null>(null)
   const actionUploadRef = useRef<HTMLInputElement>(null)
-  const [chatModelCatalog, setChatModelCatalog] = useState<ChatModelCatalog>(
-    () => initialWorkspace?.chatModelCatalog ?? fallbackChatModelCatalog,
-  )
-  const [chatModel, setChatModel] = useState(() => resolveChatModelSelection(
-    initialWorkspace?.chatModelCatalog ?? fallbackChatModelCatalog,
-    savedValue('videobook.chat-model'),
-  ))
   const [generationActions, setGenerationActions] = useState<
     NotebookGenerationAction[]
   >(() => initialWorkspace?.generationActions ?? [])
@@ -1555,6 +1548,21 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   })
 
   const bookUsage = useBookUsage({ bookId, ready: mcp.state === 'ready', call })
+
+  const {
+    catalog: chatModelCatalog,
+    selected: chatModel,
+    refresh: refreshChatModels,
+    select: changeChatModel,
+    replace: replaceChatModelCatalog,
+  } = useChatModels({
+    initialCatalog: initialWorkspace?.chatModelCatalog,
+    ready: mcp.state === 'ready',
+    call,
+  })
+  const activeAnalysisModel = selectedAnalysisModel(chatModelCatalog)
+  const activeAnalysisModelLabel = activeAnalysisModel?.label ?? null
+  const activeAnalysisModelProvider = activeAnalysisModel?.providerLabel ?? null
 
   const estimateImageEditCost = useCallback(
     async (modelId: string): Promise<string | null> => {
@@ -4242,26 +4250,15 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     void reviewWorkspaceAction(action, effectiveWorkspaceActionValues(action, draft)).then(settle, () => settle(undefined))
   }
 
-  const refreshChatModels = useCallback(async () => {
-    const catalog = asChatModelCatalog(await call('list_chat_models', {}))
-    const persistedModel = savedValue('videobook.chat-model')
-    setChatModelCatalog(catalog)
-    setChatModel((current) => {
-      const next = resolveChatModelSelection(catalog, persistedModel || current)
-      saveValue('videobook.chat-model', next)
-      return next
-    })
-  }, [call])
-
   const refreshComposerCatalog = useCallback(async () => {
     await Promise.all([refreshBookCommands(), refreshChatModels()])
   }, [refreshBookCommands, refreshChatModels])
 
-  const changeChatModel = useCallback((model: string) => {
-    const next = resolveChatModelSelection(chatModelCatalog, model)
-    setChatModel(next)
-    saveValue('videobook.chat-model', next)
-  }, [chatModelCatalog])
+  const handleChatModelCatalogChange = useCallback((nextCatalog: ChatModelCatalog) => {
+    const analysisChanged = nextCatalog.analysis?.selected !== chatModelCatalog.analysis?.selected
+    replaceChatModelCatalog(nextCatalog)
+    if (analysisChanged && bookId) void refreshBookData(bookId, notebook?.id).catch(() => undefined)
+  }, [bookId, chatModelCatalog.analysis?.selected, notebook?.id, refreshBookData, replaceChatModelCatalog])
 
   const refreshBookCommandsAfterMutation = useCallback(async () => {
     try {
@@ -7045,9 +7042,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       ? { ...current, review: { ...current.review, copy: { ...current.review.copy, drafting: { requestId, language }, error: null } } }
       : current)
     try {
-      const draft = postCopyDraftFromTool(await call('draft_post_copy', copyDraftArgs(targetBookId, postId, copy, language, instruction)))
+      const draft = postCopyDraftFromTool(
+        await call('draft_post_copy', copyDraftArgs(targetBookId, postId, copy, language, instruction)),
+        activeAnalysisModelLabel,
+      )
+      const draftModelLabel = analysisModelByName(chatModelCatalog, draft.model)?.label ?? activeAnalysisModelLabel
       setPendingChatAction(current => ownsRequest(current) && current?.kind === 'post-delivery'
-        ? { ...current, review: { ...current.review, copy: appendCopyDraft(current.review.copy, language, draft, instruction) } }
+        ? { ...current, review: { ...current.review, copy: appendCopyDraft(current.review.copy, language, draft, instruction, draftModelLabel) } }
         : current)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -7089,6 +7090,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }))
     setComposerDockOpen(true)
     void checkPostIcloudStatus()
+    void refreshChatModels(true).catch(() => undefined)
     if (copyNeedsDraft(copy, copy.language, deliveryCaptionLocked(post))) void draftPostCopyFor(bookId, post.id, copy, copy.language, null)
     return applyReadyOutcome(entry === 'download' ? 'Download review opened' : 'Save to iPhone review opened')
   }
@@ -7116,7 +7118,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
   const downloadPostClip = async (post: PostView, review: PostDeliveryReview) => {
     const downloadReview = postClipDownloadReview(review)
-    const blocking = postDeliveryValidation(post, downloadReview).blocking
+    const blocking = postDeliveryValidation(post, downloadReview, activeAnalysisModelLabel).blocking
     if (blocking) {
       setNotice(blocking, 'error')
       return
@@ -7741,7 +7743,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (pendingChatAction.kind === 'post-delivery') {
       const review = pendingChatAction.review
       const post = notebookPosts.find(item => item.id === review.postId) ?? null
-      const validation = postDeliveryValidation(post, review)
+      const validation = postDeliveryValidation(post, review, activeAnalysisModelLabel)
       if (!post || validation.blocking) return { ok: false, message: validation.blocking ?? 'This Post is no longer on the canvas.' }
       const current = () => watchScopeRef.current.bookId === review.bookId
         && watchScopeRef.current.notebookId === review.notebookId && (chat?.isCurrent() ?? true)
@@ -9834,7 +9836,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           title={postDeliveryTitle(post, review)}
           address={post?.address ?? null}
           headerActions={post ? <PostDeliveryProgress post={post} /> : null}
-          validation={postDeliveryValidation(post, review)}
+          validation={postDeliveryValidation(post, review, activeAnalysisModelLabel)}
           busy={busy}
           busyLabel={icloud && !postClipDownloading ? 'Saving to iPhone…' : 'Preparing download…'}
           applyLabel={icloud ? 'Save to iPhone' : 'Download'}
@@ -9846,9 +9848,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               post={post}
               asset={postAsset}
               review={review}
+              copyModelLabel={activeAnalysisModelLabel}
+              copyModelProvider={activeAnalysisModelProvider}
               busy={busy}
               downloadingClip={postClipDownloading}
-              downloadBlocked={postDeliveryValidation(post, postClipDownloadReview(review)).blocking}
+              downloadBlocked={postDeliveryValidation(post, postClipDownloadReview(review), activeAnalysisModelLabel).blocking}
               onCopyChange={copy => updatePendingDelivery({ copy })}
               onLanguage={language => choosePostCopyLanguage(post, review, language)}
               onRegen={() => regenPostCopy(post, review)}
@@ -10878,7 +10882,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               onSave={storeSecret}
               onConnect={() => void connectX()}
               catalog={chatModelCatalog}
-              onCatalogChange={setChatModelCatalog}
+              onCatalogChange={handleChatModelCatalogChange}
               selectedChatModel={chatModel}
               onChatModelChange={changeChatModel}
             />

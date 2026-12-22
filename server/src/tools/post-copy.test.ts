@@ -10,6 +10,7 @@ import type { Client } from "@modelcontextprotocol/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createEngine } from "videobook-engine";
 import type { Engine, NotebookCell, NotebookDocument } from "videobook-engine";
+import { withBookContext } from "../book-context.js";
 import { createEngineForTest } from "../engine.js";
 import { FFMPEG } from "../ffmpeg.js";
 import { writeRenderedVideo } from "../jobs/_render-output.js";
@@ -32,7 +33,7 @@ type CapturedRequest = { model: string; input: Array<{ content: string }>; text:
 
 function responsesBody(text: string): string {
   return JSON.stringify({
-    id: "resp_post_copy", object: "response", created_at: 0, status: "completed", model: "gpt-6-astra",
+    id: "resp_post_copy", object: "response", created_at: 0, status: "completed", model: "gpt-5.6-sol",
     output: [{ type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] }],
     instructions: null, previous_response_id: null, temperature: null, top_p: null, max_output_tokens: null,
     store: false, tools: [], reasoning: null, text: { format: { type: "text" } },
@@ -58,7 +59,7 @@ describe("caption and tag format", () => {
   });
 });
 
-describe("draft_post_copy with Astra", () => {
+describe("draft_post_copy with the selected analysis model", () => {
   let root: string;
   let engine: Engine;
   let notebook: NotebookDocument;
@@ -86,7 +87,7 @@ describe("draft_post_copy with Astra", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function astraServer(reply: string, captured: CapturedRequest[]): Promise<string> {
+  async function responsesServer(reply: string, captured: CapturedRequest[]): Promise<string> {
     const server = createServer((request, response) => {
       let body = "";
       request.on("data", (chunk: Buffer) => { body += chunk.toString(); });
@@ -119,13 +120,13 @@ describe("draft_post_copy with Astra", () => {
     expect(await postAnalysisTarget(engine, post)).toEqual({ assetId: artifactId, analyzable: true, analyzed: true });
 
     const captured: CapturedRequest[] = [];
-    const baseURL = await astraServer(JSON.stringify({ caption: "ฝ่าพายุไปกับร่มสีชมพู", tags: ["#ฝนตก", "lightning", "ฝนตก", "rain", "storm", "city", "extra"] }), captured);
+    const baseURL = await responsesServer(JSON.stringify({ caption: "ฝ่าพายุไปกับร่มสีชมพู", tags: ["#ฝนตก", "lightning", "ฝนตก", "rain", "storm", "city", "extra"] }), captured);
     const context = await readPostCopyContext(engine, post);
     const draft = await draftPostCopy(postCopyResponses("local-test-key", { baseURL, retries: 0 }), context, { platform: "tiktok", language: "th", instruction: "mention the storm" });
 
-    expect(draft).toEqual({ caption: "ฝ่าพายุไปกับร่มสีชมพู", tags: ["fyp", "bkk", "ฝนตก", "lightning", "rain"], platform: "tiktok", language: "th", model: "gpt-6-astra", analyzed: true });
+    expect(draft).toEqual({ caption: "ฝ่าพายุไปกับร่มสีชมพู", tags: ["fyp", "bkk", "ฝนตก", "lightning", "rain"], platform: "tiktok", language: "th", model: "gpt-5.6-sol", analyzed: true });
     expect(captured).toHaveLength(1);
-    expect(captured[0].model).toBe("gpt-6-astra");
+    expect(captured[0].model).toBe("gpt-5.6-sol");
     expect(captured[0].text.format).toMatchObject({ type: "json_schema", name: "post_copy" });
     const prompt = captured[0].input[0].content;
     expect(prompt).toContain("posted on TikTok");
@@ -165,18 +166,38 @@ describe("draft_post_copy with Astra", () => {
     const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, platform: "x" });
     expect(post.definition.delivery).toBeUndefined();
     const captured: CapturedRequest[] = [];
-    const baseURL = await astraServer(JSON.stringify({ caption: "  ", tags: [] }), captured);
+    const baseURL = await responsesServer(JSON.stringify({ caption: "  ", tags: [] }), captured);
     const context = await readPostCopyContext(engine, post);
     expect(context.analysis).toBeNull();
 
     await expect(draftPostCopy(postCopyResponses("local-test-key", { baseURL, retries: 0 }), context, { platform: "x", language: "en", caption: "Old caption", tags: ["old"] }))
-      .rejects.toThrow("Astra returned an empty caption.");
+      .rejects.toThrow("Sol 5.6 returned an empty caption.");
     const prompt = captured[0].input[0].content;
     expect(prompt).toContain("CURRENT DRAFT");
     expect(prompt).toContain("Caption: Old caption");
     expect(prompt).toContain("Tags: #old");
     expect(prompt).toContain("VIDEO ANALYSIS: none available");
     expect(prompt).toContain("under 280 characters");
+  });
+
+  it("uses the active non-OpenAI analysis model from book context", async () => {
+    const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, platform: "x" });
+    const captured: CapturedRequest[] = [];
+    const baseURL = await responsesServer(JSON.stringify({ caption: "Storm run ⛈️", tags: ["rain"] }), captured);
+    const restore = configureProviderEndpoints({ xaiBaseURL: baseURL });
+    const previousKey = process.env.XAI_API_KEY;
+    process.env.XAI_API_KEY = "offline-xai-key";
+    try {
+      const context = await readPostCopyContext(engine, post);
+      const draft = await withBookContext({ bookId: engine.book.get().bookId, engine, analysisModel: "xai:grok-4.7" }, () =>
+        draftPostCopy(postCopyResponses(), context, { platform: "x", language: "en" }));
+      expect(draft).toMatchObject({ caption: "Storm run ⛈️", tags: ["rain"], model: "grok-4.7" });
+      expect(captured[0]?.model).toBe("grok-4.7");
+    } finally {
+      restore();
+      if (previousKey === undefined) delete process.env.XAI_API_KEY;
+      else process.env.XAI_API_KEY = previousKey;
+    }
   });
 });
 

@@ -13,7 +13,7 @@ import { ComposerHistory } from '../../src/components/videobook/ComposerHistory'
 import { composerHistory } from '../../src/videobook/composer-history'
 import { VoiceActivity } from '../../src/components/videobook/VoiceActivity'
 import { voiceActivityFeedback } from '../../src/videobook/composer-status'
-import { fallbackChatModelCatalog } from '../../src/videobook/chat-models'
+import { type ChatModelOption } from '../../src/videobook/chat-models'
 import {
   chatModelMenu,
   engineMenuInitialIndex,
@@ -23,6 +23,35 @@ import {
 import { beginMcpCall, emptyMcpCallLog } from '../../src/videobook/mcp-activity'
 import type { VoiceConversation } from '../../src/videobook/use-voice-conversation'
 import type { VoiceCaption, VoicePhase } from '../../server/src/voice-contract'
+
+const testChatModels: readonly ChatModelOption[] = [
+  {
+    id: 'gemini:gemini-4-neon',
+    label: 'Neon 4',
+    description: 'Gemini 4 Neon through the Gemini API with a Google AI Studio key',
+    provider: 'gemini',
+    providerLabel: 'Google AI Studio',
+    model: 'gemini-4-neon',
+    reasoning: 'xhigh',
+    billing: 'paid',
+    credential: 'GEMINI_API_KEY',
+    available: true,
+  },
+  {
+    id: 'kimicoding:k3',
+    label: 'Kimi K3',
+    description: 'Kimi K3 on the Kimi Coding plan',
+    provider: 'kimicoding',
+    providerLabel: 'Kimi Coding',
+    model: 'k3',
+    reasoning: 'high',
+    billing: 'plan',
+    credential: 'KIMI_CODING_API_KEY',
+    available: true,
+  },
+]
+
+const defaultTestModel = testChatModels[0]!.id
 
 function renderComposer(
   modelSelectionDisabled: boolean,
@@ -41,7 +70,7 @@ function renderComposer(
     onCloseActionSearch: () => undefined,
     bookId: 'book-1',
     callTool: async () => ({}),
-    chatModels: fallbackChatModelCatalog.models,
+    chatModels: testChatModels,
     disabled: true,
     modelSelectionDisabled,
     connectionLabel: 'Working',
@@ -49,7 +78,7 @@ function renderComposer(
     mcpFlash: null,
     onToggleMcpCall: () => {},
     inputSession: 'chat',
-    selectedModel: fallbackChatModelCatalog.defaultModel,
+    selectedModel: defaultTestModel,
     context,
     onEnsureCatalog: async () => undefined,
     onExecute: async () => ({ ok: true, message: 'Done' }),
@@ -210,25 +239,28 @@ describe('CommandComposer controls', () => {
     expect(playback).toContain('aria-label="Message log"')
   })
 
-  it('shows the model by name on the bar and keeps its provider and billing for the menu', () => {
+  it('shows the live selected model by name on the bar and keeps its provider and billing for the menu', () => {
     const html = renderComposer(true)
 
-    // The bar carries the short name; the route's provider and billing live
-    // one click deep, in the engine menu, which is closed in this static render.
     expect(controlMarkup(html, 'Chat model')).toContain('aria-haspopup="menu"')
-    expect(html).toContain('>Astra</span>')
-    expect(html).not.toContain('OpenAI · Paid')
+    expect(html).toContain('>Neon 4</span>')
+    expect(html).not.toContain('Astra')
+    expect(html).not.toContain('Google AI Studio · Paid')
+
+    const unloaded = renderComposer(false, null, { chatModels: [], selectedModel: 'gemini:gemini-4-neon' })
+    expect(unloaded).not.toContain('Astra')
+    expect(unloaded).not.toContain('gemini:gemini-4-neon')
   })
 
   it('offers the chat model and the speech provider from separate menus', () => {
     const models = engineMenuItems(chatModelMenu({
-      chatModels: fallbackChatModelCatalog.models,
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      chatModels: testChatModels,
+      selectedModel: defaultTestModel,
       modelSelectable: true,
     }))
-    expect(models.map((item) => item.label)).toEqual(['Astra'])
-    expect(models.find((item) => item.label === 'Astra')?.detail).toBe('OpenAI · Paid')
-    expect(models.filter((item) => item.checked).map((item) => item.label)).toEqual(['Astra'])
+    expect(models.map((item) => item.label)).toEqual(['Neon 4', 'Kimi K3'])
+    expect(models.find((item) => item.label === 'Neon 4')?.detail).toBe('Google AI Studio · Paid')
+    expect(models.filter((item) => item.checked).map((item) => item.label)).toEqual(['Neon 4'])
 
     const speech = engineMenuItems(speechMenu('openai'))
     expect(speech.map((item) => item.label)).toEqual(['Auto', 'OpenAI', 'xAI'])
@@ -238,8 +270,8 @@ describe('CommandComposer controls', () => {
 
   it('drops the model menu when a context composer owns the request', () => {
     expect(chatModelMenu({
-      chatModels: fallbackChatModelCatalog.models,
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      chatModels: testChatModels,
+      selectedModel: defaultTestModel,
       modelSelectable: false,
     })).toEqual([])
   })
@@ -278,7 +310,7 @@ describe('CommandComposer controls', () => {
       onCloseActionSearch: () => undefined,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: testChatModels,
       disabled: false,
       modelSelectionDisabled: false,
       connectionLabel: 'Ready',
@@ -286,7 +318,7 @@ describe('CommandComposer controls', () => {
       mcpFlash: null,
       onToggleMcpCall: () => {},
       inputSession: 'chat',
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: defaultTestModel,
       voice: stubVoice({ phase: 'off', active: false, captions: [], message: 'Voice input + spoken replies' }),
       onEnsureCatalog: async () => undefined,
       onExecute: async () => ({ ok: true, message: 'Done' }),
@@ -313,7 +345,7 @@ describe('CommandComposer controls', () => {
   it('titles the open chat with its model and closes it from that header', () => {
     const html = renderComposer(false, null, { dockOpen: true })
     expect(html).toContain('>CHAT<')
-    expect(html).toContain('>Astra</h2>')
+    expect(html).toContain('>Neon 4</h2>')
     expect(controlMarkup(html, COMPOSER_DOCK_HIDE_LABEL)).toContain('data-composer-dock-hide')
   })
 
@@ -335,7 +367,7 @@ describe('CommandComposer controls', () => {
       onCloseActionSearch: () => undefined,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: testChatModels,
       disabled: true,
       modelSelectionDisabled: true,
       connectionLabel: 'Connecting to MCP…',
@@ -343,7 +375,7 @@ describe('CommandComposer controls', () => {
       mcpFlash: null,
       onToggleMcpCall: () => {},
       inputSession: 'chat',
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: defaultTestModel,
       notice: { message: 'Could not load actions', tone: 'error' },
       onEnsureCatalog: async () => undefined,
       onExecute: async () => ({ ok: true, message: 'Done' }),
@@ -366,7 +398,7 @@ describe('CommandComposer controls', () => {
       onCloseActionSearch: () => undefined,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: testChatModels,
       disabled: false,
       modelSelectionDisabled: false,
       connectionLabel: 'Ready',
@@ -374,7 +406,7 @@ describe('CommandComposer controls', () => {
       mcpFlash: null,
       onToggleMcpCall: () => {},
       inputSession: 'chat',
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: defaultTestModel,
       voice: stubVoice({ phase: 'review', pendingReview: true }),
       dockOpen: true,
       onEnsureCatalog: async () => undefined,
@@ -426,7 +458,7 @@ describe('CommandComposer controls', () => {
       dockOpen: false,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: testChatModels,
       disabled: false,
       modelSelectionDisabled: false,
       connectionLabel: 'Ready',
@@ -434,7 +466,7 @@ describe('CommandComposer controls', () => {
       mcpFlash: null,
       onToggleMcpCall: () => {},
       inputSession: 'chat',
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: defaultTestModel,
       onEnsureCatalog: async () => undefined,
       onExecute: async () => ({ ok: true, message: 'Done' }),
       onModelChange: () => undefined,
@@ -571,7 +603,7 @@ describe('message log visibility', () => {
       onCloseActionSearch: () => undefined,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: testChatModels,
       disabled: false,
       modelSelectionDisabled: false,
       connectionLabel: 'Ready',
@@ -579,7 +611,7 @@ describe('message log visibility', () => {
       mcpFlash: null,
       onToggleMcpCall: () => {},
       inputSession: 'chat',
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: defaultTestModel,
       voice: stubVoice({
         phase: 'review',
         pendingReview: true,
@@ -639,7 +671,7 @@ describe('message log visibility', () => {
       onCloseActionSearch: () => undefined,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: testChatModels,
       disabled: false,
       modelSelectionDisabled: false,
       connectionLabel: 'Ready',
@@ -647,7 +679,7 @@ describe('message log visibility', () => {
       mcpFlash: null,
       onToggleMcpCall: () => {},
       inputSession: 'chat',
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: defaultTestModel,
       voice: stubVoice({
         phase: 'off',
         active: false,

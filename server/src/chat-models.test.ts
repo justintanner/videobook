@@ -3,7 +3,6 @@ import type { OpenAiResponseRequest } from "@apicity/openai";
 import {
   CHAT_MODEL_OPTIONS,
   DEFAULT_CHAT_MODEL,
-  chatIntelligenceRequestOptions,
   chatModelSchema,
   listChatModelsDef,
   resolveChatModel,
@@ -47,8 +46,8 @@ describe("chat models", () => {
     }
   });
 
-  it("builds chat Responses requests with Astra, medium reasoning, and no sampling params", async () => {
-    const options = chatIntelligenceRequestOptions();
+  it("builds chat Responses requests with the resolved model, medium reasoning, and no sampling params", async () => {
+    const route = resolveChatModel(undefined);
     let captured: OpenAiResponseRequest | undefined;
     const doFetch = (async (_input, init) => {
       captured = JSON.parse(String(init?.body)) as OpenAiResponseRequest;
@@ -57,7 +56,7 @@ describe("chat models", () => {
         object: "response",
         created_at: 1,
         status: "completed",
-        model: options.model,
+        model: route.model,
         output: [{
           type: "message",
           id: "msg_chat",
@@ -74,8 +73,8 @@ describe("chat models", () => {
       fetch: doFetch,
       retries: 0,
       timeout: 1_000,
-      model: options.model,
-      reasoningEffort: options.reasoningEffort,
+      model: route.model,
+      reasoningEffort: "medium",
     });
 
     await responses(intelligenceRequest({
@@ -83,12 +82,8 @@ describe("chat models", () => {
       input: "extract audio from b2 and use it to replace the audio on the video in c4",
       text: { format: { type: "json_object" } },
       max_output_tokens: 2048,
-    }, options));
+    }, { model: route.model, reasoningEffort: "medium" }));
 
-    expect(options).toEqual({
-      model: "gpt-6-astra",
-      reasoningEffort: "medium",
-    });
     expect(captured?.model).toBe("gpt-6-astra");
     expect(captured?.reasoning).toEqual({ effort: "medium" });
     expect(captured?.store).toBe(false);

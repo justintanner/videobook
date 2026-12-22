@@ -22,12 +22,12 @@ interface NotebookGroupHeaderProps {
 
 const actorLabels: Record<NotebookGroupActor, string> = {
   you: 'You',
-  astra: 'Astra',
+  chat: 'Chat',
   automation: 'Automation',
 }
 
 function ActorIcon({ who }: { who: NotebookGroupActor }) {
-  if (who === 'astra') return <MessageSquare aria-hidden="true" />
+  if (who === 'chat') return <MessageSquare aria-hidden="true" />
   if (who === 'automation') return <Workflow aria-hidden="true" />
   return <User aria-hidden="true" />
 }

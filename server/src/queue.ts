@@ -826,7 +826,7 @@ function isArtifactDetachedJob(type: string, payload: JobPayload): boolean {
 const ANALYSIS_JOBS = new Set([
   "analyze_video", "describe_image", "suggest_cuts", "suggest_sfx", "archive_clip", "rewrite_script",
   "translate_transcript", "caption_translation", "caption_line_translation", "caption_regions", "analyze_keyword_placement", "osg_placement", "run_notebook",
-  "relayout_notebook", "tag_asset", "graphics_regions",
+  "relayout_notebook", "tag_asset", "graphics_regions", "post_copy", "suggest_graphics",
 ]);
 
 export function enqueueOptions(jobId: string, payload: JobPayload) {

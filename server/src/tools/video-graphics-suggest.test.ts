@@ -66,7 +66,7 @@ type Read = { revision: string; document: GraphicsDocument };
 
 function responsesBody(text: string): string {
   return JSON.stringify({
-    id: "resp_graphics_suggest", object: "response", created_at: 0, status: "completed", model: "gpt-6-astra",
+    id: "resp_graphics_suggest", object: "response", created_at: 0, status: "completed", model: "gpt-5.6-sol",
     output: [{ type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: [] }] }],
     instructions: null, previous_response_id: null, temperature: null, top_p: null, max_output_tokens: null,
     store: false, tools: [], reasoning: null, text: { format: { type: "text" } },
@@ -196,12 +196,12 @@ describe("video_graphics suggest", () => {
       language: "th",
       text: null,
       options: ["ฝนตกก็ไม่หยุดเท่", "ร่มชมพูกลางไฟแดง", "ไฟแดงนี้ของเรา", "ใครจะเท่ เท่านี้", "ขี่ฝ่าฝนแบบมีสไตล์"],
-      model: "gpt-6-astra",
+      model: "gpt-5.6-sol",
       context: { analysis: true, transcript: true, download: true },
     });
     expect(captured).toHaveLength(1);
     expect(captured[0].url).toBe("/responses");
-    expect(captured[0].body.model).toBe("gpt-6-astra");
+    expect(captured[0].body.model).toBe("gpt-5.6-sol");
     expect(captured[0].body.text.format).toMatchObject({ type: "json_schema", name: "graphics_suggestions", strict: true });
     expect(captured[0].body.text.format.schema.properties.options).toMatchObject({ minItems: 3, maxItems: 5 });
     expect(prompt(0)).toContain("Write 5 headline options");
@@ -235,7 +235,7 @@ describe("video_graphics suggest", () => {
       language: "en",
       text: THAI_TITLE,
       options: [ENGLISH_TITLE, "Stuck at a red light and still this cool", "Red light, still cool"],
-      model: "gpt-6-astra",
+      model: "gpt-5.6-sol",
       context: null,
     });
     expect(prompt(0)).toContain("Translate the headline of a short vertical video into English.");
@@ -297,7 +297,7 @@ describe("video_graphics suggest", () => {
 
     const failure = await fails({ asset_id: assetId, op: "suggest" });
 
-    expect(failure.message).toMatch(/Astra returned no usable suggestions/u);
+    expect(failure.message).toMatch(/Sol 5\.6 returned no usable suggestions/u);
     expect(captured).toHaveLength(1);
     expect(suggestJobs(assetId)).toEqual([expect.objectContaining({ state: "failed", artifactId: null })]);
     const artifact = engine.artifacts.get(assetId);

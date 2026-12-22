@@ -45,6 +45,8 @@ type PostDeliveryBodyProps = {
   post: PostView
   asset: AssetRecord | null
   review: PostDeliveryReview
+  copyModelLabel?: string | null
+  copyModelProvider?: string | null
   busy: boolean
   downloadingClip: boolean
   downloadBlocked: string | null
@@ -236,7 +238,17 @@ function TagEditor({ copy, disabled, onCopyChange }: { copy: PostCopyState; disa
   )
 }
 
-function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyState; disabled: boolean; onCopyChange: (copy: PostCopyState) => void; onRegen: () => void }) {
+function RegenPanel({ copy, modelLabel, modelProvider, disabled, onCopyChange, onRegen }: {
+  copy: PostCopyState
+  modelLabel?: string | null
+  modelProvider?: string | null
+  disabled: boolean
+  onCopyChange: (copy: PostCopyState) => void
+  onRegen: () => void
+}) {
+  const model = modelLabel?.trim() || null
+  const provider = modelProvider?.trim() || null
+  const regenLabel = model ? `Regen with ${model}` : 'Regen'
   const addPreset = (preset: string) => onCopyChange({ ...copy, prompt: copy.prompt.trim() ? `${copy.prompt.trim()}, ${preset.toLowerCase()}` : preset })
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return
@@ -246,20 +258,22 @@ function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyS
   return (
     <div className="post-delivery-regen">
       <div className="dock-actions-row post-delivery-regen-row">
-        <label className="sr-only" htmlFor="post-delivery-astra">Regen with Astra</label>
+        <label className="sr-only" htmlFor="post-delivery-rewrite">{regenLabel}</label>
         <input
-          id="post-delivery-astra"
+          id="post-delivery-rewrite"
           type="text"
           value={copy.prompt}
           disabled={disabled}
           maxLength={1000}
-          placeholder="Tell Astra how to rewrite — punchier hook, mention the rain, 3 tags…"
-          aria-describedby="post-delivery-astra-context"
+          placeholder={model
+            ? `Tell ${model} how to rewrite — punchier hook, mention the rain, 3 tags…`
+            : 'Describe how to rewrite — punchier hook, mention the rain, 3 tags…'}
+          aria-describedby="post-delivery-rewrite-context"
           onChange={event => onCopyChange({ ...copy, prompt: event.target.value })}
           onKeyDown={onKeyDown}
         />
         <button type="button" className="post-delivery-button-primary" disabled={disabled} onClick={onRegen}>
-          <Sparkles size={14} aria-hidden="true" />Regen with Astra
+          <Sparkles size={14} aria-hidden="true" />{regenLabel}
         </button>
       </div>
       <div className="dock-chips post-delivery-presets">
@@ -267,7 +281,9 @@ function RegenPanel({ copy, disabled, onCopyChange, onRegen }: { copy: PostCopyS
           <button key={preset} type="button" disabled={disabled} onClick={() => addPreset(preset)}>+ {preset}</button>
         ))}
       </div>
-      <small id="post-delivery-astra-context">video analysis + your note · {PLATFORM_NAMES[copy.platform]} · {POST_COPY_LANGUAGE_NAMES[copy.language]}</small>
+      <small id="post-delivery-rewrite-context">
+        {provider ? `${provider} · ` : ''}video analysis + your note · {PLATFORM_NAMES[copy.platform]} · {POST_COPY_LANGUAGE_NAMES[copy.language]}
+      </small>
     </div>
   )
 }
@@ -300,18 +316,18 @@ function CaptionMeta({ post, copy, locked }: { post: PostView; copy: PostCopySta
   return <>{target} · <span className="post-delivery-locked"><Lock size={12} aria-hidden="true" />Locked</span></>
 }
 
-function CaptionProvenance({ post, copy, locked }: { post: PostView; copy: PostCopyState; locked: boolean }) {
+function CaptionProvenance({ post, copy, modelLabel, locked }: { post: PostView; copy: PostCopyState; modelLabel?: string | null; locked: boolean }) {
   return (
     <p className="post-delivery-note post-delivery-provenance">
       {locked && <Lock size={12} aria-hidden="true" />}
       {locked
         ? 'Frozen at the first delivery. Create a new Post to change it.'
-        : `${copyProvenance(copy)} · Saved to ${post.address} and written to caption.txt${post.definition.credits ? ' with its credits' : ''}.`}
+        : `${copyProvenance(copy, modelLabel)} · Saved to ${post.address} and written to caption.txt${post.definition.credits ? ' with its credits' : ''}.`}
     </p>
   )
 }
 
-function CaptionSection({ post, review, busy, onCopyChange, onLanguage, onRegen, onCopyCaption }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onCopyChange' | 'onLanguage' | 'onRegen' | 'onCopyCaption'>) {
+function CaptionSection({ post, review, copyModelLabel, copyModelProvider, busy, onCopyChange, onLanguage, onRegen, onCopyCaption }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'copyModelLabel' | 'copyModelProvider' | 'busy' | 'onCopyChange' | 'onLanguage' | 'onRegen' | 'onCopyCaption'>) {
   const locked = deliveryCaptionLocked(post)
   const copy = review.copy
   const drafting = copy.drafting?.language === copy.language
@@ -320,6 +336,7 @@ function CaptionSection({ post, review, busy, onCopyChange, onLanguage, onRegen,
   const version = currentCopyVersion(copy)
   const auto = version && version.origin !== 'saved' && version.origin !== 'edited'
   const caption = locked ? post.definition.caption : copyCaption(copy)
+  const model = copyModelLabel?.trim() || null
   return (
     <section className="post-delivery-section post-delivery-caption" aria-label="Post copy">
       <SectionHeading
@@ -333,7 +350,7 @@ function CaptionSection({ post, review, busy, onCopyChange, onLanguage, onRegen,
           <VersionStepper copy={copy} disabled={disabled || Boolean(copy.drafting)} onCopyChange={onCopyChange} />
         </div>
         {drafting
-          ? <div className="post-delivery-drafting" role="status">Astra is writing the {POST_COPY_LANGUAGE_NAMES[copy.language]} caption for {PLATFORM_NAMES[copy.platform]}…</div>
+          ? <div className="post-delivery-drafting" role="status">{model ? `${model} is writing` : 'Writing'} the {POST_COPY_LANGUAGE_NAMES[copy.language]} caption for {PLATFORM_NAMES[copy.platform]}…</div>
           : (
             <textarea
               id="post-delivery-caption"
@@ -351,9 +368,9 @@ function CaptionSection({ post, review, busy, onCopyChange, onLanguage, onRegen,
           <CopyCaptionButton caption={caption} disabled={busy || drafting} onCopyCaption={onCopyCaption} />
         </div>
       </div>
-      <CaptionProvenance post={post} copy={copy} locked={locked} />
+      <CaptionProvenance post={post} copy={copy} modelLabel={model} locked={locked} />
       {!locked && <TagEditor copy={copy} disabled={disabled || drafting} onCopyChange={onCopyChange} />}
-      {!locked && <RegenPanel copy={copy} disabled={busy || Boolean(copy.drafting)} onCopyChange={onCopyChange} onRegen={onRegen} />}
+      {!locked && <RegenPanel copy={copy} modelLabel={model} modelProvider={copyModelProvider} disabled={busy || Boolean(copy.drafting)} onCopyChange={onCopyChange} onRegen={onRegen} />}
     </section>
   )
 }
@@ -445,6 +462,8 @@ export function PostDeliveryBody(props: PostDeliveryBodyProps) {
         <CaptionSection
           post={props.post}
           review={props.review}
+          copyModelLabel={props.copyModelLabel}
+          copyModelProvider={props.copyModelProvider}
           busy={props.busy}
           onCopyChange={props.onCopyChange}
           onLanguage={props.onLanguage}

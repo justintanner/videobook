@@ -132,24 +132,27 @@ export function icloudShareHint(status: ICloudStatus | null): string | null {
   return null
 }
 
-function copyBlocking(post: PostView | null, review: PostDeliveryReview): string | null {
+function copyBlocking(post: PostView | null, review: PostDeliveryReview, modelLabel?: string | null): string | null {
   if (!post || deliveryCaptionLocked(post)) return null
-  if (review.copy.drafting) return 'Astra is writing the caption…'
+  if (review.copy.drafting) {
+    const model = modelLabel?.trim()
+    return model ? `${model} is writing the caption…` : 'Writing the caption…'
+  }
   return null
 }
 
-function copyNotice(post: PostView | null, review: PostDeliveryReview): string | null {
-  return post && !deliveryCaptionLocked(post) ? copyLimitNotice(review.copy) : null
+function copyNotice(post: PostView | null, review: PostDeliveryReview, modelLabel?: string | null): string | null {
+  return post && !deliveryCaptionLocked(post) ? copyLimitNotice(review.copy, modelLabel) : null
 }
 
-export function postDeliveryValidation(post: PostView | null, review: PostDeliveryReview): ConfirmValidation {
-  const common = postBlocking(post, copyCaption(review.copy)) ?? copyBlocking(post, review)
-  if (review.destination === 'download') return { blocking: common, notice: common ? null : copyNotice(post, review) }
+export function postDeliveryValidation(post: PostView | null, review: PostDeliveryReview, modelLabel?: string | null): ConfirmValidation {
+  const common = postBlocking(post, copyCaption(review.copy)) ?? copyBlocking(post, review, modelLabel)
+  if (review.destination === 'download') return { blocking: common, notice: common ? null : copyNotice(post, review, modelLabel) }
   const availability = !review.icloud
     ? 'Checking iCloud Drive…'
     : review.icloud.available ? null : (review.icloud.reason ?? ICLOUD_UNAVAILABLE)
   const blocking = common ?? availability
-  return { blocking, notice: blocking ? null : copyNotice(post, review) }
+  return { blocking, notice: blocking ? null : copyNotice(post, review, modelLabel) }
 }
 
 export function postReviewDraftArgs(post: PostView, review: PostDeliveryReview): Record<string, unknown> {

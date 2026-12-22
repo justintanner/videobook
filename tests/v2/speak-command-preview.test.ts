@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CommandComposer } from '../../src/components/videobook/CommandComposer'
 import { SpeakCommandPreview } from '../../src/components/videobook/SpeakCommandPreview'
-import { fallbackChatModelCatalog } from '../../src/videobook/chat-models'
+import { emptyChatModelCatalog } from '../../src/videobook/chat-models'
 import { emptyMcpCallLog } from '../../src/videobook/mcp-activity'
 import {
   handleSpeakPreviewKey,
@@ -279,14 +279,14 @@ describe('CommandComposer /voices prefill', () => {
       onCloseActionSearch: () => undefined,
       bookId: 'book-1',
       callTool: async () => ({}),
-      chatModels: fallbackChatModelCatalog.models,
+      chatModels: emptyChatModelCatalog.models,
       disabled: false,
       modelSelectionDisabled: false,
       connectionLabel: 'Ready',
       mcpCalls: emptyMcpCallLog,
       mcpFlash: null,
       onToggleMcpCall: () => {},
-      selectedModel: fallbackChatModelCatalog.defaultModel,
+      selectedModel: '',
       pendingInput: '/speak ',
       voiceCatalog: {
         voices,

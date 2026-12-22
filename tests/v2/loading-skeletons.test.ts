@@ -21,7 +21,7 @@ import { JobsScreen } from '@/components/videobook/JobsScreen'
 import { MediaLibraryAssetPreview } from '@/components/videobook/MediaLibraryAssetPreview'
 import { MediaLibraryPanel, type MediaLibraryPanelState } from '@/components/videobook/MediaLibraryPanel'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
-import { fallbackChatModelCatalog } from '@/videobook/chat-models'
+import { emptyChatModelCatalog } from '@/videobook/chat-models'
 import { SpeakCommandPreview } from '@/components/videobook/SpeakCommandPreview'
 import { WorkspaceActionSheet } from '@/components/videobook/WorkspaceActionSheet'
 import { initialXConnectionState } from '@/videobook/x-connection'
@@ -261,14 +261,16 @@ describe('Component loading skeletons and animations', () => {
       onRefresh: noopAsync,
       onSave: noopAsync,
       onConnect: ignore,
-      catalog: fallbackChatModelCatalog,
+      catalog: emptyChatModelCatalog,
       onCatalogChange: () => {},
-      selectedChatModel: fallbackChatModelCatalog.defaultModel,
+      selectedChatModel: '',
       onChatModelChange: ignore,
     }))
     expect(settingsHtml).toContain('vb-spin')
+    expect(settingsHtml).toContain('Loading models…')
     expect(settingsHtml).toContain('Loading providers…')
     expect(settingsHtml).toContain('Loading storage…')
+    expect(settingsHtml).not.toContain('Astra')
     expect(settingsHtml).toContain('vb-rows-skeleton')
     expect(settingsHtml).toContain('vb-metrics-skeleton')
 

@@ -1,5 +1,6 @@
 import type { Engine } from "videobook-engine";
-import { chatIntelligenceRequestOptions } from "../chat-models.js";
+import { analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import { LIGHTNING_POST_TAGS } from "../lightning-defaults.js";
 import { clipAnalysisLines, readClipAnalysis, readClipTranscript, type ClipAnalysis } from "../clip-context.js";
 import { buildIntelligenceResponses, firstResponseText, intelligenceRequest, type ResponsesFn } from "../openai-intelligence.js";
@@ -134,16 +135,16 @@ export function buildPostCopyPrompt(context: PostCopyContext, request: PostCopyR
   ].filter((line) => line !== "").join("\n");
 }
 
-function parsePostCopy(raw: string, request: PostCopyRequest): Pick<PostCopyDraft, "caption" | "tags"> {
+function parsePostCopy(raw: string, request: PostCopyRequest, modelLabel: string): Pick<PostCopyDraft, "caption" | "tags"> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error("Astra returned post copy that is not JSON.");
+    throw new Error(`${modelLabel} returned post copy that is not JSON.`);
   }
   const record = parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
   const caption = text(record.caption);
-  if (!caption) throw new Error("Astra returned an empty caption.");
+  if (!caption) throw new Error(`${modelLabel} returned an empty caption.`);
   const limit = PLATFORM_TAG_LIMITS[request.platform];
   const parsedTags = normalizePostTags(texts(record.tags), limit);
   const tags = request.platform === "tiktok" && request.tags === undefined
@@ -152,18 +153,21 @@ function parsePostCopy(raw: string, request: PostCopyRequest): Pick<PostCopyDraf
   return { caption, tags };
 }
 
-export function postCopyResponses(apiKey: string | undefined, options: { baseURL?: string; retries?: number } = {}): ResponsesFn {
-  const astra = chatIntelligenceRequestOptions();
-  return buildIntelligenceResponses(apiKey, { timeout: 120_000, model: astra.model, reasoningEffort: astra.reasoningEffort, ...options });
+export function postCopyResponses(apiKey?: string, options: { baseURL?: string; retries?: number } = {}): ResponsesFn {
+  if (options.baseURL || options.retries !== undefined) {
+    const route = analysisRoute();
+    return buildIntelligenceResponses(apiKey, { timeout: 120_000, model: route.model, ...options });
+  }
+  return buildAnalysisResponses(apiKey, { timeout: 120_000 });
 }
 
 export async function draftPostCopy(responses: ResponsesFn, context: PostCopyContext, request: PostCopyRequest, signal?: AbortSignal): Promise<PostCopyDraft> {
-  const options = chatIntelligenceRequestOptions();
+  const route = analysisRoute();
   const response = await responses(intelligenceRequest({
     input: [{ role: "user", content: buildPostCopyPrompt(context, request) }],
     text: { format: { type: "json_schema", name: "post_copy", schema: POST_COPY_JSON_SCHEMA, strict: true } },
     max_output_tokens: 4096,
-  }, options), signal);
-  const copy = parsePostCopy(firstResponseText(response), request);
-  return { ...copy, platform: request.platform, language: request.language, model: options.model, analyzed: context.analysis !== null };
+  }, { model: route.model }), signal);
+  const copy = parsePostCopy(firstResponseText(response), request, route.label);
+  return { ...copy, platform: request.platform, language: request.language, model: route.model, analyzed: context.analysis !== null };
 }

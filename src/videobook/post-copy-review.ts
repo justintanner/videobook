@@ -11,13 +11,14 @@ import {
   type PostCopyLanguage,
 } from '../../server/src/posts/post-copy-format'
 
-export type CopyOrigin = 'saved' | 'auto' | 'astra' | 'edited'
+export type CopyOrigin = 'saved' | 'auto' | 'rewrite' | 'edited'
 
 export type CopyVersion = {
   body: string
   tags: string[]
   origin: CopyOrigin
   instruction: string | null
+  model?: string | null
 }
 
 export type CopyTrack = {
@@ -34,7 +35,7 @@ export type PostCopyState = {
   error: string | null
 }
 
-export type PostCopyDraftResult = { caption: string; tags: string[] }
+export type PostCopyDraftResult = { caption: string; tags: string[]; model?: string | null }
 
 export const COPY_PLATFORMS: ReadonlyArray<{ id: PostPlatform; label: string }> = [
   { id: 'x', label: 'X' },
@@ -99,9 +100,22 @@ export function removeCopyTag(copy: PostCopyState, tag: string): PostCopyState {
   return editCopyVersion(copy, { tags: tags.filter(item => item !== tag) })
 }
 
-export function appendCopyDraft(copy: PostCopyState, language: PostCopyLanguage, draft: PostCopyDraftResult, instruction: string | null): PostCopyState {
+export function appendCopyDraft(
+  copy: PostCopyState,
+  language: PostCopyLanguage,
+  draft: PostCopyDraftResult,
+  instruction: string | null,
+  modelLabel?: string | null,
+): PostCopyState {
   const track = copy.tracks[language] ?? { versions: [], index: 0 }
-  const version: CopyVersion = { body: draft.caption, tags: draft.tags, origin: instruction ? 'astra' : 'auto', instruction }
+  const model = modelLabel ?? draft.model ?? null
+  const version: CopyVersion = {
+    body: draft.caption,
+    tags: draft.tags,
+    origin: instruction ? 'rewrite' : 'auto',
+    instruction,
+    ...(model ? { model } : {}),
+  }
   const versions = [...track.versions, version]
   return {
     ...copy,
@@ -138,23 +152,25 @@ export function copyDraftArgs(bookId: string, postId: string, copy: PostCopyStat
   }
 }
 
-export function postCopyDraftFromTool(value: unknown): PostCopyDraftResult {
+export function postCopyDraftFromTool(value: unknown, modelLabel?: string | null): PostCopyDraftResult {
   const record = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
   const caption = typeof record.caption === 'string' ? record.caption.trim() : ''
-  if (!caption) throw new Error('Astra returned an empty caption.')
+  if (!caption) throw new Error(`${modelLabel?.trim() || 'The model'} returned an empty caption.`)
   const tags = Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === 'string') : []
-  return { caption, tags: normalizePostTags(tags) }
+  const model = typeof record.model === 'string' && record.model.trim() ? record.model.trim() : undefined
+  return { caption, tags: normalizePostTags(tags), ...(model ? { model } : {}) }
 }
 
-export function copyProvenance(copy: PostCopyState): string {
+export function copyProvenance(copy: PostCopyState, modelLabel?: string | null): string {
   const version = currentCopyVersion(copy)
   const language = POST_COPY_LANGUAGE_NAMES[copy.language]
   if (!version) return `No ${language} caption yet`
   if (version.origin === 'saved') return 'Saved caption'
   if (version.origin === 'edited') return 'Edited by you · Regen keeps this version in history'
-  if (version.origin === 'astra') return `Rewritten by Astra · “${version.instruction ?? ''}”`
+  const writer = version.model?.trim() || modelLabel?.trim() || null
+  if (version.origin === 'rewrite') return writer ? `Rewritten by ${writer} · “${version.instruction ?? ''}”` : `Rewritten · “${version.instruction ?? ''}”`
   if (!version.body.trim()) return `No ${language} caption yet`
-  return `Drafted by Astra from the video analysis · ${language}`
+  return writer ? `Drafted by ${writer} from the video analysis · ${language}` : `Drafted from the video analysis · ${language}`
 }
 
 export function copyLimitStatus(copy: PostCopyState): { length: number; limit: number; over: boolean; tooManyTags: boolean } {
@@ -164,10 +180,11 @@ export function copyLimitStatus(copy: PostCopyState): { length: number; limit: n
   return { length, limit, over: length > limit, tooManyTags: tags > PLATFORM_TAG_LIMITS[copy.platform] }
 }
 
-export function copyLimitNotice(copy: PostCopyState): string | null {
+export function copyLimitNotice(copy: PostCopyState, modelLabel?: string | null): string | null {
   const status = copyLimitStatus(copy)
   const name = PLATFORM_NAMES[copy.platform]
-  if (status.over) return `Over ${name}'s ${status.limit.toLocaleString()}-character limit. Shorten it or regen with Astra.`
+  const model = modelLabel?.trim()
+  if (status.over) return model ? `Over ${name}'s ${status.limit.toLocaleString()}-character limit. Shorten it or regen with ${model}.` : `Over ${name}'s ${status.limit.toLocaleString()}-character limit. Shorten it or regen.`
   if (status.tooManyTags) return `${name} works best with ${PLATFORM_TAG_LIMITS[copy.platform]} tags or fewer.`
   return null
 }

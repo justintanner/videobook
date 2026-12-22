@@ -33,7 +33,7 @@ function postView(caption: string): PostView {
 }
 
 describe('post copy review', () => {
-  it('starts empty and asks Astra for a first draft when the Post has no caption', () => {
+  it('starts empty and asks the selected analysis model for a first draft when the Post has no caption', () => {
     const copy = initialCopyState(postView(''))
     expect(copy).toMatchObject({ language: 'th', platform: 'tiktok', prompt: '' })
     expect(currentCopyVersion(copy)).toEqual({ body: '', tags: ['fyp', 'bkk'], origin: 'auto', instruction: null })
@@ -54,8 +54,8 @@ describe('post copy review', () => {
   })
 
   it('keeps every draft as a version per language and rewrites the current one with a prompt', () => {
-    let copy = appendCopyDraft(initialCopyState(postView('')), 'en', { caption: 'Riding out the storm.', tags: ['rain'] }, null)
-    expect(copyProvenance(copy)).toBe('Drafted by Astra from the video analysis · English')
+    let copy = appendCopyDraft(initialCopyState(postView('')), 'en', { caption: 'Riding out the storm.', tags: ['rain'] }, null, 'Neon 4')
+    expect(copyProvenance(copy)).toBe('Drafted by Neon 4 from the video analysis · English')
     copy = editCopyVersion(copy, { body: 'Riding out the storm!' })
     copy = addCopyTag(copy, '#storm city')
     expect(copyCaption(copy)).toBe('Riding out the storm!\n\n#rain #storm #city')
@@ -63,9 +63,9 @@ describe('post copy review', () => {
     expect(copyDraftArgs('book', 'post-1', { ...copy, platform: 'x' }, 'en', 'shorter')).toEqual({
       book_id: 'book', post_cell_id: 'post-1', language: 'en', platform: 'x', instruction: 'shorter', caption: 'Riding out the storm!', tags: ['rain', 'storm', 'city'],
     })
-    copy = appendCopyDraft({ ...copy, drafting: { requestId: 'r', language: 'en' } }, 'en', { caption: 'Storm. Umbrella. Go.', tags: [] }, 'shorter')
+    copy = appendCopyDraft({ ...copy, drafting: { requestId: 'r', language: 'en' } }, 'en', { caption: 'Storm. Umbrella. Go.', tags: [] }, 'shorter', 'Grok 4.7')
     expect(copy.drafting).toBeNull()
-    expect(copyProvenance(copy)).toBe('Rewritten by Astra · “shorter”')
+    expect(copyProvenance(copy)).toBe('Rewritten by Grok 4.7 · “shorter”')
     expect(copy.tracks.en?.index).toBe(1)
     copy = stepCopyVersion(copy, -5)
     expect(copyCaption(copy)).toBe('Riding out the storm!\n\n#rain #storm #city')
@@ -73,10 +73,14 @@ describe('post copy review', () => {
     expect(currentCopyVersion(copy)?.tags).toEqual(['rain', 'city'])
   })
 
-  it('warns about platform limits and rejects an empty Astra reply', () => {
+  it('warns about platform limits and rejects an empty model reply using the live model label', () => {
     const copy = editCopyVersion({ ...initialCopyState(postView('')), platform: 'x' }, { tags: ['a', 'b', 'c'] })
-    expect(copyLimitNotice(copy)).toBe('X works best with 2 tags or fewer.')
-    expect(postCopyDraftFromTool({ caption: ' Hi ', tags: ['#Rain day', 4] })).toEqual({ caption: 'Hi', tags: ['Rainday'] })
-    expect(() => postCopyDraftFromTool({ caption: '' })).toThrow('Astra returned an empty caption.')
+    expect(copyLimitNotice(copy, 'Neon 4')).toBe('X works best with 2 tags or fewer.')
+    const long = editCopyVersion({ ...initialCopyState(postView('')), platform: 'x' }, { body: 'a'.repeat(281) })
+    expect(copyLimitNotice(long, 'Neon 4')).toBe("Over X's 280-character limit. Shorten it or regen with Neon 4.")
+    expect(copyLimitNotice(long)).toBe("Over X's 280-character limit. Shorten it or regen.")
+    expect(postCopyDraftFromTool({ caption: ' Hi ', tags: ['#Rain day', 4], model: 'gemini-4-neon' }, 'Neon 4')).toEqual({ caption: 'Hi', tags: ['Rainday'], model: 'gemini-4-neon' })
+    expect(() => postCopyDraftFromTool({ caption: '' }, 'Neon 4')).toThrow('Neon 4 returned an empty caption.')
+    expect(() => postCopyDraftFromTool({ caption: '' })).toThrow('The model returned an empty caption.')
   })
 })

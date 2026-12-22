@@ -287,7 +287,7 @@ describe('Post delivery review in the chat composer', () => {
     expect(await review().getByRole('button', { name: 'EN', exact: true }).getAttribute('aria-pressed')).toBe('false')
     expect(await review().getByRole('button', { name: 'Remove tag fyp', exact: true }).count()).toBe(1)
     expect(await review().getByRole('button', { name: 'Remove tag bkk', exact: true }).count()).toBe(1)
-    expect(await review().getByLabel('Regen with Astra', { exact: true }).isVisible()).toBe(true)
+    expect(await review().getByLabel('Regen with Sol 5.6', { exact: true }).isVisible()).toBe(true)
     await review().getByRole('button', { name: 'TH · ไทย', exact: true }).click()
     await expect.poll(() => count('draft_post_copy'), { timeout: testBudget(15_000) }).toBe(2)
     await review().getByLabel('Tags', { exact: true }).fill('rain day')

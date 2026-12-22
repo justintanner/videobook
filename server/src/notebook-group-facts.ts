@@ -2,7 +2,7 @@ import type { NotebookDocument } from "videobook-engine";
 import { notebookGridTag } from "videobook-engine/notebook-grid";
 import { isRoundsGenerator, notebookRoundsModel } from "./notebook-rounds.js";
 
-export type NotebookGroupActor = "you" | "astra" | "automation";
+export type NotebookGroupActor = "you" | "chat" | "automation";
 
 export interface NotebookGroupHeader {
   what?: string;
@@ -12,7 +12,7 @@ export interface NotebookGroupHeader {
 
 export type NotebookGroupHeaders = Record<string, NotebookGroupHeader>;
 
-const ACTORS: readonly NotebookGroupActor[] = ["you", "astra", "automation"];
+const ACTORS: readonly NotebookGroupActor[] = ["you", "chat", "automation"];
 
 export interface NotebookGroupRun {
   ranBy: NotebookGroupActor | null;
@@ -76,7 +76,7 @@ function planRecords(document: RunDocument): PlanRecord[] {
 }
 
 function surfaceActor(surface: string | null): NotebookGroupActor {
-  if (surface === "chat") return "astra";
+  if (surface === "chat") return "chat";
   if (surface === "system") return "automation";
   return "you";
 }
@@ -189,6 +189,7 @@ export function parseNotebookGroupHeaders(
 }
 
 function storedActor(value: unknown): NotebookGroupActor | null {
+  if (value === "astra") return "chat";
   return ACTORS.find((actor) => actor === value) ?? null;
 }
 

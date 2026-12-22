@@ -9,7 +9,7 @@ import { buildWorkspaceActionCatalog } from '../../server/src/workspace-action-c
 import { CommandComposer } from '../../src/components/videobook/CommandComposer'
 import { ComposerActionsPanel } from '../../src/components/videobook/ComposerActionsPanel'
 import { ComposerStatusLine } from '../../src/components/videobook/ComposerStatusLine'
-import { fallbackChatModelCatalog } from '../../src/videobook/chat-models'
+import { type ChatModelOption } from '../../src/videobook/chat-models'
 import {
   chatModelMenu,
   combineEngineMenus,
@@ -47,6 +47,19 @@ function mediaBlock(css: string, query: string): string {
   return blocks.map((block) => block.slice(0, block.indexOf('\n}\n'))).join('\n')
 }
 
+const testChatModels: readonly ChatModelOption[] = [{
+  id: 'xai:grok-4.7',
+  label: 'Grok 4.7',
+  description: 'Grok 4.7 through the xAI API',
+  provider: 'xai',
+  providerLabel: 'xAI',
+  model: 'grok-4.7',
+  reasoning: 'medium',
+  billing: 'paid',
+  credential: 'XAI_API_KEY',
+  available: true,
+}]
+
 function composer(overrides: Partial<ComponentProps<typeof CommandComposer>> = {}): string {
   return renderToStaticMarkup(createElement(CommandComposer, {
     commands: [],
@@ -60,7 +73,7 @@ function composer(overrides: Partial<ComponentProps<typeof CommandComposer>> = {
     onCloseActionSearch: () => undefined,
     bookId: 'book-1',
     callTool: async () => ({}),
-    chatModels: fallbackChatModelCatalog.models,
+    chatModels: testChatModels,
     disabled: false,
     modelSelectionDisabled: false,
     connectionLabel: 'Ready',
@@ -68,7 +81,7 @@ function composer(overrides: Partial<ComponentProps<typeof CommandComposer>> = {
     mcpFlash: null,
     onToggleMcpCall: () => undefined,
     inputSession: 'chat',
-    selectedModel: fallbackChatModelCatalog.defaultModel,
+    selectedModel: testChatModels[0]!.id,
     onEnsureCatalog: async () => undefined,
     onExecute: async () => ({ ok: true, message: 'Done' }),
     onModelChange: () => undefined,
@@ -98,10 +111,11 @@ describe('composer chat log', () => {
     const log = html.slice(html.indexOf('role="log"'))
 
     expect(log).toContain('<div class="chat-message chat-message-user"><span class="composer-history-kind" aria-hidden="true">YOU</span><p class="chat-bubble chat-bubble-user" aria-label="Your message">Make @b5 a little warmer</p></div>')
-    expect(log).toContain('<span class="composer-history-kind" aria-hidden="true">Astra</span><p class="chat-bubble chat-bubble-assistant" aria-label="Astra reply">Grading @b5 warmer first.</p>')
-    expect(log.indexOf('Astra reply')).toBeLessThan(log.indexOf('class="chat-turn-details"'))
+    expect(log).toContain('<span class="composer-history-kind" aria-hidden="true">Grok 4.7</span><p class="chat-bubble chat-bubble-assistant" aria-label="Grok 4.7 reply">Grading @b5 warmer first.</p>')
+    expect(log.indexOf('Grok 4.7 reply')).toBeLessThan(log.indexOf('class="chat-turn-details"'))
     expect(log).toContain('class="mcp-call mcp-call-done" data-tool="color_grade"')
     expect(log).not.toContain('COPILOT')
+    expect(log).not.toContain('Astra')
   })
 
   it('sets bubbles in Tile Sans with the canvas radii and fills', () => {
@@ -238,12 +252,12 @@ describe('composer command row', () => {
 
   it('folds the speech provider into the chat model menu with one roving order', () => {
     const groups = combineEngineMenus([
-      ...chatModelMenu({ chatModels: fallbackChatModelCatalog.models, selectedModel: fallbackChatModelCatalog.defaultModel, modelSelectable: true }),
+      ...chatModelMenu({ chatModels: testChatModels, selectedModel: testChatModels[0]!.id, modelSelectable: true }),
       ...speechMenu('openai'),
     ])
     expect(groups.map((group) => group.label)).toEqual(['Chat model', 'Speech'])
     expect(engineMenuItems(groups).map((item) => [item.label, item.position])).toEqual([
-      ['Astra', 0], ['Auto', 1], ['OpenAI', 2], ['xAI', 3],
+      ['Grok 4.7', 0], ['Auto', 1], ['OpenAI', 2], ['xAI', 3],
     ])
   })
 })

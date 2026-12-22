@@ -98,11 +98,17 @@ const review: PostDeliveryReview = {
   download: null,
 }
 
-function deliveryBody(overrides: Partial<PostDeliveryReview> = {}, view: PostView = post): string {
+function deliveryBody(
+  overrides: Partial<PostDeliveryReview> = {},
+  view: PostView = post,
+  copyModel: { label?: string | null; provider?: string | null } = { label: 'Neon 4', provider: 'Google AI Studio' },
+): string {
   return renderToStaticMarkup(createElement(PostDeliveryBody, {
     post: view,
     asset,
     review: { ...review, ...overrides },
+    copyModelLabel: copyModel.label,
+    copyModelProvider: copyModel.provider,
     busy: false,
     downloadingClip: false,
     downloadBlocked: null,
@@ -209,10 +215,14 @@ describe('Post delivery sheet layout', () => {
       'Copy caption',
       '<label for="post-delivery-tag">Tags</label>',
       '2 of 5 recommended',
-      '<label class="sr-only" for="post-delivery-astra">Regen with Astra</label>',
+      '<label class="sr-only" for="post-delivery-rewrite">Regen with Neon 4</label>',
       'aria-label="Delivery"',
       '03 · Deliver',
     ])
+    expect(html).toContain('Tell Neon 4 how to rewrite')
+    expect(html).toContain('Google AI Studio · video analysis + your note')
+    expect(html).toContain('Drafted by Neon 4 from the video analysis · English')
+    expect(html).not.toContain('Astra')
     expect(html).toContain('Download clip')
     expect(html).toContain('Appears on iPhone in Files › Shared › Videobook, named by date and time so the newest sorts last.')
     expect(html).not.toContain('post-delivery-folder')

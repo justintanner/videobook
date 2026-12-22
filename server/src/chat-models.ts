@@ -3,7 +3,6 @@ import { DEFAULT_ANALYSIS_MODEL, readAnalysisModel } from "./analysis-settings.j
 import { currentBookContext } from "./book-context.js";
 import { getApiKey } from "./api-key.js";
 import type { ManagedEnvKey } from "./env-secrets.js";
-import type { IntelligenceReasoningEffort } from "./openai-intelligence.js";
 import type { ToolDef } from "./tools/tool-def.js";
 
 export const CHAT_ROUTE_PROVIDERS = ["openai", "anthropic", "google", "kie", "kimicoding", "xai", "gemini"] as const;
@@ -212,13 +211,6 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
 const OPENAI_DEFAULT_ROUTE = CHAT_MODEL_OPTIONS.find((option) => option.id === DEFAULT_CHAT_MODEL)!;
 
 export const DEFAULT_CHAT_ROUTE_MODEL = OPENAI_DEFAULT_ROUTE.model;
-
-export function chatIntelligenceRequestOptions(): { model: string; reasoningEffort: IntelligenceReasoningEffort } {
-  return {
-    model: OPENAI_DEFAULT_ROUTE.model,
-    reasoningEffort: "medium",
-  };
-}
 
 function isLegacyChatModelId(model: string): model is LegacyChatModelId {
   return Object.hasOwn(LEGACY_CHAT_MODEL_IDS, model);

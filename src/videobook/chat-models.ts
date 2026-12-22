@@ -21,26 +21,13 @@ export interface ChatModelCatalog {
   analysis?: { selected: string; models: readonly ChatModelOption[] }
 }
 
-const DEFAULT_ROUTE = 'openai:gpt-6-astra'
-
 const LEGACY_SELECTIONS: Readonly<Record<string, string>> = {
-  'gpt-6-astra': DEFAULT_ROUTE,
+  'gpt-6-astra': 'openai:gpt-6-astra',
 }
 
-export const fallbackChatModelCatalog: ChatModelCatalog = {
-  defaultModel: DEFAULT_ROUTE,
-  models: [{
-    id: DEFAULT_ROUTE,
-    label: 'Astra',
-    description: 'Routes every composer request and configures its tools',
-    provider: 'openai',
-    providerLabel: 'OpenAI',
-    model: 'gpt-6-astra',
-    reasoning: 'medium',
-    billing: 'paid',
-    credential: 'OPENAI_API_KEY',
-    available: true,
-  }],
+export const emptyChatModelCatalog: ChatModelCatalog = {
+  defaultModel: '',
+  models: [],
 }
 
 function stringField(source: Record<string, unknown>, key: string): string | null {
@@ -75,14 +62,15 @@ function chatModelOption(entry: unknown): ChatModelOption[] {
 export function asChatModelCatalog(value: unknown): ChatModelCatalog {
   const source = recordValue(value)
   const models = Array.isArray(source?.models) ? source.models.flatMap(chatModelOption) : []
-  const requested = typeof source?.defaultModel === 'string' ? source.defaultModel : DEFAULT_ROUTE
+  const requested = typeof source?.defaultModel === 'string' ? source.defaultModel : ''
   const defaultModel = models.find((model) => model.id === requested && model.available)?.id
     ?? models.find((model) => model.available)?.id
+    ?? models.find((model) => model.id === requested)?.id
     ?? models[0]?.id
-  if (!defaultModel) return fallbackChatModelCatalog
+  if (!defaultModel) return emptyChatModelCatalog
   const analysis = recordValue(source?.analysis)
   const options = Array.isArray(analysis?.models) ? analysis.models.flatMap(chatModelOption) : []
-  const selected = options.find(option => option.id === analysis?.selected)
+  const selected = options.find((option) => option.id === analysis?.selected)
   return selected ? { defaultModel, models, analysis: { selected: selected.id, models: options } } : { defaultModel, models }
 }
 
@@ -91,6 +79,7 @@ export function resolveChatModelSelection(
   selection: string,
 ): string {
   const id = LEGACY_SELECTIONS[selection] ?? selection
+  if (catalog.models.length === 0) return id
   return catalog.models.some((model) => model.id === id && model.available)
     ? id
     : catalog.defaultModel
@@ -101,6 +90,31 @@ export function selectableChatModels(
   selection: string,
 ): readonly ChatModelOption[] {
   return catalog.models.filter((model) => model.available || model.id === selection)
+}
+
+export function selectedAnalysisModel(catalog: ChatModelCatalog): ChatModelOption | null {
+  const analysis = catalog.analysis
+  return analysis?.models.find((option) => option.id === analysis.selected) ?? null
+}
+
+export function analysisModelByName(
+  catalog: ChatModelCatalog,
+  modelName: string | null | undefined,
+): ChatModelOption | null {
+  const trimmed = modelName?.trim()
+  if (!trimmed) return null
+  const current = selectedAnalysisModel(catalog)
+  if (current && (current.id === trimmed || current.model === trimmed)) return current
+  const models = catalog.analysis?.models ?? []
+  return models.find((option) => option.id === trimmed || option.model === trimmed) ?? null
+}
+
+export function chatModelDisplayName(model: Pick<ChatModelOption, 'model' | 'label'>): string {
+  if (model.model === 'gemini-4-neon') return 'Gemini 4 Neon'
+  if (model.model === 'gpt-6-astra') return 'GPT-6 Astra'
+  if (model.model === 'gpt-6.3-astra' || model.model === 'gpt-6-3-astra') return 'GPT-6.3 Astra'
+  if (model.model === 'gpt-5.6-sol' || model.model === 'gpt-5-6-sol') return 'GPT-5.6 Sol'
+  return model.label
 }
 
 export function chatBillingLabel(billing: ChatBilling): string {

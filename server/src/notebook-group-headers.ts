@@ -97,7 +97,7 @@ export async function writeNotebookGroupHeaders(
 function chainActor(run: ChainRunRecord): NotebookGroupActor | null {
   if (run.requestId?.startsWith("goal")) return "automation";
   const approvals = run.steps.flatMap((step) => step.approval ? [step.approval.actor] : []);
-  if (approvals.some((actor) => actor === "chat" || actor === "voice")) return "astra";
+  if (approvals.some((actor) => actor === "chat" || actor === "voice")) return "chat";
   return approvals.includes("api") ? "automation" : null;
 }
 

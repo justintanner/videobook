@@ -147,9 +147,8 @@ function EngineMenuList({ menuRef, index, label, groups, onKeyDown, onPick }: {
     {groups.map((group: EngineMenuGroup) => [
       <li key={`${group.id}-label`} role="presentation" className="composer-engine-group">{group.label}</li>,
       ...group.items.map((item) => {
-        // The option is named by its label alone, so it is addressable and so
-        // a reader hears "Astra", not the whole row; the raw id and the note
-        // ride along as its description.
+        // The option is named by its label alone so screen readers announce the
+        // model name, not the whole row; provider, billing and note stay separate.
         const noteId = `${item.id.replace(':', '-')}-note`
         return <li key={item.id} role="none">
           <button
@@ -278,7 +277,7 @@ export function ComposerModeSwitch({
   const speechInChatMenu = compact && Boolean(voice) && !context
   const chatGroups = speechInChatMenu ? combineEngineMenus([...modelGroups, ...speechMenu(voiceMode)]) : modelGroups
   const selectedModelOption = chatModels.find((model) => model.id === selectedModel) ?? chatModels[0]
-  const engineName = context ? context.label : selectedModelOption?.label ?? selectedModel
+  const engineName = context ? context.label : selectedModelOption?.label ?? null
   const engineTitle = context ? context.description : selectedModelOption?.description
 
   const chooseEngine = (choice: EngineMenuChoice) => {

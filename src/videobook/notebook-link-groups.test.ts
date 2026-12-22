@@ -166,15 +166,15 @@ describe('notebook link groups', () => {
       when: Date.UTC(2026, 11, 6, 9, 31),
       why: 'exactly same as @video1 but replace woman with @image1',
     })
-    expect(groups[1]?.header).toMatchObject({ who: 'astra', what: 'Put him in a still', why: 'after 1 made the lolly purple' })
+    expect(groups[1]?.header).toMatchObject({ who: 'chat', what: 'Put him in a still', why: 'after 1 made the lolly purple' })
     expect(groups[2]?.header).toMatchObject({ who: null, what: 'Generated an image', why: null })
   })
 
   it('names who ran a step from its generation plan or from the actor the Group step saved', () => {
     const document = { ...storyDocument(), generationPlans: [generationPlan('rebuild', 'system', 35)] }
-    const groups = notebookLinkGroups(document, { animate: { who: 'astra' } })
+    const groups = notebookLinkGroups(document, { animate: { who: 'chat' } })
 
-    expect(groups.map((group) => group.header.who)).toEqual(['you', 'astra', 'automation', 'astra'])
+    expect(groups.map((group) => group.header.who)).toEqual(['you', 'chat', 'automation', 'chat'])
     expect(groups[3]?.header).toMatchObject({ what: 'Generated a video', why: null })
   })
 

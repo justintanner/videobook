@@ -175,11 +175,13 @@ describe('post delivery review', () => {
     expect(deliveredPostFromTool({ post: postView(), download: { clip_url: '/files/x' } }).download).toBeNull()
   })
 
-  it('waits for Astra and warns past the platform limit', () => {
+  it('waits for the live analysis model and warns past the platform limit', () => {
     const drafting = { ...initialCopyState(postView()), drafting: { requestId: 'r', language: 'en' as const } }
-    expect(postDeliveryValidation(postView(), review({ copy: drafting })).blocking).toBe('Astra is writing the caption…')
+    expect(postDeliveryValidation(postView(), review({ copy: drafting }), 'Neon 4').blocking).toBe('Neon 4 is writing the caption…')
+    expect(postDeliveryValidation(postView(), review({ copy: drafting })).blocking).toBe('Writing the caption…')
     const long = editCopyVersion({ ...initialCopyState(postView()), platform: 'x' }, { body: 'a'.repeat(281) })
-    expect(postDeliveryValidation(postView(), review({ copy: long }))).toEqual({ blocking: null, notice: "Over X's 280-character limit. Shorten it or regen with Astra." })
+    expect(postDeliveryValidation(postView(), review({ copy: long }), 'Neon 4')).toEqual({ blocking: null, notice: "Over X's 280-character limit. Shorten it or regen with Neon 4." })
+    expect(postDeliveryValidation(postView(), review({ copy: long }))).toEqual({ blocking: null, notice: "Over X's 280-character limit. Shorten it or regen." })
     expect(postDeliveryArgs(postView(), review({ destination: 'download' }))).not.toHaveProperty('time_zone')
   })
 

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  analysisModelByName,
   asChatModelCatalog,
   chatBillingLabel,
-  fallbackChatModelCatalog,
+  chatModelDisplayName,
+  emptyChatModelCatalog,
   resolveChatModelSelection,
   selectableChatModels,
+  selectedAnalysisModel,
 } from '../../src/videobook/chat-models'
 import {
   mcpToolLabel,
@@ -47,17 +50,31 @@ describe('chat model catalog', () => {
     expect(chatBillingLabel('paid')).toBe('Paid')
   })
 
-  it('falls back when the payload, the persisted selection or its key is stale', () => {
-    const catalog = asChatModelCatalog(null)
-    expect(catalog).toEqual(fallbackChatModelCatalog)
-    expect(resolveChatModelSelection(catalog, 'retired-model')).toBe('openai:gpt-6-astra')
-    expect(resolveChatModelSelection(catalog, 'gpt-5.6-sol')).toBe('openai:gpt-6-astra')
-    const keyless = asChatModelCatalog({
-      defaultModel: 'openai:gpt-6-astra',
-      models: [route('openai:gpt-6-astra', { available: false }), route('google:gemini-4-neon', { label: 'Neon 4' })],
+  it('starts empty without fabricating Astra when the payload is missing and falls back when a persisted selection or key is stale', () => {
+    const empty = asChatModelCatalog(null)
+    expect(empty).toEqual(emptyChatModelCatalog)
+    expect(empty.models).toEqual([])
+    expect(resolveChatModelSelection(empty, 'gemini:gemini-4-neon')).toBe('gemini:gemini-4-neon')
+    const catalog = asChatModelCatalog({
+      defaultModel: 'gemini:gemini-4-neon',
+      models: [
+        route('openai:gpt-6-astra', { available: false }),
+        route('gemini:gemini-4-neon', { label: 'Neon 4', providerLabel: 'Google AI Studio', credential: 'GEMINI_API_KEY' }),
+      ],
+      analysis: {
+        selected: 'xai:grok-4.7',
+        models: [
+          route('openai:gpt-5.6-sol', { label: 'Sol 5.6', providerLabel: 'OpenAI' }),
+          route('xai:grok-4.7', { label: 'Grok 4.7', providerLabel: 'xAI', credential: 'XAI_API_KEY' }),
+        ],
+      },
     })
-    expect(keyless.defaultModel).toBe('google:gemini-4-neon')
-    expect(resolveChatModelSelection(keyless, 'openai:gpt-6-astra')).toBe('google:gemini-4-neon')
+    expect(resolveChatModelSelection(catalog, 'retired-model')).toBe('gemini:gemini-4-neon')
+    expect(resolveChatModelSelection(catalog, 'gpt-5.6-sol')).toBe('gemini:gemini-4-neon')
+    expect(resolveChatModelSelection(catalog, 'openai:gpt-6-astra')).toBe('gemini:gemini-4-neon')
+    expect(selectedAnalysisModel(catalog)).toMatchObject({ id: 'xai:grok-4.7', label: 'Grok 4.7', providerLabel: 'xAI' })
+    expect(analysisModelByName(catalog, 'grok-4.7')?.label).toBe('Grok 4.7')
+    expect(chatModelDisplayName(selectedAnalysisModel(catalog)!)).toBe('Grok 4.7')
   })
 
   it('maps a persisted gpt-6-astra selection to the OpenAI route', () => {

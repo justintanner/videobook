@@ -9,7 +9,6 @@ import type { NewPostArgs } from "../posts/post-target.js";
 import type { PostPlatform } from "../posts/post-contract.js";
 import { refreshPostMetrics } from "../posts/post-metrics.js";
 import { draftPostCopy, postCopyResponses, readPostCopyContext, type PostCopyRequest } from "../posts/post-copy.js";
-import { getApiKey } from "../api-key.js";
 
 export interface PostDeliverJob {
   to: "icloud" | "download" | "draft";
@@ -37,7 +36,7 @@ export function registerPostRecordJobs(engine: Engine): void {
   registerJobHandler("post_copy", async (payload, context) => {
     const post = getPost(engine, String(payload.postCellId));
     const copyContext = await readPostCopyContext(engine, post);
-    return draftPostCopy(postCopyResponses(getApiKey("OPENAI_API_KEY") ?? undefined), copyContext, payload.request as PostCopyRequest, context.signal);
+    return draftPostCopy(postCopyResponses(), copyContext, payload.request as PostCopyRequest, context.signal);
   });
   registerJobHandler("post_metrics", async (payload, context) => withNotebookMutation(`post-metrics:${payload.postCellId}`, () => refreshPostMetrics(engine, String(payload.postCellId), { signal: context.signal })));
 }

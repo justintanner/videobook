@@ -48,7 +48,7 @@ function renderVoiceActivity(voice: VoiceConversation): string {
 function voiceButtonMarkup(voice: VoiceConversation): string {
   return renderToStaticMarkup(createElement(ComposerModeSwitch, {
     chatModels: [],
-    selectedModel: 'astra',
+    selectedModel: '',
     modelSelectionDisabled: false,
     sending: false,
     voice,

@@ -207,13 +207,15 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
               <h2 id="settings-models-heading">Chat &amp; analysis</h2>
               {analysis.saving && <span role="status">Saving…</span>}
             </div>
-            <div className="settings-list">
+            {catalog.models.length ? <div className="settings-list">
               <ModelPicker task="Chat" detail="Composer requests in this browser" models={catalog.models}
                 selected={selectedChatModel} disabled={disabled} onChange={onChatModelChange} />
               {catalog.analysis && <ModelPicker task="Analysis" detail="Text, images and video frames across all projects"
                 models={catalog.analysis.models} selected={catalog.analysis.selected}
                 disabled={disabled || !call} onChange={model => void analysis.save(model)} />}
             </div>
+              : loading ? <SkeletonRows count={2} label="Loading models…" />
+              : <p className="settings-note">Refresh to load model settings.</p>}
             {analysis.error && <p className="settings-error" role="alert">{analysis.error}</p>}
             <p className="settings-note">For Gemini 4 Neon with Google AI plan credits, choose Google AI Studio and use a paid Gemini API key. <a
               href="https://aistudio.google.com/docs/google-ai-plans#claim-api-credits" target="_blank" rel="noreferrer">How to claim credits</a></p>

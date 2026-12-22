@@ -201,7 +201,13 @@ describe("notebook group headers", () => {
     await groupNotebookHeaders(engine, document.value, null);
     expect(readNotebookGroupHeaders(engine, created.value.id)).toEqual({
       [place.id]: { who: "automation" },
-      [animate.id]: { who: "astra" },
+      [animate.id]: { who: "chat" },
+    });
+    saveNotebookGroupHeaders(engine, created.value.id, {
+      [animate.id]: { who: "astra" as unknown as "chat", what: "Legacy", why: "saved before chat rename" },
+    });
+    expect(readNotebookGroupHeaders(engine, created.value.id)).toEqual({
+      [animate.id]: { who: "chat", what: "Legacy", why: "saved before chat rename" },
     });
   });
 

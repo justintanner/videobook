@@ -1,4 +1,4 @@
-import { chatBillingLabel, type ChatBilling, type ChatModelOption } from '@/videobook/chat-models'
+import { chatBillingLabel, chatModelDisplayName, type ChatBilling, type ChatModelOption } from '@/videobook/chat-models'
 import { languageKeyRank } from '@/videobook/settings'
 
 interface ModelPickerProps {
@@ -12,14 +12,6 @@ interface ModelPickerProps {
 
 export function BillingBadge({ billing }: { billing: ChatBilling }) {
   return <span className={`settings-billing settings-billing-${billing}`}>{chatBillingLabel(billing)}</span>
-}
-
-function modelName(model: ChatModelOption) {
-  if (model.model === 'gemini-4-neon') return 'Gemini 4 Neon'
-  if (model.model === 'gpt-6-astra') return 'GPT-6 Astra'
-  if (model.model === 'gpt-6.3-astra' || model.model === 'gpt-6-3-astra') return 'GPT-6.3 Astra'
-  if (model.model === 'gpt-5.6-sol' || model.model === 'gpt-5-6-sol') return 'GPT-5.6 Sol'
-  return model.label
 }
 
 export function ModelPicker({ task, detail, models, selected, disabled, onChange }: ModelPickerProps) {
@@ -51,7 +43,7 @@ export function ModelPicker({ task, detail, models, selected, disabled, onChange
       <label>Model
         <select aria-label={`${task} model`} value={selected} disabled={disabled || !current?.available}
           onChange={event => onChange(event.target.value)}>
-          {choices.map(model => <option key={model.id} value={model.id} disabled={!model.available}>{modelName(model)}</option>)}
+          {choices.map(model => <option key={model.id} value={model.id} disabled={!model.available}>{chatModelDisplayName(model)}</option>)}
         </select>
       </label>
     </div>
