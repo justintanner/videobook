@@ -72,6 +72,18 @@ export function createNunchux(options: NonNullable<Parameters<typeof nunchux>[0]
   return capturedProvider("nunchux", (fetch) => nunchux({ ...options, fetch }), providerUsageFetch("nunchux", options.fetch));
 }
 
+export function createGemini(options: Parameters<typeof google>[0]): ReturnType<typeof google> {
+  return capturedProvider("google", (transport) => google({
+    ...options,
+    baseURL: options.baseURL ?? "https://generativelanguage.googleapis.com/v1beta",
+    fetch: (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      url.pathname = url.pathname.replace("/publishers/google/models/", "/models/");
+      return transport(input instanceof Request ? new Request(url, input) : url, init);
+    },
+  }), providerUsageFetch("google", options.fetch));
+}
+
 export function createGoogle(options: Parameters<typeof google>[0]): ReturnType<typeof google> {
   return capturedProvider("google", (fetch) => google({ ...options, fetch }), providerUsageFetch("google", options.fetch));
 }

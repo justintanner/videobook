@@ -1,3 +1,4 @@
+import { analysisRoute } from "./chat-models.js";
 import { isSubtitleStyle } from "./remotion/subtitles/styles.js";
 import type { Artifact, Engine } from "videobook-engine";
 import type {
@@ -72,9 +73,7 @@ export async function enqueueLazyAnalysisIfSlotted(
   bookId: string,
   assetId: string,
 ): Promise<LazyAnalysisResult | null> {
-  // Truthy env check (not getApiKey) so placeholder keys used in tests pass; the real placeholder
-  // defense lives at the API call inside analyze-video.
-  if (!process.env.OPENAI_API_KEY) return null;
+  if (!process.env[analysisRoute().credential]) return null;
 
   const asset = engine.artifacts.get(assetId);
   if (!asset.ok || asset.value.kind !== "video") return null;

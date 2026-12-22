@@ -1,9 +1,9 @@
+import { analysisApiKey } from "../chat-models.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Engine } from "videobook-engine";
 import sharp from "sharp";
-import { getApiKey } from "../api-key.js";
 import { runFfmpeg, probeVideo } from "../ffmpeg.js";
 import { fileObjectHash } from "../analysis-sidecars.js";
 import { frameRegionsAt } from "../frame-regions.js";
@@ -152,7 +152,7 @@ async function analyzeFrames(
     mediaHash,
     times: frames.map((frame) => frame.frameTime),
     frames: async (times) => times.map((time) => byTime.get(time) ?? Buffer.alloc(0)),
-    apiKey: getApiKey("OPENAI_API_KEY"),
+    apiKey: analysisApiKey(),
     signal,
   });
   return regions.map((frame) => frame.regions);

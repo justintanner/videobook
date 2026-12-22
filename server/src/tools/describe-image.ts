@@ -1,3 +1,4 @@
+import { analysisRoute } from "../chat-models.js";
 import type { Engine, ArtifactManifestFile } from "videobook-engine";
 import { z } from "zod";
 import { extname } from "node:path";
@@ -67,7 +68,7 @@ async function requestDescription(
   if (active && isActiveJob(active) && typeof active.payload.assetId === "string") {
     return ok({ ...base, script_asset_id: active.payload.assetId, job_id: active.id, status: active.state === "queued" ? "queued" : "running" });
   }
-  if (!process.env.OPENAI_API_KEY) return error("OPENAI_API_KEY is not set");
+  if (!process.env[analysisRoute().credential]) return error(`${analysisRoute().credential} is not set`);
 
   const createResult = await engine.artifacts.create("script", input.scriptName);
   if (!createResult.ok) return error(`Failed to create script asset: ${createResult.error.message}`);

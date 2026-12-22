@@ -9,7 +9,7 @@ import {
   QueueRunner,
   createEngine,
 } from "videobook-engine";
-import { activeBookEngine, withBookContext } from "./book-context.js";
+import { activeBookEngine, currentBookContext, withBookContext } from "./book-context.js";
 import { engineHasActiveWork, hasOpenChainsValue } from "./book-probe.js";
 import { bookManager } from "./engine.js";
 import { ensureJobHandlersLoaded } from "./jobs/index.js";
@@ -507,6 +507,7 @@ function makeWrappedResolver(
         ...(job.artifactId ? { artifactId: job.artifactId } : {}),
         ...(typeof job.payload.runId === "string" ? { runId: job.payload.runId } : {}),
         ...(typeof job.payload.generationId === "string" ? { attemptId: job.payload.generationId } : {}),
+        ...(typeof job.payload.analysisModel === "string" ? { analysisModel: job.payload.analysisModel } : {}),
         ...(typeof job.payload.model === "string" ? { model: job.payload.model } : {}),
         ...(typeof job.payload.notebookId === "string" ? { notebookId: job.payload.notebookId } : {}),
         ...(typeof job.payload.cellId === "string" ? { cellId: job.payload.cellId }
@@ -822,17 +823,24 @@ function isArtifactDetachedJob(type: string, payload: JobPayload): boolean {
     || (type === "extract_audio" && payload.destination != null);
 }
 
+const ANALYSIS_JOBS = new Set([
+  "analyze_video", "describe_image", "suggest_cuts", "suggest_sfx", "archive_clip", "rewrite_script",
+  "translate_transcript", "caption_translation", "caption_line_translation", "caption_regions", "analyze_keyword_placement", "osg_placement", "run_notebook",
+  "relayout_notebook", "tag_asset", "graphics_regions",
+]);
+
 export function enqueueOptions(jobId: string, payload: JobPayload) {
   const type = extractType(payload);
   const assetId = extractAssetId(payload);
   const classified = assetId ? jobTypeToAssetWorkKind(type, payload) : null;
+  const analysisModel = currentBookContext()?.analysisModel;
   const maxAttempts = type === "generate_image_subject_edit"
     ? 2
     : 1;
   return {
     type,
     artifactId: isArtifactDetachedJob(type, payload) ? null : assetId,
-    payload,
+    payload: analysisModel && ANALYSIS_JOBS.has(type) ? { ...payload, analysisModel } : payload,
     dedupeKey: jobId,
     maxAttempts,
     artifactWorkKind: classified?.kind ?? null,

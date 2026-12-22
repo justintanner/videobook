@@ -1,7 +1,7 @@
+import { buildAnalysisResponses } from "./language-responses.js";
 import type { OpenAiResponseInputContent } from "@apicity/openai";
 import { z } from "zod";
 import {
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
 } from "./openai-intelligence.js";
@@ -143,7 +143,7 @@ export async function detectOccupiedRegions(
       },
     );
   }
-  const responses = buildIntelligenceResponses(apiKey, { timeout });
+  const responses = buildAnalysisResponses(apiKey, { timeout });
   const response = await responses(intelligenceRequest({
     instructions,
     input: [{ role: "user", content }],

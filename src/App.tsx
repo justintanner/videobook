@@ -5672,7 +5672,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setNoticeState(null)
     setSettingsRefreshed(false)
     setStorage(targetBookId ? { bookId: targetBookId, status: 'loading' } : null)
-    const [providerResult, storageResult, xResult] = await Promise.allSettled([
+    const [providerResult, storageResult, xResult, modelResult] = await Promise.allSettled([
       call('provider_key_status', {}),
       targetBookId ? call('storage_status', { book_id: targetBookId }) : Promise.resolve(null),
       refreshXConnection({ refreshAccount: true }),
@@ -5683,6 +5683,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     try {
       if (providerResult.status === 'rejected') throw providerResult.reason
       setProviders(parseSettingsProviders(providerResult.value))
+      if (modelResult.status === 'rejected') throw modelResult.reason
     } catch (error) {
       refreshed = false
       setSettingsError(error instanceof Error ? error.message : String(error))
@@ -10876,7 +10877,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               onRefresh={refreshSettings}
               onSave={storeSecret}
               onConnect={() => void connectX()}
-              chatModels={chatModelCatalog.models}
+              catalog={chatModelCatalog}
+              onCatalogChange={setChatModelCatalog}
               selectedChatModel={chatModel}
               onChatModelChange={changeChatModel}
             />

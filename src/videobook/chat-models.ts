@@ -18,6 +18,7 @@ export interface ChatModelOption {
 export interface ChatModelCatalog {
   defaultModel: string
   models: readonly ChatModelOption[]
+  analysis?: { selected: string; models: readonly ChatModelOption[] }
 }
 
 const DEFAULT_ROUTE = 'openai:gpt-6-astra'
@@ -78,9 +79,11 @@ export function asChatModelCatalog(value: unknown): ChatModelCatalog {
   const defaultModel = models.find((model) => model.id === requested && model.available)?.id
     ?? models.find((model) => model.available)?.id
     ?? models[0]?.id
-  return defaultModel
-    ? { defaultModel, models }
-    : fallbackChatModelCatalog
+  if (!defaultModel) return fallbackChatModelCatalog
+  const analysis = recordValue(source?.analysis)
+  const options = Array.isArray(analysis?.models) ? analysis.models.flatMap(chatModelOption) : []
+  const selected = options.find(option => option.id === analysis?.selected)
+  return selected ? { defaultModel, models, analysis: { selected: selected.id, models: options } } : { defaultModel, models }
 }
 
 export function resolveChatModelSelection(

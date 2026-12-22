@@ -9,7 +9,7 @@ import { createTestClient } from "../test-client.js";
 import { scopedEngine } from "../engine.js";
 import { getAllToolDefs } from "./index.js";
 
-const APP_TOOLS = ["book_archive", "chat", "record_prompt", "remember_generation_provider", "slash_commands"];
+const APP_TOOLS = ["book_archive", "chat", "record_prompt", "remember_generation_provider", "set_analysis_model", "slash_commands"];
 
 type TextContent = Array<{ type: string; text?: string }>;
 

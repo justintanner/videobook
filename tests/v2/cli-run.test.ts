@@ -9,7 +9,7 @@ import { callTool } from './mcp-http-test-server.js'
 import { cleanupCli, connectMcp, runCli, spawnCli, stopCli, tempDir, waitForHealth } from './cli-harness.js'
 import { testBudget } from '../../server/src/test-budget.js'
 
-const APP_TOOLS = ['book_archive', 'chat', 'record_prompt', 'remember_generation_provider', 'slash_commands']
+const APP_TOOLS = ['book_archive', 'chat', 'record_prompt', 'remember_generation_provider', 'set_analysis_model', 'slash_commands']
 
 function listedNames(stdout: string): string[] {
   return stdout.split('\n').filter(Boolean).map((line) => line.split(' ')[0]!)

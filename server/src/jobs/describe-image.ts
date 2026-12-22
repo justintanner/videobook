@@ -1,3 +1,5 @@
+import { analysisIdentity, analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Engine } from "videobook-engine";
 import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +8,6 @@ import { logger } from "../logger.js";
 import { registerJobHandler } from "../queue.js";
 import { MAX_AUTOMATIC_TAGS, frameVocabularyFor } from "../tag-vocabulary.js";
 import type { StructuredTagRecord } from "../asset-tag-extraction.js";
-import { requireApiKey } from "../api-key.js";
 import { withLocalLease } from "./_lease.js";
 import { enqueueAssetTagging } from "./tag-asset.js";
 import {
@@ -19,8 +20,6 @@ import {
 } from "../analysis-sidecars.js";
 import { IMAGE_DESCRIPTION, imageDescriptionRecord } from "../vision-components.js";
 import {
-  INTELLIGENCE_MODEL,
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
   type ResponsesFn,
@@ -56,7 +55,6 @@ const GUIDE_PATH = join(__dirname, "../guides/image_reproduction_guide.md");
 
 export const SCRIPT_FILENAME = "original.md";
 export const ANALYSIS_FILENAME = ".original.analysis.json";
-const VISION_MODEL = INTELLIGENCE_MODEL;
 export const PROMPT_CHAR_LIMIT = 1900;
 
 const DESCRIBE_IMAGE_SCHEMA = {
@@ -147,16 +145,12 @@ export function mimeForImageFilename(filename: string): "image/jpeg" | "image/pn
   return mimeForFilename(filename);
 }
 
-function buildResponses(apiKey: string | undefined): ResponsesFn {
-  return buildIntelligenceResponses(apiKey);
-}
-
 export async function describeImageBytes(
   bytes: Buffer,
   mime: "image/jpeg" | "image/png" | "image/webp",
   responses?: ResponsesFn,
 ): Promise<DescribeImageResult> {
-  const fn = responses ?? buildResponses(requireApiKey("OPENAI_API_KEY"));
+  const fn = responses ?? buildAnalysisResponses();
   const guide = await readFile(GUIDE_PATH, "utf-8");
   const dataUrl = `data:${mime};base64,${bytes.toString("base64")}`;
   const response = await fn(intelligenceRequest({
@@ -207,7 +201,7 @@ async function describeSource(engine: Engine, payload: DescribeImagePayload): Pr
     return { kind: "described", result: cached, key: record.key };
   }
 
-  const responses = buildResponses(requireApiKey("OPENAI_API_KEY"));
+  const responses = buildAnalysisResponses();
   const readResult = await engine.files.read(sourceAssetId, sourceImageFilename);
   if (!readResult.ok) {
     throw new Error(`Failed to read image ${sourceImageFilename} for ${sourceAssetId}: ${readResult.error.message}`);
@@ -222,7 +216,7 @@ async function describeSource(engine: Engine, payload: DescribeImagePayload): Pr
   } else {
     await recordSidecarAnalysis(engine, IMAGE_DESCRIPTION, {
       ...record,
-      provenance: { analyzer: "image-description", provider: "openai", model: VISION_MODEL },
+      provenance: { analyzer: "image-description", ...analysisIdentity() },
     });
   }
 
@@ -245,7 +239,7 @@ export async function writeDescriptionScript(
   await engine.metadata.artifacts.write(scriptAssetId, "original", {
       origin: "describe_image",
       sourceAssetId,
-      model: VISION_MODEL,
+      model: analysisRoute().model,
       processed_at: new Date().toISOString(),
       variant: "full",
     }

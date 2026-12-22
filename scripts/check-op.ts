@@ -1,6 +1,8 @@
 const secretKeys = [
   'OPENAI_API_KEY',
   'KIE_API_KEY',
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
   'XAI_API_KEY',
   'X_CLIENT_ID',
   'X_CLIENT_SECRET',

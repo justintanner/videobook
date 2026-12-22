@@ -1,3 +1,4 @@
+import { analysisApiKey, analysisCacheModel, analysisRoute, usesDefaultAnalysis } from "../chat-models.js";
 import { createHash } from "node:crypto";
 import type { Engine, Job } from "videobook-engine";
 import { z } from "zod";
@@ -13,7 +14,6 @@ import {
   readAnalysisComponent,
   writeAnalysisComponent,
 } from "../analysis-components.js";
-import { INTELLIGENCE_MODEL } from "../openai-intelligence.js";
 import { queue } from "../queue.js";
 import { timedTranscriptFrom } from "../transcript-projection.js";
 import { parseLegacyAliveAnalysis, LEGACY_ALIVE_ANALYSIS_KEY } from "./legacy.js";
@@ -98,12 +98,12 @@ export function translationComponentKey(mediaHash: string, transcriptHash: strin
   return analysisComponentKey(CAPTION_TRANSLATION, {
     sourceHash: mediaHash,
     dependencies: [transcriptHash],
-    options: { language, model: INTELLIGENCE_MODEL },
+    options: { language, model: analysisCacheModel() },
   });
 }
 
 function translationUnavailable(): string | null {
-  return getApiKey("OPENAI_API_KEY") ? null : "Translated subtitles need OPENAI_API_KEY.";
+  return analysisApiKey() ? null : `Translated subtitles need ${analysisRoute().credential}.`;
 }
 
 export function captionTranslationState(
@@ -134,7 +134,7 @@ export function regionsComponentKey(mediaHash: string, transcriptHash: string): 
   return analysisComponentKey(CAPTION_REGIONS, {
     sourceHash: mediaHash,
     dependencies: [transcriptHash],
-    options: { model: INTELLIGENCE_MODEL, maxFrames: MAX_REGION_FRAMES },
+    options: { model: analysisCacheModel(), maxFrames: MAX_REGION_FRAMES },
   });
 }
 
@@ -185,7 +185,7 @@ function captionTranscriptState(engine: Engine, source: CaptionMediaSource): Cap
 }
 
 function regionsUnavailable(): string | null {
-  return getApiKey("OPENAI_API_KEY") ? null : "Face and on-screen text avoidance needs OPENAI_API_KEY; subtitles still work without it.";
+  return analysisApiKey() ? null : `Face and on-screen text avoidance needs ${analysisRoute().credential}; subtitles still work without it.`;
 }
 
 export function captionAnalysisStateFor(engine: Engine, source: CaptionMediaSource): CaptionAnalysisState {
@@ -419,7 +419,7 @@ async function importLegacyAliveAnalysis(engine: Engine, source: CaptionMediaSou
     });
   }
   const regionsKey = regionsComponentKey(source.mediaHash, transcript.hash);
-  if (legacy.regionsAnalyzed && !readAnalysisComponent(engine, CAPTION_REGIONS, regionsKey, regionsValueSchema)) {
+  if (usesDefaultAnalysis() && legacy.regionsAnalyzed && !readAnalysisComponent(engine, CAPTION_REGIONS, regionsKey, regionsValueSchema)) {
     const regions = regionsValueSchema.parse(legacyRegions(legacy));
     writeAnalysisComponent(engine, {
       component: CAPTION_REGIONS.component, key: regionsKey, artifactId: source.artifactId, sourceHash: source.mediaHash,

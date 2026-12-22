@@ -1,7 +1,7 @@
+import { analysisApiKey, analysisRoute } from "../chat-models.js";
 import { join } from "node:path";
 import { findVideoFile, type Engine } from "videobook-engine";
 import { z } from "zod";
-import { getApiKey } from "../api-key.js";
 import { isSubtitleStyle } from "../remotion/subtitles/styles.js";
 import type { AnalyzeKeywordPlacementResult } from "../jobs/analyze-keyword-placement.js";
 import {
@@ -231,10 +231,10 @@ export function animateKeywordsDef(engine: Engine): ToolDef {
       );
       let jobId: string | null = null;
       if (!cached) {
-        if (!getApiKey("OPENAI_API_KEY")) {
+        if (!analysisApiKey()) {
           return errorResult(
             "missing_vision_provider",
-            "OPENAI_API_KEY is required to verify face-safe keyword placement.",
+            `${analysisRoute().credential} is required to verify face-safe keyword placement.`,
           );
         }
         const clear = await engine.jobs.failures.clear(asset_id);

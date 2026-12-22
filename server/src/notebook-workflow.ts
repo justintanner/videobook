@@ -20,12 +20,10 @@ import {
   DEFAULT_ANIMATION_MODEL,
   normalizeCellActionFields,
   normalizeLegacyAnalyzeCell,
+  notebookAnalysisTool,
 } from "./notebook-action-catalog.js";
 import { EXTRACT_AUDIO_OUTPUT_ROLE } from "./notebook-cell-outputs.js";
-import {
-  INTELLIGENCE_MODEL,
-  OPENAI_ANALYSIS_TOOL,
-} from "./openai-intelligence.js";
+import { analysisIdentity } from "./chat-models.js";
 import type {
   AnalysisBoundary,
   NotebookAnalysisEvidence,
@@ -629,8 +627,7 @@ function createBranchCells(
     label: promptBase.label,
     slot: promptBase.slot,
     prompt: shot.prompt ?? promptExisting?.prompt ?? promptBrief,
-    provider: "openai",
-    model: INTELLIGENCE_MODEL,
+    ...analysisIdentity(),
     operation: "rewrite_prompt",
     tool: "rewrite_prompt",
     inputs: {
@@ -762,10 +759,9 @@ export async function applyAnalysisResults(
   const updatedAnalysis: NotebookCell = {
     ...analysisCell,
     outputArtifactId: scriptArtifact.value.artifactId,
-    provider: analysisCell.provider ?? "openai",
-    model: analysisCell.model ?? INTELLIGENCE_MODEL,
+    ...analysisIdentity(),
     operation: analysisCell.operation ?? "analyze_source",
-    tool: analysisCell.tool ?? OPENAI_ANALYSIS_TOOL,
+    tool: notebookAnalysisTool(),
     inputs: {
       ...(analysisCell.inputs ?? {}),
       shotCount: shots.length,
@@ -1019,10 +1015,9 @@ export function buildSevenStageScaffold(
     label: "Analyze source",
     slot: scaffoldSlot("analysis"),
     prompt: retainedAnalysisPrompt(roleCells.get("analysis")),
-    provider: "openai",
-    model: INTELLIGENCE_MODEL,
+    ...analysisIdentity(),
     operation: "analyze_source",
-    tool: OPENAI_ANALYSIS_TOOL,
+    tool: notebookAnalysisTool(),
     inputs: { workflowRole: "analysis", state: "pending" },
   });
   const analysisOutput = baseCell(

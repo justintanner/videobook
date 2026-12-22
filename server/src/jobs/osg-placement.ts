@@ -1,8 +1,8 @@
+import { analysisApiKey } from "../chat-models.js";
 import { isSubtitleStyle } from "../remotion/subtitles/styles.js";
 import type { Engine } from "videobook-engine";
 import { findVideoFile } from "videobook-engine";
 import sharp from "sharp";
-import { getApiKey } from "../api-key.js";
 import { sampleEvenly } from "../frame-utils.js";
 import {
   OSG_PLACEMENT_VERSION,
@@ -159,7 +159,7 @@ export async function analyzeOsgPlacement(
     mediaHash,
     times: sampled.map((file) => parseFloat(file)),
     frames: (times) => Promise.all(times.map((time) => readPlacementFrame(engine, assetId, fileAt.get(time) ?? sampled[0], signal))),
-    apiKey: getApiKey("OPENAI_API_KEY"),
+    apiKey: analysisApiKey(),
     signal,
   });
   const regions = frames.flatMap((frame) => frame.regions);

@@ -13,6 +13,7 @@ export interface ProviderEndpoints {
   kimiCodingBaseURL?: string;
   alibabaBaseURL?: string;
   googleBaseURL?: string;
+  geminiBaseURL?: string;
   googleTokenURL?: string;
   flow2apiBaseURL?: string;
   pollIntervalMs?: number;

@@ -141,11 +141,13 @@ picks TikTok refuses with status code 10231),
 The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `KIE_API_KEY`, `XAI_API_KEY`, `FAL_API_KEY`,
 `FAL_ADMIN_API_KEY`,
 `DASHSCOPE_API_KEY`, `ELEVENLABS_API_KEY`, `KIMI_CODING_API_KEY`,
-`MACHGEN_API_KEY`, `WAVESPEED_API_KEY`, `NUNCHUX_API_KEY`, `GOOGLE_API_KEY`,
+`MACHGEN_API_KEY`, `WAVESPEED_API_KEY`, `NUNCHUX_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`,
 `GOOGLE_SERVICE_ACCOUNT_JSON`, `GOOGLE_CLOUD_PROJECT`, `FLOW2API_API_KEY`,
 `FLOW2API_BASE_URL`, `X_CLIENT_ID` and `X_CLIENT_SECRET`, `DROPBOX_CLIENT_ID` and
 `DROPBOX_CLIENT_SECRET`, and the `B2_*` storage settings. The server starts
 without any of them; tools that need one report which.
+
+Under **Settings → Chat & analysis** you can select the provider and model for each task separately. Chat applies to this browser. Analysis applies to future work in all projects on this server. For Gemini 4 Neon, Google AI Studio uses `GEMINI_API_KEY` and Vertex AI uses `GOOGLE_API_KEY`. Eligible Google AI subscribers can [claim credits for a paid Gemini API key](https://aistudio.google.com/docs/google-ai-plans#claim-api-credits). Flow2API is a media generation service.
 
 A key can come from four places. The first one that has it wins:
 

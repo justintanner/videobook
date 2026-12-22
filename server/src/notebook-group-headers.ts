@@ -1,3 +1,5 @@
+import { analysisRoute } from "./chat-models.js";
+import { buildAnalysisResponses } from "./language-responses.js";
 import type { Engine, NotebookDocument } from "videobook-engine";
 import { getChainRun, type ChainRunRecord } from "./chain-executor.js";
 import {
@@ -9,7 +11,6 @@ import {
   type NotebookGroupHeaders,
 } from "./notebook-group-facts.js";
 import {
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
   type ResponsesFn,
@@ -136,12 +137,12 @@ export async function groupNotebookHeaders(
   }
   if (!apiKey) {
     saveNotebookGroupHeaders(engine, document.id, withActors(previous, facts));
-    return { status: "skipped", reason: "OPENAI_API_KEY is not set" };
+    return { status: "skipped", reason: `${analysisRoute().credential} is not set` };
   }
   try {
     const headers = await writeNotebookGroupHeaders(
       facts,
-      buildIntelligenceResponses(apiKey, { timeout: HEADER_TIMEOUT_MS }),
+      buildAnalysisResponses(apiKey, { timeout: HEADER_TIMEOUT_MS }),
     );
     saveNotebookGroupHeaders(engine, document.id, withActors(headers, facts));
     return { status: "written", count: Object.keys(headers).length };

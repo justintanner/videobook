@@ -104,11 +104,11 @@ export function SubtitlesTranslationLines({ document, progress, disabled, busy, 
         )}
         {missing > 0 && !translating && (
           <button type="button" className="subtitles-primary" disabled={disabled || busy} onClick={() => onTranslate(false)}>
-            {`Translate ${missing} ${missing === 1 ? 'line' : 'lines'} (OpenAI)`}
+            {`Translate ${missing} ${missing === 1 ? 'line' : 'lines'} (paid)`}
           </button>
         )}
         {translatedAgain(progress) && !translating && (
-          <button type="button" disabled={disabled || busy} onClick={() => onTranslate(true)}>Translate all again (OpenAI)</button>
+          <button type="button" disabled={disabled || busy} onClick={() => onTranslate(true)}>Translate all again (paid)</button>
         )}
       </div>
     </div>

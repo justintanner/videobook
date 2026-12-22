@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Engine } from "videobook-engine";
 import type { AnalysisComponentState, AnalysisComponentStatus } from "../analysis-components.js";
+import { analysisRoute, type ChatRouteProvider } from "../chat-models.js";
 import { missingFrameTimes } from "../frame-regions.js";
 import { iso1FromIso3 } from "../jobs/_translate-transcript.js";
 import { withNotebookMutation } from "../notebook-mutations.js";
@@ -63,7 +64,7 @@ interface ComponentSummary {
 
 interface PaidWork {
   component: CaptionComponentName;
-  provider: "elevenlabs" | "openai";
+  provider: "elevenlabs" | ChatRouteProvider;
   description: string;
   usd: number | null;
 }
@@ -170,27 +171,29 @@ function clock(seconds: number): string {
 }
 
 function linesWork(states: readonly CaptionLineTranslationState[]): PaidWork[] {
+  const { provider, providerLabel } = analysisRoute();
   return states
     .filter((state) => state.missing > 0 && (state.status === "missing" || state.status === "failed"))
     .map((state) => ({
       component: "lines",
-      provider: "openai",
-      description: `Translate ${state.missing} subtitle line${state.missing === 1 ? "" : "s"} into ${subtitleLanguageName(state.language)} with OpenAI`,
+      provider,
+      description: `Translate ${state.missing} subtitle line${state.missing === 1 ? "" : "s"} into ${subtitleLanguageName(state.language)} with ${providerLabel}`,
       usd: null,
     }));
 }
 
 function paidWork(context: Pick<DraftContext, "source" | "analysis" | "translation" | "lines">, language: string, regionFrames: number | null): PaidWork[] {
+  const { provider, providerLabel } = analysisRoute();
   const work: PaidWork[] = [];
   const { analysis, source } = context;
   if (analysis.transcript.status === "missing" || analysis.transcript.status === "failed") {
     work.push({ component: "transcript", provider: "elevenlabs", description: `Transcribe ${clock(source.durationSeconds)} of audio with ElevenLabs`, usd: null });
   }
   if (analysis.regions && regionFrames !== 0 && (analysis.regions.status === "missing" || analysis.regions.status === "failed")) {
-    work.push({ component: "regions", provider: "openai", description: `Check ${regionFrames ?? "each phrase's"} frames for faces and on-screen text with OpenAI`, usd: null });
+    work.push({ component: "regions", provider, description: `Check ${regionFrames ?? "each phrase's"} frames for faces and on-screen text with ${providerLabel}`, usd: null });
   }
   if (language !== ORIGINAL_CAPTION_LANGUAGE && (!context.translation || context.translation.status === "missing" || context.translation.status === "failed")) {
-    work.push({ component: "translation", provider: "openai", description: `Translate the transcript into ${language} with OpenAI`, usd: null });
+    work.push({ component: "translation", provider, description: `Translate the transcript into ${language} with ${providerLabel}`, usd: null });
   }
   return [...work, ...linesWork(context.lines.states)];
 }

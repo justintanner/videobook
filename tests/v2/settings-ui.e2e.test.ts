@@ -12,7 +12,7 @@ import { testBudget } from '../../server/src/test-budget.js'
 import { browserPreviewArgs } from './browser-preview.js'
 
 const MCP_ROUNDTRIP_MS = 15_000
-const REGISTERED_CREDENTIALS = 23
+const REGISTERED_CREDENTIALS = MANAGED_ENV_KEYS.length
 
 describe('Settings through the real application', () => {
   let rootDir = ''
@@ -80,6 +80,33 @@ describe('Settings through the real application', () => {
     await rm(rootDir, { recursive: true, force: true, maxRetries: 3 })
   })
 
+  it('saves a Gemini key, switches analysis independently and restores both choices after reload', async () => {
+    const chat = page.getByRole('combobox', { name: 'Chat provider' })
+    const analysis = page.getByRole('combobox', { name: 'Analysis provider' })
+    const model = page.getByRole('combobox', { name: 'Analysis model' })
+    expect(await chat.inputValue()).toBe('kimicoding')
+    expect(await analysis.locator('option[value="gemini"]').evaluate(option => (option as HTMLOptionElement).disabled)).toBe(true)
+    expect(await analysis.locator('option[value="flow2api"]').count()).toBe(0)
+    await page.getByRole('button', { name: 'Edit Google AI Studio', exact: true }).click()
+    const form = page.getByRole('form', { name: 'Edit Google AI Studio' })
+    await form.getByLabel('Google AI Studio', { exact: true }).fill('fixture-gemini-key')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await page.getByText('Google AI Studio saved', { exact: true }).waitFor()
+    await analysis.selectOption('gemini')
+    await expect.poll(() => model.inputValue(), { timeout: testBudget(MCP_ROUNDTRIP_MS) }).toBe('gemini:gemini-4-neon')
+    expect(await chat.inputValue()).toBe('kimicoding')
+    await chat.selectOption('gemini')
+    expect(await page.getByRole('combobox', { name: 'Chat model' }).inputValue()).toBe('gemini:gemini-4-neon')
+    await chat.selectOption('kimicoding')
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: testBudget(60_000) })
+    await page.getByLabel('Open Settings', { exact: true }).click()
+    await page.getByText('Up to date', { exact: true }).waitFor()
+    expect(await chat.inputValue()).toBe('kimicoding')
+    expect(await analysis.inputValue()).toBe('gemini')
+    expect(await model.inputValue()).toBe('gemini:gemini-4-neon')
+    expect(await page.locator('.settings-screen').textContent()).not.toContain('fixture-gemini-key')
+  })
+
   it('records the full-registry desktop layout', async () => {
     const status = record(await call('provider_key_status'))
     expect(Array.isArray(status?.providers) ? status.providers.length : 0).toBe(REGISTERED_CREDENTIALS)
@@ -96,7 +123,7 @@ describe('Settings through the real application', () => {
       }))
       measurements.push({ viewport, ...measurement })
       const composer = await page.locator('.command-line-shell').boundingBox()
-      for (const heading of ['AI providers', 'Accounts', 'Storage']) {
+      for (const heading of ['Chat & analysis', 'API keys', 'Media services', 'Accounts', 'Storage']) {
         const headingLocator = page.getByRole('heading', { name: heading, exact: true })
         await headingLocator.scrollIntoViewIfNeeded()
         const bounds = await headingLocator.boundingBox()
@@ -108,6 +135,7 @@ describe('Settings through the real application', () => {
         const bounds = await button.boundingBox()
         expect(bounds!.y + bounds!.height).toBeLessThan(composer!.y)
       }
+      await page.locator('.settings-screen').evaluate(element => { element.scrollTop = 0 })
       await page.screenshot({ path: join(evidenceDir, `settings-${viewport.width}.png`), fullPage: true })
     }
     await writeFile(join(evidenceDir, 'settings-measurements.json'), JSON.stringify(measurements, null, 2))

@@ -27,6 +27,8 @@ describe("chat models", () => {
       ["kie:claude-opus-5-5", "kie", "claude-opus-5-5", "adaptive", "paid", "KIE_API_KEY"],
       ["google:gemini-4-neon", "google", "gemini-4-neon", "xhigh", "paid", "GOOGLE_API_KEY"],
       ["kimicoding:k3", "kimicoding", "k3", "high", "plan", "KIMI_CODING_API_KEY"],
+      ["xai:grok-4.7", "xai", "grok-4.7", "medium", "paid", "XAI_API_KEY"],
+      ["gemini:gemini-4-neon", "gemini", "gemini-4-neon", "xhigh", "paid", "GEMINI_API_KEY"],
     ]);
     expect(resolveChatModel(undefined)).toMatchObject({ id: "openai:gpt-6-astra", label: "Astra", reasoning: "medium" });
     expect(resolveChatModel("gpt-6-astra").id).toBe("openai:gpt-6-astra");

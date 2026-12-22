@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react'
-import { AstraSettings, BillingBadge } from './AstraSettings'
+import { BillingBadge, ModelPicker } from './ModelSettings'
 import { BusyIndicator } from './BusyIndicator'
 import { HarCaptureSettings } from './HarCaptureSettings'
 import { LoadingScanBar, SkeletonMetricCards, SkeletonRows } from './LoadingSkeleton'
 import type { PostToolCall } from '@/videobook/use-post-actions'
-import type { ChatModelOption } from '@/videobook/chat-models'
+import type { ChatModelCatalog } from '@/videobook/chat-models'
+import { useAnalysisModel } from '@/videobook/useAnalysisModel'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { SCHEMA_VERSION } from 'videobook-engine/catalog-metadata'
 import enginePackage from 'videobook-engine/package.json'
-import { settingLabel, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
+import { languageKeyRank, settingLabel, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
 import { useSettingsEditor } from '@/videobook/useSettingsEditor'
 import type { XConnectionState } from '@/videobook/x-connection'
 import { XConnectionCard } from './XConnectionCard'
@@ -28,7 +29,8 @@ interface SettingsScreenProps {
   onRefresh: () => Promise<void>
   onSave: (key: string, value: string) => Promise<void>
   onConnect: () => void
-  chatModels: readonly ChatModelOption[]
+  catalog: ChatModelCatalog
+  onCatalogChange: (catalog: ChatModelCatalog) => void
   selectedChatModel: string
   onChatModelChange: (model: string) => void
 }
@@ -120,8 +122,9 @@ function Disclosure({ summary, children }: { summary: string; children: ReactNod
 }
 
 const SECTION_LINKS = [
-  { id: 'settings-astra-heading', label: 'Astra' },
-  { id: 'settings-providers-heading', label: 'Providers' },
+  { id: 'settings-models-heading', label: 'Chat & analysis' },
+  { id: 'settings-providers-heading', label: 'API keys' },
+  { id: 'settings-media-heading', label: 'Media' },
   { id: 'settings-accounts-heading', label: 'Accounts' },
   { id: 'settings-storage-heading', label: 'Storage' },
   { id: 'settings-diagnostics-heading', label: 'Diagnostics' },
@@ -166,9 +169,15 @@ function StorageStatus({ storage, bookId, loading }: {
 }
 
 export function SettingsScreen({ call, providers, loading, error, refreshed, storage, bookId, bookName,
-  connection, busy, onRefresh, onSave, onConnect, chatModels, selectedChatModel, onChatModelChange }: SettingsScreenProps) {
+  connection, busy, onRefresh, onSave, onConnect, catalog, onCatalogChange, selectedChatModel, onChatModelChange }: SettingsScreenProps) {
   const editor = useSettingsEditor(onSave)
+  const analysis = useAnalysisModel(call, onCatalogChange)
+  const modelKeys = new Set(catalog.models.concat(catalog.analysis?.models ?? []).map(model => model.credential))
   const aiProviders = providers.filter(provider => !APPLICATION_PROVIDERS.includes(provider.provider))
+  const languageKeys = aiProviders.filter(provider => modelKeys.has(provider.envKey))
+    .sort((left, right) => languageKeyRank(left.envKey) - languageKeyRank(right.envKey))
+  const mediaKeys = aiProviders.filter(provider => !modelKeys.has(provider.envKey))
+  const disabled = busy || loading || analysis.saving
   const accountCredentials = providers.filter(provider => provider.provider === 'x')
   const storageCredentials = providers.filter(provider => provider.provider === 'b2')
 
@@ -177,11 +186,11 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
       <header>
         <div>
           <h1>Settings</h1>
-          <p>Astra, API keys, accounts and storage. Keys are saved on this computer.</p>
+          <p>Manage models, API keys, accounts and storage on this computer.</p>
         </div>
         <div className="settings-refresh">
           <span role="status">{loading ? 'Refreshing…' : refreshed ? 'Up to date' : ''}</span>
-          <button type="button" aria-busy={loading || undefined} disabled={busy || loading} onClick={() => void onRefresh()}>
+          <button type="button" aria-busy={loading || undefined} disabled={disabled} onClick={() => void onRefresh()}>
             <RefreshCw size={15} className={loading ? 'vb-spin' : undefined} aria-hidden="true" /><span className="settings-refresh-label">Refresh</span>
           </button>
         </div>
@@ -193,16 +202,38 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
 
       <div className="settings-columns">
         <div className="settings-column">
-          <AstraSettings models={chatModels} selected={selectedChatModel} onChange={onChatModelChange} />
+          <section className="settings-section" aria-labelledby="settings-models-heading">
+            <div className="settings-section-heading">
+              <h2 id="settings-models-heading">Chat &amp; analysis</h2>
+              {analysis.saving && <span role="status">Saving…</span>}
+            </div>
+            <div className="settings-list">
+              <ModelPicker task="Chat" detail="Composer requests in this browser" models={catalog.models}
+                selected={selectedChatModel} disabled={disabled} onChange={onChatModelChange} />
+              {catalog.analysis && <ModelPicker task="Analysis" detail="Text, images and video frames across all projects"
+                models={catalog.analysis.models} selected={catalog.analysis.selected}
+                disabled={disabled || !call} onChange={model => void analysis.save(model)} />}
+            </div>
+            {analysis.error && <p className="settings-error" role="alert">{analysis.error}</p>}
+            <p className="settings-note">For Gemini 4 Neon with Google AI plan credits, choose Google AI Studio and use a paid Gemini API key. <a
+              href="https://aistudio.google.com/docs/google-ai-plans#claim-api-credits" target="_blank" rel="noreferrer">How to claim credits</a></p>
+          </section>
           <section className="settings-section settings-providers" aria-labelledby="settings-providers-heading">
             <div className="settings-section-heading">
-              <h2 id="settings-providers-heading">AI providers</h2>
-              {aiProviders.length > 0 && <span>{configuredCount(aiProviders)}</span>}
+              <h2 id="settings-providers-heading">API keys</h2>
+              {languageKeys.length > 0 && <span>{configuredCount(languageKeys)}</span>}
             </div>
-            {aiProviders.length ? <CredentialRows providers={aiProviders} editor={editor} busy={busy} />
+            {languageKeys.length ? <CredentialRows providers={languageKeys} editor={editor} busy={busy || analysis.saving} />
               : loading ? <SkeletonRows count={5} label="Loading providers…" pill />
               : <p className="settings-note">Refresh to load provider settings.</p>}
           </section>
+          {mediaKeys.length > 0 && <section className="settings-section settings-providers" aria-labelledby="settings-media-heading">
+            <div className="settings-section-heading">
+              <h2 id="settings-media-heading">Media services</h2>
+              <span>{configuredCount(mediaKeys)}</span>
+            </div>
+            <CredentialRows providers={mediaKeys} editor={editor} busy={busy || analysis.saving} />
+          </section>}
         </div>
         <div className="settings-column">
           <section className="settings-section" aria-labelledby="settings-accounts-heading">

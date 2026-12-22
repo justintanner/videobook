@@ -297,10 +297,10 @@ function FacesControls({ style, disabled, regionsStatus, setStyle, onAnalyzeRegi
         <Toggle label="Avoid faces" checked={style.avoidFaces} disabled={disabled} onChange={(avoidFaces) => setStyle({ avoidFaces })} />
         <Toggle label="Avoid on-screen text" checked={style.avoidText} disabled={disabled} onChange={(avoidText) => setStyle({ avoidText })} />
       </div>
-      {regionsStatus === 'unavailable' && <p className="dock-help">Add OPENAI_API_KEY to detect faces and text; subtitles still work without it.</p>}
+      {regionsStatus === 'unavailable' && <p className="dock-help">Set the analysis provider’s API key in Settings to detect faces and text. Subtitles still work without it.</p>}
       {(regionsStatus === 'missing' || regionsStatus === 'failed') && (
         <div className="dock-actions-row">
-          <button type="button" disabled={disabled} onClick={onAnalyzeRegions}>Check frames for faces and text (OpenAI)</button>
+          <button type="button" disabled={disabled} onClick={onAnalyzeRegions}>Check frames for faces and text (paid)</button>
         </div>
       )}
       {(regionsStatus === 'queued' || regionsStatus === 'running') && <p className="dock-help" role="status">Checking frames for faces and text…</p>}

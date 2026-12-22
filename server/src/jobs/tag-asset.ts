@@ -1,3 +1,4 @@
+import { analysisApiKey } from "../chat-models.js";
 /**
  * The queued tagging coordinator.
  *
@@ -22,7 +23,6 @@
 
 import type { ArtifactKind, Engine } from "videobook-engine";
 import { findAudioFile, findPrimaryMediaFile } from "videobook-engine";
-import { getApiKey } from "../api-key.js";
 import { logger } from "../logger.js";
 import { queue, registerJobHandler } from "../queue.js";
 import {
@@ -318,7 +318,7 @@ async function requestAnalysis(
   if (control && !control.canRequestAnalysis()) return "no_evidence";
   if (kind !== "image" && kind !== "video" && kind !== "final") return "no_evidence";
   if (!readTaggingSettings(engine).analysisOnNewAssets) return "no_evidence";
-  if (!getApiKey("OPENAI_API_KEY")) return "analysis_unavailable";
+  if (!analysisApiKey()) return "analysis_unavailable";
   const manifest = await engine.files.manifest(assetId);
   if (!manifest.ok) return "no_evidence";
   if (control && !control.canRequestAnalysis()) return "no_evidence";

@@ -1,8 +1,8 @@
+import { analysisCacheModel, analysisIdentity, analysisRoute } from "./chat-models.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import type { AnalysisComponentSpec } from "./analysis-components.js";
 import { analysisComponentKey, readAnalysisComponent, writeAnalysisComponent } from "./analysis-components.js";
-import { INTELLIGENCE_MODEL } from "./openai-intelligence.js";
 import { detectOccupiedRegions } from "./vision-regions.js";
 
 const FRAME_REGIONS: AnalysisComponentSpec = { component: "frame-regions", version: 1, jobType: "frame_regions" };
@@ -51,7 +51,7 @@ export interface FrameRegionsRequest {
 }
 
 function frameRegionsKey(mediaHash: string): string {
-  return analysisComponentKey(FRAME_REGIONS, { sourceHash: mediaHash, options: { model: INTELLIGENCE_MODEL, bucketSeconds: BUCKET_SECONDS } });
+  return analysisComponentKey(FRAME_REGIONS, { sourceHash: mediaHash, options: { model: analysisCacheModel(), bucketSeconds: BUCKET_SECONDS } });
 }
 
 function frameBucket(time: number): string {
@@ -109,7 +109,7 @@ export function storeFrameRegions(engine: Engine, artifactId: string, mediaHash:
     key: frameRegionsKey(mediaHash),
     artifactId,
     sourceHash: mediaHash,
-    provenance: { analyzer: "frame-regions", version: FRAME_REGIONS.version, provider: "openai", model: INTELLIGENCE_MODEL, createdAt: new Date().toISOString() },
+    provenance: { analyzer: "frame-regions", version: FRAME_REGIONS.version, ...analysisIdentity(), createdAt: new Date().toISOString() },
     value: { frames: { ...storedFrames(engine, mediaHash), ...added } },
   });
 }
@@ -117,7 +117,7 @@ export function storeFrameRegions(engine: Engine, artifactId: string, mediaHash:
 export async function frameRegionsAt(request: FrameRegionsRequest): Promise<FrameRegionsAt[]> {
   const missing = missingFrameTimes(request.engine, request.mediaHash, request.times);
   if (missing.length > 0) {
-    if (!request.apiKey) throw new Error("Finding faces and on-screen text needs OPENAI_API_KEY.");
+    if (!request.apiKey) throw new Error(`Finding faces and on-screen text needs ${analysisRoute().credential}.`);
     const buffers = await request.frames(missing);
     request.signal.throwIfAborted();
     storeFrameRegions(request.engine, request.artifactId, request.mediaHash, await detectFrames(missing, buffers, request.apiKey, request.signal));

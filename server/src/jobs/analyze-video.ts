@@ -1,3 +1,5 @@
+import { analysisApiKey, analysisIdentity, analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Engine } from "videobook-engine";
 import { join } from "node:path";
 import type { OpenAiResponseInputContent } from "@apicity/openai";
@@ -6,9 +8,7 @@ import { registerJobHandler, queue } from "../queue.js";
 import { getApiKey } from "../api-key.js";
 import { sampleEvenly } from "../frame-utils.js";
 import {
-  buildIntelligenceResponses,
   firstResponseText,
-  INTELLIGENCE_MODEL,
   intelligenceRequest,
 } from "../openai-intelligence.js";
 import {
@@ -238,10 +238,10 @@ async function requestVideoAnalysis(
     { type: "input_text", text: await contextPrompt(engine, assetId, hasTranscription, frames.count) },
     ...frames.parts,
   ];
-  const apiKey = getApiKey("OPENAI_API_KEY");
-  if (!apiKey) return { analysis: FALLBACK_ANALYSIS, failure: "OPENAI_API_KEY is not set" };
+  const apiKey = analysisApiKey();
+  if (!apiKey) return { analysis: FALLBACK_ANALYSIS, failure: `${analysisRoute().credential} is not set` };
   try {
-    const responses = buildIntelligenceResponses(apiKey, { timeout: 180_000 });
+    const responses = buildAnalysisResponses(apiKey, { timeout: 180_000 });
     const response = await responses(intelligenceRequest({
       instructions: SYSTEM_PROMPT,
       input: [{ role: "user", content: userContent }],
@@ -283,7 +283,7 @@ async function runVideoAnalysis(engine: Engine, payload: AnalyzeVideoPayload, si
   if (record && !usedFallback) {
     await recordSidecarAnalysis(engine, VIDEO_ANALYSIS, {
       ...record,
-      provenance: { analyzer: "video-analysis", provider: "openai", model: INTELLIGENCE_MODEL },
+      provenance: { analyzer: "video-analysis", ...analysisIdentity() },
     });
   }
   await queue.enqueue(`semantic-index-${assetId}-analysis-${Date.now()}`, {

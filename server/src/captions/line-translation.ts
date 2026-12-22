@@ -1,3 +1,4 @@
+import { analysisApiKey, analysisCacheModel, analysisRoute } from "../chat-models.js";
 import { createHash } from "node:crypto";
 import type { Engine, Job } from "videobook-engine";
 import { z } from "zod";
@@ -9,11 +10,9 @@ import {
   latestJobWhere,
   retainedAnalysisComponents,
 } from "../analysis-components.js";
-import { getApiKey } from "../api-key.js";
 import type { TranslationListRequest } from "../jobs/_translate-transcript.js";
 import { requestTranslationList } from "../jobs/_translate-transcript.js";
 import type { ResponsesFn } from "../openai-intelligence.js";
-import { INTELLIGENCE_MODEL } from "../openai-intelligence.js";
 import { subtitleLanguageName } from "../subtitle-languages.js";
 import { captionLanguageCodeSchema } from "./model.js";
 
@@ -69,7 +68,7 @@ export function lineTranslationSpec(language: string): AnalysisComponentSpec {
 export function lineTranslationKey(mediaHash: string, language: string, sources: readonly string[]): string {
   return analysisComponentKey(lineTranslationSpec(language), {
     sourceHash: mediaHash,
-    options: { language, model: INTELLIGENCE_MODEL, lines: createHash("sha256").update(JSON.stringify(sources)).digest("hex") },
+    options: { language, model: analysisCacheModel(), lines: createHash("sha256").update(JSON.stringify(sources)).digest("hex") },
   });
 }
 
@@ -90,7 +89,7 @@ function latestLanguageJob(engine: Engine, artifactId: string, language: string)
 }
 
 function lineTranslationUnavailable(): string | null {
-  return getApiKey("OPENAI_API_KEY") ? null : "Translation lines need OPENAI_API_KEY. Write the missing lines yourself or remove the translation.";
+  return analysisApiKey() ? null : `Translation lines need ${analysisRoute().credential}. Write the missing lines yourself or remove the translation.`;
 }
 
 export function captionLineTranslationState(

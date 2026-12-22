@@ -90,7 +90,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   ],
   Publishing: ["post", "list_posts", "update_post", "record_post_metrics", "draft_post_copy", "connect_service", "service_status", "verify_x_mentions"],
   Providers: [
-    "check_kimi_coding_api", "list_chat_models", "provider_key_status", "set_env_secret", "set_har_capture",
+    "check_kimi_coding_api", "list_chat_models", "set_analysis_model", "provider_key_status", "set_env_secret", "set_har_capture",
     "list_elevenlabs_voices",
   ],
 };

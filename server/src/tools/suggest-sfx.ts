@@ -1,3 +1,4 @@
+import { analysisRoute } from "../chat-models.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import { requestSidecarAnalysis } from "../analysis-sidecars.js";
@@ -19,10 +20,10 @@ export function suggestSfxDef(engine: Engine): ToolDef {
       const { asset_id, book_id, force } = args as { asset_id: string; book_id: string; force: boolean };
       const assetId = asset_id.replace(/^@/, "");
 
-      if (!process.env.OPENAI_API_KEY) {
+      if (!process.env[analysisRoute().credential]) {
         return {
           isError: true as const,
-          content: [{ type: "text" as const, text: "OPENAI_API_KEY environment variable is not set" }],
+          content: [{ type: "text" as const, text: `${analysisRoute().credential} environment variable is not set` }],
         };
       }
 

@@ -1,9 +1,9 @@
+import { analysisCacheModel } from "./chat-models.js";
 import type { Engine } from "videobook-engine";
 import { findVideoFile } from "videobook-engine";
 import { analysisComponentKey } from "./analysis-components.js";
 import type { SidecarAnalysisSpec, SidecarInput } from "./analysis-sidecars.js";
 import { readArtifactJson } from "./analysis-sidecars.js";
-import { INTELLIGENCE_MODEL } from "./openai-intelligence.js";
 import { PLAIN_TRANSCRIPT_FILE, TIMED_TRANSCRIPT_FILE } from "./transcript-projection.js";
 import { VIDEO_ANALYSIS_FILE } from "./video-analysis-projection.js";
 
@@ -27,7 +27,7 @@ export async function suggestionRecord(
     key: analysisComponentKey(spec, {
       sourceHash: video.objectHash,
       dependencies: [`timed:${hashOf(TIMED_TRANSCRIPT_FILE)}`, `plain:${hashOf(PLAIN_TRANSCRIPT_FILE)}`, `analysis:${hashOf(VIDEO_ANALYSIS_FILE)}`],
-      options: { ...options, model: INTELLIGENCE_MODEL },
+      options: { ...options, model: analysisCacheModel() },
     }),
     sourceHash: video.objectHash,
   };

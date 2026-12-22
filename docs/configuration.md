@@ -5,7 +5,7 @@ The package README ([server/README.md](../server/README.md)) covers the data hom
 ## Environment file and credentials
 
 Provider credentials continue to use the existing `@apicity` integrations.
-See `.env.tpl` for the complete set.
+See `.env.tpl` for the default 1Password references. You can add optional keys in Settings.
 `VIDEOBOOK_ENV_PATH` selects the local environment file used by Settings.
 In a source checkout it defaults to the repository's `.env`, books default to
 `books/`, and application state to `runtime/app-state.json`. An installed
@@ -17,23 +17,31 @@ Outside `op run`, values that are `op://` references and the vault named by
 `VIDEOBOOK_OP_SERVICE_TOKEN` names the service-account token, for example
 `env:OP_SERVICE_ACCOUNT_TOKEN`.
 
-## Astra routes
+## Chat and analysis providers
 
-Astra is the model that routes every composer request (the `chat` tool). Settings lists each route as a provider and a model, marks it as a usage plan or paid, and greys out a route whose key is not set; the choice is saved in the browser and sent with each chat request as `model`. `list_chat_models` returns the same list with each route's `billing` and `available` flag.
+In **Settings → Chat & analysis**, select a provider and model for each task. Add any missing credentials under **API keys**. The selectors disable providers without a configured key.
 
-| Route | Provider and key | Thinking | Billing |
-|-------|------------------|----------|---------|
-| `openai:gpt-6.3-astra` | OpenAI Responses, `OPENAI_API_KEY` | medium | Paid |
-| `openai:gpt-6-astra` (default) | OpenAI Responses, `OPENAI_API_KEY` | medium | Paid |
-| `kie:gpt-6-3-astra` | Kie `codex/v1/responses`, `KIE_API_KEY` | medium | Paid (Kie credits) |
-| `kie:gpt-6-astra` | Kie `codex/v1/responses`, `KIE_API_KEY` | medium | Paid (Kie credits) |
-| `anthropic:claude-opus-5-5` | Anthropic Messages, `ANTHROPIC_API_KEY` | adaptive | Paid |
-| `anthropic:claude-fable-5-2` | Anthropic Messages, `ANTHROPIC_API_KEY` | adaptive | Paid |
-| `kie:claude-opus-5-5` | Kie `anthropic/v1/messages`, `KIE_API_KEY` | adaptive | Paid (Kie credits) |
-| `google:gemini-4-neon` | Vertex AI express `generateContent`, `GOOGLE_API_KEY` | XHIGH | Paid |
-| `kimicoding:k3` | Kimi Coding `coding/v1/messages`, `KIMI_CODING_API_KEY` | high (provider default) | Usage plan |
+**Chat** routes composer requests. The browser saves the choice and sends it with each `chat` request. OpenAI GPT-6 Astra is the default when its key is set. Otherwise the first configured chat route becomes the default. The old `gpt-6-astra` selection still selects `openai:gpt-6-astra`.
 
-When the default route's key is missing, the first route whose key is set becomes the default. The legacy `model: "gpt-6-astra"` still selects `openai:gpt-6-astra`. In Settings, every AI provider key also carries its billing: Kimi Coding and Flow2API are usage plans, the rest are paid. Every paid route's usage row carries its `@apicity/cost` token price. `estimate_cost` forecasts a `chat` call on the route named by its `model`: OpenAI and Anthropic routes at their own rates, Kimi Coding as free, and the Kie and Google routes, which Api City cannot forecast, at the `gpt-6-astra` rate (see sections 70 and 71 of [apicity-gaps.md](apicity-gaps.md)).
+**Analysis** handles text, images and video frames, including notebook analysis, descriptions, prompt rewriting, translation and subtitle placement. The server saves one choice for all projects. The default is OpenAI GPT-5.6 Sol. Changing this setting applies to future jobs. A missing analysis key does not switch the job to another provider. A different provider or model can require fresh analysis.
+
+| Provider | API key | Chat and analysis routes | Additional routes |
+|----------|---------|--------------------------|-------------------|
+| Kie | `KIE_API_KEY` | `kie:gpt-6-3-astra`, `kie:gpt-6-astra` | `kie:gpt-5-6-sol` for analysis, `kie:claude-opus-5-5` for chat |
+| OpenAI | `OPENAI_API_KEY` | `openai:gpt-6.3-astra`, `openai:gpt-6-astra` | `openai:gpt-5.6-sol` for analysis |
+| xAI | `XAI_API_KEY` | `xai:grok-4.7` | |
+| Google AI Studio | `GEMINI_API_KEY` | `gemini:gemini-4-neon` | |
+| Google Vertex AI | `GOOGLE_API_KEY` | `google:gemini-4-neon` | |
+| Anthropic | `ANTHROPIC_API_KEY` | | `anthropic:claude-opus-5-5`, `anthropic:claude-fable-5-2` for chat |
+| Kimi Coding | `KIMI_CODING_API_KEY` | | `kimicoding:k3` for chat |
+
+With `npm run dev`, the 1Password template loads the Gemini API key from `op://Apicity/GEMINI_API_KEY/password` and the Vertex AI key from `op://Apicity/GOOGLE_API_KEY/password`. Restart the dev server after changing these references.
+
+For Gemini 4 Neon with eligible Google AI Pro or Ultra plan credits, [claim monthly credits in Google AI Studio](https://aistudio.google.com/docs/google-ai-plans#claim-api-credits), add the associated paid Gemini API key as `GEMINI_API_KEY`, and choose **Google AI Studio**. API calls can incur charges beyond the credits. Vertex AI uses a separate endpoint and key.
+
+Kimi Coding uses a subscription. The other language providers charge per call, including Kie credits. `list_chat_models` reports billing and availability for both selectors. `estimate_cost` uses OpenAI and Anthropic forecasts where available. For unsupported paid routes it identifies the substitute forecast, GPT-6 Astra for chat or GPT-5.6 Sol for analysis.
+
+**Media services** includes Flow2API for Nano Banana 3 and Omni generation. Media generation, transcription, live video review and tools that explicitly request a specific service keep their own provider settings.
 
 ## Media binaries
 

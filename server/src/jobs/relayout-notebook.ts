@@ -1,3 +1,4 @@
+import { analysisApiKey } from "../chat-models.js";
 import type { Engine } from "videobook-engine";
 import { notebookGridTag } from "videobook-engine/notebook-grid";
 import {
@@ -6,7 +7,6 @@ import {
 } from "../notebook-relayout.js";
 import { withNotebookMutation } from "../notebook-mutations.js";
 import { groupNotebookHeaders } from "../notebook-group-headers.js";
-import { getApiKey } from "../api-key.js";
 import { registerJobHandler, resolveBookEngine } from "../queue.js";
 
 export type RelayoutNotebookOp = "arrange" | "group";
@@ -22,7 +22,7 @@ interface RelayoutNotebookPayload {
 export async function executeRelayoutNotebook(
   engine: Engine,
   payload: RelayoutNotebookPayload,
-  apiKey: string | null = getApiKey("OPENAI_API_KEY"),
+  apiKey: string | null = analysisApiKey(),
 ) {
   const arranged = await withNotebookMutation(payload.notebookId, async () => {
     if (payload.expectedRevision && payload.expectedRevision !== engine.head) {

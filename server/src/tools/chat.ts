@@ -565,7 +565,7 @@ export function chatDef(engine: Engine): ToolDef {
       prompt: z.string().min(1).optional().describe("Natural language query with optional @asset tags"),
       book_id: z.string().uuid().describe("Book UUID"),
       notebook_id: z.string().uuid().optional().describe("Open notebook UUID for resolving grid addresses"),
-      model: chatModelSchema.optional().describe("Astra route as provider:model, from list_chat_models; defaults to openai:gpt-6-astra"),
+      model: chatModelSchema.optional().describe("Chat model as provider:model, from list_chat_models; defaults to openai:gpt-6-astra"),
       action_plan: chatActionPlanSchema.optional().describe("Previously previewed action to apply"),
     },
     handler: (args) => handleChatRequest(engine, args),

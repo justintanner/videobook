@@ -1,9 +1,8 @@
+import { analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Engine } from "videobook-engine";
 import { registerJobHandler } from "../queue.js";
-import { requireApiKey } from "../api-key.js";
 import {
-  INTELLIGENCE_MODEL,
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
   type ResponsesFn,
@@ -191,7 +190,7 @@ export function registerRewriteScriptJob(engine: Engine): void {
     } = payload as RewriteScriptPayload;
 
     return withLocalLease(engine, scriptAssetId, ctx, "rewrite_script", async () => {
-      const responses = buildIntelligenceResponses(requireApiKey("OPENAI_API_KEY"));
+      const responses = buildAnalysisResponses();
 
       const readResult = await engine.files.read(scriptAssetId, SCRIPT_FILENAME);
       if (!readResult.ok) {
@@ -218,7 +217,7 @@ export function registerRewriteScriptJob(engine: Engine): void {
       await engine.metadata.artifacts.write(scriptAssetId, "original", {
           origin: "describe_image",
           sourceAssetId,
-          model: INTELLIGENCE_MODEL,
+          model: analysisRoute().model,
           processed_at: new Date().toISOString(),
           variant: tldr ? "tldr" : "full",
           ...(platform ? { platform } : {}),

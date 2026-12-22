@@ -43,6 +43,10 @@ export const WORKFLOW_TOOLS: Readonly<Record<string, { actionId: string; reason:
     actionId: "tool.chat",
     reason: "Records text entered through the composer and generation editors; browsing history is a separate action.",
   },
+  set_analysis_model: {
+    actionId: "tool.list_chat_models",
+    reason: "Settings saves the analysis provider and model from the same catalog as the chat selector.",
+  },
   remember_generation_provider: {
     actionId: "command.actions",
     reason: "The generation Provider select stores the book's chosen provider for that model family. Changing the model does not write it, and users do not type this command.",

@@ -1,12 +1,11 @@
+import { analysisApiKey, analysisIdentity, analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import type { OpenAiResponseInputContent } from "@apicity/openai";
 import { logger } from "../logger.js";
 import { registerJobHandler } from "../queue.js";
-import { getApiKey } from "../api-key.js";
 import {
-  INTELLIGENCE_MODEL,
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
 } from "../openai-intelligence.js";
@@ -96,8 +95,8 @@ const ModelOutputSchema = z.object({
 });
 
 async function suggestCuts(engine: Engine, assetId: string, instructions: string | undefined, signal: AbortSignal) {
-  const apiKey = getApiKey("OPENAI_API_KEY");
-  if (!apiKey) throw new Error("OPENAI_API_KEY environment variable is not set");
+  const apiKey = analysisApiKey();
+  if (!apiKey) throw new Error(`${analysisRoute().credential} environment variable is not set`);
 
   const loaded = await loadAssetForAnalysis(engine, assetId, { requireTranscript: false });
   if (!loaded.ok) throw new Error(loaded.error.message);
@@ -131,7 +130,7 @@ async function suggestCuts(engine: Engine, assetId: string, instructions: string
     ...frameParts,
   ];
 
-  const responses = buildIntelligenceResponses(apiKey);
+  const responses = buildAnalysisResponses(apiKey);
   const response = await responses(intelligenceRequest({
     instructions: SYSTEM_PROMPT_CUTS,
     input: [{ role: "user", content: userContent }],
@@ -172,7 +171,7 @@ async function suggestCuts(engine: Engine, assetId: string, instructions: string
       trim_budget_s: Number.isFinite(trimBudgetS) ? trimBudgetS : null,
       dropped_trims: dropped.map((d) => ({ trim: d.trim, reason: d.reason })),
     },
-    model: INTELLIGENCE_MODEL,
+    model: analysisRoute().model,
     asset_id: assetId,
   };
 }
@@ -186,7 +185,7 @@ export function registerSuggestCutsJob(engine: Engine): void {
         force: force === true,
         record: () => suggestionRecord(engine, SUGGESTED_CUTS, assetId, { instructions: instructions?.trim() || null }),
         compute: () => suggestCuts(engine, assetId, instructions, ctx.signal),
-        provenance: { analyzer: "suggest-cuts", provider: "openai", model: INTELLIGENCE_MODEL },
+        provenance: { analyzer: "suggest-cuts", ...analysisIdentity() },
       });
       if (outcome.cached) return { success: true, cached: true };
       return { success: true, trims: outcome.value.trims.length, dropped: outcome.value.based_on.dropped_trims.length };

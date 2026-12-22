@@ -194,37 +194,56 @@
 .settings-billing-plan { border-color: rgba(114, 231, 170, 0.35); color: #b5f5d2; background: rgba(114, 231, 170, 0.16); }
 .settings-billing-paid { border-color: rgba(244, 183, 64, 0.4); color: #f7cb6e; background: rgba(244, 183, 64, 0.1); }
 
-.settings-astra-routes {
-  min-width: 0;
-  padding: 0;
+.settings-model {
+  gap: 10px;
+  padding: 16px;
 }
 
-.settings-astra-route {
+.settings-model .settings-row-copy {
+  gap: 3px;
+}
+
+.settings-model .settings-row-copy strong {
+  font-size: 16px;
+}
+
+.settings-model-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+}
+
+.settings-model-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #a6c5b3;
+  font-size: 13px;
+}
+
+.settings-model-fields select {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: #e6f3eb;
+  background: #031009;
+  font: inherit;
+  font-size: 14px;
+  color-scheme: dark;
   cursor: pointer;
 }
 
-.settings-astra-route input {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: #72e7aa;
-}
-
-.settings-astra-route:hover:not([data-unavailable]) {
-  background: rgba(50, 145, 88, 0.12);
-}
-
-.settings-astra-route[data-unavailable] {
+.settings-model-fields select:disabled {
+  color: #86a795;
   cursor: default;
 }
 
-.settings-astra-route[data-unavailable] strong {
-  color: #a9d6bf;
-}
-
-.settings-astra-missing {
+.settings-model-missing {
   color: #f7cb6e;
+  font-size: 13px;
 }
 
 .settings-screen button {
@@ -265,7 +284,7 @@
   cursor: default;
 }
 
-.settings-screen :is(button, input, summary, a):focus-visible {
+.settings-screen :is(button, input, select, summary, a):focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }

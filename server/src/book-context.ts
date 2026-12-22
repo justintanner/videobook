@@ -1,10 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { readAnalysisModel } from "./analysis-settings.js";
 import type { Engine } from "videobook-engine";
 
 export interface BookContext {
   bookId: string;
   engine: Engine;
   operation?: string;
+  analysisModel?: string;
   artifactId?: string;
   attemptId?: string;
   providerTaskId?: string;
@@ -46,7 +48,9 @@ export async function withBookContext<T>(
   operation: () => Promise<T>,
 ): Promise<T> {
   const parent = contexts.getStore();
-  const inherited: Partial<BookContext> = {};
+  const inherited: Partial<BookContext> = {
+    analysisModel: context.analysisModel ?? parent?.analysisModel ?? await readAnalysisModel(),
+  };
   if (context.runId === undefined && parent?.runId !== undefined) inherited.runId = parent.runId;
   if (context.notebookId === undefined && parent?.notebookId !== undefined) inherited.notebookId = parent.notebookId;
   if (context.cellId === undefined && parent?.cellId !== undefined) inherited.cellId = parent.cellId;

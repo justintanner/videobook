@@ -1,4 +1,5 @@
 import { defaultImageModelId, defaultVideoModelId, isProviderAvailable } from "./media/flow2api-config.js";
+import { ANALYSIS_MODEL_OPTIONS, analysisIdentity, analysisRoute } from "./chat-models.js";
 import { LIGHTNING_SCENE_MODEL, LIGHTNING_VIDEO_MODEL } from "./lightning-defaults.js";
 import type {
   Generation,
@@ -23,7 +24,6 @@ import {
 import { controlsForModel } from "./notebook-generation-controls.js";
 import {
   ANALYSIS_REASONING_EFFORT,
-  INTELLIGENCE_MODEL,
   INTELLIGENCE_REASONING_EFFORT,
   OPENAI_ANALYSIS_TOOL,
 } from "./openai-intelligence.js";
@@ -79,25 +79,27 @@ interface NotebookAction {
   frontier?: readonly ModelFrontierRanking[];
 }
 
-const LOCAL_ACTIONS: NotebookAction[] = [
+export function notebookAnalysisTool(): string {
+  return analysisRoute().provider === "openai" ? OPENAI_ANALYSIS_TOOL : "model_analysis";
+}
+
+const localActions = (): NotebookAction[] => [
   {
     id: "local.analyze_source",
     cellTypes: ["analyze"],
     kind: "analysis",
     operation: "analyze_source",
-    provider: "openai",
-    model: INTELLIGENCE_MODEL,
-    tool: OPENAI_ANALYSIS_TOOL,
+    ...analysisIdentity(),
+    tool: notebookAnalysisTool(),
     title: "Analyze source",
-    description: "Run OpenAI Responses analysis and emit normalized shots",
+    description: "Analyze the source with the selected analysis model and emit normalized shots",
     outputKind: "script",
     billable: true,
     defaults: {
-      provider: "openai",
-      model: INTELLIGENCE_MODEL,
+      ...analysisIdentity(),
       reasoning: { effort: ANALYSIS_REASONING_EFFORT },
       operation: "analyze_source",
-      tool: OPENAI_ANALYSIS_TOOL,
+      tool: notebookAnalysisTool(),
     },
     parameters: [
       {
@@ -210,16 +212,14 @@ const LOCAL_ACTIONS: NotebookAction[] = [
     cellTypes: ["prompt"],
     kind: "generation",
     operation: "rewrite_prompt",
-    provider: "openai",
-    model: INTELLIGENCE_MODEL,
+    ...analysisIdentity(),
     tool: "rewrite_prompt",
     title: "Write animation prompt",
     description: "Rewrite an animation prompt using scene analysis and endpoint frames",
     outputKind: "script",
     billable: true,
     defaults: {
-      provider: "openai",
-      model: INTELLIGENCE_MODEL,
+      ...analysisIdentity(),
       reasoning: { effort: INTELLIGENCE_REASONING_EFFORT },
       operation: "rewrite_prompt",
       tool: "rewrite_prompt",
@@ -454,7 +454,7 @@ export function listNotebookActions(options: {
       })),
     },
   }));
-  return [...LOCAL_ACTIONS, ...generation, ...savedCellGeneration, ...imageEdits]
+  return [...localActions(), ...generation, ...savedCellGeneration, ...imageEdits]
     .sort((left, right) => left.id.localeCompare(right.id));
 }
 
@@ -534,7 +534,7 @@ function defaultActionForCell(
   document: NotebookDocument,
   memory: GenerationModelMemory = {},
 ): NotebookAction | null {
-  const normalizedCell = normalizeLegacyAnalyzeCell(cell);
+  const normalizedCell = resolveAnalysisCell(cell);
   const actions = actionsForCell(normalizedCell, document);
   if (normalizedCell.type === "split_video" && normalizedCell.operation) {
     const splitOperation = actions.find((action) =>
@@ -590,7 +590,7 @@ export function validateCellConfiguration(
   document: NotebookDocument,
   memory: GenerationModelMemory = {},
 ): { ok: true; action: NotebookAction | null } | { ok: false; message: string } {
-  const normalizedCell = normalizeLegacyAnalyzeCell(cell);
+  const normalizedCell = resolveAnalysisCell(cell);
   const actions = actionsForCell(
     normalizedCell,
     document,
@@ -659,24 +659,21 @@ export function validateCellConfiguration(
 }
 
 export function normalizeLegacyAnalyzeCell(cell: NotebookCell): NotebookCell {
-  if (
-    cell.type !== "analyze"
-    || cell.provider !== "kie"
-    || (
-      cell.model !== "gemini-3.5-flash"
-      && cell.model !== "gemini-3-5-flash"
-    )
-    || cell.tool !== "kie_gemini_analysis"
-  ) {
-    return cell;
-  }
-  return {
-    ...cell,
-    provider: "openai",
-    model: INTELLIGENCE_MODEL,
-    operation: "analyze_source",
-    tool: OPENAI_ANALYSIS_TOOL,
-  };
+  const legacy = cell.type === "analyze" && cell.provider === "kie" && cell.tool === "kie_gemini_analysis"
+    && (cell.model === "gemini-3.5-flash" || cell.model === "gemini-3-5-flash");
+  return legacy ? { ...cell, ...analysisIdentity(), operation: "analyze_source", tool: notebookAnalysisTool() } : cell;
+}
+
+export function resolveAnalysisCell(stored: NotebookCell): NotebookCell {
+  const cell = normalizeLegacyAnalyzeCell(stored);
+  const analyze = cell.type === "analyze" && (cell.tool === OPENAI_ANALYSIS_TOOL || cell.tool === "model_analysis");
+  const rewrite = cell.type === "prompt" && cell.tool === "rewrite_prompt";
+  if (!analyze && !rewrite) return cell;
+  const route = analysisRoute();
+  const tool = analyze ? notebookAnalysisTool() : cell.tool;
+  if (cell.provider === route.provider && cell.model === route.model && cell.tool === tool) return cell;
+  if (!ANALYSIS_MODEL_OPTIONS.some((option) => option.provider === cell.provider && option.model === cell.model)) return cell;
+  return { ...cell, ...analysisIdentity(), tool };
 }
 
 export function normalizeLegacyAnalyzeDocument(
@@ -696,7 +693,7 @@ export function normalizeCellActionFields(
   document: NotebookDocument,
   memory: GenerationModelMemory = {},
 ): NotebookCell {
-  const normalizedCell = normalizeLegacyAnalyzeCell(cell);
+  const normalizedCell = resolveAnalysisCell(cell);
   const validated = validateCellConfiguration(normalizedCell, document, memory);
   if (!validated.ok || !validated.action) return normalizedCell;
   const action = validated.action;
@@ -804,7 +801,7 @@ export function selectedCellDetails(
       latestStatus: generations[0]?.status ?? null,
       artifactIds: uniqueGenerationArtifactIds,
     },
-    resolvedRequest: sanitizeResolvedRequest(cell, action),
+    resolvedRequest: sanitizeResolvedRequest(resolveAnalysisCell(cell), action),
   };
 }
 

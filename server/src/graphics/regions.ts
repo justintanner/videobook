@@ -1,7 +1,7 @@
+import { analysisApiKey, analysisRoute } from "../chat-models.js";
 import { graphicsCanvas, graphicsFrameRegions, type GraphicsFraming } from "./frame.js";
 import { randomUUID } from "node:crypto";
 import type { Engine } from "videobook-engine";
-import { getApiKey } from "../api-key.js";
 import { extractFrames } from "../captions/frames.js";
 import type { CaptionMediaSource } from "../captions/source.js";
 import { captionMediaSource } from "../captions/source.js";
@@ -97,8 +97,8 @@ export async function detectGraphicsRegions(
   const target = await placementTarget(engine, artifactId, look, input.layerId);
   const missing = missingFrameTimes(engine, target.source.mediaHash, target.times);
   if (missing.length > 0) {
-    if (!getApiKey("OPENAI_API_KEY")) {
-      throw new GraphicsServiceError("not_ready", "Finding faces and on-screen text needs an OpenAI API key, and OPENAI_API_KEY is not set.");
+    if (!analysisApiKey()) {
+      throw new GraphicsServiceError("not_ready", `Finding faces and on-screen text needs an analysis API key, and ${analysisRoute().credential} is not set.`);
     }
     await queue.enqueueAndWait(
       `graphics-regions-${artifactId}-${randomUUID()}`,
@@ -120,7 +120,7 @@ export async function findGraphicsRegions(engine: Engine, assetId: string, media
       const requests = missing.map((time, index) => ({ id: `f${index}`, time }));
       return (await extractFrames(source.path, requests, source.durationSeconds, signal)).map((frame) => frame.buffer);
     },
-    apiKey: getApiKey("OPENAI_API_KEY"),
+    apiKey: analysisApiKey(),
     signal,
   });
   return times.length;

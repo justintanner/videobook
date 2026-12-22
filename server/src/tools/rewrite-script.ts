@@ -1,3 +1,4 @@
+import { analysisRoute } from "../chat-models.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import { queue } from "../queue.js";
@@ -75,8 +76,8 @@ async function enqueueVariant(engine: Engine, request: VariantRewrite): Promise<
     );
   }
 
-  if (!process.env.OPENAI_API_KEY) {
-    return error("OPENAI_API_KEY is not set");
+  if (!process.env[analysisRoute().credential]) {
+    return error(`${analysisRoute().credential} is not set`);
   }
 
   const scriptManifest = await engine.files.manifest(assetId);

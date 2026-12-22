@@ -1,12 +1,11 @@
+import { analysisApiKey, analysisIdentity, analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import type { OpenAiResponseInputContent } from "@apicity/openai";
 import { logger } from "../logger.js";
 import { registerJobHandler } from "../queue.js";
-import { getApiKey } from "../api-key.js";
 import {
-  INTELLIGENCE_MODEL,
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
 } from "../openai-intelligence.js";
@@ -73,8 +72,8 @@ const ModelOutputSchema = z.object({
 });
 
 async function suggestSfx(engine: Engine, assetId: string, signal: AbortSignal) {
-  const apiKey = getApiKey("OPENAI_API_KEY");
-  if (!apiKey) throw new Error("OPENAI_API_KEY environment variable is not set");
+  const apiKey = analysisApiKey();
+  if (!apiKey) throw new Error(`${analysisRoute().credential} environment variable is not set`);
 
   const loaded = await loadAssetForAnalysis(engine, assetId);
   if (!loaded.ok) throw new Error(loaded.error.message);
@@ -101,7 +100,7 @@ async function suggestSfx(engine: Engine, assetId: string, signal: AbortSignal) 
     ...frameParts,
   ];
 
-  const responses = buildIntelligenceResponses(apiKey);
+  const responses = buildAnalysisResponses(apiKey);
   const response = await responses(intelligenceRequest({
     instructions: SYSTEM_PROMPT_SFX,
     input: [{ role: "user", content: userContent }],
@@ -154,7 +153,7 @@ async function suggestSfx(engine: Engine, assetId: string, signal: AbortSignal) 
       transcript_source: transcript.source,
       dropped_sfx: droppedSfx,
     },
-    model: INTELLIGENCE_MODEL,
+    model: analysisRoute().model,
     asset_id: assetId,
   };
 }
@@ -168,7 +167,7 @@ export function registerSuggestSfxJob(engine: Engine): void {
         force: force === true,
         record: () => suggestionRecord(engine, SUGGESTED_SFX, assetId, {}),
         compute: () => suggestSfx(engine, assetId, ctx.signal),
-        provenance: { analyzer: "suggest-sfx", provider: "openai", model: INTELLIGENCE_MODEL },
+        provenance: { analyzer: "suggest-sfx", ...analysisIdentity() },
       });
       if (outcome.cached) return { success: true, cached: true };
       return { success: true, sfx: outcome.value.sfx.length, dropped: outcome.value.based_on.dropped_sfx.length };

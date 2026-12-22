@@ -1,3 +1,5 @@
+import { analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Engine, GenerationError } from "videobook-engine";
 import { z } from "zod";
 import { readFile } from "node:fs/promises";
@@ -11,7 +13,6 @@ import type { ToolDef } from "./tool-def.js";
 import { expandTimelineSlotRefs, timelineSlotArtifactIds } from "../timeline-helpers.js";
 import { resolveArtifactRefs } from "../artifact-refs.js";
 import {
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
 } from "../openai-intelligence.js";
@@ -372,17 +373,16 @@ export function rewritePromptDef(engine: Engine): ToolDef {
         previous_error?: string;
       };
 
-      const apiKey = process.env.OPENAI_API_KEY;
-      if (!apiKey) {
+      if (!process.env[analysisRoute().credential]) {
         return {
           isError: true as const,
-          content: [{ type: "text" as const, text: "OPENAI_API_KEY environment variable is not set" }],
+          content: [{ type: "text" as const, text: `${analysisRoute().credential} environment variable is not set` }],
         };
       }
 
       // Scene rewrite mode
       if (asset_id !== undefined && scene_index !== undefined) {
-        return handleSceneRewrite(engine, apiKey, asset_id, scene_index, prompt);
+        return handleSceneRewrite(engine, asset_id, scene_index, prompt);
       }
 
       // Standard rewrite mode — require prompt OR reference images
@@ -419,14 +419,13 @@ export function rewritePromptDef(engine: Engine): ToolDef {
         expandedPrompt = expandTimelineSlotRefs(expandedPrompt, timelineSlotArtifactIds(engine));
       }
 
-      return handleStandardRewrite(engine, apiKey, expandedPrompt, model, image_refs, platform, custom_prompt, previousError);
+      return handleStandardRewrite(engine, expandedPrompt, model, image_refs, platform, custom_prompt, previousError);
     },
   };
 }
 
 async function handleStandardRewrite(
   engine: Engine,
-  apiKey: string,
   prompt: string,
   model: string,
   imageRefs: string[] | undefined,
@@ -447,7 +446,6 @@ async function handleStandardRewrite(
   }
 
   const maxChars = model === "kling30" ? 400 : undefined;
-  const responses = buildIntelligenceResponses(apiKey, { timeout: 60_000 });
   const extras: BuildRewriteExtras = { maxChars, platform, customPrompt, previousError };
 
   let messages: OpenAiMessage[];
@@ -464,6 +462,7 @@ async function handleStandardRewrite(
     messages = buildRewriteMessages(guide, prompt, extras);
   }
 
+  const responses = buildAnalysisResponses(undefined, { timeout: 60_000 });
   const result = await responses(intelligenceRequest({
     input: responseInputFromMessages(messages),
     text: { format: { type: "text" } },
@@ -480,7 +479,6 @@ async function handleStandardRewrite(
 
 async function handleSceneRewrite(
   engine: Engine,
-  apiKey: string,
   assetRef: string,
   sceneIndex: number,
   instruction: string | undefined,
@@ -510,7 +508,7 @@ async function handleSceneRewrite(
   const guide = await loadGuide("kling30");
   const text = buildSceneRewriteText(guide, scenes, elements, sceneIndex, instruction);
 
-  const responses = buildIntelligenceResponses(apiKey, { timeout: 60_000 });
+  const responses = buildAnalysisResponses(undefined, { timeout: 60_000 });
   const result = await responses(intelligenceRequest({
     input: [{ role: "user", content: text }],
     text: { format: { type: "text" } },

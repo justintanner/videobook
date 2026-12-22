@@ -1,3 +1,4 @@
+import { analysisRoute } from "../chat-models.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import { requestSidecarAnalysis, sidecarAnalysisNeedsRun } from "../analysis-sidecars.js";
@@ -71,8 +72,8 @@ export function analyzeVideoDef(engine: Engine): ToolDef {
       }
 
       const record = videoAnalysisRecord(engine, asset_id, inputs);
-      if (!process.env.OPENAI_API_KEY && await sidecarAnalysisNeedsRun(engine, VIDEO_ANALYSIS, { ...record, force })) {
-        return error("OPENAI_API_KEY is not set");
+      if (!process.env[analysisRoute().credential] && await sidecarAnalysisNeedsRun(engine, VIDEO_ANALYSIS, { ...record, force })) {
+        return error(`${analysisRoute().credential} is not set`);
       }
       const requested = await requestSidecarAnalysis(engine, VIDEO_ANALYSIS, { ...record, force, payload: { ...payload, bookId: book_id } });
       return ok({ asset_id, job_id: requested.jobId, status: requested.status });

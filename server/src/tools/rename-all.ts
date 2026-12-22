@@ -1,3 +1,5 @@
+import { analysisRoute } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import type { Artifact, Engine } from "videobook-engine";
 import { z } from "zod";
 import { readFile } from "node:fs/promises";
@@ -17,8 +19,6 @@ import {
 } from "../rename-helpers.js";
 import type { ToolDef } from "./tool-def.js";
 import {
-  INTELLIGENCE_MODEL,
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
 } from "../openai-intelligence.js";
@@ -47,7 +47,7 @@ const schema = {
     .optional()
     .describe(
       "Edited renames for revalidation (dry_run:true) or confirmed renames to apply (dry_run:false). " +
-        "Omit on the first dry run to let GPT-5.6 Sol propose labels.",
+        "Omit on the first dry run to let the selected analysis model propose labels.",
     ),
 };
 
@@ -63,7 +63,7 @@ export function renameAllDef(engine: Engine): ToolDef {
   return {
     name: "rename_all",
     description:
-      "Relabel video and image assets in bulk. A dry_run without renames asks OpenAI for descriptive labels from their analysis, transcript and prompts, which spends OpenAI tokens; pass edited renames with dry_run false to apply them for free. Labels are display-only.",
+      "Relabel video and image assets in bulk. A dry_run without renames uses the selected analysis model to suggest labels from analysis, transcripts and prompts. This costs tokens. Pass edited renames with dry_run false to apply them for free. Labels are display-only.",
     schema,
     handler: async (args) => {
       const { dry_run, renames } = args as {
@@ -99,13 +99,12 @@ async function handleDryRunSuggest(
   engine: Engine,
   assets: Artifact[],
 ): Promise<{ isError?: true; content: Array<{ type: "text"; text: string }> }> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
+  if (!process.env[analysisRoute().credential]) {
     return {
       isError: true as const,
       content: [{
         type: "text" as const,
-        text: "OPENAI_API_KEY environment variable is not set",
+        text: `${analysisRoute().credential} environment variable is not set`,
       }],
     };
   }
@@ -141,7 +140,7 @@ async function handleDryRunSuggest(
   const hasImages = previews.some((p) => p.parts.length > 0);
   const contentParts = buildMultimodalContent(contexts, previews, hasImages);
 
-  const responses = buildIntelligenceResponses(apiKey, { timeout: 120_000 });
+  const responses = buildAnalysisResponses(undefined, { timeout: 120_000 });
   const result = await responses(intelligenceRequest({
     input: [{
       role: "user",
@@ -156,7 +155,7 @@ async function handleDryRunSuggest(
   return {
     content: [{
       type: "text" as const,
-      text: JSON.stringify({ dry_run: true, rows, model: INTELLIGENCE_MODEL }),
+      text: JSON.stringify({ dry_run: true, rows, model: analysisRoute().model }),
     }],
   };
 }

@@ -1,8 +1,9 @@
+import { analysisApiKey, analysisIdentity } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "videobook-engine";
-import { getApiKey, requireApiKey } from "../api-key.js";
 import { runAnalysisComponentJob } from "../analysis-components.js";
 import {
   CAPTION_REGIONS,
@@ -28,7 +29,6 @@ import { analyzeVocalTiming } from "../captions/vocal.js";
 import { runFfmpeg } from "../ffmpeg.js";
 import { logger } from "../logger.js";
 import type { ResponsesFn } from "../openai-intelligence.js";
-import { buildIntelligenceResponses, INTELLIGENCE_MODEL } from "../openai-intelligence.js";
 import { registerJobHandler } from "../queue.js";
 import { parseSegments } from "../remotion/subtitles/segments.js";
 import { audioObjectHash } from "../transcript-components.js";
@@ -150,7 +150,7 @@ async function analyzeRegions(engine: Engine, source: CaptionMediaSource, transc
       const requests = times.map((time, index) => ({ id: `f${index}`, time }));
       return (await extractFrames(source.path, requests, source.durationSeconds, signal)).map((frame) => frame.buffer);
     },
-    apiKey: getApiKey("OPENAI_API_KEY"),
+    apiKey: analysisApiKey(),
     signal,
   });
   return { frames };
@@ -192,7 +192,7 @@ async function runRegions(engine: Engine, payload: ComponentPayload, signal: Abo
       return {
         value: await analyzeRegions(engine, source, transcript, signal),
         sourceHash: source.mediaHash,
-        provenance: { analyzer: "caption-regions", provider: "openai", model: INTELLIGENCE_MODEL },
+        provenance: { analyzer: "caption-regions", ...analysisIdentity() },
       };
     },
   });
@@ -230,7 +230,7 @@ async function runTranslation(engine: Engine, payload: TranslationPayload, signa
       return {
         value: await translation(engine, source, payload.language, payload.force === true, signal),
         sourceHash: source.mediaHash,
-        provenance: { analyzer: "caption-translation", provider: "openai", model: INTELLIGENCE_MODEL },
+        provenance: { analyzer: "caption-translation", ...analysisIdentity() },
       };
     },
   });
@@ -238,7 +238,7 @@ async function runTranslation(engine: Engine, payload: TranslationPayload, signa
   return { componentKey: stored.key, file: stored.value.file };
 }
 
-const openAiResponses: ResponsesFn = (request, signal) => buildIntelligenceResponses(requireApiKey("OPENAI_API_KEY"))(request, signal);
+const analysisResponses: ResponsesFn = (request, signal) => buildAnalysisResponses()(request, signal);
 
 async function runLineTranslation(engine: Engine, payload: LineTranslationPayload, signal: AbortSignal) {
   const force = payload.force === true;
@@ -257,9 +257,9 @@ async function runLineTranslation(engine: Engine, payload: LineTranslationPayloa
         sources: payload.sources,
         edited: payload.edited ?? {},
         memory: force ? new Map() : captionLineMemoryFor(engine, payload.sourceArtifactId, payload.language),
-      }, openAiResponses, signal),
+      }, analysisResponses, signal),
       sourceHash: payload.mediaHash,
-      provenance: { analyzer: "caption-line-translation", provider: "openai", model: INTELLIGENCE_MODEL },
+      provenance: { analyzer: "caption-line-translation", ...analysisIdentity() },
     }),
   });
   return { componentKey: stored.key, lines: stored.value.lines.length };

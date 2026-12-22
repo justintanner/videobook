@@ -58,6 +58,7 @@ describe("provider key status", () => {
       KIE_API_KEY: "paid",
       OPENAI_API_KEY: "paid",
       ANTHROPIC_API_KEY: "paid",
+      GEMINI_API_KEY: "paid",
       GOOGLE_API_KEY: "paid",
       KIMI_CODING_API_KEY: "plan",
       FLOW2API_API_KEY: "plan",

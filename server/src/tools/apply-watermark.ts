@@ -1,10 +1,10 @@
+import { analysisApiKey } from "../chat-models.js";
 import type { Engine } from "videobook-engine";
 import { findVideoFile } from "videobook-engine";
 import { join } from "node:path";
 import { z } from "zod";
 import { WATERMARK_PLATFORMS } from "../watermark-platform.js";
 import type { WatermarkPlatform } from "../watermark-platform.js";
-import { getApiKey } from "../api-key.js";
 import { probeVideo } from "../ffmpeg.js";
 import { sampleEvenly } from "../frame-utils.js";
 import { sourceCredit } from "../graphics/credit.js";
@@ -204,7 +204,7 @@ async function resolveBurnPlacement(
     };
   }
   const recommended = await readRecommendedOsgPosition(engine, assetId);
-  const visionAvailable = Boolean(getApiKey("OPENAI_API_KEY")) && frameNames.length > 0;
+  const visionAvailable = Boolean(analysisApiKey()) && frameNames.length > 0;
   return {
     corner: recommended ?? DEFAULT_POSITION,
     placementSource: recommended ? "analysis" : "default",

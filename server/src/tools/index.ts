@@ -1,6 +1,7 @@
 import { trendingResearchDef } from "./trending-research.js";
 import { remakeVideoDef } from "./remake-video.js";
 import { bookArchiveDefs } from "./book-archive.js";
+import { setAnalysisModelDef } from "./set-analysis-model.js";
 import { setHarCaptureDef } from "./set-har-capture.js";
 import type { McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import type { Engine } from "videobook-engine";
@@ -265,6 +266,7 @@ export function getAllToolDefs(
     remakeVideoDef(engine, books),
     apiStatusDef(),
     listChatModelsDef(),
+    setAnalysisModelDef(),
     providerKeyStatusDef(),
     setEnvSecretDef(),
     setHarCaptureDef(),

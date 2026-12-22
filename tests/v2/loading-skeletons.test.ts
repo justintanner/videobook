@@ -261,7 +261,8 @@ describe('Component loading skeletons and animations', () => {
       onRefresh: noopAsync,
       onSave: noopAsync,
       onConnect: ignore,
-      chatModels: fallbackChatModelCatalog.models,
+      catalog: fallbackChatModelCatalog,
+      onCatalogChange: () => {},
       selectedChatModel: fallbackChatModelCatalog.defaultModel,
       onChatModelChange: ignore,
     }))

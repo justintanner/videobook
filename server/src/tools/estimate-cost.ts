@@ -5,7 +5,8 @@ import type { ToolDef, ToolResult } from "./tool-def.js";
 import { forecastLanguageCall, forecastMessagesCall } from "../cost.js";
 import type { BookManager } from "../book-manager.js";
 import { INTELLIGENCE_MODEL, OPENAI_ANALYSIS_TOOL } from "../openai-intelligence.js";
-import { DEFAULT_CHAT_ROUTE_MODEL, chatModelSchema, resolveChatModel, type ChatRouteApi } from "../chat-models.js";
+import { readAnalysisModel } from "../analysis-settings.js";
+import { DEFAULT_CHAT_ROUTE_MODEL, analysisRoute, chatModelSchema, resolveChatModel, type ChatRouteApi, type LanguageModelOption } from "../chat-models.js";
 import { referenceVideoDuration } from "../reference-video-duration.js";
 import { readImageSubjectMapRecord, resolveImageSubjectSource } from "../image-subject-map.js";
 import { grokSegmentMapRequest, readGrokImagineImage2SourceTaskId, seedreamLayerDecompositionRequest } from "../jobs/image-subjects.js";
@@ -31,7 +32,7 @@ import {
 import { resolveVideoAssetReference } from "./video-source-reference.js";
 
 const GENERATION_TOOLS = new Set(["generate_image", "generate_video", "generate_audio"]);
-const ANALYSIS_TOOLS = new Set(["analyze_video", "describe_image", "suggest_cuts", OPENAI_ANALYSIS_TOOL]);
+const ANALYSIS_TOOLS = new Set(["analyze_video", "describe_image", "suggest_cuts", "suggest_sfx", "model_analysis", OPENAI_ANALYSIS_TOOL]);
 
 const callItem = z.object({
   tool_name: z.string().describe("Tool whose cost to estimate: generate_image, generate_video, generate_audio, dub_video, edit_image_subjects, rewrite_prompt, chat or analysis"),
@@ -162,21 +163,22 @@ const CHAT_ROUTE_FORECASTS: Partial<Record<ChatRouteApi, (model: string, input: 
   "anthropic-messages": forecastMessagesCall,
 };
 
-function forecastChatCall(input: Record<string, unknown>, prompt: string): CostEstimate {
-  const selection = chatModelSchema.safeParse(input.model);
-  const route = resolveChatModel(selection.success ? selection.data : undefined);
+function forecastRoute(route: LanguageModelOption, prompt: string, fallbackModel: string): CostEstimate {
   if (route.billing === "plan") {
     return { ...FREE_ESTIMATE, notes: [`${route.label} (${route.providerLabel}) runs on a usage plan with no per-call charge.`] };
   }
   const forecast = CHAT_ROUTE_FORECASTS[route.api];
   if (forecast) return forecast(route.model, prompt);
-  const fallback = forecastLanguageCall(DEFAULT_CHAT_ROUTE_MODEL, prompt);
-  return { ...fallback, notes: [...(fallback.notes ?? []), `Api City cannot forecast ${route.label} (${route.providerLabel}); this is the ${DEFAULT_CHAT_ROUTE_MODEL} forecast.`] };
+  const fallback = forecastLanguageCall(fallbackModel, prompt);
+  return { ...fallback, notes: [...(fallback.notes ?? []), `Api City cannot forecast ${route.label} (${route.providerLabel}); this is the ${fallbackModel} forecast.`] };
 }
 
-function estimateLanguageCall(toolName: string, input: Record<string, unknown>): CostEstimate {
+async function estimateLanguageCall(toolName: string, input: Record<string, unknown>): Promise<CostEstimate> {
   const prompt = text(input.prompt) ?? text(input.text) ?? text(input.message) ?? "Analyze the connected input";
-  const estimate = toolName === "chat" ? forecastChatCall(input, prompt) : forecastLanguageCall(INTELLIGENCE_MODEL, prompt);
+  const selection = chatModelSchema.safeParse(input.model);
+  const estimate = toolName === "chat"
+    ? forecastRoute(resolveChatModel(selection.success ? selection.data : undefined), prompt, DEFAULT_CHAT_ROUTE_MODEL)
+    : forecastRoute(analysisRoute(currentBookContext()?.analysisModel ?? await readAnalysisModel()), prompt, INTELLIGENCE_MODEL);
   return { ...estimate, notes: [...(estimate.notes ?? []), "Forecast for one text call; excludes media tokens, tool calls and conversation history."] };
 }
 

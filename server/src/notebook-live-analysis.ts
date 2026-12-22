@@ -1,3 +1,5 @@
+import { analysisIdentity, analysisRoute } from "./chat-models.js";
+import { buildAnalysisResponses } from "./language-responses.js";
 import { createOpenAi } from "./usage-providers.js";
 import { withUsageCostHints } from "./provider-usage.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -16,8 +18,6 @@ import { materializeArtifactFile } from "./notebook-media-ops.js";
 import { MAX_SHOT_SECONDS } from "./notebook-shots.js";
 import {
   ANALYSIS_REASONING_EFFORT,
-  INTELLIGENCE_MODEL,
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
   type ResponsesFn,
@@ -1235,19 +1235,16 @@ export async function analyzeNotebookSource(
         options.signal,
       );
   const providerResponses = options.responses
-    ?? buildIntelligenceResponses(
-      getApiKey("OPENAI_API_KEY") ?? undefined,
-    );
+    ?? buildAnalysisResponses();
   const llmExchanges: Array<NotebookAnalysisLlmExchange | null> = [];
   const responses: ResponsesFn = async (request, signal) => {
     const exchangeIndex = llmExchanges.length;
     llmExchanges.push(null);
     const response = await providerResponses(request, signal);
     llmExchanges[exchangeIndex] = {
-      provider: "openai",
-      model: request.model,
+      ...analysisIdentity(),
       stage: llmExchangeStage(request),
-      input: request,
+      input: { ...request, model: analysisRoute().model },
       response,
     };
     return response;
@@ -1354,8 +1351,7 @@ export async function analyzeNotebookSource(
     evidence,
     boundaries,
     request: {
-      provider: "openai",
-      model: INTELLIGENCE_MODEL,
+      ...analysisIdentity(),
       reasoning: { effort: ANALYSIS_REASONING_EFFORT },
       mode: "live",
       pipelineVersion: 3,

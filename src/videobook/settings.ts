@@ -24,7 +24,18 @@ export type SettingsStorageSnapshot =
   | { bookId: string; status: 'ready'; value: SettingsStorageValue }
   | { bookId: string; status: 'error'; error: string }
 
+const languageKeyOrder = ['KIE_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY']
+
+export function languageKeyRank(key: string): number {
+  const index = languageKeyOrder.indexOf(key)
+  return index === -1 ? languageKeyOrder.length : index
+}
+
 const settingLabels: Readonly<Record<string, string>> = {
+  GOOGLE_SERVICE_ACCOUNT_JSON: 'Vertex AI service account',
+  GOOGLE_CLOUD_PROJECT: 'Vertex AI project',
+  FLOW2API_API_KEY: 'Flow2API · Nano Banana 3 and Omni',
+  FLOW2API_BASE_URL: 'Flow2API URL',
   X_CLIENT_ID: 'X client ID',
   X_CLIENT_SECRET: 'X client secret',
   B2_ACCESS_KEY_ID: 'Access key ID',

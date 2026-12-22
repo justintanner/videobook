@@ -75,14 +75,12 @@ import { analyzeNotebookSource } from "../notebook-live-analysis.js";
 import { analysisFixtureForCell } from "../notebook-fixtures.js";
 import { applyAnalysisResults } from "../notebook-workflow.js";
 import {
-  normalizeLegacyAnalyzeCell,
+  resolveAnalysisCell,
+  notebookAnalysisTool,
   normalizeLegacyAnalyzeDocument,
 } from "../notebook-action-catalog.js";
-import {
-  ANALYSIS_REASONING_EFFORT,
-  INTELLIGENCE_MODEL,
-  OPENAI_ANALYSIS_TOOL,
-} from "../openai-intelligence.js";
+import { ANALYSIS_REASONING_EFFORT } from "../openai-intelligence.js";
+import { analysisIdentity } from "../chat-models.js";
 import {
   notebookGenerationInputContract,
   notebookGenerationInputError,
@@ -2269,8 +2267,7 @@ async function executeLocalOrGeneration(
             ? configuredDuration
             : 60,
           request: {
-            provider: "openai",
-            model: INTELLIGENCE_MODEL,
+            ...analysisIdentity(),
             reasoning: { effort: ANALYSIS_REASONING_EFFORT },
             mode: "fixture",
             prompt: cell.prompt ?? "",
@@ -2316,7 +2313,7 @@ async function executeLocalOrGeneration(
     }
     return {
       artifactId: completedAnalysis.outputArtifactId,
-      tool: cell.tool ?? OPENAI_ANALYSIS_TOOL,
+      tool: notebookAnalysisTool(),
       document: next,
     };
   }
@@ -2492,8 +2489,8 @@ export async function runNotebookCell(
     engine,
     normalizeLegacyExtractCells(normalizeLegacyAnalyzeDocument(document)),
   );
-  let normalizedCell = normalizedDocument.cells.find((candidate) =>
-    candidate.id === cell.id) ?? normalizeLegacyAnalyzeCell(cell);
+  let normalizedCell = resolveAnalysisCell(normalizedDocument.cells.find((candidate) =>
+    candidate.id === cell.id) ?? cell);
   const generateMediaOutput = normalizedCell.type === "generate_audio"
     ? ensureGenerationMediaOutput(
         engine,
@@ -2611,11 +2608,10 @@ export async function runNotebookCell(
       : normalizedCell.id,
     runningState,
   );
-  const activeCell = activeDocument.cells.find((candidate) =>
+  const storedCell = activeDocument.cells.find((candidate) =>
     candidate.id === normalizedCell.id);
-  if (!activeCell) {
-    throw new Error(`Notebook cell not found: ${normalizedCell.id}`);
-  }
+  if (!storedCell) throw new Error(`Notebook cell not found: ${normalizedCell.id}`);
+  const activeCell = resolveAnalysisCell(storedCell);
   try {
     const output = await withBookContext({
       bookId,
@@ -2725,7 +2721,7 @@ export async function runNotebookCell(
                 }
               }
               return {
-                ...candidate,
+                ...resolveAnalysisCell(candidate),
                 ...(fillActionPrompt ? { prompt: actionFillPrompt } : {}),
                 ...(fillActionModel ? { model: output.model } : {}),
                 ...(fillActionTool ? { tool: output.tool } : {}),

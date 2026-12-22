@@ -1,3 +1,5 @@
+import { analysisApiKey } from "../chat-models.js";
+import { buildAnalysisResponses } from "../language-responses.js";
 import { elevenLabsClient } from "../media/elevenlabs-client.js";
 import type { Engine, ArtifactKind, ArtifactManifestFile } from "videobook-engine";
 import type {
@@ -16,11 +18,10 @@ import { extname, join, posix } from "node:path";
 import { YtDlp } from "ytdlp-nodejs";
 import { ytdlpRunOptions } from "../ytdlp-binary.js";
 import { registerJobHandler } from "../queue.js";
-import { getApiKey, requireApiKey } from "../api-key.js";
+import { requireApiKey } from "../api-key.js";
 import { probeVideo } from "../ffmpeg.js";
 import { withUsageCostHints } from "../provider-usage.js";
 import {
-  buildIntelligenceResponses,
   firstResponseText,
   intelligenceRequest,
 } from "../openai-intelligence.js";
@@ -355,11 +356,11 @@ function sampleTranscript(text: string): string {
 }
 
 async function enrichMetadata(title: string | null, transcript: string): Promise<{ topics: string[]; people: string[] }> {
-  const apiKey = getApiKey("OPENAI_API_KEY");
+  const apiKey = analysisApiKey();
   const sample = sampleTranscript(transcript);
   if (!apiKey || (!title && !sample)) return { topics: [], people: [] };
   try {
-    const responses = buildIntelligenceResponses(apiKey, { timeout: 120_000 });
+    const responses = buildAnalysisResponses(apiKey, { timeout: 120_000 });
     const response = await responses(intelligenceRequest({
       instructions: "Identify searchable subjects and named people. People must be named people only, not generic roles.",
       input: [{

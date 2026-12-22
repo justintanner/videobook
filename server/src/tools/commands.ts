@@ -422,7 +422,7 @@ const CANONICAL_COMMANDS: Command[] = [
   },
   {
     command: "/rename-all",
-    description: "Bulk-rename video/image assets with an explicit dry run: GPT-5.5 proposes descriptive names from each asset's stored context, you edit them in a side-by-side preview, then confirm to apply (updates timeline slots, OSG metadata, and plan/.plan.json references).",
+    description: "Use the selected analysis model to propose names for video and image assets. Review and edit the proposed names side by side, then confirm to update timeline slots, OSG metadata and plan/.plan.json references.",
     example: "/rename-all",
     category: "action",
     icon: "Tags",

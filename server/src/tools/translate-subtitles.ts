@@ -1,3 +1,4 @@
+import { analysisRoute } from "../chat-models.js";
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
 import { readArtifactJson, requestSidecarAnalysis, sidecarAnalysisNeedsRun } from "../analysis-sidecars.js";
@@ -62,10 +63,10 @@ export function translateSubtitlesDef(engine: Engine): ToolDef {
 
       const spec = transcriptTranslationSpec(language);
       const record = transcriptTranslationRecord(engine, asset_id, transcript.objectHash, language);
-      if (!process.env.OPENAI_API_KEY && await sidecarAnalysisNeedsRun(engine, spec, { ...record, force })) {
+      if (!process.env[analysisRoute().credential] && await sidecarAnalysisNeedsRun(engine, spec, { ...record, force })) {
         return {
           isError: true as const,
-          content: [{ type: "text" as const, text: "OPENAI_API_KEY environment variable is not set" }],
+          content: [{ type: "text" as const, text: `${analysisRoute().credential} environment variable is not set` }],
         };
       }
       const requested = await requestSidecarAnalysis(engine, spec, {

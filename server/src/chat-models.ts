@@ -1,15 +1,18 @@
 import { z } from "zod";
+import { DEFAULT_ANALYSIS_MODEL, readAnalysisModel } from "./analysis-settings.js";
+import { currentBookContext } from "./book-context.js";
 import { getApiKey } from "./api-key.js";
 import type { ManagedEnvKey } from "./env-secrets.js";
 import type { IntelligenceReasoningEffort } from "./openai-intelligence.js";
 import type { ToolDef } from "./tools/tool-def.js";
 
-export const CHAT_ROUTE_PROVIDERS = ["openai", "anthropic", "google", "kie", "kimicoding"] as const;
+export const CHAT_ROUTE_PROVIDERS = ["openai", "anthropic", "google", "kie", "kimicoding", "xai", "gemini"] as const;
 
 export type ChatRouteProvider = typeof CHAT_ROUTE_PROVIDERS[number];
 
 export type ChatRouteApi =
   | "openai-responses"
+  | "xai-responses"
   | "kie-codex-responses"
   | "anthropic-messages"
   | "kie-anthropic-messages"
@@ -30,6 +33,8 @@ const CHAT_MODEL_IDS = [
   "kie:claude-opus-5-5",
   "google:gemini-4-neon",
   "kimicoding:k3",
+  "xai:grok-4.7",
+  "gemini:gemini-4-neon",
 ] as const;
 
 const LEGACY_CHAT_MODEL_IDS = {
@@ -40,8 +45,8 @@ export type ChatModelId = typeof CHAT_MODEL_IDS[number];
 
 type LegacyChatModelId = keyof typeof LEGACY_CHAT_MODEL_IDS;
 
-export interface ChatModelOption {
-  id: ChatModelId;
+export interface LanguageModelOption {
+  id: string;
   provider: ChatRouteProvider;
   providerLabel: string;
   model: string;
@@ -53,10 +58,16 @@ export interface ChatModelOption {
   api: ChatRouteApi;
 }
 
+export interface ChatModelOption extends LanguageModelOption {
+  id: ChatModelId;
+}
+
 const CHAT_PROVIDER_LABELS: Record<ChatRouteProvider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
-  google: "Google",
+  google: "Google Vertex AI",
+  gemini: "Google AI Studio",
+  xai: "xAI",
   kie: "Kie",
   kimicoding: "Kimi Coding",
 };
@@ -172,6 +183,30 @@ export const CHAT_MODEL_OPTIONS: readonly ChatModelOption[] = [
     credential: "KIMI_CODING_API_KEY",
     api: "kimi-coding-messages",
   },
+  {
+    id: "xai:grok-4.7",
+    provider: "xai",
+    providerLabel: CHAT_PROVIDER_LABELS.xai,
+    model: "grok-4.7",
+    label: "Grok 4.7",
+    description: "Grok 4.7 through the xAI API",
+    reasoning: "medium",
+    billing: "paid",
+    credential: "XAI_API_KEY",
+    api: "xai-responses",
+  },
+  {
+    id: "gemini:gemini-4-neon",
+    provider: "gemini",
+    providerLabel: CHAT_PROVIDER_LABELS.gemini,
+    model: "gemini-4-neon",
+    label: "Neon 4",
+    description: "Gemini 4 Neon through the Gemini API with a Google AI Studio key",
+    reasoning: "xhigh",
+    billing: "paid",
+    credential: "GEMINI_API_KEY",
+    api: "google-generate-content",
+  },
 ];
 
 const OPENAI_DEFAULT_ROUTE = CHAT_MODEL_OPTIONS.find((option) => option.id === DEFAULT_CHAT_MODEL)!;
@@ -198,8 +233,9 @@ export function resolveChatModel(model: ChatModelSelection | undefined): ChatMod
   return CHAT_MODEL_OPTIONS.find((option) => option.id === id) ?? OPENAI_DEFAULT_ROUTE;
 }
 
-function chatRouteAvailable(option: ChatModelOption): boolean {
-  return getApiKey(option.credential) !== null;
+export function chatRouteAvailable(option: LanguageModelOption): boolean {
+  const key = getApiKey(option.credential)?.trim();
+  return Boolean(key && !key.startsWith("op://"));
 }
 
 function availableDefault(): ChatModelId {
@@ -207,34 +243,85 @@ function availableDefault(): ChatModelId {
   return CHAT_MODEL_OPTIONS.find(chatRouteAvailable)?.id ?? DEFAULT_CHAT_MODEL;
 }
 
-export function chatModelCatalog() {
+const DEFAULT_ANALYSIS_ROUTE: LanguageModelOption = {
+  ...OPENAI_DEFAULT_ROUTE,
+  id: DEFAULT_ANALYSIS_MODEL,
+  label: "Sol 5.6",
+  model: "gpt-5.6-sol",
+  description: "GPT-5.6 Sol through the OpenAI API",
+};
+
+export const ANALYSIS_MODEL_OPTIONS: readonly LanguageModelOption[] = [
+  DEFAULT_ANALYSIS_ROUTE,
+  {
+    ...resolveChatModel("kie:gpt-6-astra"),
+    id: "kie:gpt-5-6-sol",
+    label: "Sol 5.6",
+    model: "gpt-5-6-sol",
+    description: "GPT-5.6 Sol through Kie, billed in Kie credits",
+  },
+  ...CHAT_MODEL_OPTIONS.filter((route) => ["openai-responses", "kie-codex-responses", "xai-responses", "google-generate-content"].includes(route.api)),
+];
+
+export function analysisRoute(id = currentBookContext()?.analysisModel): LanguageModelOption {
+  return ANALYSIS_MODEL_OPTIONS.find((route) => route.id === id) ?? DEFAULT_ANALYSIS_ROUTE;
+}
+
+export function analysisApiKey(): string | null {
+  const route = analysisRoute();
+  return chatRouteAvailable(route) ? getApiKey(route.credential) : null;
+}
+
+export function analysisIdentity() {
+  const { provider, model } = analysisRoute();
+  return { provider, model };
+}
+
+export function usesDefaultAnalysis(): boolean {
+  return analysisRoute() === DEFAULT_ANALYSIS_ROUTE;
+}
+
+export function analysisCacheModel(): string {
+  const route = analysisRoute();
+  return route === DEFAULT_ANALYSIS_ROUTE ? route.model : route.id;
+}
+
+function publicModel(option: LanguageModelOption) {
+  return {
+    id: option.id,
+    label: option.label,
+    description: option.description,
+    provider: option.provider,
+    providerLabel: option.providerLabel,
+    model: option.model,
+    reasoning: option.reasoning,
+    billing: option.billing,
+    credential: option.credential,
+    available: chatRouteAvailable(option),
+  };
+}
+
+export function chatModelCatalog(analysisModel?: string) {
   return {
     defaultModel: availableDefault(),
-    models: CHAT_MODEL_OPTIONS.map((option) => ({
-      id: option.id,
-      label: option.label,
-      description: option.description,
-      provider: option.provider,
-      providerLabel: option.providerLabel,
-      model: option.model,
-      reasoning: option.reasoning,
-      billing: option.billing,
-      credential: option.credential,
-      available: chatRouteAvailable(option),
-    })),
+    models: CHAT_MODEL_OPTIONS.map(publicModel),
+    analysis: {
+      selected: analysisRoute(analysisModel).id,
+      models: ANALYSIS_MODEL_OPTIONS.map(publicModel),
+    },
   };
 }
 
 export function listChatModelsDef(): ToolDef {
   return {
     name: "list_chat_models",
-    description: "List the provider and model routes for Astra, the composer's chat routing model: billing (plan or paid), whether each route's credential is set, and the default",
+    description: "List chat and analysis providers and models with billing, key availability, the chat default and the saved analysis model",
     scope: "global",
     schema: {},
     handler: async () => ({
       content: [{
         type: "text",
-        text: JSON.stringify(chatModelCatalog()),
+        text: JSON.stringify(chatModelCatalog(await readAnalysisModel())),
       }],
     }),
   };

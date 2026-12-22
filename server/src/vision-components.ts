@@ -1,10 +1,10 @@
+import { analysisCacheModel, usesDefaultAnalysis } from "./chat-models.js";
 import type { Engine } from "videobook-engine";
 import { findVideoFile } from "videobook-engine";
 import { analysisComponentKey } from "./analysis-components.js";
 import type { SidecarAnalysisSpec, SidecarInput } from "./analysis-sidecars.js";
 import { readArtifactJson } from "./analysis-sidecars.js";
 import { isFallbackAnalysis } from "./asset-tag-extraction.js";
-import { INTELLIGENCE_MODEL } from "./openai-intelligence.js";
 import { PLAIN_TRANSCRIPT_FILE, TIMED_TRANSCRIPT_FILE } from "./transcript-projection.js";
 import { VIDEO_ANALYSIS_FILE } from "./video-analysis-projection.js";
 
@@ -59,19 +59,20 @@ export function videoAnalysisRecord(engine: Engine, artifactId: string, inputs: 
     key: analysisComponentKey(VIDEO_ANALYSIS, {
       sourceHash: inputs.videoHash,
       dependencies: inputs.transcript ? [inputs.transcript] : [],
-      options: { model: INTELLIGENCE_MODEL },
+      options: { model: analysisCacheModel() },
     }),
     sourceHash: inputs.videoHash,
-    adoptLegacy: () => hasRealVideoAnalysis(engine, artifactId),
+    adoptLegacy: usesDefaultAnalysis() ? () => hasRealVideoAnalysis(engine, artifactId) : undefined,
   };
 }
 
 export function imageDescriptionRecord(engine: Engine, artifactId: string, imageHash: string): SidecarInput {
   return {
     artifactId,
-    key: analysisComponentKey(IMAGE_DESCRIPTION, { sourceHash: imageHash, options: { model: INTELLIGENCE_MODEL } }),
+    key: analysisComponentKey(IMAGE_DESCRIPTION, { sourceHash: imageHash, options: { model: analysisCacheModel() } }),
     sourceHash: imageHash,
     adoptLegacy: async () => {
+      if (!usesDefaultAnalysis()) return false;
       const document = await readArtifactJson(engine, artifactId, IMAGE_DESCRIPTION.sidecar);
       return isRecord(document) && typeof document.prompt === "string" && document.prompt.trim().length > 0;
     },

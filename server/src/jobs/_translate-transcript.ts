@@ -1,9 +1,9 @@
+import { analysisRoute } from "../chat-models.js";
 import { createHash } from "node:crypto";
 import { isUnspacedText, joinCaptionWords, joinsWithoutSpace } from "../captions/script.js";
 import { parseSegments } from "../remotion/subtitles/segments.js";
 import type { Segment, Word } from "../remotion/subtitles/types.js";
 import {
-  INTELLIGENCE_MODEL,
   firstResponseText,
   intelligenceRequest,
   type ResponsesFn,
@@ -11,7 +11,6 @@ import {
 import { SUBTITLE_LANGUAGE_NAMES } from "../subtitle-languages.js";
 import { splitUnspacedText } from "../transcript-words.js";
 
-const TRANSLATION_MODEL = INTELLIGENCE_MODEL;
 
 type SidecarWord = {
   text: string;
@@ -312,7 +311,7 @@ export async function translateTranscript(
   return {
     sourceLanguageCode: readLanguageCode(raw),
     targetLanguage,
-    model: TRANSLATION_MODEL,
+    model: analysisRoute().model,
     translatedAt: new Date().toISOString(),
     sourceTextHash: computeSourceTextHash(sourceSegments),
     segments,
