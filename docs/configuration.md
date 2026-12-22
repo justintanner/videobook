@@ -58,6 +58,8 @@ For xAI, set `XAI_API_KEY` under **API keys** and `XAI_MANAGEMENT_API_KEY` under
 
 Opening Settings or choosing **Refresh** checks the team linked to the API key. Videobook shows the [posted prepaid balance](https://docs.grok.com/developers/rest-api-reference/management/billing) in USD and the time of the check. When the current invoice preview matches that balance, **Estimated remaining** subtracts the prepaid credits already used this cycle. If the preview is unavailable, the posted balance may still include credits spent this cycle. Check [xAI billing](https://console.x.ai/team/default/billing) for the provider's figure.
 
+On a host that already collects balances, set `VIDEOBOOK_PROVIDER_BALANCES_FILE` to its JSON snapshot. Videobook then lists every provider in the snapshot, with the time of each reading, and does not ask Kie, ElevenLabs or xAI for a balance itself. If the snapshot is missing or more than three hours old, Videobook reads its own balances as usual.
+
 ## Media binaries
 
 `VIDEOBOOK_FFMPEG_PATH`, `VIDEOBOOK_FFPROBE_PATH` and `VIDEOBOOK_YTDLP_PATH`

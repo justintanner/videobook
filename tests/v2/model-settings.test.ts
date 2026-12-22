@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
 import { asChatModelCatalog, emptyChatModelCatalog } from '@/videobook/chat-models'
-import { parseSettingsProviders } from '@/videobook/settings'
+import { parseProviderBalances, parseSettingsProviders } from '@/videobook/settings'
 import { initialXConnectionState } from '@/videobook/x-connection'
 
 const noopAsync = async () => {}
@@ -61,7 +61,7 @@ const catalog = asChatModelCatalog({
   },
 })
 
-function render(selected: string, credits?: unknown): string {
+function render(selected: string, credits?: unknown, balances?: unknown): string {
   return renderToStaticMarkup(createElement(SettingsScreen, {
     providers: parseSettingsProviders({ providers: [
       { envKey: 'OPENAI_API_KEY', provider: 'openai', label: 'OpenAI', billing: 'plan-credits', allowance: openAiAllowance, keyStatus: 'configured', maskedKey: 'sk-***', editable: true, secret: true, source: 'env' },
@@ -71,6 +71,7 @@ function render(selected: string, credits?: unknown): string {
       { envKey: 'FLOW2API_API_KEY', provider: 'flow2api', label: 'Flow2API', billing: 'plan', allowance: null, keyStatus: 'configured', editable: false, secret: true, source: '1password' },
       { envKey: 'X_CLIENT_ID', provider: 'x', label: 'X OAuth', billing: null, allowance: null, keyStatus: 'missing', maskedKey: null, editable: true, secret: false, source: 'missing' },
     ] }),
+    balances: parseProviderBalances({ balances }),
     loading: false,
     error: null,
     refreshed: true,
@@ -147,6 +148,20 @@ describe('Chat and analysis settings', () => {
     expect(posted).toContain('$2,034.57</strong>')
     expect(posted).toContain('Posted balance')
     expect(posted).not.toContain('Estimated remaining')
+  })
+
+  it('lists every published balance once, with its allowance and reading time', () => {
+    const row = { limit: null, resetsAt: null, state: 'ok', readAt: '2026-12-22T11:59:00Z' }
+    const html = render('openai:gpt-6-astra', undefined, [
+      { ...row, id: 'fal', label: 'fal', unit: 'USD', remaining: 13.92, state: 'stale' },
+      { ...row, id: 'elevenlabs', label: 'ElevenLabs', unit: 'characters', remaining: 286261, limit: 300000 },
+      { ...row, id: 'wavespeed', label: 'WaveSpeed', unit: 'USD', remaining: null, state: 'error', readAt: null },
+      { ...row, id: 'xai', label: 'xAI', unit: 'USD', remaining: 8.77 },
+    ])
+    expect(html).toMatch(/aria-label="fal balance"[\s\S]*?\$13\.92[\s\S]*?Latest check failed/u)
+    expect(html).toMatch(/286,261 characters[\s\S]*?of 300,000/u)
+    expect(html).toMatch(/aria-label="WaveSpeed balance"[\s\S]*?Not available[\s\S]*?No reading yet/u)
+    expect(html).not.toContain('aria-label="xAI balance"')
   })
 
   it('never turns a failed or malformed balance into zero or exposes a provider error', () => {

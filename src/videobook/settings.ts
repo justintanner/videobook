@@ -112,6 +112,38 @@ export function parseSettingsProviders(value: unknown): SettingsProvider[] {
   })
 }
 
+export interface ProviderBalance {
+  id: string
+  label: string
+  unit: 'USD' | 'credits' | 'characters'
+  remaining: number | null
+  limit: number | null
+  resetsAt: string | null
+  stale: boolean
+  readAt: string | null
+}
+
+/** Balances the host's collector published; empty when Videobook reads its own. */
+export function parseProviderBalances(value: unknown): ProviderBalance[] {
+  const rows = objectValue(value)?.balances
+  if (!Array.isArray(rows)) return []
+  return rows.flatMap(entry => {
+    const row = objectValue(entry)
+    if (!row || typeof row.id !== 'string' || typeof row.label !== 'string') return []
+    if (row.unit !== 'USD' && row.unit !== 'credits' && row.unit !== 'characters') return []
+    return [{
+      id: row.id,
+      label: row.label,
+      unit: row.unit,
+      remaining: typeof row.remaining === 'number' ? row.remaining : null,
+      limit: typeof row.limit === 'number' ? row.limit : null,
+      resetsAt: typeof row.resetsAt === 'string' ? row.resetsAt : null,
+      stale: row.state === 'stale',
+      readAt: typeof row.readAt === 'string' ? row.readAt : null,
+    }]
+  })
+}
+
 export function parseSettingsStorage(value: unknown): SettingsStorageValue {
   const data = objectValue(value)
   if (!data || typeof data.state !== 'string' || typeof data.head !== 'string'

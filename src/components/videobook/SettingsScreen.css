@@ -324,6 +324,13 @@
   font-weight: 500;
 }
 
+.settings-credit-header strong {
+  color: #e1ffed;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .settings-credit-header a {
   display: inline-flex;
   align-items: center;

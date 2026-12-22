@@ -3,6 +3,7 @@ import { type ElevenLabsUserSubscriptionResponse } from "@apicity/elevenlabs";
 import { lookupPlanAllowance, providerBillingFor, type ModelBilling, type PlanAllowance } from "../apicity-rates.js";
 import { isPlaceholderApiKey } from "../api-key.js";
 import { providerEndpoints } from "../media/endpoints.js";
+import { readPublishedBalances, type PublishedBalance } from "../published-balances.js";
 import { readXaiCredits } from "../xai-credits.js";
 import {
   getDefaultSecretStore,
@@ -74,6 +75,7 @@ interface ProviderKeyInfo {
 
 interface ProviderKeyStatusResponse {
   providers: ProviderKeyInfo[];
+  balances: PublishedBalance[];
 }
 
 interface KeyRegistryEntry {
@@ -155,6 +157,7 @@ interface ProviderKeyStatusDeps {
   readOpenAiTokens?: TokenReader;
   readXaiTokens?: TokenReader;
   readElevenLabsCredits?: CreditReader;
+  readBalances?: () => Promise<PublishedBalance[]>;
 }
 
 const TOKEN_LOOKUP_TEXT = "Videobook token lookup";
@@ -353,6 +356,26 @@ async function creditLookupInfo(base: KeyBase, apiKey: string, readCredits: Cred
   }
 }
 
+const PUBLISHED_IDS: Partial<Record<LiveLookup, string>> = {
+  "kie-credits": "kie",
+  "elevenlabs-credits": "elevenlabs",
+  "xai-tokens": "xai",
+};
+
+/** The published reading for a key's provider, or null when this process has to read it. */
+function publishedCredits(live: LiveLookup, balances: readonly PublishedBalance[]): CreditsInfo | null {
+  const balance = balances.find((row) => row.id === PUBLISHED_IDS[live]);
+  if (!balance || balance.remaining === null || balance.readAt === null) return null;
+  const unit = balance.unit === "USD" ? "USD" : "credits";
+  return {
+    status: "ok",
+    value: balance.remaining,
+    unit,
+    fetchedAt: balance.readAt,
+    message: balance.state === "stale" ? "The latest check failed; this is the last good reading" : null,
+  };
+}
+
 async function lookupTokens(apiKey: string, readTokens: TokenReader): Promise<TokenLookupInfo> {
   try {
     const result = await readTokens(apiKey);
@@ -391,23 +414,26 @@ export async function getProviderKeyStatus(deps: ProviderKeyStatusDeps = {}): Pr
     "xai-tokens": deps.readXaiTokens ?? readXaiTokens,
   };
 
+  const balances = await (deps.readBalances ?? readPublishedBalances)();
   const providers = await Promise.all(
     ROW_ORDER.map(async (envKey) => {
       const { base, value } = buildKeyBase(envKey, store);
       const live = KEY_REGISTRY[envKey].live;
       if (!live || value === null) return statusOnlyInfo(base);
+      const published = publishedCredits(live, balances);
       if (live === "kie-credits" || live === "elevenlabs-credits") {
+        if (published) return { ...base, credits: published, tokenLookup: unavailableTokenLookup(NO_TOKEN_LOOKUP_MESSAGE) };
         return creditLookupInfo(base, value, creditReaders[live]);
       }
       const [credits, tokenLookup] = await Promise.all([
-        live === "xai-tokens" ? xaiCredits(value, store) : unavailableCredits(NO_CREDITS_MESSAGE),
+        live === "xai-tokens" ? published ?? xaiCredits(value, store) : unavailableCredits(NO_CREDITS_MESSAGE),
         lookupTokens(value, tokenReaders[live]),
       ]);
       return { ...base, credits, tokenLookup };
     }),
   );
 
-  return { providers };
+  return { providers, balances };
 }
 
 export function providerKeyStatusDef(deps: ProviderKeyStatusDeps = {}): ToolDef {

@@ -10,7 +10,7 @@ import { useAnalysisModel } from '@/videobook/useAnalysisModel'
 import { ChevronRight, RefreshCw } from 'lucide-react'
 import { SCHEMA_VERSION } from 'videobook-engine/catalog-metadata'
 import enginePackage from 'videobook-engine/package.json'
-import { hasCreditRow, languageKeyRank, settingLabel, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
+import { hasCreditRow, languageKeyRank, settingLabel, type ProviderBalance, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
 import { useSettingsEditor } from '@/videobook/useSettingsEditor'
 import type { XConnectionState } from '@/videobook/x-connection'
 import { XConnectionCard } from './XConnectionCard'
@@ -19,6 +19,7 @@ import './SettingsScreen.css'
 interface SettingsScreenProps {
   call?: PostToolCall
   providers: readonly SettingsProvider[]
+  balances?: readonly ProviderBalance[]
   loading: boolean
   error: string | null
   refreshed: boolean
@@ -174,7 +175,7 @@ function StorageStatus({ storage, bookId, loading }: {
   </>
 }
 
-export function SettingsScreen({ call, providers, loading, error, refreshed, storage, bookId, bookName,
+export function SettingsScreen({ call, providers, balances, loading, error, refreshed, storage, bookId, bookName,
   connection, busy, onRefresh, onSave, onConnect, catalog, onCatalogChange, selectedChatModel, onChatModelChange }: SettingsScreenProps) {
   const editor = useSettingsEditor(onSave)
   const analysis = useAnalysisModel(call, onCatalogChange)
@@ -231,7 +232,7 @@ export function SettingsScreen({ call, providers, loading, error, refreshed, sto
         </section>
         <section className="settings-section settings-credits" aria-labelledby="settings-credits-heading">
           <div className="settings-section-heading"><h2 id="settings-credits-heading">API credits</h2></div>
-          <ProviderCredits providers={providers} catalog={catalog} loading={loading} />
+          <ProviderCredits providers={providers} balances={balances} catalog={catalog} loading={loading} />
           {managementKey && <Disclosure summary="xAI balance access">
             <CredentialRows providers={[managementKey]} editor={editor} busy={busy || analysis.saving} />
           </Disclosure>}

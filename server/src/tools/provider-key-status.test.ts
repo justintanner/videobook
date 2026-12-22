@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MANAGED_ENV_KEYS, createSecretStore, type SecretStore } from "../env-secrets.js";
 import { configureProviderEndpoints } from "../media/endpoints.js";
+import { readPublishedBalances } from "../published-balances.js";
 import { getProviderKeyStatus } from "./provider-key-status.js";
 
 describe("provider key status", () => {
@@ -320,6 +321,43 @@ describe("provider key status", () => {
       restore();
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
+  it("takes balances from a fresh published snapshot and reads its own without one", async () => {
+    const store = await makeStore("KIE_API_KEY=local-kie\n");
+    const directory = await mkdtemp(join(tmpdir(), "published-balances-"));
+    const file = join(directory, "provider-balances.json");
+    const row = { limit: null, resets_at: null, plan: "", state: "ok", read_at: "2026-12-22T11:59:00Z" };
+    const publish = (updatedAt: string) => writeFile(file, JSON.stringify({
+      version: 1,
+      updated_at: updatedAt,
+      providers: [
+        { ...row, id: "kie", label: "KIE", unit: "credits", remaining: 1900.6 },
+        { ...row, id: "fal", label: "fal", unit: "USD", remaining: 13.92, state: "stale" },
+        { ...row, id: "broken", label: "Broken", unit: "bananas", remaining: 1 },
+      ],
+    }));
+    let reads = 0;
+    const status = () => getProviderKeyStatus({
+      store,
+      readKieCredits: async () => { reads += 1; return 7; },
+      readBalances: () => readPublishedBalances(file),
+    });
+    try {
+      await publish(new Date().toISOString());
+      const published = await status();
+      expect(published.balances.map(({ id, remaining, state }) => [id, remaining, state])).toEqual([["kie", 1900.6, "ok"], ["fal", 13.92, "stale"]]);
+      expect(published.providers.find(entry => entry.envKey === "KIE_API_KEY")?.credits)
+        .toMatchObject({ status: "ok", value: 1900.6, fetchedAt: "2026-12-22T11:59:00Z" });
+      expect(reads).toBe(0);
+      await publish("2026-01-01T00:00:00Z");
+      const own = await status();
+      expect(own.balances).toEqual([]);
+      expect(own.providers.find(entry => entry.envKey === "KIE_API_KEY")?.credits.value).toBe(7);
+      expect(reads).toBe(1);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
     }
   });
 

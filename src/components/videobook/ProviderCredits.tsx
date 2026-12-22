@@ -1,6 +1,6 @@
 import { ArrowUpRight } from 'lucide-react'
 import type { ChatModelCatalog } from '@/videobook/chat-models'
-import { creditProviders, type SettingsProvider } from '@/videobook/settings'
+import { creditProviders, type ProviderBalance, type SettingsProvider } from '@/videobook/settings'
 import { SkeletonRows } from './LoadingSkeleton'
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -21,13 +21,35 @@ function Balance({ balance }: { balance: NonNullable<SettingsProvider['balance']
   </div>
 }
 
+const count = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+
+function formatBalance({ unit, remaining }: ProviderBalance): string {
+  if (remaining === null) return 'Not available'
+  return unit === 'USD' ? usd.format(remaining) : `${count.format(Math.trunc(remaining))} ${unit}`
+}
+
+function PublishedRow({ balance }: { balance: ProviderBalance }) {
+  const { label, limit, resetsAt, readAt, remaining, stale } = balance
+  return <article className="settings-row settings-credit" aria-label={`${label} balance`}>
+    <div className="settings-credit-header"><h3>{label}</h3><strong>{formatBalance(balance)}</strong></div>
+    <span className="settings-row-detail">
+      {remaining !== null && limit !== null && `of ${count.format(limit)} · `}
+      {resetsAt && `Refills ${day.format(new Date(resetsAt))} · `}
+      {stale && 'Latest check failed · '}
+      {readAt ? <time dateTime={readAt}>As of {checkedAt.format(new Date(readAt))}</time> : 'No reading yet'}
+    </span>
+  </article>
+}
+
 interface ProviderCreditsProps {
   providers: readonly SettingsProvider[]
+  balances?: readonly ProviderBalance[]
   catalog: ChatModelCatalog
   loading: boolean
 }
 
-export function ProviderCredits({ providers, catalog, loading }: ProviderCreditsProps) {
+export function ProviderCredits({ providers, balances = [], catalog, loading }: ProviderCreditsProps) {
   if (loading && !providers.length && !catalog.models.length) return <SkeletonRows count={3} label="Loading credits…" />
   const models = [...catalog.models, ...(catalog.analysis?.models ?? [])]
   const vertex = providers.some(row => row.keyStatus === 'configured'
@@ -62,5 +84,6 @@ export function ProviderCredits({ providers, catalog, loading }: ProviderCredits
         </span>}
       </article>
     })}
+    {balances.filter(balance => balance.id !== 'xai').map(balance => <PublishedRow key={balance.id} balance={balance} />)}
   </div>
 }

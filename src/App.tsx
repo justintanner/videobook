@@ -250,7 +250,7 @@ import { isNotebookCellAddType } from '@/videobook/notebook-cell-add-menu'
 import { SplitBody } from '@/components/videobook/confirm/bodies/SplitBody'
 import { PostToXBody, PostToXSummary } from '@/components/videobook/confirm/bodies/PostToXBody'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
-import { parseSettingsProviders, parseSettingsStorage, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
+import { parseProviderBalances, parseSettingsProviders, parseSettingsStorage, type ProviderBalance, type SettingsProvider, type SettingsStorageSnapshot } from '@/videobook/settings'
 import {
   fetchXConnectionStatus,
   initialXConnectionState,
@@ -1065,6 +1065,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     [generationActions],
   )
   const [providers, setProviders] = useState<SettingsProvider[]>([])
+  const [providerBalances, setProviderBalances] = useState<ProviderBalance[]>([])
   const [xConnection, setXConnection] = useState<XConnectionState>(
     initialXConnectionState,
   )
@@ -5681,6 +5682,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     try {
       if (providerResult.status === 'rejected') throw providerResult.reason
       setProviders(parseSettingsProviders(providerResult.value))
+      setProviderBalances(parseProviderBalances(providerResult.value))
       if (modelResult.status === 'rejected') throw modelResult.reason
     } catch (error) {
       refreshed = false
@@ -10873,6 +10875,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             <SettingsScreen
               call={mcp.state === 'ready' ? call : undefined}
               providers={providers}
+              balances={providerBalances}
               loading={settingsLoading}
               error={settingsError}
               refreshed={settingsRefreshed}
