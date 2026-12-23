@@ -5,7 +5,7 @@ import {
   generationProviderFilterOptions,
   generationTypeOptions,
 } from '@/videobook/generation-provider-picker'
-import { fixedModeOptions } from '../../../../../server/src/media/mode-options'
+import { controlsForMode, fixedModeOptions, omittedModeOptions } from '../../../../../server/src/media/mode-options'
 import { seedanceModeDescription } from '../../../../../server/src/media/seedance-edit'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { frameAspectRatio as modelFrameAspectRatio, FRAME_ASPECT_DESCRIPTION } from '../../../../../server/src/media/frame-options'
@@ -432,14 +432,14 @@ export function GenerationBody({
   const activeMode = draft.cell.inputs?.generationMode ?? draft.cell.inputs?.mode
   const seedanceNote = seedanceModeDescription(draft.action.model, activeMode)
   const fixedOptions = fixedModeOptions(draft.action.model, activeMode)
-  const visibleControls = (fixedOptions
-    ? draft.action.controls.filter((control) => !Object.hasOwn(fixedOptions, control.name))
-    : insertVideo
-    ? draft.action.controls.filter((control) => !['start_time', 'resume_time', 'duration'].includes(control.name))
-    : draft.action.controls)
+  const omittedOptions = omittedModeOptions(draft.action.model, activeMode)
+  const visibleControls = controlsForMode(draft.action.model, activeMode, draft.action.controls)
     .filter((control) => !control.hidden)
+    .filter((control) => !fixedOptions || !Object.hasOwn(fixedOptions, control.name))
+    .filter((control) => !omittedOptions?.includes(control.name))
+    .filter((control) => !insertVideo || !['start_time', 'resume_time', 'duration'].includes(control.name))
   const generalControls = showVoicePicker
-    ? draft.action.controls.filter((control) => control.name !== 'voice_id')
+    ? visibleControls.filter((control) => control.name !== 'voice_id')
     : visibleControls
   const fieldControls = generalControls.filter((control) => control.kind !== 'boolean')
   const toggleControls = generalControls.filter((control) => control.kind === 'boolean')

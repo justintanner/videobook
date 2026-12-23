@@ -58,13 +58,7 @@ const FLUX_3_MAX_DEFAULTS: Record<string, unknown> = {
   reasoning_level: "high",
 };
 
-const SEEDANCE_US_REFERENCE_MODES: readonly ModeSpec[] = [
-  { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
-  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { task: "editing" } },
-  { id: "extend", label: "Extend video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { task: "extension" } },
-];
-
-const FAL_SEEDANCE_26_REFERENCE_MODES: readonly ModeSpec[] = [
+const FAL_SEEDANCE_REFERENCE_MODES: readonly ModeSpec[] = [
   { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
   { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], fixed: { task: "editing", aspect_ratio: "auto", duration: "auto" } },
   { id: "extend", label: "Extend video", roles: ["video", "image", "audio"], requireAny: ["video"], fixed: { task: "extension", aspect_ratio: "auto" } },
@@ -74,8 +68,8 @@ const HAPPYWAN_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
   { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame", "last_frame"] },
   { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
-  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { reference_task_type: "edit", aspect_ratio: "adaptive", duration: -1 } },
-  { id: "extend", label: "Extend video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { reference_task_type: "extend", aspect_ratio: "adaptive" } },
+  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], fixed: { reference_task_type: "edit", aspect_ratio: "adaptive", duration: -1 } },
+  { id: "extend", label: "Extend video", roles: ["video", "image", "audio"], requireAny: ["video"], fixed: { reference_task_type: "extend", aspect_ratio: "adaptive" } },
 ];
 
 const HAPPYWAN_CLIPS: InputRules = {
@@ -151,7 +145,7 @@ function falSeedance26Entries(prefix: string, family: string, extra: Partial<Mod
   return [
     { id: `fal:${prefix}/text-to-video`, operations: ["text_to_video"], ...shared },
     { id: `fal:${prefix}/image-to-video`, operations: ["image_to_video"], refs: { first_frame: "image_url" }, modes: FRAME_MODES, ...shared },
-    { id: `fal:${prefix}/reference-to-video`, operations: ["reference_to_video", "edit_video", "extend_video"], modes: FAL_SEEDANCE_26_REFERENCE_MODES, ...shared },
+    { id: `fal:${prefix}/reference-to-video`, operations: ["reference_to_video", "edit_video", "extend_video"], modes: FAL_SEEDANCE_REFERENCE_MODES, ...shared },
   ];
 }
 
@@ -175,8 +169,8 @@ const KEEP_1080P_UPPER_DEFAULT = { defaults: { resolution: "1080P" }, pinnedDefa
 const KIE_VEO_RETIRED: RetiredModel = { by: "Kie", on: "2026-12-09", replacement: "kie:veo3_lite" };
 
 const KLING_40_LONG_IMAGE_MODES: readonly ModeSpec[] = [
-  { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], defaults: { skill: "ecommerce" } },
-  { id: "webpage", label: "Webpage", roles: [], defaults: { skill: "webpage" } },
+  { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], fixed: { skill: "ecommerce" } },
+  { id: "webpage", label: "Webpage", roles: [], fixed: { skill: "webpage" } },
 ];
 
 const KLING_40_FLASH_REFERENCE_CLIPS: InputRules = {
@@ -189,13 +183,14 @@ const FAL_KLING_40_FLASH_CLIPS: InputRules = {
 
 const XAI_MODES: readonly ModeSpec[] = [
   { id: "i2v", label: "Image to video", roles: ["first_frame"] },
-  { id: "r2v", label: "References", roles: ["image"], defaults: { duration: 10, resolution: "720p" } },
+  { id: "r2v", label: "References", roles: ["image"], defaults: { duration: 10, resolution: "720p" }, controlLimits: { duration: { maximum: 10 } } },
   { id: "v2v", label: "Edit video", roles: ["video"], requireAny: ["video"] },
 ];
 
 const XAI_15_MODES: readonly ModeSpec[] = [
   { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame", "keyframe"] },
-  ...XAI_MODES.slice(1),
+  { id: "r2v", label: "References", roles: ["image"], defaults: { duration: 10, resolution: "720p" } },
+  XAI_MODES[2]!,
 ];
 
 const XAI_LITE_MODES: readonly ModeSpec[] = [XAI_MODES[0]!];
@@ -246,6 +241,7 @@ interface MachGenTasks {
   references?: readonly RefRole[];
   requireAny?: readonly RefRole[];
   referenceDefaults?: Record<string, unknown>;
+  referenceControlLimits?: ModeSpec["controlLimits"];
 }
 
 function machgenOperations({ text = true, frames, references }: MachGenTasks): Operation[] {
@@ -256,7 +252,7 @@ function machgenOperations({ text = true, frames, references }: MachGenTasks): O
   ];
 }
 
-function machgenReferenceMode({ references, requireAny = references, referenceDefaults }: MachGenTasks): ModeSpec[] {
+function machgenReferenceMode({ references, requireAny = references, referenceDefaults, referenceControlLimits }: MachGenTasks): ModeSpec[] {
   if (!references) return [];
   return [{
     id: "r2v",
@@ -264,6 +260,7 @@ function machgenReferenceMode({ references, requireAny = references, referenceDe
     roles: references,
     ...(requireAny ? { requireAny } : {}),
     ...(referenceDefaults ? { defaults: referenceDefaults } : {}),
+    ...(referenceControlLimits ? { controlLimits: referenceControlLimits } : {}),
   }];
 }
 
@@ -634,7 +631,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:minimax/h3-max/relight", media: "video", operations: ["edit_video"], rules: FAL_H3_MAX_SOURCE_VIDEO },
   { id: "fal:bytedance/seedance-2.5/us/text-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["text_to_video"], guide: "seedance25", dialect: "seedance", hidden: true, ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.5/us/image-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["image_to_video"], guide: "seedance25", dialect: "seedance", refs: { first_frame: "image_url" }, modes: FRAME_MODES, hidden: true, ...KEEP_1080P_DEFAULT },
-  { id: "fal:bytedance/seedance-2.5/us/reference-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: SEEDANCE_US_REFERENCE_MODES, hidden: true, ...KEEP_1080P_DEFAULT },
+  { id: "fal:bytedance/seedance-2.5/us/reference-to-video", family: "Seedance 2.5", variant: "US", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: FAL_SEEDANCE_REFERENCE_MODES, hidden: true, ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.5/draft/complete", media: "video", operations: ["upscale_video"], title: "Seedance 2.5 Draft Complete", hidden: true, ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.5/us/draft/complete", family: "Seedance 2.5 Draft Complete", variant: "US", media: "video", operations: ["upscale_video"], title: "Seedance 2.5 US Draft Complete", hidden: true, ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.0/us/text-to-video", family: "Seedance 2.0", variant: "US", media: "video", operations: ["text_to_video"], guide: "seedance2", dialect: "seedance" },
@@ -680,10 +677,10 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:bytedance/seedance-2.0/mini/reference-to-video", family: "Seedance 2.0 Mini", media: "video", operations: ["reference_to_video"], guide: "seedance2", dialect: "seedance", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] }] },
   { id: "fal:bytedance/seedance-2.5/flash/text-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["text_to_video"], guide: "seedance25", dialect: "seedance" },
   { id: "fal:bytedance/seedance-2.5/flash/image-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["image_to_video"], guide: "seedance25", dialect: "seedance", refs: { first_frame: "image_url" }, modes: FRAME_MODES },
-  { id: "fal:bytedance/seedance-2.5/flash/reference-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: SEEDANCE_US_REFERENCE_MODES },
+  { id: "fal:bytedance/seedance-2.5/flash/reference-to-video", family: "Seedance 2.5 Flash", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: FAL_SEEDANCE_REFERENCE_MODES },
   { id: "fal:bytedance/seedance-2.5/text-to-video", media: "video", operations: ["text_to_video"], guide: "seedance25", dialect: "seedance", ...KEEP_1080P_DEFAULT },
   { id: "fal:bytedance/seedance-2.5/image-to-video", media: "video", operations: ["image_to_video"], guide: "seedance25", dialect: "seedance", refs: { first_frame: "image_url" }, modes: FRAME_MODES, ...KEEP_1080P_DEFAULT },
-  { id: "fal:bytedance/seedance-2.5/reference-to-video", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: SEEDANCE_US_REFERENCE_MODES, ...KEEP_1080P_DEFAULT },
+  { id: "fal:bytedance/seedance-2.5/reference-to-video", media: "video", operations: ["reference_to_video", "edit_video", "extend_video"], guide: "seedance25", dialect: "seedance", modes: FAL_SEEDANCE_REFERENCE_MODES, ...KEEP_1080P_DEFAULT },
   ...falSeedance26Entries("bytedance/seedance-2.6", "Seedance 2.6", KEEP_1080P_DEFAULT),
   ...falSeedance26Entries("bytedance/seedance-2.6/flash", "Seedance 2.6 Flash"),
   { id: "fal:fal-ai/heygen/v3/lipsync/precision", media: "video", operations: ["lip_sync"] },
@@ -803,7 +800,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   machgenModel("Gemini-Omni-1.2-Flash", "Gemini Omni 1.2 Flash", { frames: { ...MACHGEN_FRAMES, defaults: { duration: 10 } }, references: ["image", "video"] }, { rules: machgenClips(15) }),
   machgenModel("Wan2.2-A14B", "Wan 2.2 A14B", { frames: MACHGEN_FIRST_FRAME }, { hidden: true }),
   machgenModel("Vidu-Q3-Turbo", "Vidu Q3 Turbo", MACHGEN_VIDU_Q3, { hidden: true }),
-  machgenModel("Vidu-Q3-Pro", "Vidu Q3 Pro", { ...MACHGEN_VIDU_Q3, referenceDefaults: { resolution: "720p" } }, { hidden: true }),
+  machgenModel("Vidu-Q3-Pro", "Vidu Q3 Pro", { ...MACHGEN_VIDU_Q3, referenceDefaults: { resolution: "720p" }, referenceControlLimits: { resolution: { options: ["540p", "720p"] } } }, { hidden: true }),
   machgenModel("Vidu-Q3", "Vidu Q3", { text: false, references: MACHGEN_IMAGES }, { hidden: true }),
   machgenModel("Vidu-Q3-Pro-Fast", "Vidu Q3 Pro Fast", { text: false, frames: MACHGEN_FIRST_FRAME }, { hidden: true }),
   machgenModel("Vidu-Q4-Preview", "Vidu Q4 Preview", { text: false, frames: MACHGEN_FIRST_FRAME, references: ["image", "audio"], requireAny: ["image"] }, {

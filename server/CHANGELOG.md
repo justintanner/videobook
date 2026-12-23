@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Edit, extend and product-page modes on HappyWan (Kie and Alibaba), fal Seedance 2.5, Nunchux Kling 4.0 Omni, Kling 4.0 Long Image (fal and WaveSpeed) and Google Gemini Omni now lock their mode-defining task, ratio, duration or base-video fields instead of letting control defaults or saved settings replace them; per-mode defaults on Gemini Omni 1.2, Seedance 2.6 frames, xAI Grok Imagine Video (capped at 10 s in References) and MachGen Vidu Q3 Pro now apply in previews and pickers while staying overridable.
+
 ## [0.11.5] - 2026-12-24
 
 ### Added

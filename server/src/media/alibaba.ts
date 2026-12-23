@@ -85,8 +85,8 @@ const HAPPYWAN_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
   { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame", "last_frame"] },
   { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
-  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], defaults: { reference_task_type: "edit", ratio: "adaptive", duration: -1 } },
-  { id: "extend", label: "Extend video", roles: ["video"], requireAny: ["video"], defaults: { reference_task_type: "extend", ratio: "adaptive" } },
+  { id: "v2v", label: "Edit video", roles: ["video", "image", "audio"], requireAny: ["video"], fixed: { reference_task_type: "edit", ratio: "adaptive", duration: -1 } },
+  { id: "extend", label: "Extend video", roles: ["video"], requireAny: ["video"], fixed: { reference_task_type: "extend", ratio: "adaptive" } },
 ];
 
 const HAPPYWAN_RULES: InputRules = {

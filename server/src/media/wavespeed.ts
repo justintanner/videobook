@@ -334,8 +334,8 @@ const KLING_IMAGE_LONG: EndpointExtras = {
   entry: {
     operations: ["text_to_image", "edit_image"],
     modes: [
-      { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], defaults: { page_type: "ecommerce" } },
-      { id: "webpage", label: "Webpage", roles: ["image"], defaults: { page_type: "webpage" } },
+      { id: "ecommerce", label: "Product page", roles: ["image"], requireAny: ["image"], fixed: { page_type: "ecommerce" } },
+      { id: "webpage", label: "Webpage", roles: ["image"], fixed: { page_type: "webpage" } },
     ],
   },
 };

@@ -508,8 +508,8 @@ function klingOmniModel(tier: KlingTier): NunchuxModel {
     title: `${tier.version} Omni (Nunchux)`,
     dialect: "kling4",
     modes: [
-      referencesMode(["image", "video"], { defaults: { base_video: false } }),
-      { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"], defaults: { base_video: true }, ...(tier.family === "kling" ? { omit: ["duration"] } : {}) },
+      referencesMode(["image", "video"], { fixed: { base_video: false } }),
+      { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"], fixed: { base_video: true }, ...(tier.family === "kling" ? { omit: ["duration"] } : {}) },
     ],
     rules: tier.videoClips,
   };

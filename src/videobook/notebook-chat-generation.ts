@@ -1,4 +1,4 @@
-import { fixedModeOptions } from '../../server/src/media/mode-options'
+import { controlsForMode, fixedModeOptions } from '../../server/src/media/mode-options'
 import type {
   NotebookCell,
   NotebookDocument,
@@ -488,7 +488,10 @@ export function notebookChatGenerationSlotContext(
     mode: { inputs: mode.inputs, limits: mode.limits ?? [] },
     modeId: mode.id,
     kinds: slotSourceKinds(document.cells),
-    settings: generationSettingsWithDefaults(draft.action.controls, notebookChatGenerationSettings(draft)),
+    settings: generationSettingsWithDefaults(
+      controlsForMode(draft.action.model, mode.id, draft.action.controls),
+      notebookChatGenerationSettings(draft),
+    ),
   }
 }
 

@@ -66,14 +66,22 @@ export type PromptGuide =
   | "gpt_image_26"
   | "minimax_h3";
 
+export type ModeOptionValue = string | number | boolean;
+
+export interface ModeControlConstraint {
+  maximum?: number;
+  options?: readonly ModeOptionValue[];
+}
+
 export interface ModeSpec {
   id: string;
   label: string;
   roles: readonly RefRole[];
   requireAny?: readonly RefRole[];
   defaults?: Record<string, unknown>;
-  fixed?: Readonly<Record<string, string | number>>;
+  fixed?: Readonly<Record<string, ModeOptionValue>>;
   omit?: readonly string[];
+  controlLimits?: Readonly<Record<string, ModeControlConstraint>>;
 }
 
 export interface RefDurationWindowMs {

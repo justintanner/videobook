@@ -1,4 +1,4 @@
-import { fixedModeOptions } from '../../server/src/media/mode-options'
+import { fixedModeOptions, modeDefaultOptions, omittedModeOptions } from '../../server/src/media/mode-options'
 import type { PostView } from '../../server/src/posts/post-contract'
 import type { NotebookSnapshot } from './workspace-responses'
 import {
@@ -176,9 +176,14 @@ function videoCanvasMetadata(
     ? recordValue(producer.inputs?.generationSettings)
     : null
   const fixed = fixedModeOptions(producer?.model ?? '', producer?.inputs?.generationMode)
-  const configuredAspectRatio = asString(fixed?.aspect_ratio) ?? frameAspectRatio(producer?.model ?? '', producer?.inputs ?? {}) ?? asString(
-    cell?.inputs?.aspectRatio ?? cell?.inputs?.aspect_ratio,
-  ) ?? asString(generationSettings?.aspect_ratio)
+  const omitted = omittedModeOptions(producer?.model ?? '', producer?.inputs?.generationMode)
+  const modeDefaults = modeDefaultOptions(producer?.model ?? '', producer?.inputs?.generationMode)
+  const configuredAspectRatio = asString(fixed?.aspect_ratio ?? fixed?.ratio)
+    ?? (omitted?.includes('aspect_ratio') || omitted?.includes('ratio') ? 'auto' : undefined)
+    ?? frameAspectRatio(producer?.model ?? '', producer?.inputs ?? {})
+    ?? asString(cell?.inputs?.aspectRatio ?? cell?.inputs?.aspect_ratio)
+    ?? asString(generationSettings?.aspect_ratio ?? generationSettings?.ratio)
+    ?? asString(modeDefaults?.aspect_ratio ?? modeDefaults?.ratio)
   const aspectRatio = configuredAspectRatio
     && configuredAspectRatio !== 'adaptive'
     && configuredAspectRatio !== 'auto'
@@ -191,9 +196,10 @@ function videoCanvasMetadata(
       ?? generationSettings?.duration
       ?? generationSettings?.duration_seconds,
   )
+  const followsSourceDuration = fixed?.duration !== undefined || omitted?.includes('duration') === true
   return {
     aspectRatio,
-    durationSeconds: actualDuration ?? (fixed?.duration === undefined ? configuredDuration : null),
+    durationSeconds: actualDuration ?? (followsSourceDuration ? null : configuredDuration),
   }
 }
 

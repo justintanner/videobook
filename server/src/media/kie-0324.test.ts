@@ -269,14 +269,18 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
     expect(refusal(spec.id, { prompt: "x", refUrls: { audio: repeat(AUDIO, 11) }, mode: "r2v" })).toMatch(/at most 10 audio refs/u);
     expect(refusal(spec.id, { prompt: "x", refUrls: { image: [IMAGE] }, mode: "v2v" })).toMatch(/mode v2v needs one of: video/u);
     expect(refusal(spec.id, { prompt: "x", refUrls: { image: [IMAGE] }, mode: "extend" })).toMatch(/mode extend needs one of: video/u);
-    expect(refusal(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "v2v", options: { aspect_ratio: "16:9" } }))
+    expect(refusal(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "r2v", options: { reference_task_type: "edit", aspect_ratio: "16:9" } }))
       .toContain("supports only aspect_ratio \"adaptive\"");
-    expect(refusal(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "v2v", options: { duration: 10 } }))
+    expect(refusal(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "r2v", options: { reference_task_type: "edit", duration: 10 } }))
       .toContain("supports only duration -1");
-    expect(refusal(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "extend", options: { aspect_ratio: "9:16" } }))
+    expect(refusal(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "r2v", options: { reference_task_type: "extend", aspect_ratio: "9:16" } }))
       .toContain("supports only aspect_ratio \"adaptive\"");
     expect(refusal(spec.id, { prompt: "x", options: { reference_task_type: "edit", aspect_ratio: "adaptive", duration: -1 } }))
       .toContain("requires reference_video_urls");
+    expect(build(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "v2v", options: { reference_task_type: "auto", aspect_ratio: "16:9", duration: 10 } }).input)
+      .toMatchObject({ reference_task_type: "edit", aspect_ratio: "adaptive", duration: -1 });
+    expect(build(spec.id, { prompt: "x", refUrls: { video: [VIDEO] }, mode: "extend", options: { reference_task_type: "auto", aspect_ratio: "9:16", duration: 10 } }).input)
+      .toMatchObject({ reference_task_type: "extend", aspect_ratio: "adaptive", duration: 10 });
 
     expect(modeSendsNoDuration(model, { video: [VIDEO] }, "v2v")).toBe(true);
     for (const mode of ["t2v", "i2v", "r2v", "extend"]) {

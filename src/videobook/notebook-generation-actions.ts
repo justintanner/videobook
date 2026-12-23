@@ -13,6 +13,7 @@ import { generationInputTarget, generationModeInputTarget, nextGenerationInputPo
 import { notebookConnectionEdges } from './notebook-graph'
 import { nonBlankStringValue, recordValue } from './value-decoders'
 import { generationInputLimits, generationInputSpecs } from './generation-input-contract'
+import { controlsForMode, fixedModeOptions, omittedModeOptions } from '../../server/src/media/mode-options'
 import type { InputLimit } from '../../server/src/media/types'
 import type { NotebookGenerationInputSpec } from '../../server/src/notebook-generation-contract'
 
@@ -133,11 +134,19 @@ export function generationSettingsWithDefaults(
 export function effectiveGenerationSettings(
   controls: readonly GenerationControl[],
   settings: Record<string, GenerationControlValue>,
+  model?: string,
+  mode?: unknown,
 ): Record<string, GenerationControlValue> {
-  return Object.fromEntries(controls.flatMap((control) => {
+  const adjusted = model ? controlsForMode(model, mode, controls) : controls
+  const fixed = model ? fixedModeOptions(model, mode) : undefined
+  const omitted = new Set(model ? omittedModeOptions(model, mode) ?? [] : [])
+  const resolved = Object.fromEntries(adjusted.flatMap((control) => {
+    if (omitted.has(control.name)) return []
+    if (fixed && Object.hasOwn(fixed, control.name)) return [[control.name, fixed[control.name]!]]
     const value = effectiveGenerationControlValue(control, settings)
     return value === undefined ? [] : [[control.name, value]]
   }))
+  return fixed ? { ...resolved, ...fixed } : resolved
 }
 
 function numberBelowMinimum(control: GenerationControl, value: number): boolean {
@@ -192,8 +201,14 @@ function generationControlError(
 export function generationSettingsError(
   controls: readonly GenerationControl[],
   settings: Record<string, GenerationControlValue>,
+  model?: string,
+  mode?: unknown,
 ): string | null {
-  const problems = controls.flatMap((control) => {
+  const adjusted = model ? controlsForMode(model, mode, controls) : controls
+  const fixed = model ? fixedModeOptions(model, mode) : undefined
+  const omitted = new Set(model ? omittedModeOptions(model, mode) ?? [] : [])
+  const problems = adjusted.flatMap((control) => {
+    if (omitted.has(control.name) || (fixed && Object.hasOwn(fixed, control.name))) return []
     const message = generationControlError(control, settings)
     return message ? [message] : []
   })

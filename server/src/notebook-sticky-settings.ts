@@ -1,5 +1,6 @@
 import type { Engine, NotebookCell } from "videobook-engine";
 import { tryResolveModel } from "./media/descriptor.js";
+import { controlsForMode } from "./media/mode-options.js";
 import {
   parseStickySettings,
   stickySettingGroup,
@@ -49,11 +50,11 @@ export function rememberNotebookStickySettings(
   if (!written.ok) throw new Error(written.error.message);
 }
 
-function stickyControlsFor(model: string): StickyControl[] {
+function stickyControlsFor(model: string, mode?: unknown): StickyControl[] {
   const resolved = tryResolveModel(model);
   if (!resolved) return [];
   const timed = takesDuration(resolved.entry);
-  return controlsForModel(resolved).flatMap((control) => {
+  const controls = controlsForModel(resolved).flatMap((control) => {
     const group = stickySettingGroup(control.name);
     if (!group || (group === "duration" && !timed)) return [];
     return [{
@@ -64,13 +65,14 @@ function stickyControlsFor(model: string): StickyControl[] {
       ...(control.maximum === undefined ? {} : { maximum: control.maximum }),
     }];
   });
+  return controlsForMode(model, mode, controls);
 }
 
 export function seedNotebookStickySettings(cell: NotebookCell, sticky: StickySettings): NotebookCell {
   if (!cell.model || Object.keys(sticky).length === 0) return cell;
   const explicit = generationSettingsOf(cell);
   const seeded = stickySettingsFor(
-    stickyControlsFor(cell.model).filter((control) => explicit[control.name] === undefined),
+    stickyControlsFor(cell.model, cell.inputs?.generationMode).filter((control) => explicit[control.name] === undefined),
     sticky,
   );
   if (Object.keys(seeded).length === 0) return cell;

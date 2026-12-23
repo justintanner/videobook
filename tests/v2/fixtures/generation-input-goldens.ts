@@ -90,6 +90,40 @@ function settingsVariants(model: ResolvedModel): Layout[] {
   if (model.id === "kie:bytedance/seedance-2-5" || model.id.startsWith("kie:bytedance/seedance-2-6")) {
     return [{ name: "edit-video", edges: edgesFor("video", ["video"]), settings: { duration: 5 } }];
   }
+  if (model.id === "kie:happywan/video" || model.id === "kie:happywan/video-prime") {
+    return [{ name: "control-defaults", edges: edgesFor("video", ["video"]), settings: { reference_task_type: "auto", aspect_ratio: "9:16", duration: 12 } }];
+  }
+  if (
+    model.id === "fal:bytedance/seedance-2.5/reference-to-video"
+    || model.id === "fal:bytedance/seedance-2.5/us/reference-to-video"
+    || model.id === "fal:bytedance/seedance-2.5/flash/reference-to-video"
+  ) {
+    return [{ name: "control-defaults", edges: edgesFor("video", ["video"]), settings: { task: "reference", aspect_ratio: "9:16", duration: "12" } }];
+  }
+  if (model.id === "alibaba:happywan" || model.id === "alibaba:happywan-prime") {
+    return [{ name: "control-defaults", edges: edgesFor("video", ["video"]), settings: { reference_task_type: "auto", ratio: "9:16", duration: 12 } }];
+  }
+  if (model.id === "nunchux:klingai/omni-video/kling-4.0" || model.id === "nunchux:klingai/omni-video/kling-4.0-flash") {
+    return [{ name: "control-defaults", edges: edgesFor("video", ["video"]), settings: { base_video: false, duration: 12 } }];
+  }
+  if (model.id === "fal:kling/v4/long-image") {
+    return [
+      { name: "control-defaults", edges: edgesFor("image", ["image"]), settings: { skill: "webpage" } },
+      { name: "webpage-control-defaults", edges: [], settings: { skill: "ecommerce" } },
+    ];
+  }
+  if (model.id === "wavespeed:kwaivgi/kling-image-v4.0/long-image") {
+    return [
+      { name: "control-defaults", edges: edgesFor("image", ["image"]), settings: { page_type: "webpage" } },
+      { name: "webpage-control-defaults", edges: edgesFor("image", ["image"]), settings: { page_type: "ecommerce" } },
+    ];
+  }
+  if (model.id === "google:gemini-omni-1.2-flash") {
+    return [{ name: "control-defaults", edges: edgesFor("video", ["video"]), settings: { task: "reference_to_video", duration: 15, aspect_ratio: "9:16" } }];
+  }
+  if (model.id === "google:gemini-omni-1.1-flash-preview") {
+    return [{ name: "control-defaults", edges: edgesFor("video", ["video"]), settings: { task: "reference_to_video", duration: 8, aspect_ratio: "9:16" } }];
+  }
   return [];
 }
 

@@ -109,6 +109,7 @@ import { PromptTokenLayer } from '@/components/videobook/PromptTokens'
 import { promptTokenSources, syncPromptTokenLayer } from '@/videobook/prompt-tokens'
 import { generationModeInputError } from '../../../server/src/generation-input-policy'
 import { generationModeInputTarget } from '../../../server/src/generation-input-targets'
+import { controlsForMode } from '../../../server/src/media/mode-options'
 import { stickySettingsFor, stickySettingsFrom, type StickySettings } from '../../../server/src/media/preferred-defaults'
 import {
   generationEstimateView,
@@ -3399,6 +3400,8 @@ function ExecutableCellInspector({
   const generationSettingsMessage = generationSettingsError(
     generationControls,
     draft.generationSettings,
+    selectedGenerationAction?.model,
+    effectiveGenerationMode,
   ) ?? insertVideoReviewError(draft.model, draft.generationSettings, edges.filter((edge) => edge.target === cell.id).map((edge) => ({
     type: cells.find((source) => source.id === edge.source)?.type ?? '',
     targetInput: edge.targetInput,
@@ -3485,6 +3488,9 @@ function ExecutableCellInspector({
       ? generationActionForSelection(inspectorGenerationActions, generationCellType, value)
       : null
     const inputs = generationConnectedInputs(cell.id, cells, inputEdges)
+    const generationMode = selected
+      ? initialGenerationMode(selected, inputs, value.generationMode)
+      : value.generationMode
     return {
       prompt: value.prompt,
       provider: value.provider,
@@ -3493,12 +3499,12 @@ function ExecutableCellInspector({
       tool: value.tool,
       inputs: generationInputsForDraft(cell, {
         ...value,
-        generationMode: selected
-          ? initialGenerationMode(selected, inputs, value.generationMode)
-          : value.generationMode,
+        generationMode,
         generationSettings: effectiveGenerationSettings(
           selected?.controls ?? [],
           value.generationSettings,
+          selected?.model,
+          generationMode,
         ),
       }, allGenerationControls),
     }
@@ -3534,9 +3540,14 @@ function ExecutableCellInspector({
     const selected = generationCellType
       ? generationActionForSelection(generationActions, generationCellType, value)
       : null
+    const previewMode = selected
+      ? initialGenerationMode(selected, generationConnectedInputs(cell.id, cells, inputEdges), value.generationMode)
+      : value.generationMode
     const settingsError = generationSettingsError(
       selected?.controls ?? [],
       value.generationSettings,
+      selected?.model,
+      previewMode,
     )
     if (settingsError) {
       if (promptPreviewRequestRef.current === requestId) {
@@ -3643,7 +3654,10 @@ function ExecutableCellInspector({
       prompt: remapGenerationInputPrompt(draft.prompt,
         generationInputMentions(cell.id, cells, edges, effectiveGenerationMode),
         generationInputMentions(cell.id, cells, edges, generationMode)),
-      generationSettings: stickySettingsFor(selected.controls, { ...generationSettingsMemory, ...stickySettingsFrom(draft.generationSettings) }),
+      generationSettings: stickySettingsFor(
+        controlsForMode(selected.model, generationMode, selected.controls),
+        { ...generationSettingsMemory, ...stickySettingsFrom(draft.generationSettings) },
+      ),
     }
     setDraft(next)
     refreshGenerationPreview(next)
@@ -3814,7 +3828,12 @@ function ExecutableCellInspector({
         mode: { inputs: selectedInputMode.inputs, limits: selectedInputMode.limits ?? [] },
         modeId: effectiveGenerationMode || undefined,
         kinds: slotKinds,
-        settings: generationSettingsWithDefaults(selectedGenerationAction?.controls ?? [], draft.generationSettings),
+        settings: generationSettingsWithDefaults(
+          selectedGenerationAction
+            ? controlsForMode(selectedGenerationAction.model, effectiveGenerationMode, selectedGenerationAction.controls)
+            : [],
+          draft.generationSettings,
+        ),
       }
     : null
   const editGenerationInputs = async (edit: SlotEdit) => {

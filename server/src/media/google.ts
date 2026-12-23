@@ -155,7 +155,7 @@ function geminiTtsRequest(value: Value): Value {
 const OMNI_MODES: readonly ModeSpec[] = [
   { id: "t2v", label: "Text to video", roles: [] },
   { id: "r2v", label: "References", roles: ["image", "video"], requireAny: ["image", "video"] },
-  { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"], defaults: { task: "edit" }, omit: ["duration", "aspect_ratio"] },
+  { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"], fixed: { task: "edit" }, omit: ["duration", "aspect_ratio"] },
 ];
 
 const GOOGLE_MODELS: Readonly<Record<string, GoogleModel>> = {
