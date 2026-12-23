@@ -984,6 +984,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
           generation={generationRun}
           docked={generationCell || textCell}
           overPicture={mediaTile}
+          jobs={data.jobs}
           onRepair={generationRun ? () => {
             void cellActions.repairCell(id)
           } : undefined}
@@ -996,7 +997,7 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
             void cellActions.deleteCell(id)
           }}
         />
-        {takesRunning && (
+        {takesRunning && !data.jobs && (
           <CellClockDock
             label="Takes running"
             detail={runningTakesDetail(takesRunning)}

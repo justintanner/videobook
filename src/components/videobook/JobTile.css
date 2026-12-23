@@ -1,0 +1,304 @@
+.job-tile-card,
+.job-tile-strip {
+  --job-tone: var(--green);
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: calc(4px * var(--s, 1));
+  padding: calc(8px * var(--s, 1)) calc(10px * var(--s, 1));
+  color: var(--wired-ink-2);
+  font-family: 'Videobook Tile Sans', 'Inter', system-ui, sans-serif;
+  font-size: calc(10.5px * var(--s, 1));
+  line-height: 1.3;
+}
+
+.job-tile-card[data-tone='queued'],
+.job-tile-strip[data-tone='queued'],
+.job-tile-card[data-tone='cancelled'],
+.job-tile-strip[data-tone='cancelled'] {
+  --job-tone: var(--wired-meta);
+}
+
+.job-tile-card[data-tone='failed'],
+.job-tile-strip[data-tone='failed'] {
+  --job-tone: var(--wired-failed-light);
+}
+
+.job-tile-card[data-tone='review'],
+.job-tile-strip[data-tone='review'] {
+  --job-tone: var(--wired-review-light);
+}
+
+.job-tile-card {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  background: var(--wired-cell);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+.job-tile-over-picture {
+  background: rgba(3, 9, 7, 0.82);
+}
+
+.job-tile-strip {
+  position: relative;
+  z-index: 21;
+  max-height: 75%;
+  flex: none;
+  overflow-y: auto;
+  border-top: 1px solid var(--wired-rule);
+  background: var(--wired-cell-gen);
+  scrollbar-width: thin;
+}
+
+.job-tile-card[data-tone='failed'],
+.job-tile-strip[data-tone='failed'] {
+  background: linear-gradient(rgba(240, 126, 126, 0.1), rgba(240, 126, 126, 0.1)), var(--wired-cell);
+}
+
+.job-tile-line {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: calc(6px * var(--s, 1));
+}
+
+.job-tile-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(4px * var(--s, 1));
+  color: var(--job-tone);
+  font-size: calc(9.5px * var(--s, 1));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.job-tile-status svg,
+.job-tile-action svg {
+  width: calc(11px * var(--s, 1));
+  height: calc(11px * var(--s, 1));
+  flex: none;
+}
+
+.job-tile-clock {
+  flex: none;
+  margin-left: auto;
+  color: var(--wired-ink-strong);
+  font-family: 'Videobook Tile Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.job-tile-title {
+  color: var(--wired-ink-strong);
+  font-size: calc(13px * var(--s, 1));
+  font-weight: 600;
+}
+
+.job-tile-strip-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wired-ink-strong);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-tile-summary {
+  display: -webkit-box;
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  color: var(--wired-ink);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.job-tile-strip .job-tile-summary {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.job-tile-summary code {
+  margin-right: 0.5em;
+  color: var(--job-tone);
+  font-family: 'Videobook Tile Mono', 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.job-tile-meta {
+  flex: none;
+  overflow: hidden;
+  color: var(--wired-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-tile-card .cell-state-phase-rail,
+.job-tile-card .cell-state-dock-bar,
+.job-tile-strip .cell-state-phase-rail,
+.job-tile-strip .cell-state-dock-bar {
+  flex: none;
+}
+
+.job-tile-card .provider-task-link,
+.job-tile-strip .provider-task-link {
+  flex: none;
+  color: var(--wired-meta);
+  font-size: calc(10px * var(--s, 1));
+}
+
+.job-tile-card .provider-task-link code,
+.job-tile-strip .provider-task-link code {
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-tile-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: calc(5px * var(--s, 1));
+}
+
+.job-tile-actions:empty {
+  display: none;
+}
+
+.job-tile-line > .job-tile-action {
+  margin: calc(-3px * var(--s, 1)) 0;
+}
+
+.job-tile-actions .cell-state-actions {
+  margin: 0;
+}
+
+.job-tile-action,
+.job-tile-actions .cell-state-action {
+  display: inline-flex;
+  height: calc(22px * var(--s, 1));
+  align-items: center;
+  gap: calc(4px * var(--s, 1));
+  padding: 0 calc(7px * var(--s, 1));
+  border: 1px solid rgba(225, 255, 237, 0.24);
+  border-radius: 7px;
+  color: var(--wired-ink-strong);
+  background: rgba(225, 255, 237, 0.08);
+  font-family: inherit;
+  font-size: calc(10px * var(--s, 1));
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.job-tile-action-primary {
+  border-color: var(--control-border);
+  color: var(--wired-post-light);
+  background: rgba(50, 147, 91, 0.16);
+}
+
+.job-tile-action:hover:not(:disabled),
+.job-tile-action:focus-visible {
+  border-color: var(--control-border-hover);
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
+}
+
+.job-tile-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.job-tile-others {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: calc(3px * var(--s, 1));
+  margin: 0;
+  padding: calc(4px * var(--s, 1)) 0 0;
+  border-top: 1px solid var(--wired-rule);
+  list-style: none;
+}
+
+.job-tile-others li {
+  --job-tone: var(--green);
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(6px * var(--s, 1));
+}
+
+.job-tile-others li[data-tone='queued'],
+.job-tile-others li[data-tone='cancelled'] {
+  --job-tone: var(--wired-meta);
+}
+
+.job-tile-others li[data-tone='failed'] {
+  --job-tone: var(--wired-failed-light);
+}
+
+.job-tile-others li[data-tone='review'] {
+  --job-tone: var(--wired-review-light);
+}
+
+.job-tile-other-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wired-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notebook-flow .job-tile {
+  background: var(--wired-cell);
+  pointer-events: all;
+}
+
+.notebook-flow .job-tile[data-tone='running'] {
+  border-color: rgba(114, 231, 170, 0.42);
+}
+
+.notebook-flow .job-tile[data-tone='failed'] {
+  border-color: rgba(240, 126, 126, 0.6);
+}
+
+.notebook-flow .job-tile-header {
+  justify-content: space-between;
+  padding-right: calc(9px * var(--s, 1));
+}
+
+.job-tile-kind {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(5px * var(--s, 1));
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-tile-kind svg {
+  width: calc(12px * var(--s, 1));
+  height: calc(12px * var(--s, 1));
+  flex: none;
+}
+
+.notebook-flow .cell-node-generation:has(.job-tile-strip) .cell-gen-foot {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-tile-status .jobs-spin {
+    animation: none;
+  }
+}

@@ -12,6 +12,7 @@ import {
   renderRequestFingerprint,
   renderRequestRunning,
   renderRequestStatus,
+  renderResultPlace,
   writeRenderSetting,
 } from "../render-requests.js";
 import { readBoard } from "./board-store.js";
@@ -226,6 +227,7 @@ export async function requestLyricVideoRender(engine: Engine, bookId: string, so
       bookId,
       assetId: request.outputArtifactId,
       requestId: request.requestId,
+      resultPlace: renderResultPlace(engine, request, songArtifactId, (cell) => isLyricVideoCell(cell, songArtifactId)),
     });
     const queued = { ...request, jobId: job.id };
     writeRenderSetting(engine, requestKey(queued.requestId), queued);

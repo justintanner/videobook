@@ -660,6 +660,8 @@ import {
   CellActionsContext,
   type CellActionsContextValue,
   GenerationCatalogContext,
+  JobActionsContext,
+  type JobActionsContextValue,
   MediaSlotContext,
   PrimaryCellContext,
   TimelineContext,
@@ -670,6 +672,11 @@ import {
   type MediaSlotState,
   type TimelineContextValue,
 } from '@/components/videobook/notebook-canvas-context'
+import { JobTileNode } from '@/components/videobook/JobTile'
+import { buildBoardJobs, endedJobKeys, NO_BOARD_JOBS, nodesWithJobs } from '@/videobook/job-tiles'
+import { jobsAheadOfNotebook } from '@/videobook/jobs-snapshot'
+import { useDismissedJobs } from '@/videobook/use-dismissed-jobs'
+import { useJobActions } from '@/videobook/use-job-actions'
 import {
   artifactForCell,
   canvasNodes,
@@ -1002,7 +1009,7 @@ type WorkspaceActionSheetState = {
   reviewing?: boolean
 }
 type WorkspaceActionRun = WorkspaceActionResult & { close?: boolean }
-const nodeTypes = { cell: CellNode, timeline: TimelineNode }
+const nodeTypes = { cell: CellNode, timeline: TimelineNode, job: JobTileNode }
 
 const flowProOptions = { hideAttribution: true }
 const notebookDefaultEdgeOptions = { selectable: false }
@@ -1454,6 +1461,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     () => asGenerationPlans(notebook?.generationPlans),
     [notebook],
   )
+  const { dismissed: dismissedJobs, dismiss: dismissJobs } = useDismissedJobs(bookId)
+  const boardJobs = useMemo(() => notebook
+    ? buildBoardJobs({
+        board: notebook,
+        jobs,
+        plans: generationPlans,
+        assets,
+        dismissed: dismissedJobs,
+        reservedSlots: pendingPlaceholders
+          .filter((placeholder) => placeholder.notebookId === notebook.id)
+          .map((placeholder) => placeholder.slot),
+      })
+    : NO_BOARD_JOBS, [assets, dismissedJobs, generationPlans, jobs, notebook, pendingPlaceholders])
   const call = useCallback(async (
     tool: string,
     args: Record<string, unknown>,
@@ -1950,6 +1970,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       applyJobsSnapshot(nextJobs)
       applyNotebook(nextNotebook, nextAssets, nextJobs)
+    },
+  })
+
+  useNotebookAutoRefresh({
+    bookId,
+    notebookId: notebook?.id ?? null,
+    enabled: mcp.state === 'ready' && screen === 'notebook',
+    refresh: async (isCurrent) => {
+      if (!busy && !timeline.busy && activeMcpCallsRef.current.size === 0) return
+      const fetchedAt = performance.now()
+      const nextJobs = asJobs(await call('list_jobs', { book_id: bookId, limit: 200 }, { background: true }))
+      if (!isCurrent() || fetchedAt < watchSnapshotClockRef.current) return
+      applyJobsSnapshot(jobsAheadOfNotebook(jobsRef.current, nextJobs))
     },
   })
 
@@ -2599,7 +2632,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const movingCellId = movingNode?.id ?? null
   const notebookFlowPointer = notebookFlowPointerProps(coarsePointer, movingCellId !== null)
   const presentedNodes = useMemo(() => {
-    let next = nodesWithPendingPlaceholders(nodes, pendingPlaceholders, notebook?.id ?? null)
+    let next = nodesWithJobs(
+      nodesWithPendingPlaceholders(nodes, pendingPlaceholders, notebook?.id ?? null),
+      boardJobs,
+    )
     for (const cellId of queuedCellIds) {
       next = notebookNodesWithCellStatus(next, cellId, 'queued')
     }
@@ -2627,7 +2663,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         },
       }
     })
-  }, [cellRunErrors, highlightedCellIds, nodes, notebook?.id, pendingPlaceholders, queuedCellIds, revealingCellIds])
+  }, [boardJobs, cellRunErrors, highlightedCellIds, nodes, notebook?.id, pendingPlaceholders, queuedCellIds, revealingCellIds])
   const lineageCells = useMemo(
     () => presentedNodes.map((node) => ({
       id: node.id,
@@ -2659,7 +2695,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const canvasPresentationNodes = useMemo(() => presentedNodes.map((node) => {
     const selected = selectedCellIds.has(node.id)
     const role = pendingReviewRoles.get(notebookGridAddress(node.data.slot))
-    const lineageDim = lineageCellIds !== null && !lineageCellIds.has(node.id)
+    const lineageDim = lineageCellIds !== null && !node.data.jobTile && !lineageCellIds.has(node.id)
     const className = [
       role ? `notebook-review-${role}` : '',
       lineageDim ? 'notebook-lineage-dim' : '',
@@ -2680,13 +2716,20 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     presentedNodes,
     selectedCellIds,
   ])
+  const notebookBoardTiles = useMemo(
+    () => [
+      ...nodes.map((node) => ({ type: node.data.kind, slot: node.data.slot })),
+      ...boardJobs.tiles.map((tile) => ({ type: tile.cellType, slot: tile.slot })),
+    ],
+    [boardJobs, nodes],
+  )
   const notebookOccupiedSlots = useMemo(
-    () => nodes.flatMap((node) => notebookCellOccupiedSlots({ type: node.data.kind, slot: node.data.slot })),
-    [nodes],
+    () => notebookBoardTiles.flatMap(notebookCellOccupiedSlots),
+    [notebookBoardTiles],
   )
   const notebookRowBandList = useMemo(
-    () => notebookRowBands(nodes.map((node) => ({ type: node.data.kind, slot: node.data.slot }))),
-    [nodes],
+    () => notebookRowBands(notebookBoardTiles),
+    [notebookBoardTiles],
   )
   const notebookLaneCells = useMemo(
     () => nodes.map((node) => ({
@@ -4703,6 +4746,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           cell_id: cell.id,
         })
         deletedIds.add(cell.id)
+        dismissJobs(endedJobKeys(boardJobs, cell.id))
       }
       if (mediaFullscreen && deletedIds.has(mediaFullscreen.cellId)) {
         closeMediaFullscreen()
@@ -5471,7 +5515,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
   const cancelJob = async (jobId: number) => {
     if (!bookId) return
-    setBusy(true)
+    const ownsBusy = !busy
+    if (ownsBusy) setBusy(true)
     try {
       await call('cancel_job', {
         book_id: bookId,
@@ -5482,7 +5527,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error), 'error')
     } finally {
-      setBusy(false)
+      if (ownsBusy) setBusy(false)
     }
   }
 
@@ -9547,6 +9592,23 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setPostSource,
     retryPost,
   }
+  const withGenerationPlan = (planId: string, task: (plan: GenerationPlanRecord) => Promise<void>) => {
+    const plan = generationPlans.find((candidate) => candidate.planId === planId)
+    return plan ? task(plan) : Promise.resolve()
+  }
+  const jobActions = useJobActions({
+    cancelJob,
+    retryJob,
+    continuePlan: (planId) => withGenerationPlan(planId, continueGenerationPlan),
+    revisePlan: (planId, action) =>
+      withGenerationPlan(planId, (plan) => reviseGenerationPlan(plan, action)),
+    dismiss: dismissJobs,
+  })
+  const jobActionsContextValue: JobActionsContextValue = {
+    ready: mcp.state === 'ready',
+    busy,
+    ...jobActions,
+  }
   const fullscreenImageEditor = mediaFullscreen?.asset.type === 'image'
     ? mediaFullscreen
     : null
@@ -10638,6 +10700,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                       <MediaSlotContext.Provider value={mediaSlotContextValue}>
                         <CellRunContext.Provider value={runCell}>
                         <CellActionsContext.Provider value={cellActionsContextValue}>
+                        <JobActionsContext.Provider value={jobActionsContextValue}>
                           <PrimaryCellContext.Provider value={selectedCellId}>
                             <GenerationCatalogContext.Provider value={generationCatalogByModel}>
                               <CellContextMenuContext.Provider value={cellContextMenuContextValue}>
@@ -10700,9 +10763,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                       }}
                       onNodeClick={(event, node) => {
                         if (movingNode) {
-                          placeMovingCell({ cellId: node.id })
+                          placeMovingCell(node.data.jobTile ? { slot: node.data.slot } : { cellId: node.id })
                           return
                         }
+                        if (node.data.jobTile) return
                         const currentSelection = selectedCellIdsRef.current
                         const nextId = currentSelection.has(node.id)
                           ? node.id
@@ -10814,7 +10878,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               regions={notebookLinkRegionList}
                               selectedCellId={selectedCellId}
                             />
-                            {nodes.length === 0 && pendingPlaceholders.length === 0 && (
+                            {nodes.length === 0 && pendingPlaceholders.length === 0 && boardJobs.tiles.length === 0 && (
                               <NotebookStartTiles
                                 busy={busy || mcp.state !== 'ready'}
                                 compact={notebookGridDetailScale(notebookZoom) > 1.8}
@@ -10830,6 +10894,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               </CellContextMenuContext.Provider>
                             </GenerationCatalogContext.Provider>
                           </PrimaryCellContext.Provider>
+                        </JobActionsContext.Provider>
                         </CellActionsContext.Provider>
                         </CellRunContext.Provider>
                       </MediaSlotContext.Provider>
@@ -10860,14 +10925,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               onRefresh={() => void refreshJobsScreen()}
               onCancelJob={(jobId) => cancelJob(jobId)}
               onRetryJob={(jobId) => retryJob(jobId)}
-              onContinuePlan={(planId) => {
-                const plan = generationPlans.find((candidate) => candidate.planId === planId)
-                return plan ? continueGenerationPlan(plan) : Promise.resolve()
-              }}
-              onRevisePlan={(planId, action) => {
-                const plan = generationPlans.find((candidate) => candidate.planId === planId)
-                return plan ? reviseGenerationPlan(plan, action) : Promise.resolve()
-              }}
+              onContinuePlan={(planId) => withGenerationPlan(planId, continueGenerationPlan)}
+              onRevisePlan={(planId, action) =>
+                withGenerationPlan(planId, (plan) => reviseGenerationPlan(plan, action))}
             />
           )}
 

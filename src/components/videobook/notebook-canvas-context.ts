@@ -2,6 +2,7 @@ import { createContext } from 'react'
 import type { ComposerOutcome } from '@/components/videobook/CommandComposer'
 import type { NotebookTimelineProps } from '@/components/videobook/NotebookTimeline'
 import type { NotebookLinkBadge } from '@/videobook/notebook-link-groups'
+import type { JobsRow, JobsRowAction } from '@/videobook/jobs-presentation'
 
 export type MediaSlotOperation = 'attach' | 'upload'
 
@@ -91,3 +92,17 @@ export type TimelineContextValue = Omit<NotebookTimelineProps, 'address' | 'onSe
 export const TimelineContext = createContext<TimelineContextValue | null>(null)
 
 export const NotebookLinkBadgesContext = createContext<ReadonlyMap<string, readonly NotebookLinkBadge[]>>(new Map())
+
+export type JobActionsContextValue = {
+  ready: boolean
+  busy: boolean
+  pendingKeys: ReadonlySet<string>
+  run: (row: JobsRow, action: JobsRowAction) => void
+}
+
+export const JobActionsContext = createContext<JobActionsContextValue>({
+  ready: false,
+  busy: false,
+  pendingKeys: new Set(),
+  run: () => undefined,
+})

@@ -301,6 +301,7 @@ describe("video_graphics templates", () => {
       const request = readGraphicsRenderRequest(engine, entry.render!.request_id)!;
       expect(request.output).toBe("new");
       expect(request.outputArtifactId).not.toBe(entry.asset_id);
+      expect(engine.jobs.queue.get(entry.render!.job_id)?.payload.resultPlace).toMatchObject({ sourceArtifactId: entry.asset_id });
     }
     const retry = await ok<Batch>(args);
     for (const index of [0, 3]) {

@@ -29,7 +29,7 @@ function retryTitle(downloadRetry: DownloadRetry | undefined): string {
   return 'Delete this failed output and generate again with the saved settings'
 }
 
-function CellFailedActions({
+export function CellFailedActions({
   address,
   onRepair,
   onRetry,

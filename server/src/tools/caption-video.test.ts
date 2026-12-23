@@ -442,7 +442,9 @@ describe("caption_video", () => {
         status: "queued", job_id: replaced.render.job_id, output_artifact_id: full.asset_id, render: { output_asset_id: full.asset_id },
       });
       const job = engine.jobs.queue.get(replaced.job_id);
-      expect(job?.payload).toMatchObject({ type: "render_captions", assetId: full.asset_id });
+      expect(job?.payload).toMatchObject({
+        type: "render_captions", assetId: full.asset_id, resultPlace: { sourceArtifactId: full.asset_id, notebookId: crowded },
+      });
       const switched = await call({ ...base, output: "new" });
       expect(switched).toMatchObject({ error: true, body: { status: "invalid", message: expect.stringMatching(/different render/) } });
       const saved = await ok({ asset_id: full.asset_id });

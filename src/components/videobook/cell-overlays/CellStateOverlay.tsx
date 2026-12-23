@@ -6,8 +6,13 @@ import {
   notebookCellGenerationPhase,
   notebookCellStateFromStatus,
 } from '@/videobook/notebook-cell-presentation'
+import type { JobsRow } from '@/videobook/jobs-presentation'
+import { isEndedBadly, leadingJobRow } from '@/videobook/job-tile-view'
+import { JobCard, JobStrip } from '../JobTile'
 import { CellClockDock, CellClockOverlay } from './CellClockOverlay'
-import { CellFailedOverlay, type DownloadRetry } from './CellFailedOverlay'
+import { CellFailedActions, CellFailedOverlay, type DownloadRetry } from './CellFailedOverlay'
+
+const NO_JOBS: readonly JobsRow[] = []
 
 function failureLabel(
   kind: NotebookCellType,
@@ -18,22 +23,7 @@ function failureLabel(
   return isNotebookMediaPresentationCellType(kind) && !generation ? 'MEDIA FAILED' : 'GENERATION FAILED'
 }
 
-export function CellStateOverlay({
-  kind,
-  address,
-  status,
-  statusStartedAt,
-  statusError,
-  icon,
-  generation = false,
-  onRepair,
-  onRetry,
-  downloadRetry,
-  onDelete,
-  disabled,
-  docked = false,
-  overPicture = false,
-}: {
+interface CellStateOverlayProps {
   kind: NotebookCellType
   address: string
   status: string
@@ -48,7 +38,64 @@ export function CellStateOverlay({
   disabled?: boolean
   docked?: boolean
   overPicture?: boolean
-}) {
+  jobs?: readonly JobsRow[]
+}
+
+export function CellStateOverlay({ jobs = NO_JOBS, ...cell }: CellStateOverlayProps) {
+  const presentation = notebookCellStateFromStatus(cell.kind, cell.status, {
+    error: cell.statusError ?? null,
+    startedAt: cell.statusStartedAt ?? null,
+  })
+  const leading = leadingJobRow(jobs, presentation.overlay)
+  if (!leading) return <CellOwnState {...cell} />
+
+  const job = {
+    row: leading,
+    rows: jobs,
+    address: `@${cell.address}`,
+    phase: cell.generation ? notebookCellGenerationPhase(cell.status) : null,
+  }
+  if (presentation.overlay === null) return <JobStrip {...job} phase={null} />
+  if (!isEndedBadly(leading)) {
+    return cell.docked ? <JobStrip {...job} /> : <JobCard {...job} overPicture={cell.overPicture} />
+  }
+
+  const creditFailure = isGenerationCreditError(presentation.error ?? '')
+  const onRetry = cell.downloadRetry || creditFailure ? cell.onRetry : undefined
+  const failure = {
+    ...job,
+    cellRetries: onRetry !== undefined,
+    message: cell.downloadRetry ? presentation.error?.split('\n', 1)[0] : undefined,
+    children: (
+      <CellFailedActions
+        address={cell.address}
+        onRepair={creditFailure ? undefined : cell.onRepair}
+        onRetry={onRetry}
+        downloadRetry={cell.downloadRetry}
+        onDelete={cell.onDelete}
+        disabled={cell.disabled ?? false}
+      />
+    ),
+  }
+  return cell.docked ? <JobStrip {...failure} /> : <JobCard {...failure} overPicture={cell.overPicture} />
+}
+
+function CellOwnState({
+  kind,
+  address,
+  status,
+  statusStartedAt,
+  statusError,
+  icon,
+  generation = false,
+  onRepair,
+  onRetry,
+  downloadRetry,
+  onDelete,
+  disabled,
+  docked = false,
+  overPicture = false,
+}: Omit<CellStateOverlayProps, 'jobs'>) {
   const presentation = notebookCellStateFromStatus(kind, status, {
     error: statusError ?? null,
     startedAt: statusStartedAt ?? null,

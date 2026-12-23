@@ -18,6 +18,7 @@ import {
   renderRequestFingerprint,
   renderRequestRunning,
   renderRequestStatus,
+  renderResultPlace,
   writeRenderSetting,
 } from "../render-requests.js";
 import { GraphicsServiceError } from "./errors.js";
@@ -264,6 +265,7 @@ async function enqueueRender(engine: Engine, bookId: string, request: GraphicsRe
     bookId,
     assetId: request.outputArtifactId,
     requestId: request.requestId,
+    resultPlace: renderResultPlace(engine, request, request.sourceArtifactId, (cell) => isGraphicsOutputCell(cell, request.sourceArtifactId)),
   });
   const queued = { ...request, jobId: job.id };
   writeRenderSetting(engine, requestKey(queued.requestId), queued);

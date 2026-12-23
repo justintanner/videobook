@@ -100,6 +100,24 @@ export function renderRequestRunning(engine: Engine, request: RenderRequestRecor
   return job !== null && REUSABLE_JOB_STATES.has(job.state);
 }
 
+export interface RenderResultPlace {
+  sourceArtifactId: string;
+  notebookId?: string;
+  cellId?: string;
+}
+
+export function renderResultPlace(
+  engine: Engine,
+  target: RenderNotebookTarget,
+  sourceArtifactId: string,
+  isOutputCell: (cell: NotebookCell) => boolean,
+): RenderResultPlace {
+  if (!target.notebookId) return { sourceArtifactId };
+  const notebook = engine.notebooks.read(target.notebookId);
+  const cell = notebook.ok ? notebook.value.cells.find(isOutputCell) : undefined;
+  return { sourceArtifactId, notebookId: target.notebookId, ...(cell ? { cellId: cell.id } : {}) };
+}
+
 export function renderDestination(
   notebook: NotebookDocument,
   sourceArtifactId: string,

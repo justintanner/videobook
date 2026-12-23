@@ -209,7 +209,7 @@ describe('Move to slot wiring', () => {
 
   it('places the moving cell on a tapped cell or empty square instead of selecting', () => {
     const nodeClick = app.slice(app.indexOf('onNodeClick={(event, node) => {'), app.indexOf('const currentSelection = selectedCellIdsRef.current'))
-    expect(nodeClick).toContain('if (movingNode) {\n                          placeMovingCell({ cellId: node.id })\n                          return')
+    expect(nodeClick).toContain('if (movingNode) {\n                          placeMovingCell(node.data.jobTile ? { slot: node.data.slot } : { cellId: node.id })\n                          return')
     const paneClick = app.slice(app.indexOf('onPaneClick={(event) => {'), app.indexOf('onPaneContextMenu='))
     expect(paneClick).toContain('clearNotebookSelection()')
     expect(paneClick).toContain('const slot = emptyGridSlotAt(event.clientX, event.clientY)\n                        if (slot) placeMovingCell({ slot })')

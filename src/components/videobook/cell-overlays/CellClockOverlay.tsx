@@ -19,7 +19,7 @@ function phaseStepStatus(
   return step === active ? 'active' : 'pending'
 }
 
-function CellPhaseSteps({ phase }: { phase: NotebookCellGenerationPhase }) {
+export function CellPhaseSteps({ phase }: { phase: NotebookCellGenerationPhase }) {
   return (
     <div className="cell-state-phase-rail" aria-hidden="true">
       {phaseSteps.map((step) => (

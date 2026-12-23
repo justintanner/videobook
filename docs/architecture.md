@@ -91,6 +91,23 @@ When `video_graphics` or `caption_video` renders a copy, an explicit `notebook_i
 
 Generation-cell prompts name connected inputs by slot (`@image1`, `@video1`, `@audio1`, `@firstframe`, `@lastframe`; see `server/src/generation-input-mentions.ts`), never by grid address, so moving cells never changes a prompt. Generated take cells keep that canonical authored prompt in `cell.prompt` (while retaining provider-dialect wire prompts in `inputs.resolvedPrompt` and `inputs.dispatchedPayload`), and record `inputs.runOrdinal`, `inputs.runInputs` (each connected slot's `{ cellId, artifactId }` at run time), `model` and `provider` in `server/src/notebook-cell-outputs.ts` without stamping frozen birth grid addresses into labels. `server/src/notebook-rounds.ts` canonicalizes legacy dialect prompts when computing prompt keys and computes structured run-to-run deltas across `{ promptChange, modelChange, inputChanges }`, which `src/videobook/notebook-take-summary.ts` turns into each take's change lines.
 
+## Jobs on the board
+
+A job shows on the notebook board at the place of its result. `src/videobook/job-placement.ts` picks that place from the job's payload and artifact, in this order:
+
+1. The output or post cell the payload names (`outputCellId`, `postCellId`), then any cell that shows the job's artifact or an older version of it.
+2. The cells the job works on (`cellId`, `cellIds`, or the cells whose execution carries the job's `runId`).
+3. A new cell, for the job types in `RESULT_CELL_TYPES`. The square comes from the same placement helpers the server uses, beside the source cell when the payload names one.
+4. The source cell, for a job that only reads it (an analysis, for example).
+
+A job of another notebook, or one with no cell and no new result, has no place on the board and shows only on the Jobs page.
+
+`buildBoardJobs` (`src/videobook/job-tiles.ts`) turns the job list and the generation plans into rows per cell and temporary tiles. Both are derived on every render and never saved, so a tile goes away when its result cell arrives and moves if something takes its square. Add a job type that makes a new cell to `RESULT_CELL_TYPES`, and give its payload the source artifact. A render that lands through `placeRenderedCell` puts `resultPlace` in its payload (`renderResultPlace` in `server/src/render-requests.ts`), because its source is otherwise only in the render request.
+
+`JobTile.tsx` draws the rows: a card over a tile whose result is still being made or has failed, and a strip under finished media, a prompt or a generator. A failed or cancelled job stays until a newer job of the same type has the same result, or until the person dismisses it. Dismissals are kept per book in the browser's `localStorage` (`use-dismissed-jobs.ts`).
+
+While a tool call holds the notebook refresh, the app still reads `list_jobs` every two seconds. `jobsAheadOfNotebook` shows a job that ends in that time as finishing until the notebook is read again, so its tile does not disappear before the result is on the board.
+
 ## On-screen graphics
 
 The code is in `server/src/graphics/`. A video's graphics are a document of up to 24 layers (text, image, QR, shade, and a solid `box` that covers burned-in text) kept in book settings (`graphics.draft.<artifactId>`, `graphics.templates.v1`, `graphics.logo.v1`). `src/` imports only its browser-safe files, which `server/src/graphics/browser-safe.test.ts` lists and checks.

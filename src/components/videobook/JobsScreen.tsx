@@ -1,23 +1,14 @@
 import { useMemo, useState } from 'react'
 import {
   Activity,
-  Ban,
   ChevronDown,
-  CircleAlert,
-  CircleCheck,
-  CircleX,
-  Clock,
-  LoaderCircle,
   RefreshCw,
-  RotateCcw,
-  Square,
-  X,
-  type LucideIcon,
 } from 'lucide-react'
 import type { NotebookCell } from 'videobook-engine'
 import { BusyIndicator } from './BusyIndicator'
 import { LoadingScanBar, SkeletonRows } from './LoadingSkeleton'
 import { ProviderTaskLink } from './ProviderTaskLink'
+import { JOB_ACTION_ICONS, JOB_ACTION_LABELS, JOB_TONE_ICONS, PRIMARY_JOB_ACTIONS } from './job-row-display'
 import {
   buildJobsRows,
   countJobsBands,
@@ -28,7 +19,6 @@ import {
   type JobsFilter,
   type JobsRow,
   type JobsRowAction,
-  type JobsRowTone,
   type JobsScreenJob,
   type JobsScreenPlan,
   type JobsScreenAsset,
@@ -53,31 +43,6 @@ interface JobsScreenProps {
   onContinuePlan: (planId: string) => void | Promise<void>
   onRevisePlan: (planId: string, action: JobsPlanRevision) => void | Promise<void>
 }
-
-const TONE_ICONS: Record<JobsRowTone, LucideIcon> = {
-  review: CircleAlert,
-  failed: CircleX,
-  running: LoaderCircle,
-  queued: Clock,
-  done: CircleCheck,
-  cancelled: Ban,
-  omitted: X,
-}
-
-const ACTION_LABELS: Record<JobsRowAction, string> = {
-  continue: 'Continue',
-  retry: 'Retry',
-  switch: 'Switch model',
-  omit: 'Omit',
-  cancel: 'Cancel',
-}
-
-const ACTION_ICONS: Partial<Record<JobsRowAction, LucideIcon>> = {
-  retry: RotateCcw,
-  cancel: Square,
-}
-
-const PRIMARY_ACTIONS = new Set<JobsRowAction>(['continue', 'retry'])
 
 const FILTERS: Array<{ id: JobsFilter; label: string; count: keyof JobsCounts | null }> = [
   { id: 'all', label: 'All', count: null },
@@ -163,20 +128,20 @@ function JobsRowActions({
   return (
     <div className="jobs-cell jobs-cell-actions">
       {row.actions.map((action) => {
-        const Icon = ACTION_ICONS[action]
+        const Icon = JOB_ACTION_ICONS[action]
         const actionKey = `${row.key}:${action}`
         const isPending = pendingActionKey === actionKey
         return (
           <button
             key={action}
             type="button"
-            className={PRIMARY_ACTIONS.has(action) ? 'jobs-action jobs-action-primary jobs-action-button' : 'jobs-action jobs-action-button'}
+            className={PRIMARY_JOB_ACTIONS.has(action) ? 'jobs-action jobs-action-primary jobs-action-button' : 'jobs-action jobs-action-button'}
             aria-busy={isPending || undefined}
             disabled={busy || pendingActionKey !== null}
             onClick={() => onAction(row, action)}
           >
             {isPending ? <BusyIndicator size={12} /> : Icon && <Icon size={12} aria-hidden="true" />}
-            {ACTION_LABELS[action]}
+            {JOB_ACTION_LABELS[action]}
           </button>
         )
       })}
@@ -213,7 +178,7 @@ function JobsRowView({
   onAction: (row: JobsRow, action: JobsRowAction) => void
   onToggleDetails: (key: string) => void
 }) {
-  const Icon = TONE_ICONS[row.tone]
+  const Icon = JOB_TONE_ICONS[row.tone]
   return (
     <article className={`jobs-row jobs-row-${row.tone}`}>
       <div className="jobs-cell jobs-cell-status">

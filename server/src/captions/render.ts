@@ -21,6 +21,7 @@ import {
   renderRequestFingerprint,
   renderRequestRunning,
   renderRequestStatus,
+  renderResultPlace,
   writeRenderSetting,
 } from "../render-requests.js";
 import { captionAnalysisStateFor } from "./analysis.js";
@@ -207,6 +208,7 @@ export async function requestCaptionRender(engine: Engine, bookId: string, artif
       bookId,
       assetId: request.outputArtifactId,
       requestId: input.requestId,
+      resultPlace: renderResultPlace(engine, target, artifactId, (cell) => isCaptionOutputCell(cell, artifactId, language)),
     });
     const queued = { ...request, jobId: job.id };
     writeRenderSetting(engine, requestKey(queued.requestId), queued);
