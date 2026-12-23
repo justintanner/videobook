@@ -1,5 +1,6 @@
 import { frameAspectRatio } from '../../server/src/media/frame-options'
-import { isSeedanceEdit } from '../../server/src/media/seedance-edit'
+import { fixedModeOptions } from '../../server/src/media/mode-options'
+import { seedanceModeDescription } from '../../server/src/media/seedance-edit'
 import type { ActionConfirmation, ActionInputSchema, WorkspaceAction } from '../../server/src/workspace-action-contract'
 import { VALID_CONFIRMATION, type ConfirmValidation } from './confirm-validation'
 import { generationModelChoices, generationModelsSplit } from './generation-frontier'
@@ -104,14 +105,15 @@ export function workspaceActionFrameAspectRatio(action: WorkspaceAction, draft: 
   return action.generation && typeof draft.model === 'string' ? frameAspectRatio(draft.model, draft) : undefined
 }
 
-export function workspaceActionSeedanceEdit(draft: WorkspaceActionDraft): boolean {
-  return isSeedanceEdit(String(draft.model ?? ''), draft.mode)
+export function workspaceActionSeedanceNote(draft: WorkspaceActionDraft): string | undefined {
+  return seedanceModeDescription(String(draft.model ?? ''), draft.mode)
 }
 
 export function effectiveWorkspaceActionValues(action: WorkspaceAction, entryDraft: WorkspaceActionDraft): WorkspaceActionDraft {
   const draft = collectSingleEntry(action, entryDraft)
   const options = optionsRecord(draft.options)
-  if (workspaceActionSeedanceEdit(draft)) return { ...draft, options: { ...options, aspect_ratio: 'adaptive', duration: -1 } }
+  const fixed = fixedModeOptions(String(draft.model ?? ''), draft.mode)
+  if (fixed) return { ...draft, options: { ...options, ...fixed } }
   const aspectRatio = workspaceActionFrameAspectRatio(action, draft)
   return aspectRatio ? { ...draft, options: { ...options, aspect_ratio: aspectRatio } } : draft
 }

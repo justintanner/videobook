@@ -32,6 +32,7 @@ interface MachGenModelFacts {
   maxSecondsWithBothFrames?: number;
   maxSecondsAtHeight?: Readonly<Record<number, number>>;
   smartEditNeedsAdaptive?: boolean;
+  adaptiveOperations?: readonly string[];
   multiShot?: boolean;
   operationCaps?: Readonly<Record<string, Readonly<Partial<Record<ReferenceKind, number>>>>>;
 }
@@ -73,6 +74,7 @@ interface MachGenImageSpec {
 const DEFAULT_DURATION_SECONDS = 5;
 const MAX_REFERENCE_IMAGES = 9;
 const MAX_REFERENCE_VIDEOS = 3;
+const MAX_REFERENCE_AUDIOS = 3;
 const MAX_SHOTS = 6;
 const MAX_SHOT_PROMPT_CHARS = 512;
 const ALL_TASKS: readonly TaskType[] = ["T2V", "I2V", "R2V"];
@@ -96,6 +98,7 @@ const MACHGEN_MODEL_FACTS: Readonly<Record<string, MachGenModelFacts>> = {
   "MiniMax-H3-Turbo": H3,
   "Seedance-2.5": { audioToggle: true, seed: false, promptRequiredFor: ["T2V", "R2V"], maxPromptChars: 25000, smartEditNeedsAdaptive: true },
   "Seedance-2.5-Flash": { audioToggle: true, seed: false, promptRequiredFor: ["T2V", "R2V"] },
+  "Seedance-2.6": { audioToggle: true, seed: false, promptRequiredFor: ["T2V", "R2V"], maxPromptChars: 25000, smartEditNeedsAdaptive: true, adaptiveOperations: ["edit", "extend"] },
   "Seedance-2.0": { audioToggle: true, seed: true, promptRequiredFor: TEXT_TASK },
   "Seedance-2.0-Fast": SEEDANCE_20_TIER,
   "Seedance-2.0-Mini": SEEDANCE_20_TIER,
@@ -397,9 +400,14 @@ function frameFields(spec: MachGenModelSpec): ZodRawShape {
   };
 }
 
+const DEFAULT_REFERENCE_CAPS: Readonly<Record<ReferenceKind, number>> = {
+  image: MAX_REFERENCE_IMAGES,
+  video: MAX_REFERENCE_VIDEOS,
+  audio: MAX_REFERENCE_AUDIOS,
+};
+
 function referenceField(spec: MachGenModelSpec, kind: ReferenceKind): ZodType {
-  const cap = spec.referenceCaps[kind] ?? (kind === "image" ? MAX_REFERENCE_IMAGES : kind === "video" ? MAX_REFERENCE_VIDEOS : undefined);
-  return cap === undefined ? MachGenGenerateRequestSchema.shape[SOURCE_FIELDS[kind]] : z.array(z.string()).max(cap).optional();
+  return z.array(z.string()).max(spec.referenceCaps[kind] ?? DEFAULT_REFERENCE_CAPS[kind]).optional();
 }
 
 function referenceFields(spec: MachGenModelSpec): ZodRawShape {
@@ -515,7 +523,12 @@ function checkReferences(spec: MachGenModelSpec, value: Record<string, unknown>,
   if (spec.referenceTotal !== undefined && total > spec.referenceTotal) {
     addIssue(ctx, "", `reference-to-video takes at most ${spec.referenceTotal} references in all`);
   }
-  checkOperationCaps(spec, references, text(value.reference_video_operation), ctx);
+  const operation = text(value.reference_video_operation);
+  checkOperationCaps(spec, references, operation, ctx);
+  if (operation && references.video.length > 0 && spec.adaptiveOperations?.includes(operation) && value.aspect_ratio !== "adaptive") {
+    addIssue(ctx, "aspect_ratio", `${operation} needs the adaptive aspect ratio`);
+    return;
+  }
   if (spec.smartEditNeedsAdaptive && value.duration === -1 && references.video.length > 0 && value.aspect_ratio !== "adaptive") {
     addIssue(ctx, "aspect_ratio", "-1 duration with a reference video edits that video and needs the adaptive aspect ratio");
   }

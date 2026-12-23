@@ -1,7 +1,6 @@
 import { withHarLocalFailure } from "../har-capture.js";
 import { generationHarEndpoint } from "../media/har-endpoint.js";
 import { currentBookContext, withBookContext } from "../book-context.js";
-import { isSeedanceEdit } from "../media/seedance-edit.js";
 import type { Engine } from "videobook-engine";
 import type { CostEstimate, CostHints } from "@apicity/cost";
 import { withQuotedEstimate } from "../provider-usage.js";
@@ -81,7 +80,7 @@ export async function generationSourceCostHints(engine: Engine, refs: ResolvedRe
   }
   const videoSeconds = await referenceVideoDuration(engine, refs.sourceVideoIds, { probeMissing: isDubVideoModel(model.id) || job.trendingRemake === true });
   if (videoSeconds !== undefined) {
-    const followsVideo = model.entry.outputLength === "video" || isSeedanceEdit(job.model, job.mode) || modeSendsNoDuration(model, refs.urls, job.mode)
+    const followsVideo = model.entry.outputLength === "video" || modeSendsNoDuration(model, refs.urls, job.mode)
       || editBillsInputVideoLength(model);
     return { inputDurationSeconds: videoSeconds, ...(followsVideo ? { durationSeconds: videoSeconds } : {}) };
   }

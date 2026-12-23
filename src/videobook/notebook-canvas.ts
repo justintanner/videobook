@@ -1,4 +1,4 @@
-import { isSeedanceEdit } from '../../server/src/media/seedance-edit'
+import { fixedModeOptions } from '../../server/src/media/mode-options'
 import type { PostView } from '../../server/src/posts/post-contract'
 import type { NotebookSnapshot } from './workspace-responses'
 import {
@@ -175,8 +175,8 @@ function videoCanvasMetadata(
   const generationSettings = producer?.type === 'generate_video'
     ? recordValue(producer.inputs?.generationSettings)
     : null
-  const seedanceEdit = isSeedanceEdit(producer?.model ?? '', producer?.inputs?.generationMode)
-  const configuredAspectRatio = seedanceEdit ? 'adaptive' : frameAspectRatio(producer?.model ?? '', producer?.inputs ?? {}) ?? asString(
+  const fixed = fixedModeOptions(producer?.model ?? '', producer?.inputs?.generationMode)
+  const configuredAspectRatio = asString(fixed?.aspect_ratio) ?? frameAspectRatio(producer?.model ?? '', producer?.inputs ?? {}) ?? asString(
     cell?.inputs?.aspectRatio ?? cell?.inputs?.aspect_ratio,
   ) ?? asString(generationSettings?.aspect_ratio)
   const aspectRatio = configuredAspectRatio
@@ -193,7 +193,7 @@ function videoCanvasMetadata(
   )
   return {
     aspectRatio,
-    durationSeconds: actualDuration ?? (seedanceEdit ? null : configuredDuration),
+    durationSeconds: actualDuration ?? (fixed?.duration === undefined ? configuredDuration : null),
   }
 }
 

@@ -87,7 +87,7 @@ function settingsVariants(model: ResolvedModel): Layout[] {
       { name: "images-at-1080p", edges: edgesFor("image", numbered("image", 2)), settings: { resolution: "1080p" } },
     ];
   }
-  if (model.id === "kie:bytedance/seedance-2-5") {
+  if (model.id === "kie:bytedance/seedance-2-5" || model.id.startsWith("kie:bytedance/seedance-2-6")) {
     return [{ name: "edit-video", edges: edgesFor("video", ["video"]), settings: { duration: 5 } }];
   }
   return [];

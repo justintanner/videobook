@@ -1,4 +1,4 @@
-import { isSeedanceEdit } from '../../server/src/media/seedance-edit'
+import { fixedModeOptions } from '../../server/src/media/mode-options'
 import type {
   NotebookCell,
   NotebookDocument,
@@ -586,7 +586,7 @@ export async function writeNotebookChatGenerationInputs(input: {
   }
 }
 
-export function notebookChatGenerationSettings(
+function savedGenerationSettings(
   draft: NotebookChatGenerationDraft,
 ): Record<string, GenerationControlValue> {
   const inputs = recordValue(draft.cell.inputs)
@@ -597,9 +597,15 @@ export function notebookChatGenerationSettings(
       || typeof value === 'boolean'
       ? [[name, value]]
       : []))
-  if (isSeedanceEdit(draft.action.model, inputs?.generationMode)) return { ...values, aspect_ratio: 'adaptive', duration: -1 }
   const aspectRatio = frameAspectRatio(draft.action.model, inputs ?? {})
   return aspectRatio ? { ...values, aspect_ratio: aspectRatio } : values
+}
+
+export function notebookChatGenerationSettings(
+  draft: NotebookChatGenerationDraft,
+): Record<string, GenerationControlValue> {
+  const mode = recordValue(draft.cell.inputs)?.generationMode
+  return { ...savedGenerationSettings(draft), ...fixedModeOptions(draft.action.model, mode) }
 }
 
 export function reviseNotebookChatGenerationPrompt(
@@ -631,7 +637,7 @@ export function reviseNotebookChatGenerationAction(
   if (!mode) {
     throw new Error('The selected generation model does not have a compatible mode')
   }
-  const currentSettings = notebookChatGenerationSettings(draft)
+  const currentSettings = savedGenerationSettings(draft)
   const nextSettings = Object.fromEntries(action.controls.flatMap((control) => {
     const value = currentSettings[control.name]
     return value === undefined ? [] : [[control.name, value]]
@@ -679,7 +685,7 @@ export function reviseNotebookChatGenerationSetting(
   if (!draft.action.controls.some((control) => control.name === name)) {
     throw new Error(`The selected generation model does not support ${name}`)
   }
-  const settings = notebookChatGenerationSettings(draft)
+  const settings = savedGenerationSettings(draft)
   if (value === undefined) delete settings[name]
   else settings[name] = value
   return {
@@ -739,7 +745,7 @@ export function reviseNotebookChatGenerationSources(input: {
   if (!mode) {
     throw new Error('The selected generation model does not have a compatible mode')
   }
-  const currentSettings = notebookChatGenerationSettings(input.draft)
+  const currentSettings = savedGenerationSettings(input.draft)
   const nextSettings = Object.fromEntries(action.controls.flatMap((control) => {
     const value = currentSettings[control.name]
     return value === undefined ? [] : [[control.name, value]]

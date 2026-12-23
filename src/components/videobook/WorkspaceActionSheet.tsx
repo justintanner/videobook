@@ -23,7 +23,6 @@ import {
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { ActionGroup, WorkspaceAction } from '../../../server/src/workspace-action-contract'
 import { FRAME_ASPECT_DESCRIPTION } from '../../../server/src/media/frame-options'
-import { SEEDANCE_EDIT_DESCRIPTION } from '../../../server/src/media/seedance-edit'
 import {
   actionFieldLabel,
   hasWorkspaceActionResultLinks,
@@ -38,7 +37,7 @@ import {
   workspaceActionFields,
   workspaceActionRequired,
   workspaceActionFrameAspectRatio,
-  workspaceActionSeedanceEdit,
+  workspaceActionSeedanceNote,
   workspaceActionValidation,
   workspaceActionZoomMedia,
   type WorkspaceActionDraft,
@@ -282,6 +281,7 @@ function WorkspaceActionBody({ action, variants, context, draft, review, result,
   const formRef = useRef<HTMLFormElement>(null)
   const values = effectiveWorkspaceActionValues(action, draft)
   const frameAspectRatio = workspaceActionFrameAspectRatio(action, draft)
+  const seedanceNote = workspaceActionSeedanceNote(draft)
   const required = workspaceActionRequired(action)
   const entityEditor = action.handler.kind === 'tool' && action.handler.tool === 'update_entity'
   const entityId = values.entity && typeof values.entity === 'object' && 'id' in values.entity ? String(values.entity.id) : ''
@@ -325,7 +325,7 @@ function WorkspaceActionBody({ action, variants, context, draft, review, result,
             onChange={(value) => onChange(name, value)} />
         })}
       </div>
-      {workspaceActionSeedanceEdit(draft) && <p className="workspace-action-note" role="status">{SEEDANCE_EDIT_DESCRIPTION}</p>}
+      {seedanceNote && <p className="workspace-action-note" role="status">{seedanceNote}</p>}
       {frameAspectRatio && <p className="workspace-action-note" role="status">{FRAME_ASPECT_DESCRIPTION}</p>}
       {hasDependentChoices && <button type="button" className="workspace-action-refresh" disabled={busy} onClick={() => onOpenAction(action.id, values)}>Refresh available choices</button>}
       {review && <div className="workspace-action-review" role="status"><p>{review.message}</p></div>}

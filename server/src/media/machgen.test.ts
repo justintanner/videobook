@@ -200,7 +200,7 @@ describe("MachGen catalog", () => {
       }
     }
     expect(failures).toEqual([]);
-    expect(accepted).toBe(45_362);
+    expect(accepted).toBe(52_382);
     expect(refused).toEqual(EXPECTED_REFUSALS);
   });
 
@@ -388,7 +388,7 @@ describe("MachGen catalog", () => {
   });
 });
 
-const EXPECTED_REFUSALS: Record<string, number> = { "MiniMax-H3": 1620, "Seedance-2.5": 48, "Vidu-Q3-Pro": 128, "Gemini-Omni-1.2-Flash": 64 };
+const EXPECTED_REFUSALS: Record<string, number> = { "MiniMax-H3": 1620, "Seedance-2.5": 48, "Seedance-2.6": 36, "Vidu-Q3-Pro": 128, "Gemini-Omni-1.2-Flash": 64 };
 
 type SweepVariant = { fields: Record<string, unknown>; hints: CostHints };
 

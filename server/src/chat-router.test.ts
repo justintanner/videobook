@@ -380,6 +380,7 @@ describe("chat routing catalog", () => {
     expect(prompt).toContain("generate_image with model kie:seedream/5-lite-image-to-image");
     expect(prompt).toContain("edit-target image first");
     expect(prompt).toContain("generate_video with model kie:bytedance/seedance-2-5");
+    expect(prompt).toContain("When the user names Seedance 2.6 or Seedance 2.6 Flash, use kie:bytedance/seedance-2-6 or kie:bytedance/seedance-2-6-flash");
   });
 });
 
@@ -504,6 +505,30 @@ describe("ByteDance named-model routing", () => {
       mode: "r2v",
     });
     expect(routed.substituted).toBe(false);
+  });
+
+  it.each([
+    ["using seedance 2.6", undefined, "kie:bytedance/seedance-2-6", "r2v"],
+    ["using Seedance 2.6 Flash", "kie:bytedance/seedance-2-5", "kie:bytedance/seedance-2-6-flash", "r2v"],
+    ["using seedance-2.6 on fal", "fal:bytedance/seedance-2.6/reference-to-video", "fal:bytedance/seedance-2.6/reference-to-video", "r2v"],
+    ["using Seedance 2.6 on MachGen", "machgen:Seedance-2.6", "machgen:Seedance-2.6", "r2v"],
+    ["using Seedance 2.6 on WaveSpeed", "wavespeed:bytedance/seedance-2.6/video-edit", "wavespeed:bytedance/seedance-2.6/video-edit", undefined],
+    ["using Seedance 2.6", "kie:bytedance/seedance-2-6-made-up", "kie:bytedance/seedance-2-6", "r2v"],
+    ["using seedance", "kie:bytedance/seedance-2-6", "kie:bytedance/seedance-2-5", "r2v"],
+  ])("keeps a Seedance 2.6 the user names and 2.5 for plain Seedance: %s", (ask, routedModel, model, mode) => {
+    const routed = applyBytedanceNamedModelRoute({
+      query: `replace the actor in @e1 with @d1 ${ask}`,
+      tool: "generate_video",
+      params: { prompt: "replace the actor", mode: "v2v", ...(routedModel ? { model: routedModel } : {}) },
+      message: "Generating video.",
+      assetContext: actorAssets,
+    });
+    expect(routed.params).toEqual({
+      model,
+      prompt: "replace the actor",
+      refs: { video: ["@e1"], image: ["@d1"] },
+      ...(mode ? { mode } : {}),
+    });
   });
 
   it("maps Seedance 5.0 edit on an image target to Seedream", () => {

@@ -72,6 +72,8 @@ const REQUEST_SCHEMAS: Readonly<Record<string, ZodType>> = {
   "dreamina-seedance-2-5-260628": NunchuxBytedanceGenerationTasksRequestSchema,
   "dreamina-seedance-2-0-260128": NunchuxBytedanceGenerationTasksRequestSchema,
   "dreamina-seedance-2-5-flash-261115": NunchuxBytedanceV2GenerationTasksRequestSchema,
+  "dreamina-seedance-2-6-261215": NunchuxBytedanceV2GenerationTasksRequestSchema,
+  "dreamina-seedance-2-6-flash-261215": NunchuxBytedanceV2GenerationTasksRequestSchema,
   "MiniMax-H3": NunchuxMinimaxVideoGenerationRequestSchema,
   "nunchux-minimax-h3-fast-fl2va": NunchuxVideosGenerationsRequestSchema,
   "nunchux-minimax-h3-fast-ref2va": NunchuxVideosGenerationsRequestSchema,
@@ -304,7 +306,7 @@ describe("Nunchux catalog", () => {
     expect(boards("gemini-nano-banana-3")).toEqual([["t2i", 5], ["i2i", 6]]);
     expect(boards("gemini-nano-banana-2.1")).toEqual([]);
     expect(boards("gpt-image-2.6-sunburst")).toEqual([["t2i", 1], ["i2i", 2]]);
-    expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 2], ["i2i", 3]]);
+    expect(boards("gpt-image-2.6-flare")).toEqual([["t2i", 2], ["i2i", 4]]);
     expect(boards("wan3.0-video")).toEqual([["t2v", 6], ["r2v", 4]]);
     expect(boards("wan3.0-video-prime")).toEqual([["t2v", 6], ["r2v", 4]]);
     expect(boards("MiniMax-H3")).toEqual([["t2v", 7], ["r2v", 5]]);

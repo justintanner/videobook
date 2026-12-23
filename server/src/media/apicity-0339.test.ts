@@ -226,8 +226,8 @@ describe("apicity 0.33.9 catalog adoption", () => {
     }
   });
 
-  it("reads the 2026-12-18 image boards, where GPT Image 2.5 Flare passes Nano Banana 3", () => {
-    for (const type of ["t2i", "i2i"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-18");
+  it("reads the 2026-12-18 and 2026-12-20 image boards, where GPT Image 2.5 Flare passes Nano Banana 3", () => {
+    expect([FRONTIER.t2i.capturedOn, FRONTIER.i2i.capturedOn]).toEqual(["2026-12-18", "2026-12-20"]);
     for (const type of ["t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-17");
     expect(boards("kie:gpt-image-2-5-flare-text-to-image")).toEqual([["t2i", 4]]);
     expect(boards("openai:gpt-image-2.5-flare")).toEqual([["t2i", 4], ["i2i", 5]]);

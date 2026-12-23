@@ -48,7 +48,7 @@ describe("apicity 0.33.0", () => {
       .toEqual(["stt", "stt-streaming", "tts", "tts-clone", "s2s", "music-vocal", "music-instrumental"]);
     for (const type of IMAGE_VIDEO_FRONTIER_TYPES) {
       expect(FRONTIER[type].metric.key, type).toBe("elo");
-      expect(FRONTIER[type].capturedOn, type).toBe(type === "t2i" || type === "i2i" ? "2026-12-18" : "2026-12-17");
+      expect(FRONTIER[type].capturedOn, type).toBe({ t2i: "2026-12-18", i2i: "2026-12-20" }[type as string] ?? "2026-12-17");
       expect(frontier(type).every((row) => row.elo === row.score), type).toBe(true);
     }
     for (const type of ["stt", "stt-streaming", "s2s"] as const) {

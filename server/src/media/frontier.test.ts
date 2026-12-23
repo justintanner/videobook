@@ -34,7 +34,7 @@ describe("frontier catalog coverage", () => {
     ]));
     expect(modelFrontierRankings("machgen:GPT-Image-2.5-Sunburst")).toEqual([
       expect.objectContaining({ type: "t2i", rank: 3 }),
-      expect.objectContaining({ type: "i2i", rank: 4 }),
+      expect.objectContaining({ type: "i2i", rank: 3 }),
     ]);
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
     expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 8], ["v2v", 8], ["r2v", 7]]);

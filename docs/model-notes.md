@@ -33,3 +33,17 @@ resolution and duration. Dynamically billed fal models use fal's historical
 average per call when `FAL_ADMIN_API_KEY` is set, and that estimate warns that
 it ignores the request. Without that key they stay at $0 with a warning naming
 the billed unit. See [docs/apicity-gaps.md](apicity-gaps.md).
+
+**Seedance 2.6** and **Seedance 2.6 Flash** are in the picker through Kie, fal,
+WaveSpeed and Nunchux, and Seedance 2.6 also through MachGen. Both make 4–30
+second clips with sound from text, a first and last frame, or references, and on
+every provider except Nunchux they can edit or extend an existing video (on
+MachGen, through the reference video operation of the References type). Seedance
+2.6 runs at 720p, 1080p or 4k with up to 30 images, 10 videos and 10 audio
+clips; Flash runs at 720p or 1080p with up to 10, 5 and 5. There is no 480p and
+no draft. All of them start at 1080p. A 12 second 1080p clip from text is
+estimated at 10.05 USD on Kie, 11.40 on WaveSpeed and 14.98 on fal, and Flash
+at 3.39, 3.84 and 4.92. fal image-to-video, edit and extend have no published
+price that fits the request, so their estimate is $0 with a warning. The default
+video model is unchanged, and "Seedance" without a version in chat still means
+2.5.

@@ -3,6 +3,7 @@ import type { ToolDef } from "./tools/tool-def.js";
 import { CHAIN_TOOL_CATALOG, planStackedChainFromQuery } from "./chain-plan.js";
 import { CHAT_VIEW_ACTIONS } from "./chat-view-actions.js";
 import { dubLanguageMentions, resolveDubLanguages } from "./dub-video.js";
+import { modelEntry } from "./media/catalog.js";
 import {
   zodEnumOptionsOrNull,
   zodIsRequired,
@@ -211,6 +212,12 @@ function mentionsSeedanceFiveAlias(query: string): boolean {
     || /seedream\s*5/i.test(query);
 }
 
+function namedSeedanceVideoModel(query: string, routedModel: unknown): string {
+  if (!/seedance[\s-]*2[.-]6/iu.test(query)) return SEEDANCE_VIDEO_MODEL;
+  if (typeof routedModel === "string" && /seedance-2[.-]6/iu.test(routedModel) && modelEntry(routedModel)) return routedModel;
+  return /flash/iu.test(query) ? "kie:bytedance/seedance-2-6-flash" : "kie:bytedance/seedance-2-6";
+}
+
 function normalizeMention(value: string): string {
   return value.trim().replace(/^@/, "").toLowerCase();
 }
@@ -364,18 +371,20 @@ function applyBytedanceNamedModelRoute(input: BytedanceRouteInput): BytedanceRou
       ...stringList(input.params.image_refs),
       ...stringList(routedRefs.image),
     ]).filter((mention) => mediaTypeForMention(mention, input.assetContext) !== "video");
-    const { video_refs: _videoRefs, image_refs: _imageRefs, refs: _refs, ...videoParams } = input.params;
+    const { video_refs: _videoRefs, image_refs: _imageRefs, refs: _refs, mode: _mode, ...videoParams } = input.params;
+    const model = namedSeedanceVideoModel(input.query, videoParams.model);
+    const takesReferenceMode = modelEntry(model)?.modes?.some((mode) => mode.id === "r2v") ?? false;
     return {
       tool: "generate_video",
       params: {
         ...videoParams,
-        model: SEEDANCE_VIDEO_MODEL,
+        model,
         prompt,
         refs: {
           ...(videoRefs.length > 0 ? { video: videoRefs } : {}),
           ...(imageRefs.length > 0 ? { image: imageRefs } : {}),
         },
-        mode: "r2v",
+        ...(takesReferenceMode ? { mode: "r2v" } : {}),
       },
       message: input.message,
       substituted: false,
@@ -767,7 +776,7 @@ Parameter guidelines:
 - Preserve every consumed notebook @address in the generation prompt at the semantic position where it belongs. Do not strip, rename, or expand notebook references into prose
 - For generate_video: put the compact generation description in "prompt" and preserve every consumed @ reference
 - For generate_image: put the compact image description in "prompt" and preserve every consumed image @address there; use refs.image ONLY for the corresponding resolved asset tags whose asset context type is "image", in the same order (include @ prefix). Never put a video or audio asset tag in refs.image — if the user wants an image inspired by a video, describe that source without connecting it as an image
-- ByteDance naming: Seedance is video, Seedream is image. Users often say Seedance for both. When the query names seedance, bytedance, or seedream: if the edit/replace target is an image, use generate_image with model kie:seedream/5-lite-image-to-image and put the edit-target image first in refs.image, followed by replacement image refs. If the target is a video, use generate_video with model kie:bytedance/seedance-2-5, mode v2v, one 4–30 second clip in refs.video and replacement stills in refs.image. Edit mode follows the source aspect ratio and duration. Never route an image-target Seedance ask to a video model or to Nano Banana Pro
+- ByteDance naming: Seedance is video, Seedream is image. Users often say Seedance for both. When the query names seedance, bytedance, or seedream: if the edit/replace target is an image, use generate_image with model kie:seedream/5-lite-image-to-image and put the edit-target image first in refs.image, followed by replacement image refs. If the target is a video, use generate_video with model kie:bytedance/seedance-2-5, mode v2v, one 4–30 second clip in refs.video and replacement stills in refs.image. Edit mode follows the source aspect ratio and duration. When the user names Seedance 2.6 or Seedance 2.6 Flash, use kie:bytedance/seedance-2-6 or kie:bytedance/seedance-2-6-flash the same way, or the named provider's Seedance 2.6 model. Never route an image-target Seedance ask to a video model or to Nano Banana Pro
 - Treat "Seedance 5.0 edit", "Seedance 5", and "Seedream 5" as Seedream 5. Generic chat uses Seedream 5 Lite image-to-image; Seedream 5 Pro edit lives in the subject/region pipeline. When Seedream is used for an image ask that said Seedance, the status message must note that substitution
 - For create_watermark_card (QR code / watermark card): use this tool for real scannable QR codes — never generate_image. Pass url from the referenced asset's source_url/webpage_url when the user says "from the url in @vid-…" or similar; optional handle is an X or TikTok alias without @; set platform to "tiktok" for TikTok or "x" for X. apply_watermark uses the same platform field for its alias, icon, and default QR destination
 - For create_qart (artistic / picture QR): use when turning an image asset into scan-safe color and monochrome QR mosaics; pass image_ref and value (URL/text). Prefer over create_watermark_card when the user wants a photo integrated into the QR modules

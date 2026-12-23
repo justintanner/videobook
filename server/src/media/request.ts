@@ -276,7 +276,7 @@ function dropModeOmissions(model: ResolvedModel, value: Record<string, unknown>,
 
 export function modeSendsNoDuration(model: ResolvedModel, refs: MediaRefs, mode: string | undefined): boolean {
   const active = activeMode(model, refs, mode);
-  return active?.omit?.includes("duration") === true || active?.defaults?.duration === -1;
+  return active?.omit?.includes("duration") === true || { ...active?.defaults, ...active?.fixed }.duration === -1;
 }
 
 function hasFrames(refs: MediaRefs): boolean {
@@ -340,10 +340,7 @@ export function buildWireRequest(model: ResolvedModel, call: WireRequestInput): 
   dropModeOmissions(model, value, refs, call.mode);
   retimeKeyframes(model, value, explicitFrames);
   fillComputedItemParams(model, value);
-  if (isSeedanceEdit(model.id, call.mode)) {
-    value.aspect_ratio = "adaptive";
-    value.duration = -1;
-  }
+  Object.assign(value, activeMode(model, refs, call.mode)?.fixed);
   const prompt = call.prompt?.trim();
   if (model.promptField && prompt) setPath(value, model.promptField, prompt);
   const input = model.wire.input.safeParse(value);

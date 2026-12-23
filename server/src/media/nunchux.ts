@@ -181,6 +181,7 @@ interface SeedanceLimits {
   audios: number;
   maxSeconds: number;
   resolutions?: readonly [string, ...string[]];
+  defaultResolution?: string;
 }
 
 const SEEDANCE_RESOLUTIONS = ["480p", "720p"] as const;
@@ -209,6 +210,7 @@ function seedanceModel(model: string, title: string, guide: ModelEntry["guide"],
       dialect: "natural_strip_frames",
       modes: [TEXT_MODE, FRAMES_MODE, referencesMode(["image", "video", "audio"])],
       ...(limits.resolutions ? { pinnedDefaults: ["resolution"] } : {}),
+      ...(limits.defaultResolution ? { defaults: { resolution: limits.defaultResolution } } : {}),
     },
     input: seedanceInput(limits),
     wrap: (value) => ({
@@ -773,6 +775,8 @@ const NUNCHUX_MODELS: Readonly<Record<string, NunchuxModel>> = {
     modes: [EDIT_MODE],
     outputLength: "video",
   }),
+  "dreamina-seedance-2-6-261215": seedanceModel("dreamina-seedance-2-6-261215", "Seedance 2.6 (Nunchux)", "seedance25", { images: 30, videos: 10, audios: 10, maxSeconds: 30, resolutions: ["720p", "1080p", "4k"], defaultResolution: "1080p" }, true),
+  "dreamina-seedance-2-6-flash-261215": seedanceModel("dreamina-seedance-2-6-flash-261215", "Seedance 2.6 Flash (Nunchux)", "seedance25", { images: 10, videos: 5, audios: 5, maxSeconds: 30, resolutions: ["720p", "1080p"], defaultResolution: "1080p" }, true),
   "dreamina-seedance-2-5-260628": seedanceModel("dreamina-seedance-2-5-260628", "Seedance 2.5 (Nunchux)", "seedance25", { images: 30, videos: 10, audios: 10, maxSeconds: 30 }),
   "dreamina-seedance-2-5-flash-261115": seedanceModel("dreamina-seedance-2-5-flash-261115", "Seedance 2.5 Flash (Nunchux)", "seedance25", { images: 10, videos: 5, audios: 5, maxSeconds: 30 }, true),
   "dreamina-seedance-2-0-260128": seedanceModel("dreamina-seedance-2-0-260128", "Seedance 2.0 (Nunchux)", "seedance2", { images: 9, videos: 3, audios: 3, maxSeconds: 15, resolutions: ["480p", "720p", "1080p"] }),

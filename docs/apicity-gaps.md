@@ -7,12 +7,12 @@ schemas, removed obsolete shims). Where Apicity exposes a correct schema or
 registry entry, Videocity derives the corresponding enum, range, default, string
 length, slot count, model slug, or price instead of re-declaring it.
 
-Videobook now uses Apicity 0.32.3 (2026-12-06). Image, video and audio
+Videobook now uses Apicity 0.33.14 (2026-12-23). Image, video and audio
 generation run through the media catalog in `server/src/media/catalog.ts`: each
 entry names one provider endpoint, and its fields, enums, ranges, defaults and
 prices come from the installed `@apicity/*` zod schemas and `@apicity/cost`.
-Nano Banana 3 and Seedance 2.5 through KIE are the default image and video
-models. GPT Image 2.5 Sunburst and Flare remain selectable; GPT Image 2 stays
+Nano Banana 3 and Gemini Omni 1.2 Flash through KIE are the default image and
+video models. GPT Image 2.5 Sunburst and Flare remain selectable; GPT Image 2 stays
 hidden for historical records and already queued work.
 
 Every `@apicity/*` package installs from npm. The OpenAI and xAI server
@@ -2821,3 +2821,103 @@ clip's length, timed the cuts within a second or two. It did not catch lip
 sync: a control copy whose vocal ran 2 s late was called in sync on two of its
 three singing shots, so the tool's description and its `reading` say it does
 not verify lip sync or frame timing.
+
+## 76. Api City 0.33.14: Seedance 2.6 and 2.6 Flash on five providers (2026-12-23)
+
+Every `@apicity/*` floor is raised from `^0.33.12` to `^0.33.14` in
+`package.json` and `server/package.json` (`vb-yphgg`); only the `@apicity/*`
+packages move in `package-lock.json`. Of those, only `cost`, `fal`, `kie`,
+`machgen`, `nunchux` and `wavespeed` changed beyond their version.
+
+### Adopted
+
+All 21 Seedance 2.6 endpoints, in two model families, `Seedance 2.6`
+(`video:seedance-2-6`) and `Seedance 2.6 Flash` (`video:seedance-2-6-flash`):
+
+| Provider | Models | Operations |
+| --- | --- | --- |
+| Kie | `kie:bytedance/seedance-2-6`, `kie:bytedance/seedance-2-6-flash` | text, frames, references, edit, extend (one entry each, modes `t2v`, `i2v`, `r2v`, `v2v`, `extend`) |
+| fal | `fal:bytedance/seedance-2.6/{text,image,reference}-to-video` and the same three under `seedance-2.6/flash/` | text, frames, references; reference-to-video also edits (`v2v`) and extends (`extend`) |
+| WaveSpeed | `wavespeed:bytedance/seedance-2.6/{text-to-video,image-to-video,reference-to-video,video-edit,video-extend}` and the same five under `seedance-2.6-flash/` | one operation each |
+| Nunchux | `nunchux:dreamina-seedance-2-6-261215`, `nunchux:dreamina-seedance-2-6-flash-261215` (v2 tasks only) | text, frames, references |
+| MachGen | `machgen:Seedance-2.6` | text, frames, references; `reference_video_operation` `edit` or `extend` on references |
+
+Every limit comes from the 0.33.14 schemas. Against Seedance 2.5:
+
+- No 480p and no draft on any provider. Seedance 2.6 runs at 720p, 1080p and
+  4k (MachGen `2160p`), Flash at 720p and 1080p. Every entry starts at 1080p.
+  No default model changes: Kie Gemini Omni 1.2 Flash is still the default video
+  model, and Seedance without a version in chat still means 2.5.
+- 4 to 30 s. Up to 30 images, 10 videos and 10 audio clips on Seedance 2.6 and
+  10, 5 and 5 on Flash. MachGen's Seedance 2.5 stops at 9, 3 and 3.
+- **Kie**: prompts hold 20,480 characters (30,000 on 2.5). Frame requests take
+  any aspect ratio, so frames start on `adaptive` and can be changed; 2.5 takes
+  only `adaptive`. Flash also has Edit video and Extend video.
+- **WaveSpeed**: Flash has edit and extend, and MOV works at every resolution
+  (2.5 Flash refuses it above 720p). Reference-to-video names its inputs
+  `@Image 1`; the other routes use `@Image1`.
+- **Nunchux**: 4k on Seedance 2.6. The v1 task route refuses both ids, so they
+  run on v2 like 2.5 Flash.
+- **MachGen**: an edit or extend needs `aspect_ratio` `adaptive`. MachGen
+  returns 400 otherwise, the schema does not check it, and Videobook refuses it
+  before the request.
+
+### Options a mode fixes
+
+`ModeSpec.fixed` (`server/src/media/types.ts`) holds options a mode always
+sends. They win over the caller's options, where a mode's `defaults` only fill
+gaps. Kie Edit video fixes `adaptive` and `duration: -1`, Kie Extend video fixes
+`adaptive`, and both fix `omni_reference_task_type`; fal's edit and extend modes
+fix `task` and the `auto` values fal coerces anyway. A saved cell sends every
+control it shows, so a mode with plain defaults would have been sent the cell's
+9:16. The pickers hide the fixed controls and keep the saved values for other
+modes. This replaces the Seedance 2.5 edit special case in `request.ts` and the
+client; its requests are unchanged.
+
+### Estimates without a price
+
+These return 0 USD with a warning that says why:
+
+- fal image-to-video: the output follows the input image.
+- fal edit and extend: `@apicity/cost` does not price `task` `editing` or
+  `extension`, because fal sets the output size itself.
+- Nunchux frames when the size of the first frame is unknown. Videobook reads
+  it for a book image, so this only affects a URL.
+
+fal's unpriced `auto` task is not offered, as on 2.5.
+
+### Not adopted
+
+- Seedance 2.6 draft, motion-control and talking-avatar routes: 0.33.14 has no
+  schema for them, and `vb-yphgg` leaves them out.
+- A separate prompt guide. The Kie, fal and WaveSpeed pages for 2.6 give no
+  rule that contradicts the Seedance 2.5 guide, so 2.6 uses it.
+- fal's reference clip limits (1.8 to 30.2 s, up to 120 s for the one source of
+  an extension) are left to fal, as on 2.5.
+
+### Changed schemas
+
+- MachGen's `src_audio_urls` no longer carries a cap of its own; the check
+  moved into a refinement. Videobook now declares the cap per model: 3 clips,
+  or 10 on Seedance 2.6.
+- `NunchuxBytedanceV2GenerationTasksRequestSchema` has a cross-field rule, so
+  `.pick`, `.omit` and `.partial` on it throw. Videobook reads its `.shape`
+  only.
+
+### Moved estimates
+
+None. Every other catalog entry keeps its default request and price.
+
+### Frontier boards
+
+The image-editing board is captured 2026-12-20: GPT Image 2.5 Sunburst rises to
+#3 and GPT Image 2.6 Flare drops to #4. The other image and video boards are
+unchanged. No board ranks Seedance 2.6 yet, so both families are in the unranked
+group of the pickers.
+
+Offline checks: `server/src/media/apicity-03314.test.ts` (ids, operations,
+limits, requests against the provider schemas, estimates),
+`tests/v2/generation-fixed-mode-options.test.ts` (review sheet, action sheet and
+canvas), `server/src/chat-router.test.ts` (a named Seedance 2.6 in chat),
+regenerated generation-input goldens and command docs. No live provider was
+called.

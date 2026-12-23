@@ -48,6 +48,16 @@ import {
   WaveSpeedBytedanceSeedance2p5ReferenceToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p5TextToVideoRequestSchema,
   WaveSpeedBytedanceSeedance2p5VideoEditRequestSchema,
+  WaveSpeedBytedanceSeedance2p6FlashImageToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p6FlashReferenceToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p6FlashTextToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p6FlashVideoEditRequestSchema,
+  WaveSpeedBytedanceSeedance2p6FlashVideoExtendRequestSchema,
+  WaveSpeedBytedanceSeedance2p6ImageToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p6ReferenceToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p6TextToVideoRequestSchema,
+  WaveSpeedBytedanceSeedance2p6VideoEditRequestSchema,
+  WaveSpeedBytedanceSeedance2p6VideoExtendRequestSchema,
   WaveSpeedBytedanceSeedreamV5p5EditRequestSchema,
   WaveSpeedBytedanceSeedreamV5p5RequestSchema,
   WaveSpeedElevenlabsElevenV4RequestSchema,
@@ -141,7 +151,7 @@ import {
 } from "@apicity/wavespeed/zod";
 import { z, type ZodObject, type ZodRawShape } from "zod";
 import { storedImageFormats } from "./stored-image-formats.js";
-import { OPERATIONS_BY_MEDIA, type InputLimit, type ItemParamSpec, type Media, type ModeSpec, type ModelEntry, type Operation, type PromptDialect, type PromptGuide, type RefRole, type WireSpec } from "./types.js";
+import { OPERATIONS_BY_MEDIA, type InputLimit, type InputRules, type ItemParamSpec, type Media, type ModeSpec, type ModelEntry, type Operation, type PromptDialect, type PromptGuide, type RefRole, type WireSpec } from "./types.js";
 
 type AnyObject = ZodObject<ZodRawShape>;
 
@@ -262,10 +272,11 @@ function flashVideoInput(schema: typeof WaveSpeedBytedanceSeedance2p5FlashImageT
   }) as unknown as AnyObject;
 }
 
-const FLASH_REFERENCE_WINDOW = { minimum: 0, maximum: 30_000, maximumTotal: 30_000 };
+const SEEDANCE_REFERENCE_WINDOW = { minimum: 0, maximum: 30_000, maximumTotal: 30_000 };
+const SEEDANCE_REFERENCE_CLIPS: InputRules = { refDurationMs: { video: SEEDANCE_REFERENCE_WINDOW, audio: SEEDANCE_REFERENCE_WINDOW } };
 const SEEDANCE_FLASH_REFERENCES: EndpointExtras = {
   input: flashVideoInput(WaveSpeedBytedanceSeedance2p5FlashReferenceToVideoRequestSchema),
-  entry: { rules: { refDurationMs: { video: FLASH_REFERENCE_WINDOW, audio: FLASH_REFERENCE_WINDOW } } },
+  entry: { rules: SEEDANCE_REFERENCE_CLIPS },
 };
 
 const SKYREELS_V4: EndpointExtras = { input: fastWithoutSound(WaveSpeedSkyworkAiSkyreelsV4TextToVideoRequestSchema as unknown as AnyObject) };
@@ -283,6 +294,17 @@ const WAN_PRIME_REFERENCES: EndpointExtras = {
 };
 
 const KEEP_1080P: EndpointExtras = { entry: { defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"] } };
+
+const SEEDANCE_26_TEXT: EndpointExtras = {
+  entry: { ...KEEP_1080P.entry, rules: SEEDANCE_REFERENCE_CLIPS },
+};
+
+const SEEDANCE_26_REFERENCES: EndpointExtras = {
+  entry: {
+    ...SEEDANCE_26_TEXT.entry,
+    modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }],
+  },
+};
 
 const KLING_4_FRAME_LIMIT = "The first frame, keyframes and last frame together can't exceed 10 images";
 
@@ -453,6 +475,16 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "bytedance/seedance-2.5/image-to-video": endpoint("Seedance 2.5", "bytedance.seedance2p5.imageToVideo", WaveSpeedBytedanceSeedance2p5ImageToVideoRequestSchema),
   "bytedance/seedance-2.5/reference-to-video": endpoint("Seedance 2.5", "bytedance.seedance2p5.referenceToVideo", WaveSpeedBytedanceSeedance2p5ReferenceToVideoRequestSchema),
   "bytedance/seedance-2.5/video-edit": endpoint("Seedance 2.5", "bytedance.seedance2p5.videoEdit", WaveSpeedBytedanceSeedance2p5VideoEditRequestSchema),
+  "bytedance/seedance-2.6/text-to-video": endpoint("Seedance 2.6", "bytedance.seedance2p6.textToVideo", WaveSpeedBytedanceSeedance2p6TextToVideoRequestSchema, SEEDANCE_26_TEXT),
+  "bytedance/seedance-2.6/image-to-video": endpoint("Seedance 2.6", "bytedance.seedance2p6.imageToVideo", WaveSpeedBytedanceSeedance2p6ImageToVideoRequestSchema, KEEP_1080P),
+  "bytedance/seedance-2.6/reference-to-video": endpoint("Seedance 2.6", "bytedance.seedance2p6.referenceToVideo", WaveSpeedBytedanceSeedance2p6ReferenceToVideoRequestSchema, SEEDANCE_26_REFERENCES),
+  "bytedance/seedance-2.6/video-edit": endpoint("Seedance 2.6", "bytedance.seedance2p6.videoEdit", WaveSpeedBytedanceSeedance2p6VideoEditRequestSchema, KEEP_1080P),
+  "bytedance/seedance-2.6/video-extend": endpoint("Seedance 2.6", "bytedance.seedance2p6.videoExtend", WaveSpeedBytedanceSeedance2p6VideoExtendRequestSchema, KEEP_1080P),
+  "bytedance/seedance-2.6-flash/text-to-video": endpoint("Seedance 2.6 Flash", "bytedance.seedance2p6Flash.textToVideo", WaveSpeedBytedanceSeedance2p6FlashTextToVideoRequestSchema, SEEDANCE_26_TEXT),
+  "bytedance/seedance-2.6-flash/image-to-video": endpoint("Seedance 2.6 Flash", "bytedance.seedance2p6Flash.imageToVideo", WaveSpeedBytedanceSeedance2p6FlashImageToVideoRequestSchema, KEEP_1080P),
+  "bytedance/seedance-2.6-flash/reference-to-video": endpoint("Seedance 2.6 Flash", "bytedance.seedance2p6Flash.referenceToVideo", WaveSpeedBytedanceSeedance2p6FlashReferenceToVideoRequestSchema, SEEDANCE_26_REFERENCES),
+  "bytedance/seedance-2.6-flash/video-edit": endpoint("Seedance 2.6 Flash", "bytedance.seedance2p6Flash.videoEdit", WaveSpeedBytedanceSeedance2p6FlashVideoEditRequestSchema, KEEP_1080P),
+  "bytedance/seedance-2.6-flash/video-extend": endpoint("Seedance 2.6 Flash", "bytedance.seedance2p6Flash.videoExtend", WaveSpeedBytedanceSeedance2p6FlashVideoExtendRequestSchema, KEEP_1080P),
   "bytedance/seedance-2.0/text-to-video": endpoint("Seedance 2.0", "bytedance.seedance2p0.textToVideo", WaveSpeedBytedanceSeedance2p0TextToVideoRequestSchema),
   "bytedance/seedance-2.0/image-to-video": endpoint("Seedance 2.0", "bytedance.seedance2p0.imageToVideo", WaveSpeedBytedanceSeedance2p0ImageToVideoRequestSchema),
   "bytedance/seedance-2.0/reference-to-video": endpoint("Seedance 2.0", "bytedance.seedance2p0.referenceToVideo", WaveSpeedBytedanceSeedance2p0ReferenceToVideoRequestSchema),
@@ -658,12 +690,18 @@ function guideFor(apiId: string): PromptGuide | undefined {
   if (apiId.startsWith("openai/gpt-image-")) return "gpt_image";
   if (apiId.startsWith("google/nano-banana-")) return "nano_banana";
   if (apiId.startsWith("x-ai/grok-imagine-image")) return "grok_image";
-  if (apiId.startsWith("bytedance/seedance-2.5/") || apiId.startsWith("bytedance/seedance-2.5-flash/")) return "seedance25";
+  if (/^bytedance\/seedance-2\.[56](?:-flash)?\//u.test(apiId)) return "seedance25";
   if (apiId.startsWith("bytedance/seedance-2.0/")) return "seedance2";
   if (apiId.startsWith("x-ai/grok-imagine-video")) return "grok_imagine";
   if (apiId.startsWith("kwaivgi/kling-video-o3")) return "kling30";
   return undefined;
 }
+
+const SEEDANCE_SPACED_REFERENCES: ReadonlySet<string> = new Set([
+  "bytedance/seedance-2.5-flash/reference-to-video",
+  "bytedance/seedance-2.6/reference-to-video",
+  "bytedance/seedance-2.6-flash/reference-to-video",
+]);
 
 function dialectFor(apiId: string, media: Media, refs: Partial<Record<RefRole, string | null>>): PromptDialect {
   if (media === "audio") return "plain";
@@ -673,7 +711,7 @@ function dialectFor(apiId: string, media: Media, refs: Partial<Record<RefRole, s
   if (apiId === "pixverse/pixverse-v7/reference-to-video") return "pixverse";
   if (apiId === "wavespeed-ai/minimax-h3/reference-to-video" || apiId === "wavespeed-ai/minimax-h3-singularity/reference-to-video") return "minimax_picture";
   if (apiId.startsWith("alibaba/happywan") && (refs.image || refs.video || refs.audio)) return "happywan";
-  if (apiId === "bytedance/seedance-2.5-flash/reference-to-video") return "seedance_spaced";
+  if (SEEDANCE_SPACED_REFERENCES.has(apiId)) return "seedance_spaced";
   if (apiId.startsWith("bytedance/")) return "seedance";
   if (apiId.startsWith("kwaivgi/kling-video-o3")) return "kling_omni";
   if (apiId.startsWith("kwaivgi/kling-v4.0")) return "seedance";

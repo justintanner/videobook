@@ -72,6 +72,7 @@ export interface ModeSpec {
   roles: readonly RefRole[];
   requireAny?: readonly RefRole[];
   defaults?: Record<string, unknown>;
+  fixed?: Readonly<Record<string, string | number>>;
   omit?: readonly string[];
 }
 

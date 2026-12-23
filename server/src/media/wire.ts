@@ -358,7 +358,9 @@ function klingHdrInput(request: AnyObject): AnyObject {
   }) as unknown as AnyObject;
 }
 
-const SEEDANCE_25_REFERENCE = new Set([
+const SEEDANCE_REFERENCE = new Set([
+  "bytedance/seedance-2.6/reference-to-video",
+  "bytedance/seedance-2.6/flash/reference-to-video",
   "bytedance/seedance-2.5/reference-to-video",
   "bytedance/seedance-2.5/us/reference-to-video",
   "bytedance/seedance-2.5/flash/reference-to-video",
@@ -387,7 +389,7 @@ function flux31ReferenceInput(request: AnyObject): AnyObject {
 function falInput(apiId: string, request: AnyObject): AnyObject {
   if (LUMA_RAY_32.has(apiId)) return lumaRayInput(request);
   if (apiId.startsWith(KLING_4)) return klingHdrInput(request);
-  if (SEEDANCE_25_REFERENCE.has(apiId)) return pricedSeedanceTasks(request);
+  if (SEEDANCE_REFERENCE.has(apiId)) return pricedSeedanceTasks(request);
   if (FLUX_31_REFERENCE.has(apiId)) return flux31ReferenceInput(request);
   if (apiId.startsWith(MAI_IMAGE_27) || apiId === SEEDREAM_55_EDIT) return transparentNeedsAlpha(request);
   if (apiId === GEMINI_OMNI_12_FRAMES) return geminiOmniFramesInput(request);

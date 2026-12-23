@@ -120,7 +120,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     expect((await estimate("wavespeed:kwaivgi/kling-image-v4.0/edit", { prompt: "combine", refUrls: { image: [IMAGE] } })).usd).toBeGreaterThan(0);
 
     for (const [id, schema, rank] of [
-      ["wavespeed:openai/gpt-image-2.5-sunburst/edit", WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema, 4],
+      ["wavespeed:openai/gpt-image-2.5-sunburst/edit", WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema, 3],
       ["wavespeed:openai/gpt-image-2.5-flare/edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema, 5],
     ] as const) {
       const model = resolveModel(id);
@@ -171,8 +171,8 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
   it("catalogs OpenAI GPT Image models with mask/markup guards, boards and hidden GPT Image 2 revealed by frontier", async () => {
     for (const [id, expectedBoards] of [
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
-      ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
-      ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
+      ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 4]]],
+      ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 3]]],
       ["openai:gpt-image-2.5-flare", [["t2i", 4], ["i2i", 5]]],
       ["openai:gpt-image-2", [["t2i", 7]]],
     ] as const) {
