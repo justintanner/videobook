@@ -23,6 +23,17 @@ type GraphicsBurnInput = {
 type Frame = { width: number; height: number };
 type Box = { left: number; top: number; width: number; height: number };
 type PlacedStill = { path: string; left: number; top: number; start?: number; end?: number; fades: BurnFades; sequenceFps?: number; exclusiveEnd?: boolean };
+type OverlayChain = { stills: readonly PlacedStill[]; firstInput: number; base: string; output: string; enable: (still: PlacedStill) => string };
+type GraphicsOverlayInput = {
+  stills: readonly GraphicsBurnStill[];
+  frame: Frame;
+  durationSeconds: number;
+  frameRate: { numerator: number; denominator: number };
+  firstInput: number;
+  base: string;
+  output: string;
+};
+export type GraphicsOverlay = { inputArgs: string[]; filters: string[] };
 
 const LOOP_MARGIN_SECONDS = 0.25;
 const CLIP_END_TOLERANCE_SECONDS = 0.001;
@@ -158,10 +169,10 @@ async function placeGroup(still: GraphicsBurnStill, frame: Frame, duration: numb
   return [...settled, ...transitions.filter((sequence): sequence is PlacedStill => sequence !== null)];
 }
 
-function stillInputArgs(still: PlacedStill, probe: ProbeResult): string[] {
+function stillInputArgs(still: PlacedStill, durationSeconds: number, frameRate: string): string[] {
   if (still.sequenceFps) return ["-f", "image2", "-framerate", String(still.sequenceFps), "-start_number", "0", "-i", still.path];
-  const loopSeconds = burnWatermarkLoopSeconds(still.fades, still.start, still.end, probe.videoDuration);
-  return burnWatermarkInputArgs(still.path, loopSeconds, burnWatermarkFrameRate(probe));
+  const loopSeconds = burnWatermarkLoopSeconds(still.fades, still.start, still.end, durationSeconds);
+  return burnWatermarkInputArgs(still.path, loopSeconds, frameRate);
 }
 
 function baseFilter(probe: ProbeResult, frame: Frame, framing: GraphicsFraming): { filters: string[]; label: string } {
@@ -187,17 +198,40 @@ function baseFilter(probe: ProbeResult, frame: Frame, framing: GraphicsFraming):
   };
 }
 
+function overlayChain({ stills, firstInput, base, output, enable }: OverlayChain): string[] {
+  const chains = stills.map((still, index) => `[${index + firstInput}:v]format=rgba${still.sequenceFps ? `,setpts=PTS-STARTPTS+${still.start}/TB` : burnWatermarkFadeFilters(still.fades, still.start, still.end)}[g${index + 1}]`);
+  const overlays = stills.map((still, index) => {
+    const from = index === 0 ? base : `v${index}`;
+    const to = index === stills.length - 1 ? output : `v${index + 1}`;
+    return `[${from}][g${index + 1}]overlay=${still.left}:${still.top}:format=auto${enable(still)}[${to}]`;
+  });
+  return [...chains, ...overlays];
+}
+
+function secondsEnable(still: PlacedStill): string {
+  return still.exclusiveEnd ? `:enable='gte(t,${still.start})*lt(t,${still.end})'` : burnWatermarkEnable(still.start, still.end);
+}
+
 export function burnFilter(stills: readonly PlacedStill[], probe: ProbeResult, frame: Frame, framing: GraphicsFraming = ORIGINAL_GRAPHICS_FRAME): string {
   const base = baseFilter(probe, frame, framing);
   if (!stills.length) return [...base.filters, `[${base.label}]null[vout]`].join(";");
-  const chains = stills.map((still, index) => `[${index + 1}:v]format=rgba${still.sequenceFps ? `,setpts=PTS-STARTPTS+${still.start}/TB` : burnWatermarkFadeFilters(still.fades, still.start, still.end)}[g${index + 1}]`);
-  const overlays = stills.map((still, index) => {
-    const input = index === 0 ? base.label : `v${index}`;
-    const output = index === stills.length - 1 ? "vout" : `v${index + 1}`;
-    const enable = still.exclusiveEnd ? `:enable='gte(t,${still.start})*lt(t,${still.end})'` : burnWatermarkEnable(still.start, still.end);
-    return `[${input}][g${index + 1}]overlay=${still.left}:${still.top}:format=auto${enable}[${output}]`;
-  });
-  return [...base.filters, ...chains, ...overlays].join(";");
+  return [...base.filters, ...overlayChain({ stills, firstInput: 1, base: base.label, output: "vout", enable: secondsEnable })].join(";");
+}
+
+export async function graphicsOverlay(input: GraphicsOverlayInput): Promise<GraphicsOverlay | null> {
+  const { durationSeconds } = input;
+  const fps = input.frameRate.numerator / input.frameRate.denominator;
+  const stills = (await Promise.all(input.stills.map((still) => placeGroup(still, input.frame, durationSeconds)))).flat();
+  if (stills.length === 0) return null;
+  const enable = (still: PlacedStill): string => {
+    const first = Math.round((still.start ?? 0) * fps);
+    const end = Math.round((still.end ?? durationSeconds) * fps);
+    return `:enable='between(n,${first},${end - 1})'`;
+  };
+  return {
+    inputArgs: stills.flatMap((still) => stillInputArgs(still, durationSeconds, `${input.frameRate.numerator}/${input.frameRate.denominator}`)),
+    filters: overlayChain({ stills, firstInput: input.firstInput, base: input.base, output: input.output, enable }),
+  };
 }
 
 async function checkOutput(outputPath: string, probe: ProbeResult, frame: Frame, signal: AbortSignal): Promise<void> {
@@ -221,7 +255,7 @@ export async function burnGraphics(input: GraphicsBurnInput): Promise<void> {
     await runFfmpeg([
       "-y",
       "-i", input.videoPath,
-      ...placed.flatMap((still) => stillInputArgs(still, input.probe)),
+      ...placed.flatMap((still) => stillInputArgs(still, input.probe.videoDuration, burnWatermarkFrameRate(input.probe))),
       "-filter_complex", burnFilter(placed, input.probe, frame, framing),
       "-map", "[vout]",
       "-map", "0:a?",

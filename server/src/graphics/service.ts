@@ -149,7 +149,7 @@ export function graphicsLogoRead(logo: GraphicsLogo | null): GraphicsLogoRead | 
   return logo ? { asset_id: logo.artifactId, position: logo.position, size: logo.size, opacity: logo.opacity } : null;
 }
 
-function defaultDocument(document: GraphicsDocument): Revisioned {
+export function defaultDocument(document: GraphicsDocument): Revisioned {
   const digest = createHash("sha256").update(JSON.stringify(document)).digest("hex").slice(0, 32);
   return { revision: `default:${digest}`, document };
 }
@@ -329,7 +329,7 @@ export async function readGraphics(
   };
 }
 
-function nextDocument(current: GraphicsDocument, input: GraphicsUpdateInput): GraphicsDocument {
+export function nextDocument(current: GraphicsDocument, input: Pick<GraphicsUpdateInput, "document" | "edits">): GraphicsDocument {
   if (input.document !== undefined) {
     const parsed = parseGraphicsDocument(input.document);
     if (!parsed.ok) throw new GraphicsServiceError("invalid", parsed.error, { issues: parsed.issues });
@@ -341,8 +341,8 @@ function nextDocument(current: GraphicsDocument, input: GraphicsUpdateInput): Gr
   throw new GraphicsServiceError("invalid", message, { edit });
 }
 
-function requireBookImages(engine: Engine, before: GraphicsDocument, after: GraphicsDocument, context: GraphicsContext): void {
-  const known = new Set([...graphicsTemplateImageIds(before), ...lookImageIds(context)]);
+export function requireBookImages(engine: Engine, after: GraphicsDocument, knownIds: readonly string[]): void {
+  const known = new Set(knownIds);
   for (const layer of after.layers) {
     if (layer.kind !== "image" || known.has(layer.artifactId)) continue;
     const artifact = engine.artifacts.get(layer.artifactId);
@@ -364,7 +364,7 @@ export async function updateGraphics(engine: Engine, artifactId: string, input: 
       throw new GraphicsServiceError("conflict", "These graphics changed somewhere else. Reload them before editing.", { revision: current.revision });
     }
     const next = nextDocument(current.document, input);
-    requireBookImages(engine, current.document, next, context);
+    requireBookImages(engine, next, [...graphicsTemplateImageIds(current.document), ...lookImageIds(context)]);
     const frame = graphicsFrameSchema.safeParse(input.frame ?? context.saved?.frame ?? ORIGINAL_GRAPHICS_FRAME);
     if (!frame.success) throw new GraphicsServiceError("invalid", "Choose a valid frame, fit and focus point.");
     if (input.look.watermark && input.frame !== undefined && frame.data.aspect !== "original") throw new GraphicsServiceError("invalid", "Watermarks use the source frame.");

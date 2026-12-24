@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Timeline exports can burn in subtitles with the look of `video_graphics`: two lines in different sizes, a box or a shade behind them, a position, an opacity, and Thai and Latin text. Save them on the timeline with `video_graphics` `op=update timeline=true`, as edits or as the document that `op=get` returns for a video, then run `enqueue_sequence_export` with `captions=burn-in`. Times are timeline seconds, so subtitles stay where they are when clips move, and a finished film no longer needs a separate graphics render after every cut. Plain caption cues still export as before, and `captions=sidecar` writes the text of the timed layers to the plain `captions.vtt`.
+
 ### Changed
 
 - The Jobs page and its header icon are gone: every open job is on the notebook board. Jobs with no cell on the board (search indexing, the jobs of another notebook, jobs whose cell was deleted) share one **Book jobs** tile that lists each with its whole status and disappears when none is open. **View jobs** in the inspector header lists all jobs of the selected cell, finished ones included, with their duration, cost, provider task link and full error. `/jobs` shows the open jobs on the board and says how many are running, queued or failed. Finished jobs with no cell are no longer listed in the app; `list_jobs` still returns them. An old `/jobs` link opens the board.

@@ -11,9 +11,15 @@ import type {
 } from "videobook-engine";
 import { activeSequence } from "../active-sequence.js";
 import { runFfmpeg, probeVideo, AUDIO_OPTS, H264_MEDIUM } from "../ffmpeg.js";
+import type { GraphicsOverlay } from "../graphics/burn.js";
+import type { TimelineGraphics, TimelineSubtitle } from "../graphics/timeline.js";
+import { timelineGraphicsOverlay, timelineGraphicsSubtitles } from "../graphics/timeline.js";
 import { registerJobHandler } from "../queue.js";
 import { replaceArtifactFileFromPath } from "./_persist-output.js";
 import { sequenceExportDimensions } from "../tools/export-sequence.js";
+
+const CAPTIONED_LABEL = "vcaptioned";
+const GRAPHICS_LABEL = "vgraphics";
 
 interface ExportSequencePayload {
   type: "export_sequence";
@@ -22,6 +28,12 @@ interface ExportSequencePayload {
   sequenceRevision: string;
   orientation: "landscape" | "portrait" | "square";
   captions: "burn-in" | "sidecar" | "omit";
+  graphics?: TimelineGraphics;
+}
+
+interface SequenceOverlays {
+  captionPath?: string;
+  graphics: GraphicsOverlay | null;
 }
 
 interface ResolvedClip {
@@ -63,17 +75,16 @@ function captionTimestamp(seconds: number): string {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${String(milliseconds).padStart(3, "0")}`;
 }
 
-function webVtt(sequence: Sequence): string {
-  const cues = [...sequence.captions].sort((left, right) =>
-    left.timelineStartFrame - right.timelineStartFrame);
-  const body = cues.map((cue) => {
-    const start = secondsForFrames(sequence, cue.timelineStartFrame);
-    const end = secondsForFrames(
-      sequence,
-      cue.timelineStartFrame + cue.durationFrames,
-    );
-    return `${captionTimestamp(start)} --> ${captionTimestamp(end)}\n${cue.text}`;
-  }).join("\n\n");
+function webVtt(sequence: Sequence, graphicsSubtitles: TimelineSubtitle[] = []): string {
+  const captions = sequence.captions.map((cue): TimelineSubtitle => ({
+    start: secondsForFrames(sequence, cue.timelineStartFrame),
+    end: secondsForFrames(sequence, cue.timelineStartFrame + cue.durationFrames),
+    text: cue.text,
+  }));
+  const body = [...captions, ...graphicsSubtitles]
+    .sort((left, right) => left.start - right.start)
+    .map((cue) => `${captionTimestamp(cue.start)} --> ${captionTimestamp(cue.end)}\n${cue.text}`)
+    .join("\n\n");
   return `WEBVTT\n\n${body}${body ? "\n" : ""}`;
 }
 
@@ -324,22 +335,24 @@ function buildSequenceFfmpegArgs(
   width: number,
   height: number,
   outputPath: string,
-  captionPath?: string,
+  overlays: SequenceOverlays,
 ): string[] {
   const durationFrames = sequenceDurationFrames(sequence);
   const duration = secondsForFrames(sequence, durationFrames);
   const video = videoFilter(sequence, resolved, width, height);
   const audio = audioFilter(sequence, resolved, duration);
-  const filters = [...video.filters, ...audio.filters];
-  let videoOutput = video.output;
-  if (captionPath) {
-    filters.push(
-      `[${videoOutput}]subtitles='${escapeFilterPath(captionPath)}'[vcaptioned]`,
-    );
-    videoOutput = "vcaptioned";
-  }
+  const filters = [
+    ...video.filters,
+    overlays.captionPath
+      ? `[${video.output}]subtitles='${escapeFilterPath(overlays.captionPath)}'[${CAPTIONED_LABEL}]`
+      : `[${video.output}]null[${CAPTIONED_LABEL}]`,
+    ...(overlays.graphics?.filters ?? []),
+    ...audio.filters,
+  ];
+  const videoOutput = overlays.graphics ? GRAPHICS_LABEL : CAPTIONED_LABEL;
   return [
     ...inputArgs(sequence, resolved, width, height),
+    ...(overlays.graphics?.inputArgs ?? []),
     "-filter_complex", filters.join(";"),
     "-map", `[${videoOutput}]`,
     ...H264_MEDIUM,
@@ -365,18 +378,36 @@ export function registerExportSequenceJob(engine: Engine): void {
     const outputPath = join(workspace, outputFilename);
     const captionPath = join(workspace, "captions.vtt");
     const burnCaptions = request.captions === "burn-in" && sequence.captions.length > 0;
+    const durationSeconds = secondsForFrames(sequence, sequenceDurationFrames(sequence));
     try {
       const resolved = await resolveClips(engine, sequence, workspace, context.signal);
-      if (burnCaptions || request.captions === "sidecar") {
+      if (burnCaptions) {
         await writeFile(captionPath, webVtt(sequence), "utf8");
       }
+      if (request.captions === "sidecar") {
+        const subtitles = request.graphics ? timelineGraphicsSubtitles(request.graphics.document, durationSeconds) : [];
+        await writeFile(captionPath, webVtt(sequence, subtitles), "utf8");
+      }
+      const graphics = request.captions === "burn-in" && request.graphics
+        ? await timelineGraphicsOverlay(engine, {
+          document: request.graphics.document,
+          frame: { width, height },
+          durationSeconds,
+          frameRate: sequence.frameRate,
+          firstInput: resolved.length + 1,
+          base: CAPTIONED_LABEL,
+          output: GRAPHICS_LABEL,
+          outputDir: join(workspace, "graphics"),
+          signal: context.signal,
+        })
+        : null;
       await runFfmpeg(buildSequenceFfmpegArgs(
         sequence,
         resolved,
         width,
         height,
         outputPath,
-        burnCaptions ? captionPath : undefined,
+        { graphics, ...(burnCaptions ? { captionPath } : {}) },
       ), { signal: context.signal });
       const label = `final-${request.orientation}-${request.captions}-${request.sequenceRevision.slice(0, 8)}`;
       const existing = engine.artifacts.list().find((artifact) =>
@@ -458,6 +489,7 @@ export function registerExportSequenceJob(engine: Engine): void {
           videoCodec: "h264",
           audioCodec: "aac",
         },
+        ...(request.graphics && request.captions !== "omit" ? { graphics: request.graphics } : {}),
         inputObjectHashes: [...new Set(resolved.map(({ clip }) => clip.source.kind === "timed" ? clip.source.range.objectHash : clip.source.objectHash))].sort(),
         outputObjectHash: output.objectHash,
         renderedAt: new Date().toISOString(),

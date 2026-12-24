@@ -148,7 +148,7 @@ const editRequestSchema = z.discriminatedUnion("kind", [
     track_id: z.string().uuid().optional(),
     timeline_start_frame: z.number().int().nonnegative(),
     duration_frames: z.number().int().positive(),
-    text: z.string().min(1),
+    text: z.string().min(1).describe("Plain cue text. For a second line in another size, a box or a position use video_graphics timeline=true"),
     style_id: z.enum(["clean", "bold", "high-contrast"]),
     speaker: z.string().min(1).optional(),
   }),

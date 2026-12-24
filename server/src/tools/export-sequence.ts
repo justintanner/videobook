@@ -2,6 +2,8 @@ import type { Engine, Sequence } from "videobook-engine";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import { activeSequence } from "../active-sequence.js";
+import { timelineGraphicsForExport, timelineGraphicsIssues } from "../graphics/timeline.js";
+import type { TimelineGraphics } from "../graphics/timeline.js";
 import { queue } from "../queue.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
@@ -13,6 +15,7 @@ interface ExportIssue {
   message: string;
   clipId?: string;
   cueId?: string;
+  layerId?: string;
 }
 
 interface SequenceExportValidation {
@@ -24,6 +27,7 @@ interface SequenceExportValidation {
   width: number;
   height: number;
   captions: CaptionMode;
+  graphics: { revision: string; layers: number } | null;
   inputObjectHashes: string[];
   errors: ExportIssue[];
   warnings: ExportIssue[];
@@ -32,7 +36,9 @@ interface SequenceExportValidation {
 const exportSettingsSchema = z.object({
   sequence_revision: z.string().min(1),
   orientation: z.enum(["landscape", "portrait", "square"]),
-  captions: z.enum(["burn-in", "sidecar", "omit"]),
+  captions: z.enum(["burn-in", "sidecar", "omit"]).describe(
+    "burn-in draws the caption cues as plain text and the timeline's graphics document (video_graphics timeline=true) in its own look: two lines, box, position, opacity; sidecar draws neither and writes captions.vtt, plain text, with the cues and the text of timed graphics layers; omit leaves both out",
+  ),
 });
 
 function json(value: unknown): ToolResult {
@@ -55,9 +61,14 @@ function sequenceDuration(sequence: Sequence): number {
   );
 }
 
+function exportGraphics(engine: Engine, captions: CaptionMode): TimelineGraphics | null {
+  return captions === "omit" ? null : timelineGraphicsForExport(engine);
+}
+
 export async function validateSequenceExport(
   engine: Engine,
   settings: z.infer<typeof exportSettingsSchema>,
+  graphics: TimelineGraphics | null = exportGraphics(engine, settings.captions),
 ): Promise<SequenceExportValidation> {
   const sequence = activeSequence(engine);
   const errors: ExportIssue[] = [];
@@ -168,6 +179,12 @@ export async function validateSequenceExport(
       }
     }
   }
+  if (graphics && durationFrames > 0) {
+    const seconds = durationFrames * sequence.frameRate.denominator / sequence.frameRate.numerator;
+    const issues = await timelineGraphicsIssues(engine, graphics.document, seconds);
+    if (settings.captions === "burn-in") errors.push(...issues.errors);
+    warnings.push(...issues.warnings);
+  }
   return {
     valid: errors.length === 0,
     sequenceId: sequence.sequenceId,
@@ -177,6 +194,7 @@ export async function validateSequenceExport(
     width,
     height,
     captions: settings.captions,
+    graphics: graphics ? { revision: graphics.revision, layers: graphics.document.layers.length } : null,
     inputObjectHashes: [...objectHashes].sort(),
     errors,
     warnings,
@@ -200,7 +218,7 @@ export function exportSequenceDefs(engine: Engine): ToolDef[] {
     },
     {
       name: "enqueue_sequence_export",
-      description: "Queue a confirmed canonical sequence export after revalidating its exact revision",
+      description: "Queue a confirmed canonical sequence export after revalidating its exact revision. captions=burn-in draws the timeline's subtitles: plain caption cues, and the two-line boxed look saved with video_graphics timeline=true, as it is when the export is queued",
       scope: "book",
       schema: {
         book_id: z.string().uuid(),
@@ -209,7 +227,8 @@ export function exportSequenceDefs(engine: Engine): ToolDef[] {
       },
       handler: async (args) => {
         const settings = args as unknown as z.infer<typeof exportSettingsSchema>;
-        const validation = await validateSequenceExport(engine, settings);
+        const graphics = exportGraphics(engine, settings.captions);
+        const validation = await validateSequenceExport(engine, settings, graphics);
         if (!validation.valid) return json({ kind: "invalid-export", validation });
         const jobId = `export-sequence-${engine.book.get().bookId}-${uuidv7()}`;
         await queue.enqueue(jobId, {
@@ -219,6 +238,7 @@ export function exportSequenceDefs(engine: Engine): ToolDef[] {
           sequenceRevision: validation.revision,
           orientation: validation.orientation,
           captions: validation.captions,
+          ...(graphics ? { graphics } : {}),
         });
         return json({
           status: "enqueued",
@@ -227,6 +247,8 @@ export function exportSequenceDefs(engine: Engine): ToolDef[] {
           sequenceRevision: validation.revision,
           orientation: validation.orientation,
           captions: validation.captions,
+          graphics: validation.graphics,
+          warnings: validation.warnings,
         });
       },
     },

@@ -37,6 +37,7 @@ import { graphicsForTemplate, graphicsLogoRead, readGraphics, rememberWatermarkS
 import type { GraphicsSuggestKind, GraphicsSuggestLanguage } from "../graphics/slots.js";
 import { GRAPHICS_SUGGEST_KINDS, GRAPHICS_SUGGEST_LANGUAGES } from "../graphics/slots.js";
 import { requestGraphicsSuggestions } from "../graphics/suggest.js";
+import { readTimelineGraphics, updateTimelineGraphics } from "../graphics/timeline.js";
 import { DEFAULT_GRAPHICS_STARTER_ID } from "../graphics/starters.js";
 import type { GraphicsTemplate } from "../graphics/templates.js";
 import {
@@ -163,7 +164,9 @@ type TemplateOp = typeof TEMPLATE_OPS[number];
 const schema = {
   book_id: z.string().describe("Book id"),
   asset_id: z.string().min(1).optional()
-    .describe("Video artifact UUID or notebook address such as @a1. Required for get, update, render, suggest, check_placement, detect_regions, save_template and save_watermark"),
+    .describe("Video artifact UUID or notebook address such as @a1. Required for get, update, render, suggest, check_placement, detect_regions, save_template and save_watermark, unless timeline is true"),
+  timeline: z.boolean().optional()
+    .describe('get and update: the graphics of the book\'s timeline instead of a video\'s (leave asset_id out). enqueue_sequence_export with captions=burn-in draws them; their times are timeline seconds, so a layer keeps its time when clips move. A text layer with two items is a two-line subtitle, its plate is the box behind them. Example, after get with timeline=true returned the revision: op=update timeline=true expected_revision=<revision> edits=[{"op":"add_layer","layer":{"kind":"text","position":{"anchor":"center","x":0.5,"y":0.3,"space":"frame"},"plate":{"color":"#0B0B0F","opacity":0.7},"timing":{"start":1,"end":3},"items":[{"text":"สวัสดี","size":0.06},{"text":"Hello","size":0.035}]}}]. To reuse a video\'s look, pass the document its get returned as document'),
   notebook_id: z.string().uuid().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
   asset_ids: z.array(z.string().min(1)).min(1).max(50).optional().describe("apply_template: 1 to 50 video artifact UUIDs or notebook addresses"),
   render: z.boolean().optional().describe("apply_template: queue each video into a new cell (default true)"),
@@ -208,6 +211,7 @@ const schema = {
 type VideoGraphicsArgs = {
   book_id: string;
   asset_id?: string;
+  timeline?: boolean;
   notebook_id?: string;
   op?: VideoOp | TemplateOp | "apply_template";
   asset_ids?: string[];
@@ -289,6 +293,25 @@ async function render(engine: Engine, args: VideoGraphicsArgs, artifactId: strin
         look,
       });
   return { asset_id: artifactId, job_id: status.job_id, status: status.status, output_artifact_id: status.output_asset_id, render: status };
+}
+
+async function timelineOperation(engine: Engine, args: VideoGraphicsArgs, op: string) {
+  if (op !== "get" && op !== "update") {
+    throw new GraphicsServiceError("invalid", `timeline takes get and update, not ${op}. Export the timeline with enqueue_sequence_export captions=burn-in to draw its graphics.`);
+  }
+  if (args.asset_id !== undefined || args.watermark || args.frame !== undefined) {
+    throw new GraphicsServiceError("invalid", "timeline cannot be combined with asset_id, watermark or frame. The export's orientation sets the frame.");
+  }
+  if (op === "get") return { timeline: true, ...readTimelineGraphics(engine) };
+  if (!args.expected_revision) throw new GraphicsServiceError("invalid", "update needs expected_revision from get.");
+  if ((args.edits === undefined) === (args.document === undefined)) {
+    throw new GraphicsServiceError("invalid", "update of the timeline takes either edits or document.");
+  }
+  const draft = await updateTimelineGraphics(engine, {
+    expectedRevision: args.expected_revision,
+    ...(args.edits ? { edits: args.edits } : { document: args.document }),
+  });
+  return { timeline: true, status: "saved", saved: true, revision: draft.revision, updated_at: draft.updatedAt, document: draft.document };
 }
 
 function suggest(engine: Engine, args: VideoGraphicsArgs, artifactId: string) {
@@ -453,7 +476,7 @@ export function videoGraphicsDef(engine: Engine, books?: BookManager): ToolDef {
   return {
     name: "video_graphics",
     description:
-      "On-screen graphics drawn over a video: text blocks, images, QR codes, shades and solid boxes that cover burned-in text, each with a position, size, opacity and time window. get reads the saved layers, or the book's default look for a video without any (built in: the TikTok handle, an empty Thai title and an English line, no QR code), with the handle, profile URL and source credit to fill slots, the starter layouts, the book's saved templates, the latest render and any graphics already burned in; update saves edits or a replacement document against the revision from get; render burns the reviewed revision in the background into a new copy or into the source video in place; suggest (paid, one model call) offers headline options from the video's existing analysis, transcript and download text, or translations of the headline for the second line, for the operator to pick; check_placement says for free whether a layer covers a face or on-screen text already found in the video and where the clearest spot is, and detect_regions (paid when frames are unchecked) finds them first. Templates are named layouts saved per book: save_template, rename_template, delete_template, set_default_template (the look videos without graphics start from) and copy_templates (from another book, with the images they use). set_logo sets the book's logo, an image layer (role logo) that videos without graphics start with and that applying a template keeps. watermark: true edits the platform's watermark, what apply_watermark burns; save_watermark saves it as the platform watermark template and set_watermark_template picks a saved template instead. Videos only. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.",
+      "On-screen graphics drawn over a video: text blocks, images, QR codes, shades and solid boxes that cover burned-in text, each with a position, size, opacity and time window. get reads the saved layers, or the book's default look for a video without any (built in: the TikTok handle, an empty Thai title and an English line, no QR code), with the handle, profile URL and source credit to fill slots, the starter layouts, the book's saved templates, the latest render and any graphics already burned in; update saves edits or a replacement document against the revision from get; render burns the reviewed revision in the background into a new copy or into the source video in place; suggest (paid, one model call) offers headline options from the video's existing analysis, transcript and download text, or translations of the headline for the second line, for the operator to pick; check_placement says for free whether a layer covers a face or on-screen text already found in the video and where the clearest spot is, and detect_regions (paid when frames are unchecked) finds them first. Templates are named layouts saved per book: save_template, rename_template, delete_template, set_default_template (the look videos without graphics start from) and copy_templates (from another book, with the images they use). set_logo sets the book's logo, an image layer (role logo) that videos without graphics start with and that applying a template keeps. watermark: true edits the platform's watermark, what apply_watermark burns; save_watermark saves it as the platform watermark template and set_watermark_template picks a saved template instead. timeline: true reads and edits the graphics of the book's timeline, such as two-line subtitles in a box, which enqueue_sequence_export draws with captions=burn-in. Videos and the timeline only. Copies use the selected notebook, or the active or sole notebook containing the source. When placement is unresolved, the completed render returns the asset with a warning.",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     schema,
     handler: async (input) => {
@@ -461,6 +484,7 @@ export function videoGraphicsDef(engine: Engine, books?: BookManager): ToolDef {
       try {
         const look: GraphicsLook = { platform: args.platform ?? "tiktok", watermark: args.watermark ?? false };
         const op = args.op ?? "get";
+        if (args.timeline) return json(await timelineOperation(engine, args, op));
         if (op === "apply_template") {
           if (!args.asset_ids?.length || args.asset_ids.length > 50 || !args.template_id || !args.request_id) {
             throw new GraphicsServiceError("invalid", "apply_template needs 1 to 50 asset_ids, template_id and a stable request_id.");
