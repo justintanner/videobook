@@ -250,6 +250,26 @@ describe("generic media generation", () => {
     expect(engine.artifacts.list()).toHaveLength(before + 1);
   });
 
+  it("refuses several outputs before creating an artifact or calling the provider, and again in a queued job", async () => {
+    const book_id = engine.book.get().bookId;
+    const model = "fal:bytedance/seedream/v5/flash/text-to-image";
+    const image = await imageArtifact();
+    const before = engine.artifacts.list().length;
+    expect(toolError(await client.callTool({ name: "generate_image", arguments: { book_id, model, prompt: "a lighthouse", options: { num_images: 3 } } })))
+      .toMatch(/keeps one output per generation, so num_images 3 would pay for 3 and save one\. Nothing was sent\. Run the generation 3 times/u);
+    expect(toolError(await client.callTool({ name: "generate_image", arguments: { book_id, model: "kie:seedream/5-5-layer-decomposition", refs: { image: [image] } } })))
+      .toMatch(/Use analyze_image_subjects/u);
+    expect(engine.artifacts.list()).toHaveLength(before);
+    const enqueued = toolJson(await client.callTool({ name: "generate_image", arguments: { book_id, model, prompt: "a lighthouse", options: { num_images: 1 } } }));
+    const job = queuedJob(String(enqueued.asset_id));
+    const context = await ownerContext(job.assetId);
+    await expect(runGenerateMedia(engine, { ...job, options: { ...job.options, num_images: 3 } }, context)).rejects.toThrow("num_images 3 would pay for 3");
+    expect(requests).toHaveLength(0);
+    await runGenerateMedia(engine, job, context);
+    const submitted = requests.filter((entry) => entry.path === `/${model.slice("fal:".length)}`);
+    expect(submitted.map((entry) => (JSON.parse(entry.body.toString()) as { num_images: number }).num_images)).toEqual([1]);
+  });
+
   it("validates Seedance edit sources before enqueueing and rechecks queued work", async () => {
     const book_id = engine.book.get().bookId;
     const model = "kie:bytedance/seedance-2-5";

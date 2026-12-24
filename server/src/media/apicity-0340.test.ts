@@ -182,10 +182,10 @@ describe("apicity 0.34.0 adoption", () => {
     });
   });
 
-  it("offers neither a song count, because a generation keeps one song, nor Nano Banana 3's pixel size", () => {
+  it("caps the new song count at the one song a generation keeps and leaves out Nano Banana 3's pixel size", () => {
     for (const id of ["fal:mureka/api/generate/song", "fal:mureka/api/generate/instrumental"]) {
-      expect(resolveModel(id).options.map((option) => option.name), id).not.toContain("num_outputs");
-      expect(refusal(id, { options: { num_outputs: 3 } }), id).toMatch(/num_outputs/u);
+      expect(resolveModel(id).options.find((option) => option.name === "num_outputs")?.maximum, id).toBe(1);
+      expect(refusal(id, { options: { num_outputs: 3 } }), id).toMatch(/num_outputs 3 would pay for 3 and save one/u);
       expect(wire(id), id).toMatchObject({ num_outputs: 1 });
     }
     const edit = "fal:google/nano-banana-3/edit";

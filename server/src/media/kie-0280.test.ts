@@ -30,7 +30,6 @@ const cases: [string, readonly Operation[], MediaRefs][] = [
   ["gpt-image-2-6/flare-image-to-image", ["edit_image"], { image: [IMAGE] }],
   ["seedream/5-5-text-to-image", ["text_to_image"], {}],
   ["seedream/5-5-image-to-image", ["edit_image"], { image: [IMAGE] }],
-  ["seedream/5-5-layer-decomposition", ["layer_image"], { image: [IMAGE] }],
   ["minimax-h3/text-to-image", ["text_to_image"], {}],
   ["minimax-h3/image-edit", ["edit_image"], { image: [IMAGE] }],
   ["kie/image-upscale", ["edit_image"], { image: [IMAGE] }],
@@ -138,20 +137,6 @@ describe("kie 0.28.0 catalog", () => {
     expect((await estimate("kie:seedream/5-5-text-to-image", { prompt: "a red fox" })).usd).toBeCloseTo(0.0315, 9);
     const twoImages = await estimate(edit, { prompt: "make it night", refUrls: { image: [IMAGE, IMAGE_2] }, options: { size: "1K" } });
     expect(twoImages).toEqual({ usd: expect.closeTo(0.018 + 2 * 0.0072, 9), warnings: [] });
-  });
-
-  it("splits one Seedream 5.5 image into capped layers and prices the cap as an upper bound", async () => {
-    const id = "kie:seedream/5-5-layer-decomposition";
-    const model = resolveModel(id);
-    expect(model.slots).toEqual([expect.objectContaining({ role: "image", field: "image_url", min: 1, max: 1 })]);
-    expect(model.promptRequired).toBe(false);
-    expect(optionsOf(id)).toMatchObject({ max_images: { defaultValue: 30 }, size: { defaultValue: "2K" }, text_recognition: { defaultValue: false } });
-    expect(build(id, { refUrls: { image: [IMAGE] }, options: { max_images: 4 } }).input)
-      .toEqual({ image_url: IMAGE, size: "2K", output_format: "png", max_images: 4, text_recognition: false, nsfw_checker: false });
-    expect(refusal(id, {})).toMatch(/at least 1 image ref/u);
-    const capped = await estimate(id, { refUrls: { image: [IMAGE] }, options: { max_images: 4 } });
-    expect(capped.usd).toBeCloseTo(4 * 0.0315 + 0.0072, 9);
-    expect(capped.warnings.join(" ")).toContain("an upper bound");
   });
 
   it("sizes MiniMax H3 Image by tier and ratio only and names edit sources as pictures", async () => {

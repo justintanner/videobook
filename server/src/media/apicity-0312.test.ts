@@ -126,16 +126,15 @@ describe("apicity 0.31.2", () => {
     expect(build(id, {}, reference)).toMatchObject({ ok: true, request: { task: "reference" } });
   });
 
-  it.each<[string, MediaRefs]>([["text-to-image", {}], ["edit", reference]])("takes up to 15 images per Seedream 5 Lite %s generation and prices the upper bound", async (suffix, refUrls) => {
+  it.each<[string, MediaRefs]>([["text-to-image", {}], ["edit", reference]])("prices one image per Seedream 5 Lite %s generation and refuses more", async (suffix, refUrls) => {
     const id = `fal:fal-ai/bytedance/seedream/v5/lite/${suffix}`;
-    expect(option(id, "max_images")?.maximum).toBe(15);
-    const { estimate } = await quote(id, { refUrls, options: { num_images: 2, max_images: 15 } });
-    expect(estimate.usd).toBeCloseTo(30 * 0.035, 9);
-    expect(estimate.warnings.join(" ")).toContain("this estimate assumes 30, an upper bound");
-    expect(build(id, { max_images: 16 }, refUrls).ok).toBe(false);
-    const single = await quote(id, { refUrls });
-    expect(single.estimate.usd).toBeCloseTo(0.035, 9);
-    expect(single.estimate.warnings).toEqual([]);
+    expect(option(id, "max_images")?.maximum).toBe(1);
+    expect(build(id, { max_images: 15 }, refUrls)).toMatchObject({ ok: false, error: expect.stringContaining("max_images 15 would pay for 15 and save one") });
+    for (const options of [{}, { num_images: 1, max_images: 1 }]) {
+      const { estimate } = await quote(id, { refUrls, options });
+      expect(estimate.usd).toBeCloseTo(0.035, 9);
+      expect(estimate.warnings).toEqual([]);
+    }
   });
 
   it("accepts 2,000-character prompts for fal Wan 2.7 image edit", () => {

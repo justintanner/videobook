@@ -1,6 +1,7 @@
 import { MODEL_DISPLAY } from "@apicity/cost";
 import { modelEntry } from "./catalog.js";
 import { parseModelId } from "./model-id.js";
+import { limitToOneOutput } from "./output-count.js";
 import { preferredDefaults } from "./preferred-defaults.js";
 import { claimedFields, resolveFieldSlots, resolveSlot } from "./ref-fields.js";
 import { wireSpec } from "./wire.js";
@@ -122,7 +123,7 @@ function resolveOptions(
     if (!schema) throw new Error(`${entry.id}: alias ${name} -> ${path} is not in the apicity schema`);
     options.push(optionSpec(name, path, schema, false, defaults));
   }
-  return options;
+  return options.flatMap((option) => limitToOneOutput(option) ?? []);
 }
 
 function defaultModes(slots: readonly SlotSpec[]): ModeSpec[] {

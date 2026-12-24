@@ -80,7 +80,7 @@ describe("kie 0.29.0 catalog", () => {
     expect(optionsOf(id)).toMatchObject({ resolution: { enumValues: ["2k", "4k", "8k"], defaultValue: "2k" }, aspect_ratio: { defaultValue: "9:16" } });
     expect(applyPromptDialect(resolveModel(id).entry.dialect, "put the hat from @image2 on @image1", { image: [IMAGE_ID, IMAGE_ID_2] }))
       .toBe("put the hat from @image_2 on @image_1");
-    expect(refusal(id, { prompt: "a set", options: { mode: "series" } })).toMatch(/series mode requires count/u);
+    expect(refusal(id, { prompt: "a set", options: { mode: "series" } })).toMatch(/mode series would pay for every image/u);
     const text = await estimate(id, { prompt: "a fox" });
     const edit = await estimate(id, { prompt: "a fox", refUrls: { image: [IMAGE, IMAGE_2] } });
     expect(edit.usd).toBeGreaterThan(text.usd);

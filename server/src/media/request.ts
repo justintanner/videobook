@@ -2,6 +2,7 @@ import { isSeedanceEdit } from "./seedance-edit.js";
 import type { ZodError } from "zod";
 import { insertVideoTimingError, isInsertVideoModel } from "./insert-video-timing.js";
 import { evenKeyframeSeconds } from "./item-param-defaults.js";
+import { outputCountError } from "./output-count.js";
 import type { FieldRefs, MediaRefs, ModeSpec, OptionSpec, RefRole, ResolvedModel, SlotField, SlotSpec } from "./types.js";
 
 export type RefParams = Partial<Record<RefRole, ReadonlyArray<Readonly<Record<string, number>> | null>>>;
@@ -324,6 +325,8 @@ function formatIssues(model: ResolvedModel, error: ZodError): string {
 
 export function buildWireRequest(model: ResolvedModel, call: WireRequestInput): WireRequestResult {
   if (model.retired) return { ok: false, error: model.retired };
+  const countError = outputCountError(model, call.options);
+  if (countError) return { ok: false, error: countError };
   const refs = call.refUrls ?? {};
   const refError = checkRefs(model, refs, call.mode) ?? fieldRefError(model, call.fieldUrls ?? {});
   if (refError) return { ok: false, error: refError };

@@ -88,10 +88,10 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `kie:seedream/5-lite-image-to-image` | Seedream 5 Edit | image | edit_image | image 1-14 |  | visible |
 | `kie:seedream/5-flash-text-to-image` | Seedream 5 Flash | image | text_to_image | none |  | visible |
 | `kie:seedream/5-flash-image-to-image` | Seedream 5 Flash Edit | image | edit_image | image 1-10 |  | visible |
-| `kie:seedream/5-flash-layer-decomposition` | Seedream 5 Flash Layers | image | layer_image | image 1-1 |  | visible |
+| `kie:seedream/5-flash-layer-decomposition` | Seedream 5 Flash Layers | image | layer_image | image 1-1 |  | hidden |
 | `kie:seedream/5-5-text-to-image` | Seedream 5.5 | image | text_to_image | none |  | visible |
 | `kie:seedream/5-5-image-to-image` | Seedream 5.5 Edit | image | edit_image | image 1-10 |  | visible |
-| `kie:seedream/5-5-layer-decomposition` | Seedream 5.5 Layer Decomposition | image | layer_image | image 1-1 |  | visible |
+| `kie:seedream/5-5-layer-decomposition` | Seedream 5.5 Layer Decomposition | image | layer_image | image 1-1 |  | hidden |
 | `kie:minimax-h3/text-to-image` | MiniMax H3 Image | image | text_to_image | none |  | visible |
 | `kie:minimax-h3/image-edit` | MiniMax H3 Image Edit | image | edit_image | image 1-16 |  | visible |
 | `kie:kie/image-upscale` | KIE Image Upscale | image | edit_image | image 1-1 |  | visible |
@@ -123,7 +123,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:recraft/v4.1/flash/text-to-image` | Recraft 4.1 Flash Text To Image | image | text_to_image | none |  | visible |
 | `fal:bytedance/seedream/v5/flash/text-to-image` | Bytedance Seedream V5 Flash Text To Image | image | text_to_image | none |  | visible |
 | `fal:bytedance/seedream/v5/flash/edit` | Bytedance Seedream V5 Flash Edit | image | edit_image | image 1-n |  | visible |
-| `fal:bytedance/seedream/v5/flash/layerize` | Bytedance Seedream V5 Flash Layerize | image | layer_image | image 1-1 |  | visible |
+| `fal:bytedance/seedream/v5/flash/layerize` | Bytedance Seedream V5 Flash Layerize | image | layer_image | image 1-1 |  | hidden |
 | `fal:bytedance/seedream/v5.5/text-to-image` | Seedream 5.5 | image | text_to_image | none |  | visible |
 | `fal:bytedance/seedream/v5.5/edit` | Seedream 5.5 Edit | image | edit_image | image 1-n |  | visible |
 | `fal:kling/v4/text-to-image` | Kling 4.0 Image | image | text_to_image | none |  | visible |

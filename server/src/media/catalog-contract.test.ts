@@ -33,7 +33,7 @@ const SAMPLE_REFS: Record<string, MediaRefs> = {
 };
 
 const RETIRED_ENTRIES = MODEL_ENTRIES.filter((entry) => entry.retired);
-const LIVE_ENTRIES = MODEL_ENTRIES.filter((entry) => !entry.retired);
+const RUNNABLE_ENTRIES = MODEL_ENTRIES.filter((entry) => !entry.retired && !entry.operations.includes("layer_image"));
 
 const SAMPLE_REF_PARAMS: Record<string, RefParams> = {
   "wavespeed:runwayml/aleph-2": { keyframe: [{ timestamp_s: 2 }] },
@@ -99,7 +99,7 @@ describe("media catalog contract", () => {
     }
   });
 
-  it.each(LIVE_ENTRIES.map((entry) => [entry.id]))("%s builds a valid request for every mode", (id) => {
+  it.each(RUNNABLE_ENTRIES.map((entry) => [entry.id]))("%s builds a valid request for every mode", (id) => {
     const model = resolveModel(id);
     for (const mode of model.modes) {
       const built = buildWireRequest(model, {
@@ -113,7 +113,7 @@ describe("media catalog contract", () => {
     }
   });
 
-  it.each(LIVE_ENTRIES.map((entry) => [entry.id]))("%s has a cost estimate path", async (id) => {
+  it.each(RUNNABLE_ENTRIES.map((entry) => [entry.id]))("%s has a cost estimate path", async (id) => {
     const model = resolveModel(id);
     const mode = model.modes[0]!;
     const result = await estimateGeneration(model, {
@@ -408,7 +408,7 @@ describe("FLUX 3 Klein", () => {
         ok: true,
         input: { resolution: "2K", aspect_ratio: "9:16", num_images: 1, output_format: "png" },
       });
-      for (const options of [{ width: 512 }, { width: 128, height: 512 }, { num_images: 5 }]) {
+      for (const options of [{ width: 512 }, { width: 128, height: 512 }, { num_images: 2 }]) {
         expect(buildWireRequest(model, { prompt: "a fox", refUrls, options }).ok).toBe(false);
       }
       expect(buildWireRequest(model, { prompt: "a fox", refUrls, options: { width: 1024, height: 768 } }).ok).toBe(true);
@@ -419,10 +419,10 @@ describe("FLUX 3 Klein", () => {
     });
 
     it.each([["1K", 0.008], ["2K", 0.0125], ["4K", 0.0325]] as const)(`${id} prices %s per output image`, async (resolution, usd) => {
-      const result = await estimateGeneration(resolveModel(id), { prompt: "a fox", refUrls, options: { resolution, num_images: 4 } });
+      const result = await estimateGeneration(resolveModel(id), { prompt: "a fox", refUrls, options: { resolution, num_images: 1 } });
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.estimate.usd).toBeCloseTo(usd * 4);
+        expect(result.estimate.usd).toBeCloseTo(usd);
         expect(result.estimate.warnings).toEqual([]);
       }
     });

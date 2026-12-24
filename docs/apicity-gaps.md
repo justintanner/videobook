@@ -2955,14 +2955,12 @@ which was already in the tree. No default model and no default request changes.
 
 ### Options left out
 
-These two arrive with the package schemas and are withheld
-(`FAL_WITHHELD_OPTIONS` in `server/src/media/wire.ts`):
-
-- **fal Mureka song and instrumental `num_outputs`** (1 to 3, each billed). A
-  generation keeps one output, so a second song would be billed and lost.
-  Requests send `num_outputs: 1`.
-- **fal Nano Banana 3 edit `image_size`**. The composer has no control for a
-  pixel size on this family; it sets the size with resolution and aspect ratio.
+- **fal Mureka song and instrumental `num_outputs`** (1 to 3, each billed). Only
+  1 is accepted, as for every output count: see
+  [One output per generation](model-notes.md#one-output-per-generation).
+- **fal Nano Banana 3 edit `image_size`** is withheld (`FAL_WITHHELD_OPTIONS` in
+  `server/src/media/wire.ts`). The composer has no control for a pixel size on
+  this family; it sets the size with resolution and aspect ratio.
 
 ### Moved estimates
 

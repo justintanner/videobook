@@ -55,3 +55,23 @@ at 3.39, 3.84 and 4.92. fal image-to-video, edit and extend have no published
 price that fits the request, so their estimate is $0 with a warning. The default
 video model is unchanged, and "Seedance" without a version in chat still means
 2.5.
+
+## One output per generation
+
+A generation saves one output, and providers bill every output they return. So
+`server/src/media/output-count.ts` refuses a request for more than one before
+anything is sent, in the tool call, the estimate and the queued job:
+
+- **Output counts** (`num_images`, `n`, `count`, `num_samples`, `num_outputs`,
+  `number_of_songs`, `max_images`) accept 1 only. The error says how many times
+  to run the generation instead.
+- **Kling 4.0 Image series** (`mode: series` on Kie, `result_type: series` on
+  fal) is refused, and fal's `series_amount` is not offered.
+- **Layer models** (`kie:seedream/5-5-layer-decomposition`,
+  `kie:seedream/5-flash-layer-decomposition`,
+  `fal:bytedance/seedream/v5/flash/layerize`) are hidden and refused, because
+  they bill every layer. `analyze_image_subjects` splits an image and keeps every
+  layer.
+
+`server/src/media/output-count.test.ts` reads the count fields from the provider
+schemas, so a new model with a count above 1 fails it until the count is covered.

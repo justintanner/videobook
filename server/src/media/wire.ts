@@ -388,8 +388,6 @@ function flux31ReferenceInput(request: AnyObject): AnyObject {
 
 const FAL_WITHHELD_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   "google/nano-banana-3/edit": ["image_size"],
-  "mureka/api/generate/song": ["num_outputs"],
-  "mureka/api/generate/instrumental": ["num_outputs"],
 };
 
 function falInput(apiId: string, request: AnyObject): AnyObject {

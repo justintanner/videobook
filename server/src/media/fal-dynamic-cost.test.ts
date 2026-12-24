@@ -93,7 +93,7 @@ describe("fal dynamic cost", () => {
     install(historicalEstimator(calls));
     const seen = new Set<string>();
     for (const entry of MODEL_ENTRIES) {
-      if (!entry.id.startsWith("fal:")) continue;
+      if (!entry.id.startsWith("fal:") || entry.operations.includes("layer_image")) continue;
       const model = resolveModel(entry.id);
       const mode = model.modes[0]!;
       const before = calls.length;
