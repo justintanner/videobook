@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-24
+
 ### Added
 
 - Seedance 2.6 and Seedance 2.6 Flash on five providers: Kie (`kie:bytedance/seedance-2-6`, `kie:bytedance/seedance-2-6-flash`), fal (`fal:bytedance/seedance-2.6/*` and `fal:bytedance/seedance-2.6/flash/*`), WaveSpeed (`wavespeed:bytedance/seedance-2.6/*` and `wavespeed:bytedance/seedance-2.6-flash/*`), Nunchux (`nunchux:dreamina-seedance-2-6-261215`, `nunchux:dreamina-seedance-2-6-flash-261215`) and MachGen (`machgen:Seedance-2.6`). Make a 4 to 30 second clip with sound from text, a first and last frame, or references: up to 30 images, 10 videos and 10 audio clips, or 10, 5 and 5 on Flash. On Kie, fal, WaveSpeed and MachGen you can also edit a video or extend it. Seedance 2.6 runs at 720p, 1080p or 4k and Flash at 720p or 1080p; there is no 480p and no draft. All start at 1080p, and no default model changes. In chat, naming Seedance 2.6 or 2.6 Flash uses that model, and "Seedance" alone still means 2.5. The cost is estimated before each run, except for fal image-to-video, edit and extend, which show why they have no estimate.
