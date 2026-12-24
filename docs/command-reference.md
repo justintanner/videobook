@@ -304,7 +304,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/info` — Show asset metadata; UI: `viewer_toggle_info`
 - `/inspect-generation-request` — Read the persisted provider request payload, task details, status-page information, failure info and HAR capture status for a single asset. Used by the generating-cell inspector to show what was sent to the provider.; MCP: `inspect_generation_request`
 - `/invert` — In-place inverts an image asset (negates colors); MCP: `invert_image`
-- `/jobs` — Open persistent jobs for the current project; UI: `open_jobs`
+- `/jobs` — Show the open jobs on the notebook board; UI: `open_jobs`
 - `/keywords` — Animate transcript keywords in face-safe open space, or omit words for automatic selection; MCP: `animate_keywords`
 - `/landscape` — Show landscape crop (1920x1080); UI: `viewer_set_landscape`
 - `/list-assets` — List a bounded asset page with media and thumbnail URLs, optionally including notebook and sequence-referenced assets outside the page.; MCP: `list_assets`

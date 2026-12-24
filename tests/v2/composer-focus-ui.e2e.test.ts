@@ -214,7 +214,7 @@ describe('composer focus through real workspace interactions', () => {
     await search.press('Escape')
     await picker.waitFor({ state: 'hidden' })
     expect(await input().textContent()).toBe('primary draft')
-    await page.getByLabel('Open Jobs', { exact: true }).click()
+    await page.getByLabel('Open Settings', { exact: true }).click()
     await page.getByTitle('Open notebook', { exact: true }).click()
     await focused(input())
     expect(await input().textContent()).toBe('primary draft')

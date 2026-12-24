@@ -1532,11 +1532,9 @@ describe('chat composer browser flow', () => {
           return bounds.height > 0 && bounds.top < top
         }).length
       })).toBe(0)
-      for (const screen of ['Jobs', 'Settings']) {
-        await page.getByLabel(`Open ${screen}`, { exact: true }).click()
-        await expect.poll(async () => await toolbar.count()).toBe(0)
-        await expect.poll(async () => (await topbar.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(44)
-      }
+      await page.getByLabel('Open Settings', { exact: true }).click()
+      await expect.poll(async () => await toolbar.count()).toBe(0)
+      await expect.poll(async () => (await topbar.boundingBox())?.height ?? Infinity).toBeLessThanOrEqual(44)
       await page.locator('.brand-project-home').click()
       await toolbar.waitFor({ state: 'visible' })
     }
@@ -5793,7 +5791,7 @@ describe('chat composer browser flow', () => {
     }
   }, 60_000)
 
-  it('restores workspace navigation history and falls back for removed Library and Timeline links', async () => {
+  it('restores workspace navigation history and falls back for removed Jobs, Library and Timeline links', async () => {
     if (!page) throw new Error('Browser page was not initialized')
     delayedBootstrap = false
     await page.goto(`${appUrl}/settings`, { waitUntil: 'commit' })
@@ -5802,10 +5800,10 @@ describe('chat composer browser flow', () => {
       .waitFor({ state: 'visible', timeout: 30_000 })
     await expect.poll(async () => await page!.title()).toBe('Settings · VIDEOBOOK')
 
-    await page.getByLabel('Open Jobs').click()
+    await page.getByTitle('Open notebook', { exact: true }).click()
     await expect.poll(async () =>
-      await page!.evaluate(() => window.location.pathname)).toBe('/jobs')
-    await expect.poll(async () => await page!.title()).toBe('Jobs · VIDEOBOOK')
+      await page!.evaluate(() => window.location.pathname)).toBe('/')
+    await expect.poll(async () => await page!.title()).toBe('VIDEOBOOK')
 
     await page.goBack()
     await expect.poll(async () =>
@@ -5813,6 +5811,8 @@ describe('chat composer browser flow', () => {
     await page.getByRole('heading', { name: 'Settings', exact: true })
       .waitFor({ state: 'visible', timeout: 10_000 })
 
+    await page.goto(`${appUrl}/jobs`, { waitUntil: 'commit' })
+    await page.getByLabel('Add cell').waitFor({ state: 'visible', timeout: 30_000 })
     await page.goto(`${appUrl}/library`, { waitUntil: 'commit' })
     await page.getByLabel('Add cell').waitFor({ state: 'visible', timeout: 30_000 })
     await page.goto(`${appUrl}/timeline`, { waitUntil: 'commit' })

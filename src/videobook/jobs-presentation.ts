@@ -3,10 +3,9 @@ import { qualifiedStageCost, type CommandPlan } from '@/videobook/command-plan'
 import { formatUsageCost } from '@/videobook/book-usage'
 import { usageNotBilledNote, usageTotalFigures } from '@/videobook/usage-cost'
 import { notebookGridTag } from '@/videobook/notebook-grid'
-import { isPublishedPostCell } from '@/videobook/notebook-published-post'
 import type { ProviderTaskStatus } from '../../server/src/provider-status-link'
 
-export interface JobsScreenJob {
+export interface JobData {
   providerTask?: ProviderTaskStatus | null
   id: number
   operationId: string
@@ -24,7 +23,7 @@ export interface JobsScreenJob {
   notBilledCalls?: readonly UsageEntry[]
 }
 
-export interface JobsScreenPlan {
+export interface JobPlanData {
   planId: string
   cellId: string
   status: string
@@ -35,7 +34,7 @@ export interface JobsScreenPlan {
   updatedAt: string
 }
 
-export interface JobsScreenAsset {
+export interface JobAssetData {
   artifactId: string
   status: string
   mediaUrl: string | null
@@ -50,11 +49,7 @@ export type JobsRowTone =
   | 'cancelled'
   | 'omitted'
 
-type JobsBandId = 'attention' | 'running' | 'queued' | 'finished'
-
 export type JobsRowAction = 'continue' | 'retry' | 'switch' | 'omit' | 'cancel' | 'dismiss'
-
-export type JobsFilter = 'all' | 'attention' | 'active' | 'finished'
 
 export interface JobsRowClock {
   kind: 'waiting' | 'elapsed'
@@ -75,7 +70,6 @@ export interface JobsRow {
   key: string
   source: JobsRowSource
   tone: JobsRowTone
-  band: JobsBandId
   statusLabel: string
   title: string
   detail: string | null
@@ -91,19 +85,6 @@ export interface JobsRow {
   duration: string | null
   live: boolean
   actions: JobsRowAction[]
-}
-
-export interface JobsBand {
-  id: JobsBandId
-  label: string
-  rows: JobsRow[]
-}
-
-export interface JobsCounts {
-  total: number
-  attention: number
-  active: number
-  finished: number
 }
 
 const JOB_TITLES: Record<string, string> = {
@@ -134,15 +115,6 @@ const JOB_TITLES: Record<string, string> = {
   relayout_notebook: 'Arrange board',
   post_to_x: 'Post to X',
 }
-
-const BAND_LABELS: Record<JobsBandId, string> = {
-  attention: 'Needs attention',
-  running: 'Running',
-  queued: 'Queued',
-  finished: 'Finished',
-}
-
-const BAND_ORDER: JobsBandId[] = ['attention', 'running', 'queued', 'finished']
 
 const GENERATION_JOBS: ReadonlySet<string> = new Set(['run_notebook', 'await_notebook_output', 'generate_media'])
 
@@ -197,16 +169,6 @@ function planRowTone(status: string, outputReady: boolean): JobsRowTone {
   }
 }
 
-function toneBand(tone: JobsRowTone): JobsBandId {
-  switch (tone) {
-    case 'review':
-    case 'failed': return 'attention'
-    case 'running': return 'running'
-    case 'queued': return 'queued'
-    default: return 'finished'
-  }
-}
-
 function toneStatusLabel(tone: JobsRowTone): string {
   return tone.toUpperCase()
 }
@@ -219,7 +181,7 @@ function cellTarget(cell: NotebookCell | undefined): JobsRowTarget {
   }
 }
 
-function jobTarget(job: JobsScreenJob, cell: NotebookCell | undefined, assetLabel: string | undefined): JobsRowTarget {
+function jobTarget(job: JobData, cell: NotebookCell | undefined, assetLabel: string | undefined): JobsRowTarget {
   if (cell) return cellTarget(cell)
   if (assetLabel) return { tag: null, label: assetLabel }
   return { tag: null, label: job.artifactId ? `artifact ${shortArtifactId(job.artifactId)}` : null }
@@ -231,7 +193,7 @@ function generatingCell(cell: NotebookCell | undefined, cells: readonly Notebook
   return cells.find((candidate) => candidate.id === producerId)
 }
 
-function jobTitle(job: JobsScreenJob, producer: NotebookCell | undefined): string {
+function jobTitle(job: JobData, producer: NotebookCell | undefined): string {
   const kind = producer ? GENERATED_KINDS[producer.type] : undefined
   if (kind && GENERATION_JOBS.has(job.type)) return `Generate ${kind}`
   return humanizeJobType(job.type)
@@ -242,7 +204,7 @@ function payloadString(payload: Record<string, unknown> | null, key: string): st
   return typeof value === 'string' && value.trim().length > 0 ? value : null
 }
 
-function jobDetail(job: JobsScreenJob, producer: NotebookCell | undefined): string | null {
+function jobDetail(job: JobData, producer: NotebookCell | undefined): string | null {
   const generator = GENERATION_JOBS.has(job.type) ? producer : undefined
   const parts = [
     payloadString(job.payload, 'provider') ?? generator?.provider,
@@ -257,13 +219,13 @@ function jobActions(state: string): JobsRowAction[] {
   return []
 }
 
-function jobDuration(job: JobsScreenJob): string | null {
+function jobDuration(job: JobData): string | null {
   return job.startedAt === null || job.finishedAt === null
     ? null
     : formatDuration(job.finishedAt - job.startedAt)
 }
 
-function jobClock(job: JobsScreenJob): JobsRowClock | null {
+function jobClock(job: JobData): JobsRowClock | null {
   if (job.state === 'queued') return { kind: 'waiting', from: job.enqueuedAt }
   if (job.state === 'running' || job.state === 'completing') {
     return { kind: 'elapsed', from: job.startedAt ?? job.enqueuedAt }
@@ -276,7 +238,7 @@ function queueSummary(position: number | undefined): string {
   return position === 0 ? 'Next up' : `${position} ahead in queue`
 }
 
-function jobSummary(job: JobsScreenJob, title: string, position: number | undefined): string {
+function jobSummary(job: JobData, title: string, position: number | undefined): string {
   switch (job.state) {
     case 'queued': return queueSummary(position)
     case 'running': return `${title} in progress`
@@ -287,14 +249,14 @@ function jobSummary(job: JobsScreenJob, title: string, position: number | undefi
   }
 }
 
-export function queuePositions(jobs: readonly JobsScreenJob[]): ReadonlyMap<number, number> {
+export function queuePositions(jobs: readonly JobData[]): ReadonlyMap<number, number> {
   const queued = jobs
     .filter((job) => job.state === 'queued')
     .sort((left, right) => left.enqueuedAt - right.enqueuedAt || left.id - right.id)
   return new Map(queued.map((job, index) => [job.id, index]))
 }
 
-function jobCostNote(job: JobsScreenJob): string | null {
+function jobCostNote(job: JobData): string | null {
   if (!job.usage || job.usage.count === 0) return null
   const figures = usageTotalFigures(job.usage)
   const parts = [
@@ -307,17 +269,17 @@ function jobCostNote(job: JobsScreenJob): string | null {
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-function jobErrorCode(job: JobsScreenJob): string | null {
+function jobErrorCode(job: JobData): string | null {
   const code = job.error?.code ?? null
   return code && code !== 'Error' ? code : null
 }
 
-function jobNote(job: JobsScreenJob): string | null {
+function jobNote(job: JobData): string | null {
   const parts = [job.state === 'aborted' ? 'nothing was written' : null, jobCostNote(job)].filter(Boolean)
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-function jobErrorDetail(job: JobsScreenJob): string | null {
+function jobErrorDetail(job: JobData): string | null {
   if (!job.error) return null
   return [
     `${job.error.code ? `${job.error.code} · ` : ''}${job.error.message}`,
@@ -332,7 +294,7 @@ export interface JobRowContext {
   position?: number
 }
 
-export function jobRow(job: JobsScreenJob, { cell, cells, assetLabel, position }: JobRowContext): JobsRow {
+export function jobRow(job: JobData, { cell, cells, assetLabel, position }: JobRowContext): JobsRow {
   const tone = jobRowTone(job.state)
   const producer = generatingCell(cell, cells)
   const title = jobTitle(job, producer)
@@ -341,7 +303,6 @@ export function jobRow(job: JobsScreenJob, { cell, cells, assetLabel, position }
     providerTask: job.providerTask,
     source: { kind: 'job', jobId: job.id },
     tone,
-    band: toneBand(tone),
     statusLabel: tone === 'done' && job.state !== 'done' ? job.state.toUpperCase() : toneStatusLabel(tone),
     title,
     detail: jobDetail(job, producer),
@@ -360,13 +321,13 @@ export function jobRow(job: JobsScreenJob, { cell, cells, assetLabel, position }
   }
 }
 
-function planStage(plan: JobsScreenPlan) {
+function planStage(plan: JobPlanData) {
   const stage = plan.plan.stages.find((candidate) =>
     candidate.kind === 'queued' && candidate.jobType === 'generation')
   return stage?.kind === 'queued' ? stage : null
 }
 
-function planActions(plan: JobsScreenPlan, outputReady: boolean): JobsRowAction[] {
+function planActions(plan: JobPlanData, outputReady: boolean): JobsRowAction[] {
   const actions: JobsRowAction[] = []
   if (outputReady && plan.status !== 'continued' && plan.status !== 'omitted') {
     actions.push('continue')
@@ -377,7 +338,7 @@ function planActions(plan: JobsScreenPlan, outputReady: boolean): JobsRowAction[
   return actions
 }
 
-function planCostNote(plan: JobsScreenPlan): string | null {
+function planCostNote(plan: JobPlanData): string | null {
   const stage = planStage(plan)
   const parts: string[] = []
   if (stage?.estimatedCostUsd !== undefined) {
@@ -388,7 +349,7 @@ function planCostNote(plan: JobsScreenPlan): string | null {
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-function planSummary(plan: JobsScreenPlan, outputReady: boolean): Pick<JobsRow, 'summary' | 'note'> {
+function planSummary(plan: JobPlanData, outputReady: boolean): Pick<JobsRow, 'summary' | 'note'> {
   const note = planCostNote(plan)
   switch (plan.status) {
     case 'awaiting-output':
@@ -420,7 +381,7 @@ function parsePlanTime(value: string): number {
 }
 
 function planTitle(
-  plan: JobsScreenPlan,
+  plan: JobPlanData,
   cell: NotebookCell | undefined,
   stage: ReturnType<typeof planStage>,
 ): string {
@@ -429,7 +390,7 @@ function planTitle(
   return plan.plan.summary
 }
 
-export function planOutputReady(plan: JobsScreenPlan, assets: readonly JobsScreenAsset[]): boolean {
+export function planOutputReady(plan: JobPlanData, assets: readonly JobAssetData[]): boolean {
   return assets.some((asset) =>
     asset.artifactId === plan.outputArtifactId
     && asset.status === 'ready'
@@ -437,7 +398,7 @@ export function planOutputReady(plan: JobsScreenPlan, assets: readonly JobsScree
 }
 
 export function planRow(
-  plan: JobsScreenPlan,
+  plan: JobPlanData,
   cell: NotebookCell | undefined,
   outputReady: boolean,
 ): JobsRow {
@@ -451,7 +412,6 @@ export function planRow(
     key: `plan:${plan.planId}`,
     source: { kind: 'plan', planId: plan.planId },
     tone,
-    band: toneBand(tone),
     statusLabel: toneStatusLabel(tone),
     title: planTitle(plan, cell, stage),
     detail: detail && detail.length > 0 ? detail : null,
@@ -478,85 +438,4 @@ export function withPlan(row: JobsRow, plan: JobsRow | null): JobsRow {
     note: row.note ?? plan.note,
     ...(planLeads ? { source: plan.source, actions: plan.actions } : {}),
   }
-}
-
-interface BuildJobsRowsInput {
-  jobs: JobsScreenJob[]
-  plans: JobsScreenPlan[]
-  cells: NotebookCell[]
-  assets?: JobsScreenAsset[]
-  now: number
-}
-
-function presentingCell(artifactId: string | null, cells: readonly NotebookCell[]): NotebookCell | undefined {
-  if (!artifactId) return undefined
-  return cells.find((cell) => !isPublishedPostCell(cell) && cell.outputArtifactId === artifactId)
-}
-
-function clockNote(clock: JobsRowClock | null, now: number): string | null {
-  if (!clock) return null
-  const time = formatDuration(now - clock.from)
-  return clock.kind === 'waiting' ? `waiting ${time}` : `${time} elapsed`
-}
-
-function timedJobRow(row: JobsRow, now: number): JobsRow {
-  return { ...row, note: [clockNote(row.clock, now), row.note].filter(Boolean).join(' · ') || null }
-}
-
-export function buildJobsRows({ jobs, plans, cells, assets = [], now }: BuildJobsRowsInput): JobsRow[] {
-  return [
-    ...plans.map((plan) => planRow(
-      plan,
-      cells.find((cell) => cell.id === plan.cellId),
-      planOutputReady(plan, assets),
-    )),
-    ...jobs.map((job) => timedJobRow(
-      jobRow(job, { cell: presentingCell(job.artifactId, cells), cells }),
-      now,
-    )),
-  ]
-}
-
-function withQueuePositions(rows: JobsRow[]): JobsRow[] {
-  return rows.map((row, index) => ({
-    ...row,
-    summary: index === 0 ? 'Next up' : `${index} ahead in queue`,
-  }))
-}
-
-function sortBand(id: JobsBandId, rows: JobsRow[]): JobsRow[] {
-  switch (id) {
-    case 'running':
-      return [...rows].sort((a, b) => a.sortAt - b.sortAt)
-    case 'queued':
-      return withQueuePositions([...rows].sort((a, b) => a.timestamp - b.timestamp))
-    default:
-      return [...rows].sort((a, b) => b.sortAt - a.sortAt)
-  }
-}
-
-export function groupJobsRows(rows: JobsRow[]): JobsBand[] {
-  return BAND_ORDER.map((id) => ({
-    id,
-    label: BAND_LABELS[id],
-    rows: sortBand(id, rows.filter((row) => row.band === id)),
-  }))
-}
-
-export function countJobsBands(bands: JobsBand[]): JobsCounts {
-  const size = (id: JobsBandId) => bands.find((band) => band.id === id)?.rows.length ?? 0
-  const attention = size('attention')
-  const active = size('running') + size('queued')
-  const finished = size('finished')
-  return { total: attention + active + finished, attention, active, finished }
-}
-
-export function filterJobsBands(bands: JobsBand[], filter: JobsFilter): JobsBand[] {
-  if (filter === 'all') return bands.filter((band) => band.rows.length > 0)
-  const wanted: JobsBandId[] = filter === 'attention'
-    ? ['attention']
-    : filter === 'active'
-      ? ['running', 'queued']
-      : ['finished']
-  return bands.filter((band) => wanted.includes(band.id) && band.rows.length > 0)
 }

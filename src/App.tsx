@@ -83,13 +83,13 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react'
 import {
-  Activity,
   BookOpen,
   Braces,
   Film,
   Gauge,
   History,
   Library,
+  ListTodo,
   Settings,
 } from 'lucide-react'
 import { v7 as uuidv7 } from 'uuid'
@@ -162,7 +162,6 @@ import {
   dockCellTitle,
   dockCellTone,
 } from '@/videobook/dock-chrome'
-import { JobsScreen } from '@/components/videobook/JobsScreen'
 import { NotebookGridBoard } from '@/components/videobook/NotebookGridBoard'
 import { NotebookLinkRegions } from '@/components/videobook/NotebookLinkRegions'
 import {
@@ -672,8 +671,16 @@ import {
   type MediaSlotState,
   type TimelineContextValue,
 } from '@/components/videobook/notebook-canvas-context'
-import { JobTileNode } from '@/components/videobook/JobTile'
-import { buildBoardJobs, endedJobKeys, NO_BOARD_JOBS, nodesWithJobs } from '@/videobook/job-tiles'
+import { CellJobsPanel, JobTileNode } from '@/components/videobook/JobTile'
+import {
+  buildBoardJobs,
+  buildCellJobs,
+  cellJobKeys,
+  NO_BOARD_JOBS,
+  nodesWithJobs,
+  openJobNodeIds,
+  openJobsMessage,
+} from '@/videobook/job-tiles'
 import { jobsAheadOfNotebook } from '@/videobook/jobs-snapshot'
 import { useDismissedJobs } from '@/videobook/use-dismissed-jobs'
 import { useJobActions } from '@/videobook/use-job-actions'
@@ -829,8 +836,6 @@ const mediaInsightWatchIntervalMs = 3_000
 const mediaInsightWatchTimeoutMs = 20 * 60_000
 const mediaProcessWatchIntervalMs = 750
 const mediaAssetWatchTimeoutMs = 45 * 60_000
-const activeJobStates = new Set(['queued', 'running', 'completing'])
-const EMPTY_NOTEBOOK_CELLS: NotebookCell[] = []
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
@@ -841,7 +846,6 @@ const screenNavigation: Array<{
   label: string
   icon: typeof BookOpen
 }> = [
-  { id: 'jobs', label: 'Jobs', icon: Activity },
   { id: 'settings', label: 'Settings', icon: Settings },
 ]
 
@@ -1045,7 +1049,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     () => initialWorkspace?.sequence ?? null,
   )
   const [jobs, setJobs] = useState<JobRecord[]>(() => initialWorkspace?.jobs ?? [])
-  const [jobSnapshotAt, setJobSnapshotAt] = useState(() => Date.now())
   const [commands, setCommands] = useState<ServerCommand[]>(
     () => initialWorkspace?.commands ?? [],
   )
@@ -1080,7 +1083,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const xPostMaxLength = xPostMaxCharacters(xConnection.status)
   const [storage, setStorage] = useState<SettingsStorageSnapshot | null>(null)
   const [settingsLoading, setSettingsLoading] = useState(false)
-  const [jobsRefreshing, setJobsRefreshing] = useState(false)
   const [settingsError, setSettingsError] = useState<string | null>(null)
   const [settingsRefreshed, setSettingsRefreshed] = useState(false)
   const settingsRequestRef = useRef(0)
@@ -1140,6 +1142,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const [composerDockOpen, setComposerDockOpen] = useState(false)
   const [sourceViewCellId, setSourceViewCellId] = useState<string | null>(null)
   const [historyViewCellId, setHistoryViewCellId] = useState<string | null>(null)
+  const [jobsViewCellId, setJobsViewCellId] = useState<string | null>(null)
   const [historyState, setHistoryState] = useState<{
     cellId: string
     assetId: string
@@ -1205,7 +1208,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   // must not clobber global state (it flips statuses back and forth).
   const watchSnapshotClockRef = useRef(0)
   const jobsRef = useRef<JobRecord[]>(jobs)
-  const screenRef = useRef<Screen>(screen)
 
   const setCellRunError = useCallback((cellId: string, message: string | null) => {
     setCellRunErrors((current) => {
@@ -1462,8 +1464,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     [notebook],
   )
   const { dismissed: dismissedJobs, dismiss: dismissJobs } = useDismissedJobs(bookId)
-  const boardJobs = useMemo(() => notebook
-    ? buildBoardJobs({
+  const boardJobsInput = useMemo(() => notebook
+    ? {
         board: notebook,
         jobs,
         plans: generationPlans,
@@ -1472,8 +1474,17 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         reservedSlots: pendingPlaceholders
           .filter((placeholder) => placeholder.notebookId === notebook.id)
           .map((placeholder) => placeholder.slot),
-      })
-    : NO_BOARD_JOBS, [assets, dismissedJobs, generationPlans, jobs, notebook, pendingPlaceholders])
+      }
+    : null, [assets, dismissedJobs, generationPlans, jobs, notebook, pendingPlaceholders])
+  const boardJobs = useMemo(
+    () => boardJobsInput ? buildBoardJobs(boardJobsInput) : NO_BOARD_JOBS,
+    [boardJobsInput],
+  )
+  const jobsViewed = jobsViewCellId !== null && jobsViewCellId === selectedCellId
+  const viewedCellJobs = useMemo(
+    () => boardJobsInput && jobsViewed && jobsViewCellId ? buildCellJobs(boardJobsInput, jobsViewCellId) : null,
+    [boardJobsInput, jobsViewCellId, jobsViewed],
+  )
   const call = useCallback(async (
     tool: string,
     args: Record<string, unknown>,
@@ -1670,24 +1681,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     jobsRef.current = jobs
   }, [jobs])
 
-  useEffect(() => {
-    screenRef.current = screen
-  }, [screen])
-
   // Poll loops feed job snapshots through here instead of raw setJobs so an
-  // unchanged jobs list never re-renders the app. The snapshot timestamp only
-  // matters for elapsed-time display on the jobs screen, so it advances only
-  // when the list changes or that screen is watching a live job.
+  // unchanged jobs list never re-renders the app.
   const applyJobsSnapshot = useCallback((nextJobs: JobRecord[]) => {
     observeChat(watchScopeRef.current.bookId ?? '', nextJobs)
-    const changed = !jsonEqual(jobsRef.current, nextJobs)
-    if (changed) {
-      jobsRef.current = nextJobs
-      setJobs(nextJobs)
-    }
-    const ticking = screenRef.current === 'jobs'
-      && nextJobs.some((job) => activeJobStates.has(job.state))
-    if (changed || ticking) setJobSnapshotAt(Date.now())
+    if (jsonEqual(jobsRef.current, nextJobs)) return
+    jobsRef.current = nextJobs
+    setJobs(nextJobs)
   }, [observeChat])
 
   const setMediaSlotOperation = useCallback((
@@ -1853,6 +1853,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     closeCellContextMenu()
     selectCanvasCell(null)
     setSourceViewCellId(null)
+    setJobsViewCellId(null)
   }
 
   const openCellContextMenu = useCallback((
@@ -2183,7 +2184,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       if (outcome.kind === 'timeout') {
         presentChat(chat, () => setNotice(
-          `@${params.address} is still running — check the Jobs screen`,
+          `@${params.address} is still running. Its tile shows the job's status`,
         ))
       }
     } catch (error) {
@@ -2310,7 +2311,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           if (consecutiveFailures >= 10) {
             const detail = error instanceof Error ? error.message : String(error)
             setNotice(
-              `Stopped watching @${params.address}: ${detail}. Check the Jobs screen.`,
+              `Stopped watching @${params.address}: ${detail}. Its tile shows the job's status.`,
               'error',
             )
             return
@@ -2320,7 +2321,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       setNotice(
         params.stillWorkingNotice
-          ?? `@${params.address} is still processing — check the Jobs screen`,
+          ?? `@${params.address} is still processing. Its tile shows the job's status`,
       )
     } finally {
       if (activeWatchesRef.current.get(params.cellId) === token) {
@@ -2342,7 +2343,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       intervalMs: downloadWatchIntervalMs,
       completedNotice: `@${params.address} downloaded`,
       stillWorkingNotice:
-        `@${params.address} is still downloading — check the Jobs screen`,
+        `@${params.address} is still downloading. Its tile shows the job's status`,
     })
   }, [watchMediaAsset])
 
@@ -2358,7 +2359,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       tokenPrefix: 'process',
       intervalMs: mediaProcessWatchIntervalMs,
       stillWorkingNotice:
-        `@${params.address} is still processing — check the Jobs screen`,
+        `@${params.address} is still processing. Its tile shows the job's status`,
     })
   }, [watchMediaAsset])
 
@@ -3589,8 +3590,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     return {
       kind: 'failed',
       message: params.insight === 'transcript'
-        ? 'Transcription did not finish in time. Check the jobs screen.'
-        : 'Video analysis did not finish in time. Check the jobs screen.',
+        ? 'Transcription did not finish in time. The cell shows the job\'s status.'
+        : 'Video analysis did not finish in time. The cell shows the job\'s status.',
     }
   }, [applyJobsSnapshot, applyNotebook])
 
@@ -3680,7 +3681,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setSequence(asSequence(sequenceValue))
     setJobs(nextJobs)
     setGenerationActions(asNotebookGenerationActions(actionValue))
-    setJobSnapshotAt(Date.now())
     if (!nextNotebook) {
       setNotebook(null)
       setNodes([])
@@ -4001,6 +4001,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         selectCanvasCell(producerCellId, chat)
         setSourceViewCellId(null)
         setHistoryViewCellId(null)
+        setJobsViewCellId(null)
         presentCreatedCells([producerCellId], chat)
       })
     }
@@ -4746,7 +4747,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           cell_id: cell.id,
         })
         deletedIds.add(cell.id)
-        dismissJobs(endedJobKeys(boardJobs, cell.id))
+        dismissJobs(cellJobKeys(boardJobs, cell.id))
       }
       if (mediaFullscreen && deletedIds.has(mediaFullscreen.cellId)) {
         closeMediaFullscreen()
@@ -5238,6 +5239,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
     setSourceViewCellId(null)
     setHistoryViewCellId(null)
+    setJobsViewCellId(null)
     setComposerDockOpen(true)
     if (cellId) setMediaSlotOperation(cellId, null)
     openMediaLibraryPicker(cellId, currentNotebook, slot, kind)
@@ -6190,7 +6192,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       return
     }
     if (outcome.kind === 'timeout') {
-      presentChat(chat, () => setNotice(`${input.sourceAddress} is still cutting — check the Jobs screen`))
+      presentChat(chat, () => setNotice(`${input.sourceAddress} is still cutting. The board shows the job's status`))
       return
     }
     if (outcome.kind === 'superseded') return
@@ -7599,7 +7601,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         await refreshBookData(bookId, currentNotebook.id, undefined, chat).catch(() => undefined)
         return {
           ok: true,
-          message: `${cellAddress} was accepted; follow its status in Jobs`,
+          message: `${cellAddress} was accepted; its tile shows the status`,
         }
       }
       presentChat(chat, () => setNotice(`${cellAddress} queued`))
@@ -8134,6 +8136,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }, opener, turnId: chat?.id }))
   }
 
+  const showOpenJobs = async (chat?: ChatExecution): Promise<ComposerOutcome> => {
+    presentChat(chat, () => navigate('notebook'))
+    if (!boardJobsInput) return { ok: true, message: openJobsMessage(NO_BOARD_JOBS) }
+    const listed = asJobs(await call('list_jobs', { book_id: bookId, limit: 200 }, { background: true, chat }))
+    if (watchScopeRef.current.bookId !== bookId) return { ok: false, message: 'The book changed before its jobs were read' }
+    const nextJobs = jobsAheadOfNotebook(jobsRef.current, listed)
+    applyJobsSnapshot(nextJobs)
+    const open = buildBoardJobs({ ...boardJobsInput, jobs: nextJobs })
+    const nodeIds = openJobNodeIds(open)
+    if (nodeIds.length > 0) presentChat(chat, () => highlightCells(nodeIds, { scroll: 'center' }))
+    return { ok: true, message: openJobsMessage(open) }
+  }
+
   const executeWorkspaceUiRoute = async (action: WorkspaceAction, values: Record<string, unknown>, chat?: ChatExecution): Promise<ComposerOutcome | null> => {
     if (action.handler.kind !== 'ui') return null
     const uiAction = action.handler.action
@@ -8145,8 +8160,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
     if (route.kind === 'screen') {
       navigate(route.screen)
-      return { ok: true, message: `${route.screen === 'jobs' ? 'Jobs' : 'Settings'} opened` }
+      return { ok: true, message: 'Settings opened' }
     }
+    if (route.kind === 'jobs') return showOpenJobs(chat)
     const reference = asString(values.asset_id ?? values.asset_ref)
       ?? workspacePreview?.media?.assetId ?? mediaFullscreen?.asset.artifactId ?? selectedNotebookCell?.outputArtifactId
     const asset = assets.find((entry) => entry.artifactId === reference)
@@ -8864,6 +8880,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       selectCanvasCell(null)
       setSourceViewCellId(null)
       setHistoryViewCellId(null)
+      setJobsViewCellId(null)
       setWorkspacePreview(null)
       setActionSheet(null)
       timeline.closePicker()
@@ -9019,25 +9036,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     void createCell(raw, point)
   }
 
-  const refreshJobsScreen = useCallback(async () => {
-    if (!bookId) return
-    setJobsRefreshing(true)
-    try {
-      await refreshBookData(bookId, notebook?.id)
-    } catch (error: unknown) {
-      setNotice(error instanceof Error ? error.message : String(error), 'error')
-    } finally {
-      setJobsRefreshing(false)
-    }
-  }, [bookId, notebook?.id, refreshBookData, setNotice])
-
   const navigate = (next: Screen) => {
     setActionDiscovery(null)
     setActionComposer(null)
     closeCellContextMenu()
     if (mediaLibraryPicker) closeMediaLibrary()
     showScreen(next)
-    if (next === 'jobs' && bookId) void refreshJobsScreen()
   }
 
   const mediaSlotContextValue: MediaSlotContextValue = {
@@ -9055,12 +9059,14 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     selectCanvasCell(cellId)
     setSourceViewCellId(null)
     setHistoryViewCellId(null)
+    setJobsViewCellId(null)
     if (composerDockShouldOpen('selection')) setComposerDockOpen(true)
   }
 
   const openCellSource = (cellId: string) => {
     selectCanvasCell(cellId)
     setHistoryViewCellId(null)
+    setJobsViewCellId(null)
     setSourceViewCellId(cellId)
     if (composerDockShouldOpen('selection')) setComposerDockOpen(true)
     const cell = notebook?.cells.find((entry) => entry.id === cellId)
@@ -9079,6 +9085,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     selectCanvasCell(cellId)
     setSourceViewCellId(null)
     setHistoryViewCellId(cellId)
+    setJobsViewCellId(null)
     if (composerDockShouldOpen('selection')) setComposerDockOpen(true)
     loadCellHistory(cellId, assetId)
   }
@@ -9608,6 +9615,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     ready: mcp.state === 'ready',
     busy,
     ...jobActions,
+    dismiss: dismissJobs,
   }
   const fullscreenImageEditor = mediaFullscreen?.asset.type === 'image'
     ? mediaFullscreen
@@ -9710,6 +9718,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       selectCanvasCell(null)
       setSourceViewCellId(null)
       setHistoryViewCellId(null)
+      setJobsViewCellId(null)
     },
     onAction: async (event, isCurrent) => {
       const chat = voiceChatRef.current ?? claimVoiceTurn()
@@ -10459,6 +10468,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               />
             )}
             <DockToggle
+              icon={ListTodo}
+              label={jobsViewed ? 'View cell' : 'View jobs'}
+              pressed={jobsViewed}
+              onClick={() => {
+                setSourceViewCellId(null)
+                setHistoryViewCellId(null)
+                setJobsViewCellId(jobsViewed ? null : selectedCell.id)
+              }}
+            />
+            <DockToggle
               icon={Braces}
               label={sourceViewCellId === selectedCell.id ? 'View cell' : 'View source'}
               pressed={sourceViewCellId === selectedCell.id}
@@ -10475,7 +10494,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         primaryHostRef={setInspectorActionHost}
         close={<ComposerDockClose />}
       />
-      {mediaLibraryContent ?? (selectedPost && sourceViewCellId !== selectedNotebookCell.id ? (
+      {viewedCellJobs ? (
+        <JobActionsContext.Provider value={jobActionsContextValue}>
+          <CellJobsPanel address={notebookGridTag(selectedNotebookCell.slot)} jobs={viewedCellJobs} />
+        </JobActionsContext.Provider>
+      ) : mediaLibraryContent ?? (selectedPost && sourceViewCellId !== selectedNotebookCell.id ? (
         <PostInspector key={selectedPost.id} post={selectedPost} cells={notebook?.cells ?? []} headerActionHost={inspectorActionHost}
           asset={selectedCell.data.asset} bookId={bookId} bookName={activeBook?.name ?? 'book'} call={mcp.state === 'ready' ? call : undefined}
           onRefresh={() => refreshBookData(bookId, notebook?.id)} onSelectCell={openCellInspector}
@@ -10777,6 +10800,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                           rememberLastWorkSlot(node.data.slot)
                         }
                         setSourceViewCellId(null)
+                        setJobsViewCellId(null)
                         if (node.type !== 'timeline' && composerDockShouldOpen('selection')) setComposerDockOpen(true)
                         if (node.type !== 'timeline' && currentSelection.size === 1
                           && nextId === node.id && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
@@ -10878,7 +10902,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                               regions={notebookLinkRegionList}
                               selectedCellId={selectedCellId}
                             />
-                            {nodes.length === 0 && pendingPlaceholders.length === 0 && boardJobs.tiles.length === 0 && (
+                            {nodes.length === 0 && pendingPlaceholders.length === 0
+                              && boardJobs.tiles.every((tile) => tile.place.kind === 'book') && (
                               <NotebookStartTiles
                                 busy={busy || mcp.state !== 'ready'}
                                 compact={notebookGridDetailScale(notebookZoom) > 1.8}
@@ -10910,25 +10935,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
                 )}
               </section>
             </>
-          )}
-
-          {screen === 'jobs' && (
-            <JobsScreen
-              bookName={activeBook?.name ?? null}
-              jobs={jobs}
-              plans={generationPlans}
-              assets={assets}
-              cells={notebook?.cells ?? EMPTY_NOTEBOOK_CELLS}
-              now={jobSnapshotAt}
-              busy={busy}
-              refreshing={jobsRefreshing}
-              onRefresh={() => void refreshJobsScreen()}
-              onCancelJob={(jobId) => cancelJob(jobId)}
-              onRetryJob={(jobId) => retryJob(jobId)}
-              onContinuePlan={(planId) => withGenerationPlan(planId, continueGenerationPlan)}
-              onRevisePlan={(planId, action) =>
-                withGenerationPlan(planId, (plan) => reviseGenerationPlan(plan, action))}
-            />
           )}
 
           {screen === 'settings' && (
@@ -11141,6 +11147,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           setActionComposer(null)
           setSourceViewCellId(null)
           setHistoryViewCellId(null)
+          setJobsViewCellId(null)
         }}
         onModelChange={changeChatModel}
       >

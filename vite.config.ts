@@ -46,8 +46,8 @@ function clientManualChunk(id: string): string | undefined {
   if (id.includes('/src/components/videobook/NotebookMediaFullscreen')) {
     return 'fullscreen'
   }
-  if (id.includes('/src/components/videobook/JobsScreen')) {
-    return 'jobs-ui'
+  if (/\/src\/components\/videobook\/(?:cell-overlays\/|JobTile|job-row-display|BusyIndicator|ProviderTaskLink|notebook-canvas-context)/u.test(id)) {
+    return 'cell-status'
   }
   if (/\/src\/components\/videobook\/Timeline(Editor|Panels|ClipInspector)\./u.test(id)) {
     return 'timeline-editor'

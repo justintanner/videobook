@@ -2,9 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { NotebookCell, NotebookEdge } from 'videobook-engine'
 import { createCommandPlan } from './command-plan'
 import type { JobBoard } from './job-placement'
-import { buildBoardJobs, endedJobKeys, jobTileNodes, nodesWithJobs } from './job-tiles'
+import {
+  buildBoardJobs,
+  buildCellJobs,
+  cellJobKeys,
+  jobTileNodes,
+  nodesWithJobs,
+  openJobNodeIds,
+  openJobsMessage,
+} from './job-tiles'
 import { jobsAheadOfNotebook } from './jobs-snapshot'
-import type { JobsScreenJob, JobsScreenPlan } from './jobs-presentation'
+import type { JobData, JobPlanData } from './jobs-presentation'
 import { canvasNodes } from './notebook-canvas'
 import { notebookGridTag, parseNotebookGridAddress } from './notebook-grid'
 import type { JobRecord } from './workspace-responses'
@@ -22,7 +30,7 @@ function board(cells: NotebookCell[], overrides: Partial<JobBoard> = {}): JobBoa
   return { id: BOARD_ID, cells, edges: [], ...overrides }
 }
 
-function job(id: number, overrides: Partial<JobsScreenJob> = {}): JobsScreenJob {
+function job(id: number, overrides: Partial<JobData> = {}): JobData {
   return {
     id,
     operationId: `operation-${id}`,
@@ -40,7 +48,7 @@ function job(id: number, overrides: Partial<JobsScreenJob> = {}): JobsScreenJob 
   }
 }
 
-function failed(id: number, overrides: Partial<JobsScreenJob> = {}): JobsScreenJob {
+function failed(id: number, overrides: Partial<JobData> = {}): JobData {
   return job(id, {
     state: 'failed',
     finishedAt: NOW - 1_000 + id,
@@ -49,7 +57,7 @@ function failed(id: number, overrides: Partial<JobsScreenJob> = {}): JobsScreenJ
   })
 }
 
-function plan(overrides: Partial<JobsScreenPlan> = {}): JobsScreenPlan {
+function plan(overrides: Partial<JobPlanData> = {}): JobPlanData {
   return {
     planId: 'plan-1',
     cellId: 'cell-@a1',
@@ -83,8 +91,14 @@ function plan(overrides: Partial<JobsScreenPlan> = {}): JobsScreenPlan {
   }
 }
 
-function build(input: Partial<Parameters<typeof buildBoardJobs>[0]> & { board: JobBoard }) {
+type BuildInput = Partial<Parameters<typeof buildBoardJobs>[0]> & { board: JobBoard }
+
+function build(input: BuildInput) {
   return buildBoardJobs({ jobs: [], plans: [], assets: [], dismissed: new Set(), ...input })
+}
+
+function listCell(cellId: string, input: BuildInput) {
+  return buildCellJobs({ jobs: [], plans: [], assets: [], dismissed: new Set(), ...input }, cellId)
 }
 
 const generator = cell('@a1', { type: 'generate_video', provider: 'kie', model: 'bytedance/seedance-2-5' })
@@ -112,7 +126,7 @@ describe('a job whose result is a cell on the board', () => {
       clock: { kind: 'waiting', from: NOW - 60_000 + 2 },
       actions: ['cancel'],
     }])
-    expect(tiles).toEqual([])
+    expect(tiles).toMatchObject([{ place: { kind: 'book' }, rows: [{ key: 'job:1' }] }])
   })
 
   it('finds the cell by artifact, by older version, by post cell and by run', () => {
@@ -161,7 +175,7 @@ describe('a job whose result is a cell on the board', () => {
 
 describe('a job whose result will be a new cell', () => {
   const source = cell('@a1', { outputArtifactId: 'video-1' })
-  const render = (overrides: Partial<JobsScreenJob> = {}) => job(7, {
+  const render = (overrides: Partial<JobData> = {}) => job(7, {
     type: 'render_captions',
     artifactId: 'copy-1',
     payload: { assetId: 'copy-1', requestId: 'r', resultPlace: { sourceArtifactId: 'video-1', notebookId: BOARD_ID } },
@@ -171,7 +185,7 @@ describe('a job whose result will be a new cell', () => {
   it('gets a temporary tile where the result will land, which goes when the job is done', () => {
     const running = build({ board: board([source]), jobs: [render()] })
     expect(running.cellRows.size).toBe(0)
-    expect(running.tiles).toMatchObject([{ id: 'job-tile:copy-1', cellType: 'video', sourceAddress: '@a1' }])
+    expect(running.tiles).toMatchObject([{ id: 'job-tile:copy-1', cellType: 'video', place: { kind: 'result', sourceAddress: '@a1' } }])
     expect(running.tiles[0]?.slot).not.toEqual(source.slot)
     const landed = cell(notebookGridTag(running.tiles[0]!.slot), { outputArtifactId: 'copy-1' })
     expect(build({ board: board([source, landed]), jobs: [render({ state: 'done' })] }).tiles).toEqual([])
@@ -213,19 +227,149 @@ describe('a job whose result will be a new cell', () => {
       jobs: [job(4, { type: 'generate_media', artifactId: 'image-1' })],
       assets: [{ artifactId: 'image-1', status: 'generating', mediaUrl: null, type: 'image' }],
     })
-    expect(tiles).toMatchObject([{ cellType: 'image', sourceAddress: null, slot: { row: 0, column: 0 } }])
+    expect(tiles).toMatchObject([{ cellType: 'image', place: { kind: 'result', sourceAddress: null }, slot: { row: 0, column: 0 } }])
   })
 
-  it('leaves out jobs of another notebook and jobs with no place on the board', () => {
+})
+
+describe('jobs with no cell on this board', () => {
+  const source = cell('@a1', { outputArtifactId: 'video-1' })
+  const bookJobs = [
+    failed(7, {
+      type: 'render_captions',
+      artifactId: 'copy-1',
+      payload: { resultPlace: { sourceArtifactId: 'video-1', notebookId: 'notebook-2' } },
+    }),
+    job(9, { type: 'repair_search_indexes' }),
+    job(10, {
+      type: 'await_notebook_output',
+      state: 'queued',
+      startedAt: null,
+      payload: { notebookId: BOARD_ID, outputCellId: 'deleted' },
+    }),
+  ]
+
+  it('share one tile on a free square, most urgent first, each saying what it is for', () => {
     const { cellRows, tiles } = build({
       board: board([source]),
+      jobs: bookJobs,
+      assets: [{ artifactId: 'copy-1', status: 'ready', mediaUrl: null, label: 'cats with subtitles' }],
+    })
+    expect(cellRows.size).toBe(0)
+    expect(tiles).toHaveLength(1)
+    expect(tiles[0]).toMatchObject({ id: 'job-tile:book', place: { kind: 'book' } })
+    expect(tiles[0]?.slot).not.toEqual(source.slot)
+    expect(tiles[0]?.rows.map((row) => [row.key, row.target.label, row.actions])).toEqual([
+      ['job:9', null, ['cancel']],
+      ['job:10', 'Its cell was deleted', ['cancel']],
+      ['job:7', 'cats with subtitles · In another notebook', ['retry', 'dismiss']],
+    ])
+  })
+
+  it('go with the last open job', () => {
+    const jobs = bookJobs.map((entry) => entry.state === 'failed'
+      ? entry
+      : { ...entry, state: 'done', finishedAt: NOW })
+    expect(build({ board: board([source]), jobs }).tiles).toHaveLength(1)
+    expect(build({ board: board([source]), jobs, dismissed: new Set(['job:7']) }).tiles).toEqual([])
+  })
+
+  it('take in the jobs of the timeline cell, which draws none itself', () => {
+    const timeline = cell('@a1', { type: 'timeline' })
+    const { cellRows, tiles } = build({
+      board: board([timeline]),
+      jobs: [job(1, { type: 'export_sequence', payload: { notebookId: BOARD_ID, cellId: timeline.id } })],
+    })
+    expect(cellRows.size).toBe(0)
+    expect(tiles).toMatchObject([{ place: { kind: 'book' }, rows: [{ key: 'job:1' }] }])
+  })
+
+  it('stay below the start tiles of an empty board and beside result tiles', () => {
+    const empty = build({ board: board([]), jobs: [job(9, { type: 'repair_search_indexes' })] })
+    expect(empty.tiles.map((tile) => tile.slot)).toEqual([{ row: 1, column: 0 }])
+    const both = build({
+      board: board([]),
+      jobs: [job(4, { type: 'generate_media', artifactId: 'image-1' }), job(9, { type: 'repair_search_indexes' })],
+    })
+    expect(both.tiles.map((tile) => tile.place.kind)).toEqual(['result', 'book'])
+    expect(both.tiles[0]?.slot).not.toEqual(both.tiles[1]?.slot)
+  })
+})
+
+describe('the job list of one cell', () => {
+  const cells = [cell('@a1', { outputArtifactId: 'video-1' }), cell('@b1', { outputArtifactId: 'video-2' })]
+  const jobs = [
+    job(1, { type: 'process_video', state: 'done', artifactId: 'video-1', finishedAt: NOW - 9_000 }),
+    failed(2, { type: 'transcribe', artifactId: 'video-1' }),
+    job(3, { type: 'transcribe', state: 'done', artifactId: 'video-1', finishedAt: NOW - 500 }),
+    failed(4, { type: 'tag_asset', artifactId: 'video-1' }),
+    job(5, { type: 'semantic_index', artifactId: 'video-1' }),
+    job(6, { type: 'process_video', state: 'done', artifactId: 'video-2', finishedAt: NOW }),
+  ]
+
+  it('keeps finished and superseded jobs apart from the open ones, newest first', () => {
+    const list = listCell('cell-@a1', { board: board(cells), jobs })
+    expect(list.open.map((row) => [row.key, row.actions])).toEqual([
+      ['job:5', ['cancel']],
+      ['job:4', ['retry', 'dismiss']],
+    ])
+    expect(list.earlier.map((row) => [row.key, row.actions])).toEqual([
+      ['job:3', []],
+      ['job:2', ['retry']],
+      ['job:1', []],
+    ])
+    expect(list.earlier[2]?.duration).toBe('21s')
+  })
+
+  it('moves a dismissed failure to the earlier jobs, where it can still be retried', () => {
+    const list = listCell('cell-@a1', { board: board(cells), jobs, dismissed: new Set(['job:4']) })
+    expect(list.open.map((row) => row.key)).toEqual(['job:5'])
+    expect(list.earlier.find((row) => row.key === 'job:4')?.actions).toEqual(['retry'])
+  })
+
+  it('adds a plan only when it says more than its job', () => {
+    const generation = job(8, {
+      type: 'await_notebook_output',
+      state: 'done',
+      finishedAt: NOW,
+      payload: { notebookId: BOARD_ID, outputCellId: 'cell-@b1', providerArtifactId: 'take-1' },
+    })
+    const list = (status: string) => listCell('cell-@b1', {
+      board: board([generator, take]),
+      jobs: [generation],
+      plans: [plan({ status })],
+      assets: [{ artifactId: 'take-1', status: 'ready', mediaUrl: '/take-1.mp4' }],
+    })
+    expect(list('continued')).toMatchObject({ open: [], earlier: [{ key: 'job:8', note: 'est. $1.25 · output take-1' }] })
+    expect(list('awaiting-output').open).toMatchObject([{ key: 'plan:plan-1', tone: 'review' }])
+    expect(list('omitted').earlier.map((row) => row.tone).sort()).toEqual(['done', 'omitted'])
+  })
+})
+
+describe('the /jobs answer', () => {
+  it('counts the open jobs by state and names the nodes to show', () => {
+    const jobs = build({
+      board: board([cell('@a1', { outputArtifactId: 'video-1' })]),
       jobs: [
-        render({ payload: { resultPlace: { sourceArtifactId: 'video-1', notebookId: 'notebook-2' } } }),
-        job(9, { type: 'repair_search_indexes' }),
-        job(10, { type: 'await_notebook_output', payload: { notebookId: BOARD_ID, outputCellId: 'deleted' } }),
+        job(1, { type: 'transcribe', artifactId: 'video-1' }),
+        failed(2, { type: 'tag_asset', artifactId: 'video-1' }),
+        job(3, { type: 'repair_search_indexes', state: 'queued', startedAt: null }),
       ],
     })
-    expect(cellRows.size + tiles.length).toBe(0)
+    expect(openJobNodeIds(jobs)).toEqual(['cell-@a1', 'job-tile:book'])
+    expect(openJobsMessage(jobs)).toBe('3 open jobs on the board: 1 running, 1 queued, 1 failed')
+    expect(openJobsMessage(build({ board: board([]) }))).toBe('No open jobs on the board')
+  })
+
+  it('says when a full board has no square for a tile', () => {
+    const cells = Array.from({ length: 64 * 8 }, (_, index) => ({
+      id: `cell-${index}`,
+      type: 'video',
+      slot: { row: Math.floor(index / 8), column: index % 8 },
+    }) as NotebookCell)
+    const jobs = build({ board: board(cells), jobs: [job(3, { type: 'repair_search_indexes' })] })
+    expect(jobs.tiles).toEqual([])
+    expect(openJobsMessage(jobs)).toBe('No open jobs on the board. The board has no free square for 1 more')
   })
 })
 
@@ -240,7 +384,7 @@ describe('failures and reviews', () => {
       { key: 'job:1', summary: 'The provider took too long', errorCode: 'TIMEOUT', actions: ['retry', 'dismiss'] },
       { key: 'job:2', summary: 'Cancelled', actions: ['retry', 'dismiss'] },
     ])
-    expect(endedJobKeys(kept, 'cell-@a1')).toEqual(['job:1', 'job:2'])
+    expect(cellJobKeys(kept, 'cell-@a1')).toEqual(['job:1', 'job:2'])
     const retried = build({
       board: board(cells),
       jobs: [job(3, { type: 'transcribe', artifactId: 'video-1' }), cancelled, failure],

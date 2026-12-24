@@ -2,11 +2,15 @@ import type { JobsRow, JobsRowAction } from './jobs-presentation'
 
 export type JobOverlay = 'clock' | 'failed' | null
 
+export type JobTilePlace =
+  | { kind: 'result'; sourceAddress: string | null }
+  | { kind: 'book' }
+
 export function isEndedBadly(row: JobsRow): boolean {
   return row.tone === 'failed' || row.tone === 'cancelled'
 }
 
-function isUnderWay(row: JobsRow): boolean {
+export function isUnderWay(row: JobsRow): boolean {
   return row.tone === 'running' || row.tone === 'queued'
 }
 
@@ -34,5 +38,7 @@ export function jobActionDisabled(
 }
 
 export function jobEnqueuedLabel(row: JobsRow): string {
-  return `Queued at ${new Date(row.timestamp).toLocaleTimeString()}`
+  const queued = new Date(row.timestamp)
+  const today = queued.toDateString() === new Date().toDateString()
+  return `Queued at ${today ? queued.toLocaleTimeString() : queued.toLocaleString()}`
 }

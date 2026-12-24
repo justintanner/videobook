@@ -225,7 +225,7 @@ describe('Library in the chat composer', () => {
     expect(await input().isVisible()).toBe(true)
     await openLibrary()
     expect(await cells()).toEqual([])
-    await page.getByLabel('Open Jobs', { exact: true }).click()
+    await page.getByLabel('Open Settings', { exact: true }).click()
     expect(await page.getByLabel('Open Assets', { exact: true }).count()).toBe(0)
     await page.getByTitle('Open notebook', { exact: true }).click()
     await openLibrary()

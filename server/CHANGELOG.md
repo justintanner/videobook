@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The Jobs page and its header icon are gone: every open job is on the notebook board. Jobs with no cell on the board (search indexing, the jobs of another notebook, jobs whose cell was deleted) share one **Book jobs** tile that lists each with its whole status and disappears when none is open. **View jobs** in the inspector header lists all jobs of the selected cell, finished ones included, with their duration, cost, provider task link and full error. `/jobs` shows the open jobs on the board and says how many are running, queued or failed. Finished jobs with no cell are no longer listed in the app; `list_jobs` still returns them. An old `/jobs` link opens the board.
+
 ### Fixed
 
 - Edit, extend and product-page modes on HappyWan (Kie and Alibaba), fal Seedance 2.5, Nunchux Kling 4.0 Omni, Kling 4.0 Long Image (fal and WaveSpeed) and Google Gemini Omni now lock their mode-defining task, ratio, duration or base-video fields instead of letting control defaults or saved settings replace them; per-mode defaults on Gemini Omni 1.2, Seedance 2.6 frames, xAI Grok Imagine Video (capped at 10 s in References) and MachGen Vidu Q3 Pro now apply in previews and pickers while staying overridable.

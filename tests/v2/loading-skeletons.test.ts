@@ -17,7 +17,6 @@ import {
 } from '@/components/videobook/LoadingSkeleton'
 import { BookUsageCounter } from '@/components/videobook/BookUsageCounter'
 import { ComposerActionsPanel } from '@/components/videobook/ComposerActionsPanel'
-import { JobsScreen } from '@/components/videobook/JobsScreen'
 import { MediaLibraryAssetPreview } from '@/components/videobook/MediaLibraryAssetPreview'
 import { MediaLibraryPanel, type MediaLibraryPanelState } from '@/components/videobook/MediaLibraryPanel'
 import { SettingsScreen } from '@/components/videobook/SettingsScreen'
@@ -227,27 +226,7 @@ describe('Component loading skeletons and animations', () => {
     expect(html).toContain('data-loading="true"')
   })
 
-  it('renders skeletons and spinning refresh icons on Jobs, Settings, Actions, Voices, and Usage surfaces', () => {
-    const jobsHtml = renderToStaticMarkup(createElement(JobsScreen, {
-      bookName: 'demo',
-      jobs: [],
-      plans: [],
-      assets: [],
-      cells: [],
-      now: Date.UTC(2026, 11, 11, 6, 0, 0),
-      busy: false,
-      refreshing: true,
-      onRefresh: ignore,
-      onCancelJob: ignore,
-      onRetryJob: ignore,
-      onContinuePlan: ignore,
-      onRevisePlan: ignore,
-    }))
-    expect(jobsHtml).toContain('vb-spin')
-    expect(jobsHtml).toContain('vb-rows-skeleton')
-    expect(jobsHtml).toContain('Loading jobs…')
-    expect(jobsHtml).not.toContain('No jobs recorded')
-
+  it('renders skeletons and spinning refresh icons on Settings, Actions, Voices, and Usage surfaces', () => {
     const settingsHtml = renderToStaticMarkup(createElement(SettingsScreen, {
       providers: [],
       loading: true,

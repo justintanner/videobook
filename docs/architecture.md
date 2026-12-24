@@ -100,11 +100,15 @@ A job shows on the notebook board at the place of its result. `src/videobook/job
 3. A new cell, for the job types in `RESULT_CELL_TYPES`. The square comes from the same placement helpers the server uses, beside the source cell when the payload names one.
 4. The source cell, for a job that only reads it (an analysis, for example).
 
-A job of another notebook, or one with no cell and no new result, has no place on the board and shows only on the Jobs page.
+Every other job (search indexing, a job of another notebook, one whose cell was deleted) goes into one shared tile, **Book jobs**, which lists the open ones and is gone when there are none. The timeline cell draws no jobs, so its jobs go there too. On an empty board the shared tile sits below the start tiles. A board with no free square shows no tile; `/jobs` then says how many jobs are missing.
 
 `buildBoardJobs` (`src/videobook/job-tiles.ts`) turns the job list and the generation plans into rows per cell and temporary tiles. Both are derived on every render and never saved, so a tile goes away when its result cell arrives and moves if something takes its square. Add a job type that makes a new cell to `RESULT_CELL_TYPES`, and give its payload the source artifact. A render that lands through `placeRenderedCell` puts `resultPlace` in its payload (`renderResultPlace` in `server/src/render-requests.ts`), because its source is otherwise only in the render request.
 
-`JobTile.tsx` draws the rows: a card over a tile whose result is still being made or has failed, and a strip under finished media, a prompt or a generator. A failed or cancelled job stays until a newer job of the same type has the same result, or until the person dismisses it. Dismissals are kept per book in the browser's `localStorage` (`use-dismissed-jobs.ts`).
+`JobTile.tsx` draws the rows: a card over a tile whose result is still being made or has failed, and a strip under finished media, a prompt or a generator. A failed or cancelled job stays until a newer job of the same type has the same result, or until the person dismisses it. Dismissals are kept per book in the browser's `localStorage` (`use-dismissed-jobs.ts`), and deleting a cell dismisses its jobs.
+
+There is no Jobs page. The **View jobs** toggle in the inspector header lists every job of the selected cell, finished ones too (`buildCellJobs`, `CellJobsPanel`), out of the latest 200 that `list_jobs` returns. Finished jobs with no cell are only in `list_jobs`. `/jobs` opens the board, highlights the cells and tiles with open jobs and answers with their count per state.
+
+`JobTile.tsx` and the small status parts it shares with other cells build into the `cell-status` chunk (`clientManualChunk` in `vite.config.ts`). A module in that chunk must not import one from the `ui` chunk, because `ui` imports `cell-status`.
 
 While a tool call holds the notebook refresh, the app still reads `list_jobs` every two seconds. `jobsAheadOfNotebook` shows a job that ends in that time as finishing until the notebook is read again, so its tile does not disappear before the result is on the board.
 

@@ -397,12 +397,6 @@
   color: #b5f5d2;
 }
 
-.jobs-action-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 @media (max-width: 720px) {
   .vb-editor-skeleton-columns {
     grid-template-columns: 1fr;

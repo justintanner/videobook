@@ -1,5 +1,5 @@
 import type { NotebookCell, NotebookCellType, NotebookDocument, NotebookEdge } from 'videobook-engine'
-import type { JobsScreenJob } from './jobs-presentation'
+import type { JobData } from './jobs-presentation'
 import { notebookCellIsActiveStatus } from './notebook-cell-presentation'
 import { isPublishedPostCell } from './notebook-published-post'
 import { asString, recordValue } from './value-decoders'
@@ -14,7 +14,7 @@ export interface JobBoard {
 export type JobPlace =
   | { kind: 'cells'; cellIds: readonly string[] }
   | { kind: 'result'; key: string; cellType: NotebookCellType; sourceCellId: string | null; count: number }
-  | { kind: 'book' }
+  | { kind: 'book'; reason: 'book' | 'other-notebook' | 'cell-deleted' }
 
 const RESULT_CELL_TYPES: Readonly<Record<string, NotebookCellType>> = {
   cut_video_ranges: 'video',
@@ -84,11 +84,11 @@ function resultCount(payload: Record<string, unknown>): number {
   return Array.isArray(payload.outputs) ? Math.max(1, payload.outputs.length) : 1
 }
 
-function jobPlace(job: JobsScreenJob, board: JobBoard): JobPlace {
+function jobPlace(job: JobData, board: JobBoard): JobPlace {
   const resultPlace = recordValue(job.payload?.resultPlace)
   const payload = { ...resultPlace, ...job.payload }
   const notebookId = asString(payload.notebookId)
-  if (notebookId && notebookId !== board.id) return { kind: 'book' }
+  if (notebookId && notebookId !== board.id) return { kind: 'book', reason: 'other-notebook' }
   const resultIds = payloadIds(payload, RESULT_CELL_KEYS)
   const [result] = existingCells(board, resultIds)
   if (result) return { kind: 'cells', cellIds: [result.id] }
@@ -113,13 +113,13 @@ function jobPlace(job: JobsScreenJob, board: JobBoard): JobPlace {
       count: resultCount(payload),
     }
   }
-  return source && !cellGone
-    ? { kind: 'cells', cellIds: [source.id] }
-    : { kind: 'book' }
+  if (cellGone) return { kind: 'book', reason: 'cell-deleted' }
+  return source ? { kind: 'cells', cellIds: [source.id] } : { kind: 'book', reason: 'book' }
 }
 
-export function placeJobs(jobs: readonly JobsScreenJob[], board: JobBoard): ReadonlyMap<number, JobPlace> {
-  const places = new Map(jobs.map((job) => [job.id, jobPlace(job, board)]))
+export function placeJobs(jobs: readonly JobData[], board: JobBoard): ReadonlyMap<number, JobPlace> {
+  const drawn = { ...board, cells: board.cells.filter((cell) => cell.type !== 'timeline') }
+  const places = new Map(jobs.map((job) => [job.id, jobPlace(job, drawn)]))
   const results = new Map(jobs.flatMap((job) => {
     const place = places.get(job.id)
     return place?.kind === 'result' && job.artifactId ? [[job.artifactId, place] as const] : []

@@ -1,6 +1,6 @@
 export type CommandInteraction = "direct" | "preview" | "fullscreen";
 
-export const FULLSCREEN_COMMANDS: readonly string[] = ["/notebook", "/providers", "/jobs"];
+export const FULLSCREEN_COMMANDS: readonly string[] = ["/notebook", "/providers"];
 
 export const PREVIEW_COMMANDS: readonly string[] = [
   "/trim", "/trim-audio", "/overlay", "/translate-subs", "/post", "/crop", "/describe", "/suggest-cuts",

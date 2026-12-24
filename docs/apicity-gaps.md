@@ -584,7 +584,7 @@ still passes `callQuantity: 1` for dynamic endpoints with no floor.
 
 Usage rows store the floor on `estimateUsd` with `estimateSource`
 `lower-bound` and keep it after `x-fal-billable-units` replaces `costUsd`. The
-generation editor, command and run plans, Jobs rows, chain review and cell
+generation editor, command and run plans, job tiles, chain review and cell
 cost rows show it as "at least" the figure, with the warning's reason. A
 dynamic endpoint with no floor still quotes fal's historical average per call
 (`estimateSource` `fal-historical-average`), labelled as a per-call average and

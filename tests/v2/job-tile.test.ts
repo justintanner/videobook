@@ -2,20 +2,20 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react'
 import { describe, expect, it } from 'vitest'
-import { JobTileNode } from '../../src/components/videobook/JobTile'
+import { CellJobsPanel, JobTileNode } from '../../src/components/videobook/JobTile'
 import { CellNode } from '../../src/components/videobook/NotebookCanvasNodes'
 import {
   JobActionsContext,
   type JobActionsContextValue,
 } from '../../src/components/videobook/notebook-canvas-context'
 import { jobTileNodes } from '../../src/videobook/job-tiles'
-import { jobRow, type JobsRow, type JobsScreenJob } from '../../src/videobook/jobs-presentation'
+import { jobRow, type JobsRow, type JobData } from '../../src/videobook/jobs-presentation'
 import type { CanvasCellData, CanvasNode } from '../../src/videobook/notebook-canvas'
 
-const ACTIONS: JobActionsContextValue = { ready: true, busy: false, pendingKeys: new Set(), run: () => undefined }
+const ACTIONS: JobActionsContextValue = { ready: true, busy: false, pendingKeys: new Set(), run: () => undefined, dismiss: () => undefined }
 
-function row(overrides: Partial<JobsScreenJob> = {}, changes: Partial<JobsRow> = {}): JobsRow {
-  const job: JobsScreenJob = {
+function row(overrides: Partial<JobData> = {}, changes: Partial<JobsRow> = {}): JobsRow {
+  const job: JobData = {
     id: 12,
     operationId: 'operation-12',
     type: 'render_captions',
@@ -89,7 +89,7 @@ describe('a temporary job tile', () => {
     id: 'job-tile:copy-1',
     cellType: 'video',
     slot: { row: 1, column: 2 },
-    sourceAddress: '@a1',
+    place: { kind: 'result', sourceAddress: '@a1' },
     rows,
   }])[0]!.data
 
@@ -123,6 +123,7 @@ describe('a temporary job tile', () => {
     expect(html).toContain('task-9')
     expect(html).toContain('aria-label="Other jobs here"')
     expect(html).toContain('Prepare video')
+    expect(html.match(/Queued at .*? · try 1\/3/gu)).toHaveLength(2)
   })
 
   it('keeps Cancel usable while the app is busy, and nothing but Dismiss when offline', () => {
@@ -134,6 +135,63 @@ describe('a temporary job tile', () => {
     expect(button(offline, 'Dismiss render subtitles')).not.toContain('disabled')
     const pending = render(JobTileNode, tile([row()]), { pendingKeys: new Set(['job:12:cancel']) })
     expect(button(pending, 'Cancel render subtitles')).toContain('aria-busy="true"')
+  })
+})
+
+describe('the shared Book jobs tile', () => {
+  const tile = (rows: readonly JobsRow[]): CanvasCellData => jobTileNodes([{
+    id: 'job-tile:book',
+    cellType: 'video',
+    slot: { row: 4, column: 0 },
+    place: { kind: 'book' },
+    rows,
+  }])[0]!.data
+  const target = { tag: null, label: 'Its cell was deleted' }
+
+  it('lists every job with its whole status', () => {
+    const html = render(JobTileNode, tile([
+      row({ type: 'repair_search_indexes' }, { target, note: 'est. $0.42 in progress' }),
+      failedRow({ key: 'job:13' }),
+    ]))
+    expect(html).toContain('data-job-tile="book"')
+    expect(html).toContain('Book jobs · 2')
+    expect(html).toContain('@e1')
+    for (const text of ['Repair search indexes', 'Its cell was deleted', 'est. $0.42 in progress', 'kie · bytedance/seedance-2-5']) {
+      expect(html).toContain(text)
+    }
+    expect(html).toMatch(/<details[^>]*><summary>Details<\/summary><pre>TIMEOUT · The provider took too long\noperation operation-12/u)
+    button(html, 'Cancel repair search indexes')
+    button(html, 'Dismiss render subtitles')
+    expect(html).not.toContain('Dismiss all')
+  })
+
+  it('offers to dismiss several ended jobs at once and lights up when /jobs shows it', () => {
+    const rows = [failedRow(), failedRow({ key: 'job:13' }), row({ id: 14 })]
+    const html = render(JobTileNode, { ...tile(rows), highlighted: true })
+    expect(html).toContain('Dismiss all 2 failed or cancelled')
+    expect(html).toContain('cell-node-highlight')
+  })
+})
+
+describe('the job list in the cell inspector', () => {
+  const panel = (jobs: Parameters<typeof CellJobsPanel>[0]['jobs']) =>
+    renderToStaticMarkup(createElement(CellJobsPanel, { address: '@a1', jobs }))
+
+  it('separates open and earlier jobs and shows how long a finished one took', () => {
+    const now = Date.now()
+    const html = panel({
+      open: [row()],
+      earlier: [row({ id: 9, type: 'process_video', state: 'done', startedAt: now - 72_000, finishedAt: now })],
+    })
+    expect(html).toContain('Open · 1')
+    expect(html).toContain('Earlier · 1')
+    expect(html).toContain('DONE')
+    expect(html).toContain('Prepare video')
+    expect(html).toContain('1m 12s')
+  })
+
+  it('says so when the cell has none', () => {
+    expect(panel({ open: [], earlier: [] })).toContain('None of the latest 200 jobs in this book is for @a1.')
   })
 })
 

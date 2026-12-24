@@ -6,7 +6,7 @@ import {
   type Screen,
 } from '../../src/videobook/screen-routes'
 
-const screens: Screen[] = ['notebook', 'jobs', 'settings']
+const screens: Screen[] = ['notebook', 'settings']
 
 describe('screenFromPath', () => {
   it('maps the root path to the notebook screen', () => {
@@ -14,16 +14,16 @@ describe('screenFromPath', () => {
   })
 
   it('maps each routed path to its screen', () => {
-    expect(screenFromPath('/jobs')).toBe('jobs')
     expect(screenFromPath('/settings')).toBe('settings')
   })
 
   it('tolerates trailing slashes', () => {
-    expect(screenFromPath('/jobs/')).toBe('jobs')
+    expect(screenFromPath('/settings/')).toBe('settings')
     expect(screenFromPath('/settings//')).toBe('settings')
   })
 
   it('falls back to the notebook screen for unknown paths', () => {
+    expect(screenFromPath('/jobs')).toBe('notebook')
     expect(screenFromPath('/library')).toBe('notebook')
     expect(screenFromPath('/library/')).toBe('notebook')
     expect(screenFromPath('/timeline')).toBe('notebook')
@@ -52,7 +52,6 @@ describe('screenTitle', () => {
   })
 
   it('prefixes routed screens with their name', () => {
-    expect(screenTitle('jobs')).toBe('Jobs · VIDEOBOOK')
     expect(screenTitle('settings')).toBe('Settings · VIDEOBOOK')
   })
 })

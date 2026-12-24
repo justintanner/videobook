@@ -357,7 +357,7 @@ const CANONICAL_COMMANDS: Command[] = [
   },
   {
     command: "/jobs",
-    description: "Open persistent jobs for the current project",
+    description: "Show the open jobs on the notebook board",
     example: "/jobs",
     category: "action",
     icon: "Activity",

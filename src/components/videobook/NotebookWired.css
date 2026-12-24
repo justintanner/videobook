@@ -1,4 +1,5 @@
-.notebook-flow {
+.notebook-flow,
+.cell-jobs-panel {
   --wired-bg: var(--surface-deep);
   --wired-band: #07140d;
   --wired-band-post: #0a1d13;
@@ -35,6 +36,9 @@
   --wired-failed-light: #f5a3a3;
   --wired-review: #e58ac2;
   --wired-review-light: #f0b3d8;
+}
+
+.notebook-flow {
   background: var(--wired-bg);
 }
 

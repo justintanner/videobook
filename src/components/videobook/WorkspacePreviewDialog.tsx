@@ -78,7 +78,7 @@ export function WorkspacePreviewDialog({ media, sequence, assets, opener, initia
         <option value="">Current media</option>{media.files.map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
       </select></label>}
       {sequence && <CanonicalSequencePlayer ref={playerRef} sequence={sequence} assets={assets} editingEnabled={false} onFrameUpdate={() => undefined} onKeyboardAction={() => undefined} />}
-      {media && !url && <p role="status">This media has no playable file yet. Check its processing status in Jobs.</p>}
+      {media && !url && <p role="status">This media has no playable file yet. Its cell on the board shows the processing status.</p>}
       {url && type === 'image' && (
         <img
           ref={imageRef}

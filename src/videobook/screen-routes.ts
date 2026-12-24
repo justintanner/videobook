@@ -1,7 +1,6 @@
-export type Screen = 'notebook' | 'jobs' | 'settings'
+export type Screen = 'notebook' | 'settings'
 
 const routedScreens: Record<Exclude<Screen, 'notebook'>, { path: string; name: string }> = {
-  jobs: { path: '/jobs', name: 'Jobs' },
   settings: { path: '/settings', name: 'Settings' },
 }
 

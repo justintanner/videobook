@@ -1,12 +1,14 @@
 import './JobTile.css'
 import { useContext, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { NodeProps } from '@xyflow/react'
-import { AudioWaveform, Image, Video } from 'lucide-react'
+import { AudioWaveform, Image, ListTodo, Video } from 'lucide-react'
 import type { NotebookCellType } from 'videobook-engine'
 import type { CanvasNode } from '@/videobook/notebook-canvas'
 import type { JobsRow, JobsRowAction } from '@/videobook/jobs-presentation'
 import type { NotebookCellGenerationPhase } from '@/videobook/notebook-cell-presentation'
+import type { CellJobs } from '@/videobook/job-tiles'
 import {
+  isEndedBadly,
   jobActionDisabled,
   jobActionKey,
   jobEnqueuedLabel,
@@ -45,7 +47,7 @@ function JobStatus({ row }: { row: JobsRow }) {
   const Icon = JOB_TONE_ICONS[row.tone]
   return (
     <span className="job-tile-status">
-      <Icon className={row.tone === 'running' ? 'jobs-spin' : undefined} aria-hidden="true" />
+      <Icon className={row.tone === 'running' ? 'job-tile-spin' : undefined} aria-hidden="true" />
       {row.statusLabel}
     </span>
   )
@@ -92,8 +94,9 @@ function JobButtons({
   ))
 }
 
-function OtherJobs({ rows }: { rows: readonly JobsRow[] }) {
+function OtherJobs({ rows, inFull }: { rows: readonly JobsRow[]; inFull: boolean }) {
   if (rows.length === 0) return null
+  if (inFull) return <JobEntries rows={rows} label="Other jobs here" />
   return (
     <ul className="job-tile-others" aria-label="Other jobs here">
       {rows.map((row) => (
@@ -102,6 +105,70 @@ function OtherJobs({ rows }: { rows: readonly JobsRow[] }) {
           <span className="job-tile-other-title" title={row.summary}>{row.title}</span>
           <JobClock row={row} />
           <JobButtons row={row} cellRetries={false} compact />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function JobProgress({ row, phase }: { row: JobsRow; phase: NotebookCellGenerationPhase | null }) {
+  if (!row.live) return null
+  return phase
+    ? <CellPhaseSteps phase={phase} />
+    : <span className="cell-state-dock-bar" aria-hidden="true"><span /></span>
+}
+
+function JobErrorDetails({ row }: { row: JobsRow }) {
+  if (row.tone !== 'failed' || !row.errorDetail) return null
+  return (
+    <details className="job-tile-error nodrag nopan" onClick={(event) => event.stopPropagation()}>
+      <summary>Details</summary>
+      <pre>{row.errorDetail}</pre>
+    </details>
+  )
+}
+
+function JobFacts({
+  row,
+  phase = null,
+  message,
+}: {
+  row: JobsRow
+  phase?: NotebookCellGenerationPhase | null
+  message?: string
+}) {
+  const subject = row.target.tag ? null : row.target.label
+  return (
+    <>
+      {subject && <span className="job-tile-meta" title={subject}>{subject}</span>}
+      {row.detail && <span className="job-tile-meta" title={row.detail}>{row.detail}</span>}
+      <p className="job-tile-summary" title={row.errorDetail ?? undefined}>
+        {row.errorCode && <code>{row.errorCode}</code>}
+        {message ?? jobTileSummary(row, phase)}
+      </p>
+      <JobProgress row={row} phase={phase} />
+      {row.note && <span className="job-tile-meta" title={row.note}>{row.note}</span>}
+      <span className="job-tile-meta">{jobEnqueuedLabel(row)} · try {row.attempt}</span>
+      {row.providerTask && <ProviderTaskLink task={row.providerTask} />}
+      <JobErrorDetails row={row} />
+    </>
+  )
+}
+
+function JobEntries({ rows, label }: { rows: readonly JobsRow[]; label: string }) {
+  return (
+    <ul className="job-tile-entries" aria-label={label}>
+      {rows.map((row) => (
+        <li key={row.key} className="job-tile-entry" data-tone={row.tone}>
+          <div className="job-tile-line">
+            <JobStatus row={row} />
+            <span className="job-tile-strip-title" title={row.title}>{row.title}</span>
+            <JobClock row={row} />
+          </div>
+          <JobFacts row={row} />
+          <div className="job-tile-actions">
+            <JobButtons row={row} cellRetries={false} />
+          </div>
         </li>
       ))}
     </ul>
@@ -123,6 +190,7 @@ export function JobCard({
   phase = null,
   overPicture = false,
   cellRetries = false,
+  othersInFull = false,
   message,
   children,
 }: {
@@ -132,6 +200,7 @@ export function JobCard({
   phase?: NotebookCellGenerationPhase | null
   overPicture?: boolean
   cellRetries?: boolean
+  othersInFull?: boolean
   message?: string
   children?: ReactNode
 }) {
@@ -148,22 +217,12 @@ export function JobCard({
         <JobClock row={row} />
       </div>
       <strong className="job-tile-title">{row.title}</strong>
-      {row.detail && <span className="job-tile-meta" title={row.detail}>{row.detail}</span>}
-      <p className="job-tile-summary" title={row.errorDetail ?? undefined}>
-        {row.errorCode && <code>{row.errorCode}</code>}
-        {message ?? jobTileSummary(row, phase)}
-      </p>
-      {row.live && (phase
-        ? <CellPhaseSteps phase={phase} />
-        : <span className="cell-state-dock-bar" aria-hidden="true"><span /></span>)}
-      {row.note && <span className="job-tile-meta" title={row.note}>{row.note}</span>}
-      <span className="job-tile-meta">{jobEnqueuedLabel(row)} · try {row.attempt}</span>
-      {row.providerTask && <ProviderTaskLink task={row.providerTask} />}
+      <JobFacts row={row} phase={phase} message={message} />
       <div className="job-tile-actions">
         <JobButtons row={row} cellRetries={cellRetries} />
         {children}
       </div>
-      <OtherJobs rows={otherRows(rows, row)} />
+      <OtherJobs rows={otherRows(rows, row)} inFull={othersInFull} />
     </section>
   )
 }
@@ -194,9 +253,7 @@ export function JobStrip({
       role={row.tone === 'failed' ? 'alert' : 'status'}
       aria-label={`${address} ${row.title}: ${row.statusLabel.toLowerCase()}`}
     >
-      {row.live && (phase
-        ? <CellPhaseSteps phase={phase} />
-        : <span className="cell-state-dock-bar" aria-hidden="true"><span /></span>)}
+      <JobProgress row={row} phase={phase} />
       <div className="job-tile-line">
         <JobStatus row={row} />
         <span className="job-tile-strip-title">{row.title}</span>
@@ -215,7 +272,7 @@ export function JobStrip({
           {children}
         </div>
       )}
-      <OtherJobs rows={otherRows(rows, row)} />
+      <OtherJobs rows={otherRows(rows, row)} inFull={false} />
     </section>
   )
 }
@@ -231,25 +288,83 @@ function resultLabel(kind: NotebookCellType, sourceAddress: string | null): stri
   return sourceAddress ? `New ${result} from ${sourceAddress}` : `New ${result}`
 }
 
+function DismissEnded({ rows }: { rows: readonly JobsRow[] }) {
+  const { dismiss } = useContext(JobActionsContext)
+  const ended = rows.filter(isEndedBadly)
+  if (ended.length < 2) return null
+  return (
+    <button
+      type="button"
+      className="job-tile-action job-tile-dismiss-all nodrag nopan"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event: ReactMouseEvent<HTMLButtonElement>) => {
+        event.stopPropagation()
+        dismiss(ended.map((row) => row.key))
+      }}
+    >
+      Dismiss all {ended.length} failed or cancelled
+    </button>
+  )
+}
+
+function BookJobsCard({ rows, address }: { rows: readonly JobsRow[]; address: string }) {
+  return (
+    <section className="job-tile-card nowheel" role="status" aria-label={`${address} Book jobs`}>
+      <DismissEnded rows={rows} />
+      <JobEntries rows={rows} label="Jobs with no cell on this board" />
+    </section>
+  )
+}
+
 export function JobTileNode({ data }: NodeProps<CanvasNode>) {
   const rows = data.jobs ?? NO_ROWS
   const [leading] = rows
-  if (!leading) return null
+  if (!leading || !data.jobTile) return null
   const address = notebookGridTag(data.slot)
+  const book = data.jobTile.kind === 'book'
   return (
-    <article className="cell-node cell-node-pending job-tile" data-job-tile="result" data-tone={leading.tone}>
+    <article
+      className={`cell-node cell-node-pending job-tile${data.highlighted ? ' cell-node-highlight' : ''}`}
+      data-job-tile={data.jobTile.kind}
+      data-tone={leading.tone}
+    >
       <section className="cell-node-shell">
         <header className="cell-node-header job-tile-header">
           <span className="job-tile-kind">
-            <ResultIcon kind={data.kind} />
-            {resultLabel(data.kind, data.jobTile?.sourceAddress ?? null)}
+            {book ? <ListTodo aria-hidden="true" /> : <ResultIcon kind={data.kind} />}
+            {data.jobTile.kind === 'book'
+              ? `Book jobs · ${rows.length}`
+              : resultLabel(data.kind, data.jobTile.sourceAddress)}
           </span>
           <strong className="cell-ref-address">{address}</strong>
         </header>
         <div className="cell-node-body">
-          <JobCard row={leading} rows={rows} address={address} />
+          {book
+            ? <BookJobsCard rows={rows} address={address} />
+            : <JobCard row={leading} rows={rows} address={address} othersInFull />}
         </div>
       </section>
     </article>
+  )
+}
+
+function JobGroup({ title, rows }: { title: string; rows: readonly JobsRow[] }) {
+  if (rows.length === 0) return null
+  return (
+    <section className="cell-jobs-group">
+      <h3>{title} · {rows.length}</h3>
+      <JobEntries rows={rows} label={`${title} jobs`} />
+    </section>
+  )
+}
+
+export function CellJobsPanel({ address, jobs }: { address: string; jobs: CellJobs }) {
+  const empty = jobs.open.length + jobs.earlier.length === 0
+  return (
+    <div className="inspector-body cell-jobs-panel">
+      <JobGroup title="Open" rows={jobs.open} />
+      <JobGroup title="Earlier" rows={jobs.earlier} />
+      {empty && <p className="cell-jobs-empty">None of the latest 200 jobs in this book is for {address}.</p>}
+    </div>
   )
 }

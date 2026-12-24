@@ -228,7 +228,7 @@ describe('notebook chrome tokens', () => {
     expect(declaration(glass, 'background')).toBe('rgba(5, 21, 13, 0.8)')
     expect(declaration(glass, 'backdrop-filter')).toBe('blur(10px)')
     expect(declaration(glass, 'z-index')).toBe('-1')
-    expect(rule(wired, '.notebook-flow')).toContain('--wired-bg: var(--surface-deep);')
+    expect(rule(wired, '.notebook-flow,\n.cell-jobs-panel')).toContain('--wired-bg: var(--surface-deep);')
   })
 
   it('labels every empty square with its address where a card shows its own', () => {

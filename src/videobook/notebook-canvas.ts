@@ -7,6 +7,7 @@ import {
   type NotebookFlowEdge,
 } from '@/videobook/notebook-draft'
 import type { AssetRecord, JobRecord } from '@/videobook/workspace-responses'
+import type { JobTilePlace } from '@/videobook/job-tile-view'
 import type { JobsRow } from '@/videobook/jobs-presentation'
 import type { Node } from '@xyflow/react'
 import type { NotebookDocument } from 'videobook-engine'
@@ -34,7 +35,7 @@ export interface CanvasCellData extends NotebookCellData {
   videoDurationSeconds?: number
   runningTakes?: RunningTakes
   jobs?: readonly JobsRow[]
-  jobTile?: { sourceAddress: string | null }
+  jobTile?: JobTilePlace
   splitFrames?: {
     first: { artifactId: string | null; asset?: AssetRecord }
     last: { artifactId: string | null; asset?: AssetRecord }

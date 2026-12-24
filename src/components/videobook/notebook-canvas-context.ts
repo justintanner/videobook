@@ -98,6 +98,7 @@ export type JobActionsContextValue = {
   busy: boolean
   pendingKeys: ReadonlySet<string>
   run: (row: JobsRow, action: JobsRowAction) => void
+  dismiss: (keys: readonly string[]) => void
 }
 
 export const JobActionsContext = createContext<JobActionsContextValue>({
@@ -105,4 +106,5 @@ export const JobActionsContext = createContext<JobActionsContextValue>({
   busy: false,
   pendingKeys: new Set(),
   run: () => undefined,
+  dismiss: () => undefined,
 })
