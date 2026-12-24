@@ -1,3 +1,4 @@
+import { activeSequence } from "../active-sequence.js";
 import { withBookContext } from "../book-context.js";
 import type { CostEstimate } from "@apicity/cost";
 import { FAL_HISTORICAL_ESTIMATE_SOURCE, LOWER_BOUND_ESTIMATE_SOURCE } from "../media/cost.js";
@@ -1696,7 +1697,7 @@ async function assembleCanonicalSequence(
   const audioId = firstUpstreamArtifact(document, cell, "audio")
     ?? firstUpstreamArtifact(document, cell, "source-audio");
 
-  let primary = engine.sequences.getPrimary();
+  let primary = activeSequence(engine);
   const videoTrack = primary.tracks.find((track) =>
     track.kind === "video" && track.ordinal === 0)
     ?? primary.tracks.find((track) => track.kind === "video");
@@ -1709,7 +1710,7 @@ async function assembleCanonicalSequence(
       name: "Feature captions",
     });
     if (!added.ok) throw new Error(added.error.message);
-    primary = engine.sequences.getPrimary();
+    primary = activeSequence(engine);
   }
   const activeVideoTrack = primary.tracks.find((track) =>
     track.trackId === videoTrack.trackId);
@@ -2324,7 +2325,7 @@ async function executeLocalOrGeneration(
       document,
       cell,
     );
-    const currentSequence = engine.sequences.getPrimary();
+    const currentSequence = activeSequence(engine);
     const frameSeconds = currentSequence.frameRate.denominator
       / currentSequence.frameRate.numerator;
     const captions: BurnInCaption[] = currentSequence.captions.map((caption) => ({

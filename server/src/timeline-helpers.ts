@@ -21,6 +21,7 @@ import {
   sourceTicksToSequenceFrames,
 } from "videobook-engine";
 import { v7 as uuidv7 } from "uuid";
+import { activeSequence } from "./active-sequence.js";
 import { probeVideo } from "./ffmpeg.js";
 import type { ToolResult } from "./tools/tool-def.js";
 
@@ -127,7 +128,7 @@ function framesFromMilliseconds(milliseconds: number, sequence: Sequence): numbe
 }
 
 export function readTimeline(engine: Engine): Timeline {
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const primaryVideoTrack = sequence.tracks
     .filter((track) => track.kind === "video")
     .sort((left, right) => left.ordinal - right.ordinal)[0];
@@ -268,7 +269,7 @@ async function slotSource(
   artifactId: string,
 ): Promise<{ source: MediaSourceSnapshot; durationFrames: number }> {
   const artifact = requiredArtifact(engine, artifactId);
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   if (artifact.kind === "image") {
     const manifest = await engine.files.manifest(artifact.artifactId);
     if (!manifest.ok) throw new Error(manifest.error.message);
@@ -316,7 +317,7 @@ async function audioSource(
   sourceFrames: number;
 }> {
   const artifact = requiredArtifact(engine, artifactId);
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const stream = await requiredTimedStream(engine, artifact, "audio");
   return {
     source: {
@@ -557,7 +558,7 @@ function timelineOperations(sequence: Sequence, planned: PlannedClip[], managedT
 
 function previewTimeline(engine: Engine, operations: EditOperation[]): { intent: EditIntent; previewHash: string } | undefined {
   if (operations.length === 0) return undefined;
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const intent: EditIntent = {
     intentVersion: MVP_CONTRACT_VERSION, commandId: uuidv7(), sequenceId: sequence.sequenceId,
     baseRevision: sequence.revision, actor: "videobook.timeline-compat", sourceSurface: "slash",
@@ -576,7 +577,7 @@ export async function writeTimeline(
   options: { removeArtifactId?: string; dryRun?: boolean } = {},
 ): Promise<TimelineWriteResult> {
   try {
-    let sequence = engine.sequences.getPrimary();
+    let sequence = activeSequence(engine);
     const videoTrack = sequence.tracks.filter((track) => track.kind === "video").sort((left, right) => left.ordinal - right.ordinal)[0];
     if (!videoTrack) throw new Error("Primary sequence has no video track");
     const managedTracks = new Set(sequence.tracks.filter((track) => track.kind === "audio" || track.trackId === videoTrack.trackId).map((track) => track.trackId));

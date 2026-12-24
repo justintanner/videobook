@@ -180,6 +180,7 @@ export const CanonicalSequencePlayer = forwardRef<
 
   const player = (
     <Player
+      key={sequence.sequenceId}
       ref={playerRef}
       component={CanonicalSequenceComposition}
       inputProps={inputProps}

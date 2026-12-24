@@ -131,8 +131,8 @@ export function useTimelineAssembly<Asset extends TimelineAsset>(options: Timeli
     })
   }
 
-  async function trackChange(tool: string, args: Record<string, unknown>) {
-    await run(async (isCurrent) => {
+  async function trackChange(tool: string, args: Record<string, unknown>): Promise<string | null> {
+    return await run(async (isCurrent) => {
       const next = options.parseSequence(await call(tool, { book_id: bookId, ...args }))
       if (!next) throw new Error('The server returned an invalid timeline')
       if (isCurrent()) options.onSequence(next)
@@ -160,5 +160,6 @@ export function useTimelineAssembly<Asset extends TimelineAsset>(options: Timeli
     removeClip: (clipId: string) => edit({ kind: 'remove_clip', clip_id: clipId, ripple: true }),
     addTrack: () => trackChange('add_sequence_track', { kind: 'audio' }),
     removeTrack: (trackId: string) => trackChange('remove_sequence_track', { track_id: trackId }),
+    setFrameRate: (frameRate: 24 | 25 | 30) => trackChange('set_sequence_frame_rate', { frame_rate: frameRate }),
   }
 }

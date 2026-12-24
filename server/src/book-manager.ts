@@ -14,6 +14,7 @@ import {
 } from "./book-probe.js";
 import { logger } from "./logger.js";
 import { cleanRetiredGoalAndMusicData, markGoalMusicCleanupComplete } from "./retired-goal-music-cleanup.js";
+import { syncActiveSequenceSetting } from "./active-sequence.js";
 import {
   createEngine,
   BOOK_AUTOMATION_PAUSED_KEY,
@@ -386,6 +387,7 @@ export class BookManager {
       const paused = engine.settings.set(BOOK_AUTOMATION_PAUSED_KEY, true);
       if (!paused.ok) throw new Error(paused.error.message);
       await cleanRetiredGoalAndMusicData(engine);
+      await syncActiveSequenceSetting(engine);
       engine.close();
       engine = undefined;
       const destination = this.bookRoot(actual.bookId);
@@ -844,6 +846,7 @@ export class BookManager {
         throw new Error(`Directory ${bookId} holds the catalog of book ${managed.bookId} (${managed.name}); move it to ${this.bookRoot(managed.bookId)}`);
       }
       await cleanRetiredGoalAndMusicData(engine);
+      await syncActiveSequenceSetting(engine);
       this.books.set(managed.bookId, managed);
       this.index.delete(bookId);
       this.incompatibleSchemas.delete(bookId);

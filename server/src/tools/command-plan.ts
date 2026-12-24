@@ -20,6 +20,12 @@ import {
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import type { ToolDef, ToolResult } from "./tool-def.js";
+import {
+  activeSequence,
+  defaultDissolveDurationFrames,
+  defaultStillDurationFrames,
+  restoreActiveSequence,
+} from "../active-sequence.js";
 import { currentStream, currentStreams } from "../current-media-streams.js";
 
 const bookSchema = { book_id: z.string().uuid() };
@@ -1080,7 +1086,7 @@ async function operationsForRequest(
             outgoingClipId: outgoing.clipId,
             incomingClipId: incoming.clipId,
             kind: request.transition_kind,
-            durationFrames: request.duration_frames ?? 12,
+            durationFrames: request.duration_frames ?? defaultDissolveDurationFrames(sequence.frameRate),
             alignment: request.alignment ?? "center",
           },
     }];
@@ -1174,7 +1180,7 @@ async function operationsForRequest(
     placement: {
       trackId: track.trackId,
       timelineStartFrame: request.timeline_start_frame,
-      durationFrames: request.duration_frames ?? 90,
+      durationFrames: request.duration_frames ?? defaultStillDurationFrames(sequence.frameRate),
       source: {
         kind: "still",
         artifactId: artifact.value.artifactId,
@@ -1224,7 +1230,7 @@ async function buildSequenceEditPlan(
   actor: string,
   expectedRevision?: string,
 ): Promise<Record<string, unknown>> {
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const contentRevision = sequenceContinuationRevision(sequence);
   if (
     expectedRevision
@@ -1309,7 +1315,7 @@ export function buildGenerationInsertPlan(
   ) {
     throw new Error("Generation requires a cost estimate or unavailable warning");
   }
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const track = sequence.tracks.find((candidate) =>
     candidate.trackId === input.track_id);
   if (!track || track.locked || !track.enabled) {
@@ -1401,7 +1407,7 @@ export async function continueQueuedInsert(
   ) {
     throw new Error("The plan has no revision-pinned queued insertion");
   }
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const currentRevision = sequenceContinuationRevision(sequence);
   if (sequence.sequenceId !== sequenceId || currentRevision !== baseRevision) {
     return {
@@ -1524,7 +1530,7 @@ export function commandPlanDefs(engine: Engine): ToolDef[] {
         if (!args.target_action_id && !args.target_revision) {
           return failure("A target action or target revision is required");
         }
-        const restored = await engine.edits.restore({
+        const restored = await restoreActiveSequence(engine, {
           ...(typeof args.target_action_id === "string"
             ? { targetActionId: args.target_action_id }
             : {}),

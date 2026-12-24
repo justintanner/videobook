@@ -58,6 +58,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
     "preview_edit_intent", "commit_edit_intent",
     "get_edit_action", "restore_edit_action", "validate_sequence_export",
     "enqueue_sequence_export", "get_primary_sequence",
+    "set_sequence_frame_rate",
     "add_sequence_track", "remove_sequence_track",
   ],
   Search: [

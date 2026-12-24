@@ -1,5 +1,6 @@
 import type { Artifact, Engine } from "videobook-engine";
 import { z } from "zod";
+import { activeSequence } from "../active-sequence.js";
 import { hasPendingForget, type ForgetAssetOutcome } from "../forget-asset.js";
 import { queue } from "../queue.js";
 import {
@@ -21,7 +22,7 @@ export async function removeArtifactFromTimeline(
   const timeline = readTimeline(engine);
   const slots = timeline.slots.filter((slot) => slot.artifactId !== artifactId);
   const audio = timeline.audio.filter((clip) => clip.artifactId !== artifactId);
-  if (!engine.sequences.getPrimary().clips.some((clip) => clip.source.artifactId === artifactId)) {
+  if (!activeSequence(engine).clips.some((clip) => clip.source.artifactId === artifactId)) {
     return { updated: false };
   }
   const result = await writeTimeline(engine, {
@@ -54,7 +55,7 @@ async function deleteArtifact(engine: Engine, artifact: Artifact): Promise<ToolR
   const assetId = artifact.artifactId;
   const references = engine.artifacts.deletionReferences(assetId, { deleteOwnedMedia: true });
   if (!references.ok) return timelineFailure(references.error.message);
-  const removable = new Set(engine.sequences.getPrimary().clips
+  const removable = new Set(activeSequence(engine).clips
     .filter((clip) => clip.source.artifactId === assetId).map((clip) => clip.clipId));
   const blockers = references.value.filter((reference) => reference.kind !== "sequenceClip" || !removable.has(reference.id));
   if (blockers.length > 0) {

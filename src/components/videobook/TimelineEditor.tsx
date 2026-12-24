@@ -31,7 +31,7 @@ import { TopbarActivityBar } from './LoadingSkeleton'
 import { NotebookTimeline, type NotebookTimelineProps } from './NotebookTimeline'
 import { TimelineClipSheet } from './TimelineClipSheet'
 import { TimelineClipInspector, type ClipFit } from './TimelineClipInspector'
-import { TimelineTransport, type SegmentedOption } from './TimelinePanels'
+import { SegmentedControl, TimelineTransport, type SegmentedOption } from './TimelinePanels'
 import './TimelinePreview.css'
 import {
   CanonicalSequencePlayer,
@@ -85,6 +85,12 @@ const SPEEDS = [
   { label: '1.5×', value: '3/2', numerator: 3, denominator: 2 },
   { label: '2×', value: '2/1', numerator: 2, denominator: 1 },
 ] as const
+
+const FRAME_RATE_OPTIONS: readonly SegmentedOption<'24' | '25' | '30'>[] = [
+  { label: '24 fps', value: '24' },
+  { label: '25 fps', value: '25' },
+  { label: '30 fps', value: '30' },
+]
 
 const TIMELINE_HEIGHT_MIN = 20
 const TIMELINE_HEIGHT_MAX = 60
@@ -272,6 +278,10 @@ export function TimelineEditor({
   }, [assets, query])
   const durationFrames = Math.max(1, ...sequence.clips.map(clipEnd), ...sequence.captions.map(cue => cue.timelineStartFrame + cue.durationFrames))
   const fps = sequence.frameRate.numerator / sequence.frameRate.denominator
+  const sequenceEmpty = sequence.clips.length === 0
+    && sequence.captions.length === 0
+    && sequence.transitions.length === 0
+  const selectedFrameRate = fps === 24 ? '24' : fps === 25 ? '25' : fps === 30 ? '30' : null
   const laneEnd = Math.max(0, ...laneClips.map(clipEnd))
   const editorEnabled = mainTrack !== null && mainTrack.enabled && !mainTrack.locked
   const activeTrim = selectedClip
@@ -369,6 +379,26 @@ export function TimelineEditor({
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
       return false
+    } finally {
+      setWorking(null)
+    }
+  }
+
+  const changeFrameRate = async (rate: 24 | 25 | 30) => {
+    if (working || !sequenceEmpty || rate === fps) return
+    setWorking(`Setting ${rate} fps`)
+    setError(null)
+    try {
+      const failure = await assembly.setFrameRate(rate)
+      if (failure) {
+        setError(failure)
+        return
+      }
+      setUndoSteps([])
+      setRedoSteps([])
+      setSelectedClipId(null)
+      setTrimDraft(null)
+      updateFrame(0)
     } finally {
       setWorking(null)
     }
@@ -850,6 +880,18 @@ export function TimelineEditor({
                 <dt>Length</dt><dd>{formatTime(durationFrames, fps)}</dd>
                 <dt>Clips</dt><dd>{laneClips.length}</dd>
               </dl>
+              <div className="timeline-editor-control">
+                <span>Frame rate</span>
+                <SegmentedControl
+                  label="Sequence frame rate"
+                  options={FRAME_RATE_OPTIONS}
+                  value={selectedFrameRate}
+                  disabled={Boolean(working) || assembly.busy || !sequenceEmpty}
+                  stretch
+                  onChange={(value) => void changeFrameRate(Number(value) as 24 | 25 | 30)}
+                />
+                {!sequenceEmpty && <p className="timeline-editor-hint">Remove clips and captions to change frame rate.</p>}
+              </div>
               {laneClips.length > 0
                 ? <p>Select a clip on the timeline to trim, retime or delete it.</p>
                 : <p>Add source footage to the timeline to begin.</p>}
@@ -872,6 +914,7 @@ export function TimelineEditor({
             onSeek={seekTo} onSelectClip={selectClip} onExport={onExport} presentation="preview"
             onMoveClip={editorEnabled ? (clip, frame) => void runEdit('Moving clip', { kind: 'move', clip_id: clip.clipId, track_id: clip.trackId, timeline_start_frame: frame }) : undefined}
             onRemoveClip={(clip) => void runEdit('Removing clip', { kind: 'remove_clip', clip_id: clip.clipId, ripple: false })}
+            onSetFrameRate={(rate) => void changeFrameRate(rate)}
             onTrimClip={editorEnabled ? (clip, edge, startFrame, endFrame) => {
               if (clip.clipId !== selectedClip?.clipId) return
               setTrimDraft({ clipId: clip.clipId, startFrame, endFrame })

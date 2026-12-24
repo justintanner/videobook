@@ -9,6 +9,7 @@ import type {
   SequenceTrack,
   TimedSequenceClip,
 } from "videobook-engine";
+import { activeSequence } from "../active-sequence.js";
 import { runFfmpeg, probeVideo, AUDIO_OPTS, H264_MEDIUM } from "../ffmpeg.js";
 import { registerJobHandler } from "../queue.js";
 import { replaceArtifactFileFromPath } from "./_persist-output.js";
@@ -17,6 +18,7 @@ import { sequenceExportDimensions } from "../tools/export-sequence.js";
 interface ExportSequencePayload {
   type: "export_sequence";
   bookId: string;
+  sequenceId?: string;
   sequenceRevision: string;
   orientation: "landscape" | "portrait" | "square";
   captions: "burn-in" | "sidecar" | "omit";
@@ -121,21 +123,27 @@ async function resolveClips(
   return resolved;
 }
 
+function sequenceDurationFrames(sequence: Sequence): number {
+  return Math.max(
+    1,
+    ...sequence.clips.map((clip) =>
+      clip.timelineStartFrame + clip.durationFrames),
+    ...sequence.captions.map((cue) =>
+      cue.timelineStartFrame + cue.durationFrames),
+  );
+}
+
 function inputArgs(
   sequence: Sequence,
   resolved: ResolvedClip[],
   width: number,
   height: number,
 ): string[] {
-  const duration = secondsForFrames(
-    sequence,
-    Math.max(...sequence.clips.map((clip) =>
-      clip.timelineStartFrame + clip.durationFrames)),
-  );
+  const durationFrames = sequenceDurationFrames(sequence);
   const fps = rational(sequence.frameRate);
   const args = [
     "-f", "lavfi",
-    "-i", `color=c=black:s=${width}x${height}:r=${fps}:d=${duration}`,
+    "-i", `color=c=black:s=${width}x${height}:r=${fps}:d=${secondsForFrames(sequence, durationFrames + 1)}`,
   ];
   for (const item of resolved) {
     const outputDuration = secondsForFrames(sequence, item.clip.durationFrames);
@@ -160,8 +168,9 @@ function videoFilter(
   height: number,
 ): { filters: string[]; output: string } {
   const fps = rational(sequence.frameRate);
+  const totalFrames = sequenceDurationFrames(sequence);
   const filters = [
-    `[0:v]scale=${width}:${height},fps=${fps},format=yuv420p[vbase]`,
+    `[0:v]scale=${width}:${height},fps=${fps},trim=end_frame=${totalFrames},format=yuv420p[vbase]`,
   ];
   let previous = "vbase";
   const visual = resolved
@@ -179,7 +188,8 @@ function videoFilter(
       ? `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black@0`
       : `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
     const duration = secondsForFrames(sequence, item.clip.durationFrames);
-    const start = secondsForFrames(sequence, item.clip.timelineStartFrame);
+    const startFrame = item.clip.timelineStartFrame;
+    const endFrame = startFrame + item.clip.durationFrames - 1;
     const source = sourceSeconds(item.clip);
     const sourceDuration = item.clip.source.kind === "timed"
       ? source.duration
@@ -206,12 +216,12 @@ function videoFilter(
       ? `,fade=t=out:st=${Math.max(0, duration - secondsForFrames(sequence, transition.outgoing.durationFrames))}:d=${secondsForFrames(sequence, transition.outgoing.durationFrames)}:alpha=1`
       : "";
     filters.push(
-      `[${item.inputIndex}:v]${crop}${reverse}${scale}${transformFilters},fps=${fps},trim=duration=${sourceDuration},setpts=(PTS-STARTPTS)/${playbackRate},tpad=stop_mode=clone:stop_duration=${duration},trim=duration=${duration},setpts=PTS+${start}/TB,format=rgba,colorchannelmixer=aa=${opacity}${fadeIn}${fadeOut}[${clipLabel}]`,
+      `[${item.inputIndex}:v]${crop}${reverse}${scale}${transformFilters},fps=${fps},trim=duration=${sourceDuration},setpts=(PTS-STARTPTS)/${playbackRate},tpad=stop_mode=clone:stop_duration=${duration},fps=${fps},trim=end_frame=${item.clip.durationFrames},setpts=PTS+${startFrame},format=rgba,colorchannelmixer=aa=${opacity}${fadeIn}${fadeOut}[${clipLabel}]`,
     );
     const x = `(W-w)/2+${transform?.positionX ?? 0}`;
     const y = `(H-h)/2+${transform?.positionY ?? 0}`;
     filters.push(
-      `[${previous}][${clipLabel}]overlay=${x}:${y}:enable='between(t,${start},${start + duration})'[${outputLabel}]`,
+      `[${previous}][${clipLabel}]overlay=${x}:${y}:enable='between(n,${startFrame},${endFrame})'[${outputLabel}]`,
     );
     previous = outputLabel;
   });
@@ -316,10 +326,7 @@ function buildSequenceFfmpegArgs(
   outputPath: string,
   captionPath?: string,
 ): string[] {
-  const durationFrames = Math.max(
-    ...sequence.clips.map((clip) =>
-      clip.timelineStartFrame + clip.durationFrames),
-  );
+  const durationFrames = sequenceDurationFrames(sequence);
   const duration = secondsForFrames(sequence, durationFrames);
   const video = videoFilter(sequence, resolved, width, height);
   const audio = audioFilter(sequence, resolved, duration);
@@ -348,7 +355,8 @@ function buildSequenceFfmpegArgs(
 export function registerExportSequenceJob(engine: Engine): void {
   registerJobHandler("export_sequence", async (payload, context) => {
     const request = payload as unknown as ExportSequencePayload;
-    const snapshot = engine.sequences.getAtRevision(engine.sequences.getPrimary().sequenceId, request.sequenceRevision);
+    const sequenceId = request.sequenceId ?? activeSequence(engine).sequenceId;
+    const snapshot = engine.sequences.getAtRevision(sequenceId, request.sequenceRevision);
     if (!snapshot.ok) throw new Error(snapshot.error.message);
     const sequence = snapshot.value;
     const [width, height] = sequenceExportDimensions(request.orientation);

@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (191)
+## MCP endpoints (192)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
@@ -175,6 +175,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `set_notebook_cell_input` — Atomically replace or clear one named notebook cell input
 - `set_notebook_cell_inputs` — Replace every media input of a generation cell in one step. Each input names its source cell, the port it fills (image, image_2, first_frame, last_frame, loop, keyframe, keyframe_2, video, audio, replace_audio, ...) and optional per-item params such as {timestamp_s: 4.7}. Unchanged connections keep their ids, moved inputs keep their params and prompt tokens, and non-media edges such as prompt inputs are left alone. An optional model validates and plans those ports for a draft picked in the inspector and is not saved.
 - `set_notebook_media_slot` — Attach or clear a passive notebook media slot
+- `set_sequence_frame_rate` — Set the active timeline sequence frame rate (24, 25, or 30 fps) while the timeline holds no clips or captions
 - `slash_commands` — List the UI slash commands as command, description, aliases and the tool or UI action each runs; detail full returns the complete records the app renders (params, examples, icons).
 - `smooth_scene_concat` — Join two video scenes into a new video, aligning overlapping boundary audio to avoid repeated speech and dissolving across it, otherwise crossfading briefly.
 - `splice_video` — Join two or more videos in playback order into a new video. overlap 0 concatenates whole clips; a positive overlap cuts each boundary at the best-matching frame within that many seconds.
@@ -202,7 +203,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `watch_video` — Play a video with its sound to GPT-Live once, in real time, and return its spoken answer to a question about what it saw and heard: what happens in each shot, what the sound is, what looks or sounds wrong. analyze_video reads sampled frames and the transcript; this model takes picture and sound together, as a viewer would. It gives an impression, not a measurement: it does not verify lip sync or frame timing. The call takes the clip's length plus about 40 s. It is billed by OpenAI per second of session at 0.07 USD a minute, about 0.08 USD for a 30 s clip. It watches at most 180 s per call: give start and end for a longer video. Returns status cached when this question was already answered for the current video and part; force asks again. Needs OPENAI_API_KEY.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode, in place with history, or on a copy with output new. preview true changes nothing: it returns each zoom's visible area and a picture of the held frames, to check the framing first.
 
-## Slash actions (232; 95 dedicated command routes)
+## Slash actions (233; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -396,6 +397,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/set-har-capture` — Read or change opt-in local provider HAR diagnostics. Captures retain prompts, media URLs, parameters, responses and errors; secrets, cookies and oversized media bytes are scrubbed. Omit mode to read settings. Environment override wins.; MCP: `set_har_capture`
 - `/set-notebook-cell-input` — Atomically replace or clear one named notebook cell input; MCP: `set_notebook_cell_input`
 - `/set-notebook-media-slot` — Attach or clear a passive notebook media slot; MCP: `set_notebook_media_slot`
+- `/set-sequence-frame-rate` — Set the active timeline sequence frame rate (24, 25, or 30 fps) while the timeline holds no clips or captions; MCP: `set_sequence_frame_rate`
 - `/settings` (aliases: `/settings-landscape`, `/settings-portrait`, `/settings-square`, `/bg`, `/audio-settings`) — Render settings for the open media: orientation (landscape, portrait, square), background (bg blur|black) and audio (volume, fade-in, fade-out); UI: `viewer_show_settings`
 - `/sfx` (aliases: `/suggest-sfx`, `/apply-sfx`, `/sound-effects`) — Sound effects: add a free built-in sound (/sfx @a1 2.5 zoom-in), generate a custom sound with a type and description (/sfx @a1 2.5 whoosh fast transition), or suggest placements (/sfx @a1); MCP: `suggest_sfx`
 - `/skeleton` — Review an AI pose skeleton guide generated from a reference image; UI: `extract_skeleton`

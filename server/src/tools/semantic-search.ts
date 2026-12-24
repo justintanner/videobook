@@ -20,6 +20,7 @@ import {
 } from "videobook-engine";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
+import { activeSequence, defaultStillDurationFrames } from "../active-sequence.js";
 import { mutateNotebook } from "../notebook-mutations.js";
 import {
   registerLocalClapSearchProvider,
@@ -428,7 +429,7 @@ export function semanticSearchDefs(
           existingFirst: true,
           query: { text: String(args.text) },
           destination: {
-            sequenceId: engine.sequences.getPrimary().sequenceId,
+            sequenceId: activeSequence(engine).sequenceId,
             timelineStartFrame: Number(args.timeline_start_frame),
             durationFrames: Number(args.duration_frames),
           },
@@ -607,7 +608,7 @@ export function semanticSearchDefs(
       },
       handler: async (args) => {
         const hit = args.hit as SearchHit;
-        const sequence = engine.sequences.getPrimary();
+        const sequence = activeSequence(engine);
         const trackKind = hit.artifactKind === "audio" ? "audio" : "video";
         const track = sequence.tracks.find((candidate) =>
           candidate.kind === trackKind && candidate.enabled && !candidate.locked
@@ -622,7 +623,7 @@ export function semanticSearchDefs(
             )
           : typeof args.still_duration_frames === "number"
             ? args.still_duration_frames
-            : 90;
+            : defaultStillDurationFrames(sequence.frameRate);
         const timelineStartFrame = typeof args.timeline_start_frame === "number"
           ? args.timeline_start_frame
           : sequence.clips
@@ -687,7 +688,7 @@ export function semanticSearchDefs(
       scope: "book",
       schema: bookSchema,
       handler: async () => {
-        const sequence = engine.sequences.getPrimary();
+        const sequence = activeSequence(engine);
         const tracks = new Map(sequence.tracks.map((track) => [track.trackId, track]));
         return json({
           sequenceId: sequence.sequenceId,
@@ -717,7 +718,7 @@ export function semanticSearchDefs(
       },
       handler: async (args) => {
         const hit = args.hit as SearchHit;
-        const sequence = engine.sequences.getPrimary();
+        const sequence = activeSequence(engine);
         const target = sequence.clips.find((clip) => clip.clipId === args.clip_id);
         if (!target) return failure(`Sequence clip not found: ${String(args.clip_id)}`);
         const track = sequence.tracks.find((candidate) => candidate.trackId === target.trackId);

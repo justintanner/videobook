@@ -1,5 +1,6 @@
 import type { Engine } from "videobook-engine";
 import { z } from "zod";
+import { activeSequence } from "../active-sequence.js";
 import type { ToolDef } from "./tool-def.js";
 import { buildAssetList } from "./reconcile-project-work.js";
 import {
@@ -113,7 +114,7 @@ export function listAssetsDef(engine: Engine): ToolDef {
           )
         : new Set<string>();
       if (include_referenced) {
-        for (const clip of engine.sequences.getPrimary().clips) {
+        for (const clip of activeSequence(engine).clips) {
           referencedArtifactIds.add(clip.source.artifactId);
         }
       }

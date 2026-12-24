@@ -23,6 +23,7 @@ export interface NotebookTimelineProps {
   onSelectClip?: (clip: SequenceClip) => void
   onMoveClip?: (clip: SequenceClip, frame: number) => void
   onRemoveClip?: (clip: SequenceClip) => void
+  onSetFrameRate?: (frameRate: 24 | 25 | 30) => void
   /** Enables edge handles on the selected clip; frames stay inside `trimBounds`. */
   onTrimClip?: (clip: SequenceClip, edge: 'start' | 'end', startFrame: number, endFrame: number) => void
   trimBounds?: { min: number; max: number }
@@ -33,6 +34,7 @@ const labelWidth = 200
 const laneHeight = 36
 const endPadding = 120
 const blockStyle = { width, height: 'var(--notebook-cell-height, 200px)' }
+const SEQUENCE_FRAME_RATES = [24, 25, 30] as const
 
 type TrimDrag = { clipId: string; edge: 'start' | 'end'; clientX: number; start: number; end: number; origin: number }
 
@@ -46,7 +48,7 @@ function timeLabel(seconds: number): string {
   return `${minutes}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
 }
 
-export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, address, onSeek, onPreview, onExport, onRemove, presentation = 'canvas', toolbar, onSelectClip, onMoveClip, onRemoveClip, onTrimClip, trimBounds }: NotebookTimelineProps) {
+export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, address, onSeek, onPreview, onExport, onRemove, presentation = 'canvas', toolbar, onSelectClip, onMoveClip, onRemoveClip, onSetFrameRate, onTrimClip, trimBounds }: NotebookTimelineProps) {
   const [zoom, setZoom] = useState<number | 'fit'>(presentation === 'preview' ? 'fit' : 48)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [scrollTop, setScrollTop] = useState(0)
@@ -59,6 +61,12 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
   const [audioHeight, setAudioHeight] = useState(120)
   const [laneWidth, setLaneWidth] = useState(width - labelWidth)
   const fps = sequence ? sequence.frameRate.numerator / sequence.frameRate.denominator : 30
+  const sequenceEmpty = sequence !== null
+    && sequence.clips.length === 0
+    && sequence.captions.length === 0
+    && sequence.transitions.length === 0
+  const roundedFps = Math.round(fps)
+  const knownFrameRate = SEQUENCE_FRAME_RATES.includes(roundedFps as (typeof SEQUENCE_FRAME_RATES)[number])
   const clipEndFrame = sequence?.clips.reduce((end, clip) => Math.max(end, clip.timelineStartFrame + clip.durationFrames), 0) ?? 0
   const endFrame = sequence?.captions.reduce((end, cue) => Math.max(end, cue.timelineStartFrame + cue.durationFrames), clipEndFrame) ?? clipEndFrame
   const duration = endFrame / fps
@@ -215,6 +223,26 @@ export function NotebookTimeline({ sequence, assets, assembly, disabled, frame, 
     <section className={`notebook-timeline${presentation === 'preview' ? ' notebook-timeline-preview' : ''}`} style={presentation === 'canvas' ? blockStyle : undefined} aria-label={`Timeline ${address}`} data-composer-focus="preserve">
       <header className="notebook-timeline-header">
         <Film size={15} /><strong>Timeline</strong><code>{address}</code><span>{timeLabel(duration)}</span>
+        {sequence && (
+          <select
+            className="timeline-fps-select nodrag nopan nowheel"
+            aria-label="Timeline frame rate"
+            value={String(roundedFps)}
+            disabled={busy || !sequenceEmpty}
+            title={sequenceEmpty ? 'Timeline frame rate' : 'Remove clips and captions to change frame rate'}
+            onChange={(event) => {
+              const rate = Number(event.target.value)
+              if (rate !== 24 && rate !== 25 && rate !== 30) return
+              if (onSetFrameRate) onSetFrameRate(rate)
+              else void assembly.setFrameRate(rate)
+            }}
+          >
+            {!knownFrameRate && <option value={String(roundedFps)}>{parseFloat(fps.toFixed(2))} fps</option>}
+            {SEQUENCE_FRAME_RATES.map((rate) => (
+              <option key={rate} value={String(rate)}>{rate} fps</option>
+            ))}
+          </select>
+        )}
         <div className="timeline-toolbar nodrag nopan nowheel">
           <button type="button" disabled={busy || !sequence} onClick={() => void assembly.addTrack()}>+ Audio track</button>
           {onPreview && <button type="button" disabled={!sequence || endFrame === 0} onClick={onPreview}>Preview</button>}

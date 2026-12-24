@@ -1,6 +1,7 @@
 import type { Engine, Sequence } from "videobook-engine";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
+import { activeSequence } from "../active-sequence.js";
 import { queue } from "../queue.js";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 
@@ -58,7 +59,7 @@ export async function validateSequenceExport(
   engine: Engine,
   settings: z.infer<typeof exportSettingsSchema>,
 ): Promise<SequenceExportValidation> {
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const errors: ExportIssue[] = [];
   const warnings: ExportIssue[] = [];
   const objectHashes = new Set<string>();
@@ -214,6 +215,7 @@ export function exportSequenceDefs(engine: Engine): ToolDef[] {
         await queue.enqueue(jobId, {
           type: "export_sequence",
           bookId: engine.book.get().bookId,
+          sequenceId: validation.sequenceId,
           sequenceRevision: validation.revision,
           orientation: validation.orientation,
           captions: validation.captions,

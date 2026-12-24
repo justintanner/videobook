@@ -4,6 +4,7 @@ import type {
   NotebookDocument,
   Revision,
 } from "videobook-engine";
+import { activeSequence } from "./active-sequence.js";
 import { currentCatalogRows, type CatalogRow } from "./catalog-rows.js";
 import { markDescendantsStale } from "./notebook-action-catalog.js";
 import { mutateNotebook } from "./notebook-mutations.js";
@@ -202,7 +203,7 @@ function referencesOf(details: Record<string, unknown> | undefined): ForgetAsset
 function remainingForgetReferences(engine: Engine, artifactId: string): ForgetAssetReference[] {
   const references = engine.artifacts.deletionReferences(artifactId, { deleteOwnedMedia: true });
   if (!references.ok) throw new Error(references.error.message);
-  const clearable = new Set(engine.sequences.getPrimary().clips
+  const clearable = new Set(activeSequence(engine).clips
     .filter((clip) => clip.source.artifactId === artifactId).map((clip) => `sequenceClip:${clip.clipId}`));
   for (const notebook of engine.notebooks.list()) {
     for (const cell of notebook.cells) {

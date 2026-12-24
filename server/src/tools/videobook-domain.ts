@@ -1,4 +1,9 @@
 import { migrateLegacyPosts, notebookPosts } from "../posts/post-store.js";
+import {
+  activeSequence,
+  setSequenceFrameRate,
+  type SupportedSequenceFrameRate,
+} from "../active-sequence.js";
 import { notebookCellOccupiedSlots, notebookOccupiedSlots } from "videobook-engine/notebook-grid";
 import type {
   Engine,
@@ -597,7 +602,7 @@ async function notebookGenerationPlan(
     });
     return enriched;
   }
-  const sequence = engine.sequences.getPrimary();
+  const sequence = activeSequence(engine);
   const outputTrackKind: "video" | "audio" = cell.type === "generate_audio"
     ? "audio"
     : "video";
@@ -1083,7 +1088,23 @@ export function videobookDomainDefs(
       description: "Read the canonical primary sequence",
       scope: "book",
       schema: bookSchema,
-      handler: async () => json(engine.sequences.getPrimary()),
+      handler: async () => json(activeSequence(engine)),
+    },
+    {
+      name: "set_sequence_frame_rate",
+      description: "Set the active timeline sequence frame rate (24, 25, or 30 fps) while the timeline holds no clips or captions",
+      scope: "book",
+      schema: {
+        ...bookSchema,
+        frame_rate: z.union([z.literal(24), z.literal(25), z.literal(30)]),
+      },
+      handler: async (args) => {
+        const result = await setSequenceFrameRate(
+          engine,
+          args.frame_rate as SupportedSequenceFrameRate,
+        );
+        return result.ok ? json(result.value) : failure(result.error.message);
+      },
     },
     {
       name: "add_sequence_track",
@@ -1095,7 +1116,7 @@ export function videobookDomainDefs(
         name: z.string().min(1).optional(),
       },
       handler: async (args) => {
-        const sequence = engine.sequences.getPrimary();
+        const sequence = activeSequence(engine);
         const result = await engine.sequences.addTrack(sequence.sequenceId, {
           kind: args.kind as "video" | "audio" | "caption",
           ...(typeof args.name === "string" ? { name: args.name } : {}),
