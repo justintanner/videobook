@@ -12,6 +12,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Trimming a clip on the timeline without ripple keeps the right part of its source. A plain trim used to leave a video clip a few milliseconds of source, so the export held one frame for the rest of the clip. Now an end trim keeps the in-point, a start trim moves it, speed and reverse are respected, a longer clip takes more source, and a trim past the end of the source is refused with the number of frames that are left. A trim that follows an edit of the same clip's position or speed in one `plan_sequence_edit` batch is refused, so plan it on its own.
 - Edit, extend and product-page modes on HappyWan (Kie and Alibaba), fal Seedance 2.5, Nunchux Kling 4.0 Omni, Kling 4.0 Long Image (fal and WaveSpeed) and Google Gemini Omni now lock their mode-defining task, ratio, duration or base-video fields instead of letting control defaults or saved settings replace them; per-mode defaults on Gemini Omni 1.2, Seedance 2.6 frames, xAI Grok Imagine Video (capped at 10 s in References) and MachGen Vidu Q3 Pro now apply in previews and pickers while staying overridable.
 
 ## [0.11.5] - 2026-12-24

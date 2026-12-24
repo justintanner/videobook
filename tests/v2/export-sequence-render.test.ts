@@ -13,6 +13,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { FFMPEG, probeVideo } from '../../server/src/ffmpeg.js'
 import { registerExportSequenceJob } from '../../server/src/jobs/export-sequence.js'
 import { queue, setEngineRoot } from '../../server/src/queue.js'
+import { commandPlanDefs } from '../../server/src/tools/command-plan.js'
 import { validateSequenceExport } from '../../server/src/tools/export-sequence.js'
 import { testBudget } from '../../server/src/test-budget.js'
 
@@ -318,6 +319,67 @@ describe('canonical sequence export renderer', () => {
     }
     const currentSource = await engine.files.read(artifact.value.artifactId, 'original.mp4')
     expect(currentSource.ok && currentSource.value.equals(replacement)).toBe(true)
+    engine.close()
+  }, testBudget(90_000))
+
+  it('plays moving picture for the whole length of a trimmed 24 fps clip', async () => {
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-export-trim-'))
+    const sourcePath = join(rootDir, 'ramp.mp4')
+    await execFileAsync(FFMPEG, [
+      '-y', '-f', 'lavfi', '-i', 'color=c=black:size=160x160:rate=24:duration=4',
+      '-vf', "format=yuv420p,geq=lum='16+2*N':cb=128:cr=128",
+      '-c:v', 'libx264', '-crf', '4', '-preset', 'ultrafast', sourcePath,
+    ])
+    const probed = (await probeVideo(sourcePath)).videoStream!
+    expect(probed).toMatchObject({ timeBase: { numerator: 1, denominator: 12_288 }, durationTicks: 49_152 })
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'export-trim' })
+    const artifact = await engine.artifacts.create('video', 'ramp')
+    if (!artifact.ok) throw new Error(artifact.error.message)
+    const artifactId = artifact.value.artifactId
+    expect((await engine.files.writeFromPath(artifactId, 'original.mp4', sourcePath)).ok).toBe(true)
+    const manifest = await engine.files.manifest(artifactId)
+    if (!manifest.ok) throw new Error(manifest.error.message)
+    expect((await engine.streams.register({
+      artifactId, sourcePath: 'original.mp4', objectHash: manifest.value.files[0]!.objectHash,
+      streamIndex: probed.index, kind: 'video', timeBase: probed.timeBase,
+      durationTicks: probed.durationTicks, codec: probed.codec, video: probed.video!,
+    })).ok).toBe(true)
+    const planTool = commandPlanDefs(engine).find((tool) => tool.name === 'plan_sequence_edit')!
+    const edit = async (request: Record<string, unknown>) => {
+      const planned = await planTool.handler({
+        book_id: engine.book.get().bookId, source_surface: 'ui', actor: 'export-trim-test', edits: [request],
+      })
+      if (planned.isError) throw new Error(planned.content[0]!.text)
+      const { stages } = JSON.parse(planned.content[0]!.text) as { stages: Array<{ intent: EditIntent }> }
+      const intent = stages[0]!.intent
+      const preview = engine.edits.preview(intent)
+      if (!preview.ok) throw new Error(preview.error.message)
+      const committed = await engine.edits.commit(intent, preview.value.previewHash)
+      if (!committed.ok) throw new Error(committed.error.message)
+      return committed.value
+    }
+    const inserted = await edit({ kind: 'insert', artifact_id: artifactId, timeline_start_frame: 0 })
+    const clipId = inserted.sequence.clips[0]!.clipId
+    await edit({ kind: 'trim', clip_id: clipId, timeline_start_frame: 30, duration_frames: 90, edge: 'start', ripple: false })
+    const trimmed = await edit({ kind: 'trim', clip_id: clipId, timeline_start_frame: 30, duration_frames: 60, edge: 'end', ripple: false })
+    registerExportSequenceJob(engine)
+    await setEngineRoot(rootDir, engine)
+    const result = await queue.enqueueAndWait<{ artifactId: string; output: string }>('trimmed-export-render', {
+      type: 'export_sequence', bookId: engine.book.get().bookId,
+      sequenceRevision: trimmed.revision, orientation: 'square', captions: 'omit',
+    }, testBudget(60_000))
+    const output = await engine.files.manifest(result.artifactId)
+    if (!output.ok) throw new Error(output.error.message)
+    const { stdout } = await execFileAsync(FFMPEG, [
+      '-v', 'error', '-i', join(output.value.path, result.output), '-an',
+      '-vf', 'extractplanes=y,crop=64:64,scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1',
+    ], { encoding: 'buffer' })
+    const luma = [...stdout]
+    expect(luma).toHaveLength(90)
+    luma.slice(30).forEach((value, frame) => {
+      const sourceFrame = 24 + frame * 24 / 30
+      expect(Math.abs(value - (16 + 2 * sourceFrame)), `timeline frame ${frame + 30} shows luma ${value}`).toBeLessThan(5)
+    })
     engine.close()
   }, testBudget(90_000))
 })

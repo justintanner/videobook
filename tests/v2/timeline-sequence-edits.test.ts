@@ -23,6 +23,8 @@ async function createTimedArtifact(
   kind: 'audio' | 'video' | 'final',
   label: string,
   durationTicks: number,
+  frameRate = 30,
+  ticksPerSecond = frameRate,
 ) {
   const artifact = await engine.artifacts.create(kind, label)
   if (!artifact.ok) throw new Error(artifact.error.message)
@@ -46,7 +48,7 @@ async function createTimedArtifact(
     kind: kind === 'audio' ? 'audio' : 'video',
     timeBase: kind === 'audio'
       ? { numerator: 1, denominator: 48_000 }
-      : { numerator: 1, denominator: 30 },
+      : { numerator: 1, denominator: ticksPerSecond },
     durationTicks,
     codec: kind === 'audio' ? 'pcm_s16le' : 'h264',
     ...(kind === 'audio'
@@ -63,8 +65,8 @@ async function createTimedArtifact(
             height: 1080,
             rotationDegrees: 0,
             pixelAspect: { numerator: 1, denominator: 1 },
-            nominalFrameRate: { numerator: 30, denominator: 1 },
-            averageFrameRate: { numerator: 30, denominator: 1 },
+            nominalFrameRate: { numerator: frameRate, denominator: 1 },
+            averageFrameRate: { numerator: frameRate, denominator: 1 },
           },
         }),
   })
@@ -315,6 +317,122 @@ describe('timeline sequence edits', () => {
       .sort((left, right) => left.timelineStartFrame - right.timelineStartFrame)
     expect(lane.map((clip) => clip.timelineStartFrame)).toEqual([0, 250, 360])
     expect(lane[0]).toMatchObject({ durationFrames: 240, source: { range: sourceRange } })
+  })
+
+  describe('plain trims of a 24 fps take with 12288 ticks a second', () => {
+    const second = 12_288
+
+    async function placeTake(durationTicks = 4 * second) {
+      rootDir = await mkdtemp(join(tmpdir(), 'videobook-timeline-trim-'))
+      const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'timeline-trim' })
+      activeEngine = engine
+      const take = await createTimedArtifact(engine, 'video', 'take', durationTicks, 24, second)
+      const trackId = engine.sequences.getPrimary().tracks.find((track) => track.kind === 'video')!.trackId
+      const inserted = await commitPlan(engine, {
+        kind: 'insert', artifact_id: take.artifactId, track_id: trackId, timeline_start_frame: 0,
+      })
+      const clipId = inserted.clips[0]!.clipId
+      const read = (sequence: Sequence) => {
+        const clip = sequence.clips.find((candidate) => candidate.clipId === clipId)!
+        if (clip.source.kind !== 'timed') throw new Error('Expected a timed clip')
+        return {
+          frames: [clip.timelineStartFrame, clip.durationFrames],
+          ticks: [clip.source.range.startTick, clip.source.range.durationTicks],
+        }
+      }
+      const request = (start: number, end: number, edge?: 'start' | 'end') => ({
+        kind: 'trim', clip_id: clipId, timeline_start_frame: start, duration_frames: end - start,
+        ...(edge ? { edge, ripple: false } : {}),
+      })
+      return {
+        engine,
+        clipId,
+        trackId,
+        request,
+        current: () => read(engine.sequences.getPrimary()),
+        trim: async (start: number, end: number, edge?: 'start' | 'end') =>
+          read(await commitPlan(engine, request(start, end, edge))),
+        speed: async (numerator: number, denominator: number, reverse = false, ripple = true) =>
+          read(await commitPlan(engine, {
+            kind: 'speed', clip_id: clipId, numerator, denominator, reverse, audio_policy: 'mute', ripple,
+          })),
+      }
+    }
+
+    it('keeps the in-point on an end trim and moves it on a start trim', async () => {
+      const take = await placeTake()
+      expect(take.current()).toEqual({ frames: [0, 120], ticks: [0, 4 * second] })
+      expect(await take.trim(0, 60)).toEqual({ frames: [0, 60], ticks: [0, 2 * second] })
+      expect(await take.trim(15, 60, 'start')).toEqual({ frames: [15, 45], ticks: [second / 2, 1.5 * second] })
+      expect(await take.trim(15, 45, 'end')).toEqual({ frames: [15, 30], ticks: [second / 2, second] })
+    })
+
+    it('takes more source when a clip is made longer and refuses past either end', async () => {
+      const take = await placeTake()
+      await take.trim(30, 60)
+      expect(await take.trim(30, 90, 'end')).toEqual({ frames: [30, 60], ticks: [second, 2 * second] })
+      expect(await take.trim(15, 90, 'start')).toEqual({ frames: [15, 75], ticks: [second / 2, 2.5 * second] })
+      await expect(plan(take.engine, take.request(15, 121, 'end'))).rejects.toThrow('the source has only 105 frames from this start')
+      expect(await take.trim(0, 120)).toEqual({ frames: [0, 120], ticks: [0, 4 * second] })
+      await commitPlan(take.engine, { kind: 'move', clip_id: take.clipId, track_id: take.trackId, timeline_start_frame: 60 })
+      await expect(plan(take.engine, take.request(59, 180, 'start'))).rejects.toThrow('the source has only 0 frames before this clip')
+      await expect(plan(take.engine, take.request(180, 190))).rejects.toThrow('after the end of the source')
+      expect(take.current()).toEqual({ frames: [60, 120], ticks: [0, 4 * second] })
+    })
+
+    it('restores a take that ends partway through a timeline frame', async () => {
+      const ticks = 97 * 512
+      const take = await placeTake(ticks)
+      expect(take.current()).toEqual({ frames: [0, 122], ticks: [0, ticks] })
+      await take.trim(2, 122, 'start')
+      await take.trim(1, 122, 'start')
+      expect(await take.trim(0, 122, 'start')).toEqual({ frames: [0, 122], ticks: [0, ticks] })
+      expect(await take.trim(0, 60, 'end')).toEqual({ frames: [0, 60], ticks: [0, 2 * second] })
+      expect(await take.trim(0, 122, 'end')).toEqual({ frames: [0, 122], ticks: [0, ticks] })
+      await expect(plan(take.engine, take.request(0, 123, 'end'))).rejects.toThrow('the source has only 122 frames')
+    })
+
+    it('measures the source at the speed of the clip', async () => {
+      const take = await placeTake()
+      expect(await take.speed(2, 1)).toEqual({ frames: [0, 60], ticks: [0, 4 * second] })
+      expect(await take.trim(0, 45, 'end')).toEqual({ frames: [0, 45], ticks: [0, 3 * second] })
+      expect(await take.trim(15, 45, 'start')).toEqual({ frames: [15, 30], ticks: [second, 2 * second] })
+      expect(await take.trim(15, 60, 'end')).toEqual({ frames: [15, 45], ticks: [second, 3 * second] })
+      await expect(plan(take.engine, take.request(15, 61, 'end'))).rejects.toThrow('the source has only 45 frames')
+      expect(await take.speed(1, 2)).toEqual({ frames: [15, 180], ticks: [second, 3 * second] })
+      expect(await take.trim(75, 135)).toEqual({ frames: [75, 60], ticks: [2 * second, second] })
+    })
+
+    it('trims a reversed clip from the end of its source', async () => {
+      const take = await placeTake()
+      await take.speed(1, 1, true)
+      expect(await take.trim(0, 90, 'end')).toEqual({ frames: [0, 90], ticks: [second, 3 * second] })
+      expect(await take.trim(30, 90, 'start')).toEqual({ frames: [30, 60], ticks: [second, 2 * second] })
+      expect(await take.trim(30, 120, 'end')).toEqual({ frames: [30, 90], ticks: [0, 3 * second] })
+      expect(await take.trim(0, 120, 'start')).toEqual({ frames: [0, 120], ticks: [0, 4 * second] })
+      await expect(plan(take.engine, take.request(0, 121, 'end'))).rejects.toThrow('the source has only 120 frames')
+    })
+
+    it('adds no source to a clip that holds its last frame until the clip is made longer', async () => {
+      const take = await placeTake()
+      await take.trim(0, 60)
+      expect(await take.speed(2, 1, false, false)).toEqual({ frames: [0, 60], ticks: [0, 2 * second] })
+      expect(await take.trim(0, 45, 'end')).toEqual({ frames: [0, 45], ticks: [0, 2 * second] })
+      expect(await take.trim(15, 45, 'start')).toEqual({ frames: [15, 30], ticks: [second, second] })
+      expect(await take.trim(15, 60, 'end')).toEqual({ frames: [15, 45], ticks: [second, 3 * second] })
+    })
+
+    it('refuses to batch a trim after an edit that moves or retimes the same clip', async () => {
+      const take = await placeTake()
+      const trim = take.request(100, 160)
+      const move = { kind: 'move', clip_id: take.clipId, track_id: take.trackId, timeline_start_frame: 100 }
+      await expect(plan(take.engine, [move, trim])).rejects.toThrow('Plan this trim on its own')
+      await expect(plan(take.engine, [{ kind: 'gap', timeline_start_frame: 0, duration_frames: 100 }, trim])).rejects.toThrow('Plan this trim on its own')
+      const batched = await commitPlan(take.engine, [
+        { kind: 'transform', clip_id: take.clipId, fit: 'fill' }, take.request(0, 60),
+      ])
+      expect(batched.clips[0]).toMatchObject({ durationFrames: 60, source: { range: { startTick: 0, durationTicks: 2 * second } } })
+    })
   })
 
   it('rejects appends to a locked video track', async () => {

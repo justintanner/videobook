@@ -204,9 +204,9 @@ function clipEnd(clip: SequenceClip): number {
   return clip.timelineStartFrame + clip.durationFrames;
 }
 
-function isTimedClip(
-  clip: SequenceClip,
-): clip is Extract<SequenceClip, { source: { kind: "timed" } }> {
+type TimedClip = Extract<SequenceClip, { source: { kind: "timed" } }>;
+
+function isTimedClip(clip: SequenceClip): clip is TimedClip {
   return clip.source.kind === "timed";
 }
 
@@ -237,7 +237,7 @@ function timelineFramesForSource(
 function sourceTicksForTimeline(
   frames: number,
   sequence: Sequence,
-  clip: Extract<SequenceClip, { source: { kind: "timed" } }>,
+  clip: TimedClip,
 ): number {
   return sequenceFramesToSourceTicks(
     frames * clip.speed.numerator,
@@ -248,6 +248,66 @@ function sourceTicksForTimeline(
     },
     "nearest",
   );
+}
+
+function timelineFramesForTicks(
+  ticks: number,
+  sequence: Sequence,
+  clip: TimedClip,
+): number {
+  return sourceTicksToSequenceFrames(
+    ticks,
+    {
+      numerator: clip.source.range.timeBase.numerator * clip.speed.denominator,
+      denominator: clip.source.range.timeBase.denominator * clip.speed.numerator,
+    },
+    sequence.frameRate,
+    "ceil",
+  );
+}
+
+function trimmedSourceRange(
+  engine: Engine,
+  sequence: Sequence,
+  clip: TimedClip,
+  timelineStartFrame: number,
+  durationFrames: number,
+): TimedClip["source"]["range"] {
+  const range = clip.source.range;
+  const stream = engine.streams.get(range.streamId);
+  if (!stream.ok) throw new Error(stream.error.message);
+  const streamTicks = stream.value.durationTicks;
+  const playedIn = clip.reverse
+    ? streamTicks - range.startTick - range.durationTicks
+    : range.startTick;
+  const playedOut = playedIn + range.durationTicks;
+  const movedFrames = timelineStartFrame - clip.timelineStartFrame;
+  const framesBefore = timelineFramesForTicks(playedIn, sequence, clip);
+  if (-movedFrames > framesBefore) {
+    throw new Error(`Trim starts ${-movedFrames} frames earlier, but the source has only ${framesBefore} frames before this clip`);
+  }
+  const movedTicks = sourceTicksForTimeline(Math.abs(movedFrames), sequence, clip);
+  const newIn = movedFrames < 0
+    ? Math.max(0, playedIn - movedTicks)
+    : playedIn + movedTicks;
+  if (newIn >= streamTicks) {
+    throw new Error("Trim starts after the end of the source of this clip");
+  }
+  const endsLater = timelineStartFrame + durationFrames > clipEnd(clip);
+  const lastOut = endsLater || newIn >= playedOut ? streamTicks : playedOut;
+  const framesAfter = timelineFramesForTicks(lastOut - newIn, sequence, clip);
+  if (endsLater && durationFrames > framesAfter) {
+    throw new Error(`Trim needs ${durationFrames} frames, but the source has only ${framesAfter} frames from this start`);
+  }
+  const durationTicks = Math.min(
+    Math.max(1, sourceTicksForTimeline(durationFrames, sequence, clip)),
+    lastOut - newIn,
+  );
+  return {
+    ...range,
+    startTick: clip.reverse ? streamTicks - newIn - durationTicks : newIn,
+    durationTicks,
+  };
 }
 
 function shiftedTrackEnd(
@@ -473,6 +533,31 @@ function rippleMoves(
   }));
 }
 
+function trimOperation(
+  engine: Engine,
+  sequence: Sequence,
+  request: Extract<EditRequest, { kind: "trim" }>,
+  clip: SequenceClip,
+): EditOperation {
+  return {
+    kind: "trim-clip",
+    clipId: clip.clipId,
+    timelineStartFrame: request.timeline_start_frame,
+    durationFrames: request.duration_frames,
+    ...(isTimedClip(clip)
+      ? {
+          sourceRange: trimmedSourceRange(
+            engine,
+            sequence,
+            clip,
+            request.timeline_start_frame,
+            request.duration_frames,
+          ),
+        }
+      : {}),
+  };
+}
+
 function rippleTrimOperations(
   engine: Engine,
   sequence: Sequence,
@@ -494,35 +579,6 @@ function rippleTrimOperations(
   ) {
     throw new Error("An end-edge trim must preserve the clip start frame");
   }
-  let sourceRange = isTimedClip(clip)
-    ? { ...clip.source.range }
-    : undefined;
-  if (isTimedClip(clip)) {
-    const stream = engine.streams.get(clip.source.range.streamId);
-    if (!stream.ok) throw new Error(stream.error.message);
-    const durationTicks = sourceTicksForTimeline(
-      request.duration_frames,
-      sequence,
-      clip,
-    );
-    const sourceEndTick = clip.source.range.startTick
-      + clip.source.range.durationTicks;
-    const startTick = request.edge === "start"
-      ? sourceEndTick - durationTicks
-      : clip.source.range.startTick;
-    if (
-      startTick < 0
-      || durationTicks < 1
-      || startTick + durationTicks > stream.value.durationTicks
-    ) {
-      throw new Error("Trim exceeds the registered source handles");
-    }
-    sourceRange = {
-      ...clip.source.range,
-      startTick,
-      durationTicks,
-    };
-  }
   const deltaFrames = newEnd - oldEnd;
   requireTimelineLimit(
     request.timeline_limit_frame,
@@ -536,13 +592,7 @@ function rippleTrimOperations(
       deltaFrames,
     ),
   );
-  const trim: EditOperation = {
-    kind: "trim-clip",
-    clipId: clip.clipId,
-    timelineStartFrame: request.timeline_start_frame,
-    durationFrames: request.duration_frames,
-    ...(sourceRange ? { sourceRange } : {}),
-  };
+  const trim = trimOperation(engine, sequence, request, clip);
   const moves = rippleMoves(sequence, clip, deltaFrames);
   return deltaFrames > 0 ? [...moves, trim] : [trim, ...moves];
 }
@@ -754,12 +804,7 @@ async function operationsForRequest(
     if (request.ripple) {
       return rippleTrimOperations(engine, sequence, request, clip);
     }
-    return [{
-      kind: "trim-clip",
-      clipId: clip.clipId,
-      timelineStartFrame: request.timeline_start_frame,
-      durationFrames: request.duration_frames,
-    }];
+    return [trimOperation(engine, sequence, request, clip)];
   }
   if (request.kind === "volume") {
     const clip = sequence.clips.find((candidate) =>
@@ -1140,6 +1185,38 @@ async function operationsForRequest(
   }];
 }
 
+function changesClipTiming(operation: EditOperation, clip: SequenceClip): boolean {
+  switch (operation.kind) {
+    case "insert-clip":
+      return operation.placement.trackId === clip.trackId;
+    case "remove-range":
+      return operation.trackIds.includes(clip.trackId);
+    case "remove-clip":
+      return operation.ripple;
+    case "move-clip":
+    case "trim-clip":
+    case "split-clip":
+    case "set-clip-speed":
+      return operation.clipId === clip.clipId;
+    default:
+      return false;
+  }
+}
+
+function requirePlannedTrimTiming(
+  sequence: Sequence,
+  request: EditRequest,
+  earlier: EditOperation[],
+): void {
+  if (request.kind !== "trim") return;
+  const clip = sequence.clips.find((candidate) =>
+    candidate.clipId === request.clip_id);
+  if (!clip || !isTimedClip(clip)) return;
+  if (earlier.some((operation) => changesClipTiming(operation, clip))) {
+    throw new Error("Plan this trim on its own: an earlier edit in the batch moves or retimes the clip");
+  }
+}
+
 async function buildSequenceEditPlan(
   engine: Engine,
   input: EditRequest | EditRequest[],
@@ -1162,8 +1239,11 @@ async function buildSequenceEditPlan(
   if (!appendsOnly && requests.some((request) => request.kind === "append")) {
     throw new Error("Append batches can only contain append requests; plan other edits separately");
   }
-  const operations = (await Promise.all(requests.map((request) =>
-    operationsForRequest(engine, sequence, request)))).flat();
+  const operations: EditOperation[] = [];
+  for (const request of requests) {
+    requirePlannedTrimTiming(sequence, request, operations);
+    operations.push(...await operationsForRequest(engine, sequence, request));
+  }
   if (appendsOnly) {
     const trackEnds = new Map<string, number>();
     for (const operation of operations) {

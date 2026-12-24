@@ -489,7 +489,7 @@ export function TimelineEditor({
       startFrame === selectedClip.timelineStartFrame
       && endFrame === clipEnd(selectedClip)
     ) return
-    await runEdit('Trimming clip', {
+    const trimmed = await runEdit('Trimming clip', {
       kind: 'trim',
       clip_id: selectedClip.clipId,
       timeline_start_frame: startFrame,
@@ -498,6 +498,7 @@ export function TimelineEditor({
       ripple: false,
       timeline_limit_frame: durationFrames,
     })
+    if (!trimmed) setTrimDraft(null)
   }
 
   const splitSelected = async () => {
