@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-24
+
 ### Added
 
 - Choose 24, 25 or 30 fps for a book in the timeline editor or call `set_sequence_frame_rate` with `frame_rate=24`, `25` or `30`. Set the rate before adding clips or captions.
