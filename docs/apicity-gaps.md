@@ -2988,3 +2988,46 @@ No hidden model becomes visible and no visible model becomes hidden.
 Offline checks: `server/src/media/apicity-0340.test.ts` (removals, retired rows,
 limits, withheld options, boards), unchanged generation-input goldens and
 regenerated command docs. No live provider was called.
+
+### Models added
+
+All three are new rows; no default, preset or recommended model changes.
+
+- **MachGen `Kling-v4.5-preview`** (`machgen:Kling-v4.5-preview`): text to video,
+  and image to video from a first frame, a last frame alone, or both. 480p or
+  1080p (default 1080p), 3 to 45 seconds, or `-1` for a length the model
+  chooses. Text takes seven aspect ratios; frames follow the image, so no ratio
+  is sent. Sound is always on and there is no switch for it. A text prompt has at
+  most 52,000 ASCII or 22,000 other characters, shared in proportion. MachGen
+  marks every 480p clip as a draft. 0.049 USD per second at 480p, 0.197 at 1080p.
+  With `-1` the estimate is unavailable and says that MachGen bills the generated
+  length.
+- **fal `kling/v4.5-preview/reference-to-video`**: 1 to 9 reference images, named
+  `@Image1` to `@Image9` in the prompt, 3 to 45 seconds, 480p or 1080p (default
+  1080p). 0.066 USD per second at 480p, 0.246 at 1080p. fal also takes a `null`
+  duration that reads the length from the prompt; the composer always sends
+  seconds, so every request has a price. The package has no route that turns a
+  480p draft into a 1080p clip.
+- **MachGen `Muse-Image-2.0`** (`machgen:Muse-Image-2.0`): text to image, and
+  edits of up to 10 images. Ten aspect ratios with one fixed 1K and one fixed 2K
+  size each, read from the package's size table (`MACHGEN_IMAGE_SURFACES`). One
+  output, 0.005 USD per image at either size.
+
+### Not built
+
+- **fal `microsoft/mai-transcribe-2`** and its streaming WebSocket. The batch
+  route could become a second provider behind `server/src/jobs/_transcribe.ts`,
+  which calls ElevenLabs `scribe_v2` only; there is no setting to choose one. The
+  stream has no place: voice chat transcribes inside its OpenAI Realtime session.
+- **ElevenLabs `infer_speaker_names` and `use_speaker_library`**. `transcribe`
+  already asks for diarization and `read_transcript` returns speaker ids, so
+  names have a place there once transcripts store them.
+- **ElevenLabs `multichannel_output_style`**. No place: Videobook never sends
+  `use_multi_channel`.
+- **ElevenLabs `transcript_edit`**. No place: word corrections are separate,
+  revertible edits on the transcript, and this field bills extra for a second,
+  rewritten text.
+- **Google Lyria 3 Pro on Vertex Interactions**. The Google adapter already calls
+  that route for Gemini Omni video, but reads only video from the answer, so
+  music needs an audio reader and a catalog row. The picker has Lyria 3 Pro
+  through fal.

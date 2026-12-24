@@ -469,6 +469,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   machgenImage("Seedream-5.5", "Seedream 5.5"),
   machgenImage("MAI-Image-2.7", "MAI Image 2.7"),
   machgenImage("MAI-Image-2.7-Flash", "MAI Image 2.7 Flash"),
+  machgenImage("Muse-Image-2.0", "Muse Image 2"),
 
   {
     id: "kie:bytedance/seedance-2-5",
@@ -605,6 +606,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:kling/v4/flash/image-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["image_to_video"], dialect: "seedance" },
   { id: "fal:kling/v4/flash/reference-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["reference_to_video"], dialect: "seedance", rules: FAL_KLING_40_FLASH_CLIPS },
   { id: "fal:kling/v4/flash/video-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["edit_video"], dialect: "seedance", refs: { video: ["video_url", "video_urls"] }, rules: FAL_KLING_40_FLASH_CLIPS },
+  { id: "fal:kling/v4.5-preview/reference-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["reference_to_video"], dialect: "seedance" },
   { id: "fal:heygen/heygen-video/text-to-video", media: "video", operations: ["text_to_video"], dialect: "natural" },
   { id: "fal:heygen/heygen-video/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames", refs: { first_frame: "image_url" } },
   { id: "fal:heygen/heygen-video/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "natural", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video"] }] },
@@ -775,6 +777,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:sand-ai/magi-2/image-to-video", family: "MAGI-2", media: "video", operations: ["image_to_video"], refs: { first_frame: "image_url" }, dialect: "strip_frames", modes: FRAME_MODES },
   { id: "fal:sand-ai/magi-2/reference-to-video", family: "MAGI-2", media: "video", operations: ["reference_to_video"], dialect: "natural", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }] },
   machgenModel("Kling-v4", "Kling 4.0", { text: false, frames: MACHGEN_FRAME_OR_LAST, references: ["image", "video"] }, { family: "Kling 4.0", ...KEEP_1080P_DEFAULT }),
+  machgenModel("Kling-v4.5-preview", "Kling 4.5 Preview", { frames: MACHGEN_FRAME_OR_LAST }),
   machgenModel("MiniMax-H3", "MiniMax H3", { frames: MACHGEN_FRAME_OR_LAST, references: MACHGEN_MEDIA }, { rules: machgenClips(15) }),
   machgenModel("Seedance-2.5", "Seedance 2.5", MACHGEN_REFERENCE_MEDIA, { guide: "seedance25", frameOptions: { aspect_ratio: "adaptive" }, rules: machgenClips(30) }),
   machgenModel("Seedance-2.5-Flash", "Seedance 2.5 Flash", MACHGEN_REFERENCE_MEDIA, { guide: "seedance25", frameOptions: { aspect_ratio: "adaptive" } }),

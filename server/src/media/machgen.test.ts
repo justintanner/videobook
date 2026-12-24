@@ -45,8 +45,7 @@ const OPERATION_BY_TASK: Record<string, Operation> = {
 };
 
 const HIDDEN = ["Vidu-Q3", "Vidu-Q3-Pro", "Vidu-Q3-Pro-Fast", "Vidu-Q3-Turbo", "Vidu-Q4-Preview", "Wan2.2-A14B"];
-const DEFERRED_IMAGE_MODELS = ["Muse-Image-2.0"] as const;
-const DEFERRED_VIDEO_MODELS = ["Kling-v4.5-preview"] as const;
+const DEFERRED_IMAGE_MODELS = [] as const;
 const TOKEN_BILLED_IMAGE_MODELS: ReadonlySet<string> = new Set(["MAI-Image-2.7", "MAI-Image-2.7-Flash"]);
 
 function request(id: string, call: WireRequestInput): Record<string, unknown> {
@@ -67,7 +66,7 @@ describe("MachGen catalog", () => {
   it("catalogs every MachGen generation model apicity publishes and hides the ones MachGen keeps out of its picker", () => {
     const published: Record<string, readonly string[]> = MACHGEN_VIDEO_MODEL_TASK_TYPES;
     expect(Object.keys(published).filter((apiId) => !(apiId in MACHGEN_MODELS)).sort()).toEqual([
-      ...DEFERRED_VIDEO_MODELS, "Topaz-Video-Generative", "Topaz-Video-Generative-Fast", "Topaz-Video-Precision", "Topaz-Video-Precision-Animation",
+      "Topaz-Video-Generative", "Topaz-Video-Generative-Fast", "Topaz-Video-Precision", "Topaz-Video-Precision-Animation",
     ]);
     for (const apiId of Object.keys(MACHGEN_MODELS)) {
       const tasks = (published[apiId] ?? []).filter((task) => task !== "UPSCALE" && task !== "SHARPEN" && task !== "RECAST");
@@ -201,7 +200,7 @@ describe("MachGen catalog", () => {
       }
     }
     expect(failures).toEqual([]);
-    expect(accepted).toBe(52_382);
+    expect(accepted).toBe(54_846);
     expect(refused).toEqual(EXPECTED_REFUSALS);
   });
 
@@ -415,7 +414,7 @@ describe("MachGen image catalog", () => {
   it("catalogs every MachGen image model for text-to-image and edits of up to 16 GPT Image or 14 Nano Banana images", () => {
     const maxImages: Record<string, number> = {
       "GPT-Image-2": 16, "GPT-Image-2.5-Sunburst": 16, "GPT-Image-2.5-Flare": 16, "GPT-Image-2.6-Sunburst": 16, "GPT-Image-2.6-Flare": 16,
-      "Nano-Banana-2": 14, "Nano-Banana-2.1": 14, "Seedream-5.5": 10, "MAI-Image-2.7": 5, "MAI-Image-2.7-Flash": 5,
+      "Nano-Banana-2": 14, "Nano-Banana-2.1": 14, "Seedream-5.5": 10, "MAI-Image-2.7": 5, "MAI-Image-2.7-Flash": 5, "Muse-Image-2.0": 10,
     };
     expect(MACHGEN_IMAGE_MODELS.filter((apiId) => !(apiId in MACHGEN_IMAGE_SPECS)).sort()).toEqual([...DEFERRED_IMAGE_MODELS].sort());
     for (const apiId of Object.keys(MACHGEN_IMAGE_SPECS)) {
@@ -488,7 +487,7 @@ describe("MachGen image catalog", () => {
       }
     }
     expect(failures).toEqual([]);
-    expect(accepted).toBe(820);
+    expect(accepted).toBe(860);
     expect(refused).toEqual({
       "GPT-Image-2": 40, "GPT-Image-2.5-Sunburst": 20, "GPT-Image-2.5-Flare": 20, "GPT-Image-2.6-Sunburst": 100, "GPT-Image-2.6-Flare": 100,
     });

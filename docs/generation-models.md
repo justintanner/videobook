@@ -40,12 +40,9 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | wavespeed:api.v3.alibaba.happywanPrime.imageToVideoSpicy | Spicy variant is intentionally excluded from the catalog; HappyWan Prime is catalogued as wavespeed:alibaba/happywan-prime/image-to-video. |
 | googleflow:omni-flash-1.2 | Google Flow (useapi.net) is not a catalog provider. |
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
-| machgen:Kling-v4.5-preview | New in Api City 0.34.0 and not in the Videobook catalog yet. |
-| machgen:Muse-Image-2.0 | New in Api City 0.34.0 and not in the Videobook catalog yet. |
-| fal:kling.v4p5Preview.referenceToVideo | New in Api City 0.34.0 and not in the Videobook catalog yet. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 649
+- Models: 652
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -158,6 +155,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `machgen:Seedream-5.5` | Seedream 5.5 (MachGen) | image | text_to_image, edit_image | image 0-10 |  | visible |
 | `machgen:MAI-Image-2.7` | MAI Image 2.7 (MachGen) | image | text_to_image, edit_image | image 0-5 |  | visible |
 | `machgen:MAI-Image-2.7-Flash` | MAI Image 2.7 Flash (MachGen) | image | text_to_image, edit_image | image 0-5 |  | visible |
+| `machgen:Muse-Image-2.0` | Muse Image 2 (MachGen) | image | text_to_image, edit_image | image 0-10 |  | visible |
 | `kie:bytedance/seedance-2-5` | Seedance 2.5 | video | text_to_video, image_to_video, reference_to_video, edit_video | first_frame 0-1, last_frame 0-1, image 0-30, video 0-10, audio 0-10 | t2v, i2v, r2v, v2v | visible |
 | `kie:bytedance/seedance-2-5-draft` | Seedance 2.5 Draft Complete | video | upscale_video | none |  | visible |
 | `kie:grok-imagine/image-to-video` | Grok Imagine | video | image_to_video | image 0-7 |  | visible |
@@ -240,6 +238,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:kling/v4/flash/image-to-video` | Kling 4.0 Flash | video | image_to_video | first_frame 1-1 |  | visible |
 | `fal:kling/v4/flash/reference-to-video` | Kling 4.0 Flash | video | reference_to_video | first_frame 0-1, image 0-10, video 0-5 |  | visible |
 | `fal:kling/v4/flash/video-to-video` | Kling 4.0 Flash | video | edit_video | image 0-10, video 1-5 |  | visible |
+| `fal:kling/v4.5-preview/reference-to-video` | Kling 4.5 Preview | video | reference_to_video | image 1-9 |  | visible |
 | `fal:heygen/heygen-video/text-to-video` | HeyGen Video | video | text_to_video | none |  | visible |
 | `fal:heygen/heygen-video/image-to-video` | HeyGen Video | video | image_to_video | first_frame 1-1 |  | visible |
 | `fal:heygen/heygen-video/reference-to-video` | HeyGen Video | video | reference_to_video | image 0-9, video 0-3, audio 0-3 |  | visible |
@@ -419,6 +418,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:sand-ai/magi-2/image-to-video` | MAGI-2 | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
 | `fal:sand-ai/magi-2/reference-to-video` | MAGI-2 | video | reference_to_video | image 0-10, video 0-5, audio 0-5 |  | visible |
 | `machgen:Kling-v4` | Kling 4.0 (MachGen) | video | image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-10, video 0-5 | i2v, r2v | visible |
+| `machgen:Kling-v4.5-preview` | Kling 4.5 Preview (MachGen) | video | text_to_video, image_to_video | first_frame 0-1, last_frame 0-1 | t2v, i2v | visible |
 | `machgen:MiniMax-H3` | MiniMax H3 (MachGen) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-9, video 0-3, audio 0-3 | t2v, i2v, r2v | visible |
 | `machgen:Seedance-2.5` | Seedance 2.5 (MachGen) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-9, video 0-3, audio 0-3 | t2v, i2v, r2v | visible |
 | `machgen:Seedance-2.5-Flash` | Seedance 2.5 Flash (MachGen) | video | text_to_video, image_to_video, reference_to_video | first_frame 0-1, last_frame 0-1, image 0-9, video 0-3, audio 0-3 | t2v, i2v, r2v | visible |

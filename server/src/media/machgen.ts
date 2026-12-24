@@ -130,6 +130,7 @@ const MACHGEN_MODEL_FACTS: Readonly<Record<string, MachGenModelFacts>> = {
     promptRequiredFor: ["R2V"],
     maxPromptChars: 26_000,
   },
+  "Kling-v4.5-preview": { audioToggle: false, seed: false, promptRequiredFor: TEXT_TASK, maxPromptChars: 52_000 },
 };
 
 const TASK_NAMES: Readonly<Record<TaskType, string>> = {
@@ -263,6 +264,12 @@ const SEEDREAM_SIZES: Readonly<Record<string, Readonly<Record<string, readonly [
   "21:9": { "1K": [1568, 672], "2K": [3024, 1296] },
 };
 
+const MUSE_IMAGE_SIZES: typeof GPT_IMAGE_SIZES = Object.fromEntries(
+  Object.entries(MACHGEN_IMAGE_SURFACES["Muse-Image-2.0"].T2I.sizes ?? {}).map(([aspect, pairs]) => (
+    [aspect, Object.fromEntries(SEEDREAM_TIERS.map((tier, index) => [tier, pairs[index]!]))]
+  )),
+);
+
 const GPT_IMAGE: MachGenImageSpec = { resolutions: GPT_IMAGE_TIERS, configs: sizeConfigs(GPT_IMAGE_SIZES), quality: false, seed: false };
 const NANO_BANANA: MachGenImageSpec = { resolutions: Object.keys(NANO_BANANA_HEIGHTS), configs: heightConfigs(), quality: false, seed: false };
 
@@ -277,6 +284,7 @@ export const MACHGEN_IMAGE_SPECS: Readonly<Record<string, MachGenImageSpec>> = {
   "Seedream-5.5": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(SEEDREAM_SIZES), quality: false, seed: false },
   "MAI-Image-2.7": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(SEEDREAM_SIZES), quality: false, seed: false },
   "MAI-Image-2.7-Flash": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(SEEDREAM_SIZES), quality: false, seed: false },
+  "Muse-Image-2.0": { resolutions: SEEDREAM_TIERS, configs: sizeConfigs(MUSE_IMAGE_SIZES), quality: false, seed: false },
 };
 
 const OPTIMIZATION_LEVELS: Readonly<Record<string, string>> = { high: "STANDARD", low: "EXPRESS" };

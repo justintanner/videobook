@@ -361,6 +361,7 @@ describe('notebook generation actions', () => {
       'machgen:Kling-o3',
       'machgen:Kling-v3',
       'machgen:Kling-v4',
+      'machgen:Kling-v4.5-preview',
       'machgen:LTX-2.3-Pro',
       'machgen:MiniMax-H3',
       'machgen:MiniMax-H3-Turbo',
@@ -380,7 +381,8 @@ describe('notebook generation actions', () => {
     const textOnly = ['machgen:Grok-Imagine-Video', 'machgen:Veo-3.1', 'machgen:Veo-3.1-Fast']
     const noTextToVideo = ['machgen:Grok-Imagine-Video-1.5', 'machgen:Kling-v4']
     const withFrames = all.filter((model) => !textOnly.includes(model))
-    const withImages = withFrames.filter((model) => model !== 'machgen:Grok-Imagine-Video-1.5')
+    const framesOnly = ['machgen:Grok-Imagine-Video-1.5']
+    const withImages = withFrames.filter((model) => !framesOnly.includes(model))
 
     expect(machgen([])).toEqual(all.filter((model) => !noTextToVideo.includes(model)))
     expect(machgen([{ kind: 'image', target: 'first_frame' }])).toEqual(withFrames)
