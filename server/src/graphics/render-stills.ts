@@ -115,25 +115,26 @@ async function renderGroups(
   images: Record<string, GraphicsOverlayImage>,
   browser: HeadlessBrowser,
 ): Promise<RenderedGraphicsStill[]> {
-  const props = (groupIndex: number): GraphicsStillProps => ({
-    document: input.document,
+  const layers = new Map(input.document.layers.map((layer) => [layer.id, layer]));
+  const props = (group: GraphicsStillGroup): GraphicsStillProps => ({
+    document: { ...input.document, layers: group.layerIds.map((id) => layers.get(id)!) },
     frame: input.frame,
     durationSeconds: input.durationSeconds,
     images,
     fontUrls: null,
-    groupIndex,
+    groupIndex: 0,
   });
   const composition = await selectComposition({
     serveUrl: bundleDir,
     id: COMPOSITION_ID,
-    inputProps: props(0),
+    inputProps: props(groups[0]),
     puppeteerInstance: browser,
     timeoutInMilliseconds: SELECT_TIMEOUT_MS,
   });
   const rendered: RenderedGraphicsStill[] = [];
   for (const [index, group] of groups.entries()) {
     const path = join(input.outputDir, `graphics-${index + 1}.png`);
-    const inputProps = props(index);
+    const inputProps = props(group);
     await drawStill(input, inputProps, composition, bundleDir, browser, path);
     const transitions = await renderTransitions(input, group, index, inputProps, composition, bundleDir, browser);
     rendered.push({ ...group, path, ...(transitions.length > 0 ? { transitions } : {}) });

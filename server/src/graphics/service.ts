@@ -24,7 +24,7 @@ import { GraphicsServiceError } from "./errors.js";
 import type { GraphicsLogo } from "./logo.js";
 import { graphicsLogoLayer, graphicsLogoLayerInput } from "./logo.js";
 import { isBookImage, readGraphicsLogo } from "./logo-store.js";
-import type { GraphicsDocument, GraphicsFrame, GraphicsLayerInput, GraphicsPosition } from "./model.js";
+import type { GraphicsDocument, GraphicsFrame, GraphicsLayerInput, GraphicsPosition, GraphicsTarget } from "./model.js";
 import { appendGraphicsLayers, isGraphicsUrl, MAX_GRAPHICS_LAYERS, parseGraphicsDocument } from "./model.js";
 import type { GraphicsRegionFrame } from "./placement.js";
 import type { GraphicsSlotValues } from "./slots.js";
@@ -330,13 +330,13 @@ export async function readGraphics(
   };
 }
 
-export function nextDocument(current: GraphicsDocument, input: Pick<GraphicsUpdateInput, "document" | "edits">): GraphicsDocument {
+export function nextDocument(current: GraphicsDocument, input: Pick<GraphicsUpdateInput, "document" | "edits">, target: GraphicsTarget = "video"): GraphicsDocument {
   if (input.document !== undefined) {
-    const parsed = parseGraphicsDocument(input.document);
+    const parsed = parseGraphicsDocument(input.document, target);
     if (!parsed.ok) throw new GraphicsServiceError("invalid", parsed.error, { issues: parsed.issues });
     return parsed.document;
   }
-  const applied = applyGraphicsEdits(current, input.edits ?? []);
+  const applied = applyGraphicsEdits(current, input.edits ?? [], target);
   if (applied.ok) return applied.document;
   const { message, ...edit } = applied.error;
   throw new GraphicsServiceError("invalid", message, { edit });

@@ -57,6 +57,18 @@ describe('parseTimelineGraphicsRead', () => {
     })
   })
 
+  it('loads all 200 timed layers in preview and rejects a document over the timeline limit', () => {
+    const response = { timeline: true, saved: true, revision: 'rev-full', updated_at: null }
+    const cues = Array.from({ length: 201 }, (_, i) => ({
+      kind: 'text' as const,
+      timing: { start: i, end: i + 1 },
+      items: [{ text: `Subtitle ${i + 1}` }],
+    }))
+    const document = graphicsDocumentFromLayers(cues.slice(0, 200))
+    expect(parseTimelineGraphicsRead({ ...response, document })?.document).toEqual(document)
+    expect(parseTimelineGraphicsRead({ ...response, document: graphicsDocumentFromLayers(cues) })).toBeNull()
+  })
+
   it('rejects non-timeline or malformed payloads', () => {
     expect(parseTimelineGraphicsRead(null)).toBeNull()
     expect(parseTimelineGraphicsRead({ timeline: false, saved: false, revision: 'r', updated_at: null, document: emptyGraphicsDocument() })).toBeNull()

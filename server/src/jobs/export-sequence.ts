@@ -9,11 +9,11 @@ import type {
   SequenceTrack,
   TimedSequenceClip,
 } from "videobook-engine";
-import { activeSequence } from "../active-sequence.js";
+import { activeSequence, sequenceDurationFrames } from "../active-sequence.js";
 import { runFfmpeg, probeVideo, AUDIO_OPTS, H264_MEDIUM } from "../ffmpeg.js";
-import type { GraphicsOverlay } from "../graphics/burn.js";
 import type { TimelineGraphics, TimelineSubtitle } from "../graphics/timeline.js";
 import { timelineGraphicsOverlay, timelineGraphicsSubtitles } from "../graphics/timeline.js";
+import type { GraphicsOverlay } from "../graphics/timeline-overlay.js";
 import { registerJobHandler } from "../queue.js";
 import { replaceArtifactFileFromPath } from "./_persist-output.js";
 import { sequenceExportDimensions } from "../tools/export-sequence.js";
@@ -134,14 +134,8 @@ async function resolveClips(
   return resolved;
 }
 
-function sequenceDurationFrames(sequence: Sequence): number {
-  return Math.max(
-    1,
-    ...sequence.clips.map((clip) =>
-      clip.timelineStartFrame + clip.durationFrames),
-    ...sequence.captions.map((cue) =>
-      cue.timelineStartFrame + cue.durationFrames),
-  );
+function exportDurationFrames(sequence: Sequence): number {
+  return Math.max(1, sequenceDurationFrames(sequence));
 }
 
 function inputArgs(
@@ -150,7 +144,7 @@ function inputArgs(
   width: number,
   height: number,
 ): string[] {
-  const durationFrames = sequenceDurationFrames(sequence);
+  const durationFrames = exportDurationFrames(sequence);
   const fps = rational(sequence.frameRate);
   const args = [
     "-f", "lavfi",
@@ -179,7 +173,7 @@ function videoFilter(
   height: number,
 ): { filters: string[]; output: string } {
   const fps = rational(sequence.frameRate);
-  const totalFrames = sequenceDurationFrames(sequence);
+  const totalFrames = exportDurationFrames(sequence);
   const filters = [
     `[0:v]scale=${width}:${height},fps=${fps},trim=end_frame=${totalFrames},format=yuv420p[vbase]`,
   ];
@@ -338,7 +332,7 @@ function buildSequenceFfmpegArgs(
   outputPath: string,
   overlays: SequenceOverlays,
 ): string[] {
-  const durationFrames = sequenceDurationFrames(sequence);
+  const durationFrames = exportDurationFrames(sequence);
   const duration = secondsForFrames(sequence, durationFrames);
   const video = videoFilter(sequence, resolved, width, height);
   const audio = audioFilter(sequence, resolved, duration);
@@ -379,7 +373,7 @@ export function registerExportSequenceJob(engine: Engine): void {
     const outputPath = join(workspace, outputFilename);
     const captionPath = join(workspace, "captions.vtt");
     const burnCaptions = request.captions === "burn-in" && sequence.captions.length > 0;
-    const durationSeconds = secondsForFrames(sequence, sequenceDurationFrames(sequence));
+    const durationSeconds = secondsForFrames(sequence, exportDurationFrames(sequence));
     try {
       const resolved = await resolveClips(engine, sequence, workspace, context.signal);
       if (burnCaptions) {

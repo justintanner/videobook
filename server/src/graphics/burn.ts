@@ -7,7 +7,6 @@ import { AUDIO_OPTS, H264_MEDIUM, h264VisuallyLossless, probeVideo, runFfmpeg } 
 import type { ProbeResult } from "../ffmpeg.js";
 import type { GraphicsTransitionFrames } from "./render-stills.js";
 import type { ResolvedGraphicsTiming } from "./timing.js";
-import { graphicsTimingFrameRange } from "./timing.js";
 
 export type BurnFades = { fadeIn: number; fadeOut: number };
 
@@ -24,17 +23,6 @@ type GraphicsBurnInput = {
 type Frame = { width: number; height: number };
 type Box = { left: number; top: number; width: number; height: number };
 type PlacedStill = { path: string; left: number; top: number; start?: number; end?: number; fades: BurnFades; sequenceFps?: number; exclusiveEnd?: boolean };
-type OverlayChain = { stills: readonly PlacedStill[]; firstInput: number; base: string; output: string; enable: (still: PlacedStill) => string };
-type GraphicsOverlayInput = {
-  stills: readonly GraphicsBurnStill[];
-  frame: Frame;
-  durationSeconds: number;
-  frameRate: { numerator: number; denominator: number };
-  firstInput: number;
-  base: string;
-  output: string;
-};
-export type GraphicsOverlay = { inputArgs: string[]; filters: string[] };
 
 const LOOP_MARGIN_SECONDS = 0.25;
 const CLIP_END_TOLERANCE_SECONDS = 0.001;
@@ -52,13 +40,13 @@ export function burnWatermarkEnable(startSeconds?: number, endSeconds?: number):
     : `:enable='between(t,${start},${endSeconds})'`;
 }
 
-function burnWatermarkFadeFilters(fades: BurnFades, startSeconds: number | undefined, endSeconds: number | undefined): string {
+export function graphicsFadeFilters(fades: BurnFades, startSeconds: number | undefined, endSeconds: number | undefined): string[] {
   const parts: string[] = [];
   if (fades.fadeIn > 0) parts.push(`fade=t=in:st=${startSeconds ?? 0}:d=${fades.fadeIn}:alpha=1`);
   if (fades.fadeOut > 0 && endSeconds !== undefined) {
     parts.push(`fade=t=out:st=${roundSeconds(endSeconds - fades.fadeOut)}:d=${fades.fadeOut}:alpha=1`);
   }
-  return parts.map((part) => `,${part}`).join("");
+  return parts;
 }
 
 export function burnWatermarkLoopSeconds(
@@ -106,7 +94,7 @@ function rowExtent(row: Uint8Array): [number, number] | null {
   return first < 0 ? null : [first, lastOpaque(row)];
 }
 
-async function opaqueBox(path: string, frame: Frame): Promise<Box | null> {
+export async function opaqueBox(path: string, frame: Frame): Promise<Box | null> {
   const { data, info } = await sharp(path).ensureAlpha().extractChannel("alpha").raw().toBuffer({ resolveWithObject: true });
   if (info.width !== frame.width || info.height !== frame.height) {
     throw new Error(`A graphics still is ${info.width}x${info.height}, but the video is ${frame.width}x${frame.height}.`);
@@ -142,7 +130,7 @@ async function placeStill(still: GraphicsBurnStill, frame: Frame, durationSecond
   return { path, left: box.left, top: box.top, ...windowEdges(still.timing, durationSeconds), fades: { fadeIn: still.timing.fadeIn, fadeOut: still.timing.fadeOut } };
 }
 
-function unionBox(left: Box | null, right: Box | null): Box | null {
+export function unionBox(left: Box | null, right: Box | null): Box | null {
   if (!left) return right;
   if (!right) return left;
   const x = Math.min(left.left, right.left);
@@ -199,12 +187,17 @@ function baseFilter(probe: ProbeResult, frame: Frame, framing: GraphicsFraming):
   };
 }
 
-function overlayChain({ stills, firstInput, base, output, enable }: OverlayChain): string[] {
-  const chains = stills.map((still, index) => `[${index + firstInput}:v]format=rgba${still.sequenceFps ? `,setpts=PTS-STARTPTS+${still.start}/TB` : burnWatermarkFadeFilters(still.fades, still.start, still.end)}[g${index + 1}]`);
+function overlayChain(stills: readonly PlacedStill[], base: string): string[] {
+  const chains = stills.map((still, index) => {
+    const filters = still.sequenceFps
+      ? [`setpts=PTS-STARTPTS+${still.start}/TB`]
+      : graphicsFadeFilters(still.fades, still.start, still.end);
+    return `[${index + 1}:v]${["format=rgba", ...filters].join(",")}[g${index + 1}]`;
+  });
   const overlays = stills.map((still, index) => {
     const from = index === 0 ? base : `v${index}`;
-    const to = index === stills.length - 1 ? output : `v${index + 1}`;
-    return `[${from}][g${index + 1}]overlay=${still.left}:${still.top}:format=auto${enable(still)}[${to}]`;
+    const to = index === stills.length - 1 ? "vout" : `v${index + 1}`;
+    return `[${from}][g${index + 1}]overlay=${still.left}:${still.top}:format=auto${secondsEnable(still)}[${to}]`;
   });
   return [...chains, ...overlays];
 }
@@ -216,25 +209,7 @@ function secondsEnable(still: PlacedStill): string {
 export function burnFilter(stills: readonly PlacedStill[], probe: ProbeResult, frame: Frame, framing: GraphicsFraming = ORIGINAL_GRAPHICS_FRAME): string {
   const base = baseFilter(probe, frame, framing);
   if (!stills.length) return [...base.filters, `[${base.label}]null[vout]`].join(";");
-  return [...base.filters, ...overlayChain({ stills, firstInput: 1, base: base.label, output: "vout", enable: secondsEnable })].join(";");
-}
-
-export async function graphicsOverlay(input: GraphicsOverlayInput): Promise<GraphicsOverlay | null> {
-  const { durationSeconds } = input;
-  const fps = input.frameRate.numerator / input.frameRate.denominator;
-  const stills = (await Promise.all(input.stills.map((still) => placeGroup(still, input.frame, durationSeconds)))).flat();
-  if (stills.length === 0) return null;
-  const enable = (still: PlacedStill): string => {
-    const { firstFrame, endFrame } = graphicsTimingFrameRange(
-      { start: still.start ?? 0, end: still.end ?? durationSeconds },
-      fps,
-    );
-    return `:enable='between(n,${firstFrame},${endFrame - 1})'`;
-  };
-  return {
-    inputArgs: stills.flatMap((still) => stillInputArgs(still, durationSeconds, `${input.frameRate.numerator}/${input.frameRate.denominator}`)),
-    filters: overlayChain({ stills, firstInput: input.firstInput, base: input.base, output: input.output, enable }),
-  };
+  return [...base.filters, ...overlayChain(stills, base.label)].join(";");
 }
 
 async function checkOutput(outputPath: string, probe: ProbeResult, frame: Frame, signal: AbortSignal): Promise<void> {

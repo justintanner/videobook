@@ -13,7 +13,7 @@ function roundSeconds(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function requestedWindow(timing: GraphicsTiming, duration: number): { start: number; end: number } {
+export function requestedLayerWindow(timing: GraphicsTiming, duration: number): { start: number; end: number } {
   if (timing.start !== null || timing.end !== null) return { start: timing.start ?? 0, end: timing.end ?? duration };
   return { start: timing.tail === null ? 0 : duration - timing.tail, end: duration };
 }
@@ -48,7 +48,7 @@ export function graphicsTimingFrameRange(
 
 export function resolveLayerTiming(timing: GraphicsTiming, durationSeconds: number): ResolvedGraphicsTiming | null {
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
-  const window = requestedWindow(timing, durationSeconds);
+  const window = requestedLayerWindow(timing, durationSeconds);
   const start = clamp(window.start, 0, durationSeconds);
   const end = clamp(window.end, start, durationSeconds);
   if (!(end > start)) return null;

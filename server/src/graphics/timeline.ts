@@ -1,24 +1,23 @@
 import { mkdir } from "node:fs/promises";
 import type { Engine, Sequence } from "videobook-engine";
+import { activeSequence, sequenceDurationFrames } from "../active-sequence.js";
 import { withNotebookMutation } from "../notebook-mutations.js";
-import type { GraphicsOverlay } from "./burn.js";
-import { graphicsOverlay } from "./burn.js";
 import type { GraphicsDraft } from "./drafts.js";
-import { readGraphicsDraft, writeGraphicsDraft } from "./drafts.js";
+import { readGraphicsDraft, TIMELINE_DRAFT, writeGraphicsDraft } from "./drafts.js";
 import type { GraphicsEdit } from "./edits.js";
 import { GraphicsServiceError } from "./errors.js";
 import { graphicsDocumentImages } from "./images.js";
-import type { GraphicsDocument, GraphicsFrame, GraphicsTiming } from "./model.js";
-import { emptyGraphicsDocument } from "./model.js";
+import type { GraphicsDocument, GraphicsFrame, GraphicsLayer, GraphicsTiming } from "./model.js";
+import { emptyGraphicsDocument, MAX_GRAPHICS_LAYERS } from "./model.js";
 import { drawnImageLayers, graphicsImagePath, graphicsImageSize } from "./render.js";
 import { renderGraphicsStills } from "./render-stills.js";
 import type { GraphicsImage } from "./service.js";
 import { bookGraphicsImages, defaultDocument, nextDocument, requireBookImages } from "./service.js";
 import { graphicsStillGroups } from "./stills.js";
 import { graphicsTemplateImageIds } from "./templates.js";
-import { graphicsDocumentOnFrameGrid, resolveLayerTiming } from "./timing.js";
-
-const TIMELINE_DRAFT = "timeline";
+import type { GraphicsOverlay } from "./timeline-overlay.js";
+import { graphicsOverlay } from "./timeline-overlay.js";
+import { graphicsDocumentOnFrameGrid, requestedLayerWindow, resolveLayerTiming } from "./timing.js";
 
 export type TimelineGraphics = { revision: string; document: GraphicsDocument };
 export type TimelineSubtitle = { start: number; end: number; text: string };
@@ -58,13 +57,52 @@ export async function readTimelineGraphicsWithImages(engine: Engine): Promise<Ti
   return { ...read, images: Object.fromEntries(entries) };
 }
 
+function endAfterLastCue(layers: GraphicsLayer[]): number {
+  const last = Math.max(0, ...layers.map(({ timing }) => timing.end ?? timing.start ?? 0));
+  const longestTail = Math.max(0, ...layers.map(({ timing }) => timing.tail ?? 0));
+  return last + longestTail;
+}
+
+function boundarySeconds(value: number): number {
+  return Number(Math.max(0, value).toFixed(9));
+}
+
+function overlapIssue(document: GraphicsDocument, durationSeconds: number): TimelineGraphicsIssue | null {
+  if (document.layers.length <= MAX_GRAPHICS_LAYERS) return null;
+  const visible = document.layers.filter((layer) => layer.visible);
+  const tailEnd = durationSeconds || endAfterLastCue(visible);
+  const edges = visible.flatMap(({ id, timing }) => {
+    const tail = timing.start === null && timing.end === null && timing.tail !== null;
+    const window = requestedLayerWindow(timing, tail ? tailEnd : Infinity);
+    const start = boundarySeconds(window.start);
+    const end = boundarySeconds(window.end);
+    if (end <= start) return [];
+    return [{ time: start, delta: 1, id }, { time: end, delta: -1, id }];
+  });
+  edges.sort((a, b) => a.time - b.time || a.delta - b.delta);
+  let count = 0;
+  for (const edge of edges) {
+    count += edge.delta;
+    if (count > MAX_GRAPHICS_LAYERS) return {
+      code: "GRAPHICS_OVERLAP_LIMIT",
+      message: `At most ${MAX_GRAPHICS_LAYERS} visible timeline layers can overlap. Layer ${edge.id} exceeds that limit at ${edge.time} seconds.`,
+      layerId: edge.id,
+    };
+  }
+  return null;
+}
+
 export function updateTimelineGraphics(engine: Engine, input: TimelineGraphicsUpdate): Promise<GraphicsDraft> {
   return withNotebookMutation(`graphics:${TIMELINE_DRAFT}:${engine.book.get().bookId}`, async () => {
     const current = readTimelineGraphics(engine);
     if (current.revision !== input.expectedRevision) {
       throw new GraphicsServiceError("conflict", "The timeline's graphics changed somewhere else. Read them again before editing.", { revision: current.revision });
     }
-    const next = nextDocument(current.document, input);
+    const next = nextDocument(current.document, input, "timeline");
+    const sequence = activeSequence(engine);
+    const seconds = sequenceDurationFrames(sequence) * sequence.frameRate.denominator / sequence.frameRate.numerator;
+    const overlap = overlapIssue(next, seconds);
+    if (overlap) throw new GraphicsServiceError("invalid", overlap.message, { layer_id: overlap.layerId });
     requireBookImages(engine, next, graphicsTemplateImageIds(current.document));
     return writeGraphicsDraft(engine, TIMELINE_DRAFT, next);
   });
@@ -82,11 +120,13 @@ export async function timelineGraphicsIssues(
 ): Promise<{ errors: TimelineGraphicsIssue[]; warnings: TimelineGraphicsIssue[] }> {
   const images = drawnImageLayers(document, durationSeconds);
   const paths = await Promise.all(images.map((layer) => graphicsImagePath(engine, layer.artifactId)));
-  const errors = images.filter((_layer, index) => paths[index] === null).map((layer) => ({
+  const errors: TimelineGraphicsIssue[] = images.filter((_layer, index) => paths[index] === null).map((layer) => ({
     code: "MISSING_GRAPHICS_IMAGE",
     message: `Layer ${layer.id} shows ${layer.artifactId}, which is no longer an image in this book`,
     layerId: layer.id,
   }));
+  const overlap = overlapIssue(document, durationSeconds);
+  if (overlap) errors.push(overlap);
   const warnings = document.layers
     .filter((layer) => layer.visible && !resolveLayerTiming(layer.timing, durationSeconds))
     .map((layer) => ({
@@ -105,7 +145,7 @@ export async function timelineGraphicsOverlay(engine: Engine, input: TimelineOve
   await mkdir(outputDir, { recursive: true });
   const images = await graphicsDocumentImages(engine, document, durationSeconds);
   const { groups } = await renderGraphicsStills({ document, frame, durationSeconds, fps, images, outputDir, signal });
-  return graphicsOverlay({ stills: groups, frame, durationSeconds, frameRate, firstInput: input.firstInput, base: input.base, output: input.output });
+  return graphicsOverlay({ ...input, stills: groups });
 }
 
 function hasWindow(timing: GraphicsTiming): boolean {

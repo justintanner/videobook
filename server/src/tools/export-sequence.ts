@@ -1,7 +1,7 @@
-import type { Engine, Sequence } from "videobook-engine";
+import type { Engine } from "videobook-engine";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
-import { activeSequence } from "../active-sequence.js";
+import { activeSequence, sequenceDurationFrames } from "../active-sequence.js";
 import { timelineGraphicsForExport, timelineGraphicsIssues } from "../graphics/timeline.js";
 import type { TimelineGraphics } from "../graphics/timeline.js";
 import { queue } from "../queue.js";
@@ -51,16 +51,6 @@ export function sequenceExportDimensions(orientation: ExportOrientation): [numbe
   return [1920, 1080];
 }
 
-function sequenceDuration(sequence: Sequence): number {
-  return Math.max(
-    0,
-    ...sequence.clips.map((clip) =>
-      clip.timelineStartFrame + clip.durationFrames),
-    ...sequence.captions.map((cue) =>
-      cue.timelineStartFrame + cue.durationFrames),
-  );
-}
-
 function exportGraphics(engine: Engine, captions: CaptionMode): TimelineGraphics | null {
   return captions === "omit" ? null : timelineGraphicsForExport(engine);
 }
@@ -75,7 +65,7 @@ export async function validateSequenceExport(
   const warnings: ExportIssue[] = [];
   const objectHashes = new Set<string>();
   const [width, height] = sequenceExportDimensions(settings.orientation);
-  const durationFrames = sequenceDuration(sequence);
+  const durationFrames = sequenceDurationFrames(sequence);
   if (
     settings.sequence_revision !== sequence.revision
     || settings.sequence_revision !== engine.head

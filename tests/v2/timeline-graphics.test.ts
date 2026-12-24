@@ -60,6 +60,89 @@ describe('timeline graphics', () => {
     expect((await book.call<SavedGraphics>('video_graphics', { op: 'get', asset_id: assetId })).revision).toBe(video.revision)
   })
 
+  it('saves 200 timed subtitles, still validates ids and refuses overflow without changing the draft', async () => {
+    const edits = Array.from({ length: 200 }, (_, i) => addLayer(cue(i, i + 1, 'สวัสดี', `Hello ${i}`)))
+    const saved = await book.saveGraphics({ edits })
+    expect(saved.document.layers).toHaveLength(200)
+    const { document, revision } = await book.saveGraphics({ document: saved.document })
+    expect(document).toEqual(saved.document)
+    const update = { op: 'update', timeline: true, expected_revision: revision }
+    const layers = [...document.layers, document.layers[0]]
+    expect(await book.refusal('video_graphics', { ...update, document: { ...document, layers } }))
+      .toMatchObject({ message: expect.stringMatching(/200 layers/u) })
+    expect(await book.refusal('video_graphics', { ...update, edits: [{ op: 'duplicate_layer', layer_id: 'l1' }] }))
+      .toMatchObject({ message: expect.stringMatching(/200 layers/u) })
+    const duplicate = [...document.layers.slice(1), document.layers[1]]
+    expect(await book.refusal('video_graphics', { ...update, document: { ...document, layers: duplicate } }))
+      .toMatchObject({ message: expect.stringMatching(/appears twice/u) })
+    expect((await book.readGraphics()).revision).toBe(revision)
+    const edited = await book.saveGraphics({ edits: [{ op: 'set_item', layer_id: 'l598', item_id: 't600', item: { text: 'Goodbye' } }] })
+    expect(edited.document.layers.at(-1)).toMatchObject({ items: [{ text: 'สวัสดี' }, { text: 'Goodbye' }] })
+  })
+
+  it('accepts 24 simultaneous layers, allows touching windows and keeps the single-video limit', async () => {
+    const assetId = await book.clip('street', 'gray', 1)
+    const video = await book.call<SavedGraphics>('video_graphics', { op: 'get', asset_id: assetId })
+    const saved = await book.saveGraphics({ edits: [
+      ...Array.from({ length: 23 }, () => addLayer({ kind: 'box' })),
+      addLayer({ ...cue(0, 0.5, 'สวัสดี', 'Hello'), timing: { end: 0.5, fade: 0.1, exit: 'words' } }),
+      addLayer({ kind: 'scrim', timing: { start: 0.5, fade: 0.1 } }),
+      addLayer({ kind: 'box', visible: false }),
+    ] })
+    expect(saved.document.layers).toHaveLength(26)
+    expect(await book.refusal('video_graphics', { op: 'update', asset_id: assetId, expected_revision: video.revision, document: saved.document }))
+      .toMatchObject({ message: expect.stringMatching(/24 layers/u) })
+    const update = { op: 'update', timeline: true, expected_revision: saved.revision }
+    const overlap = { message: expect.stringMatching(/24 .*overlap/u) }
+    for (const edit of [
+      { op: 'set_timing', layer_id: 'l27', timing: { start: 0.49 } },
+      { op: 'set_layer', layer_id: 'l28', layer: { visible: true } },
+      { op: 'duplicate_layer', layer_id: 'l24' },
+    ]) {
+      expect(await book.refusal('video_graphics', { ...update, edits: [edit] })).toMatchObject(overlap)
+    }
+    const layers = saved.document.layers.map((layer) => ({ ...layer, visible: true }))
+    expect(await book.refusal('video_graphics', { ...update, document: { ...saved.document, layers } })).toMatchObject(overlap)
+    expect((await book.readGraphics()).revision).toBe(saved.revision)
+  })
+
+  it('rechecks overlap at export when a change to the cut moves a tail layer', async () => {
+    const assetId = await book.clip('street', 'gray', 1)
+    const inserted = await book.edit({ kind: 'insert', artifact_id: assetId, timeline_start_frame: 0 })
+    const saved = await book.saveGraphics({ edits: [
+      ...Array.from({ length: 23 }, () => addLayer({ kind: 'box' })),
+      addLayer({ kind: 'text', timing: { tail: 29 / 30 }, items: [{ text: 'Closing title' }] }),
+      addLayer(cue(1, 2, 'สวัสดี', 'Hello')),
+    ] })
+    expect(await validate('burn-in')).toMatchObject({ valid: true })
+    const [clip] = inserted.sequence.clips
+    await book.edit({ kind: 'move', clip_id: clip!.clipId, track_id: clip!.trackId, timeline_start_frame: 30 })
+    expect(await validate('burn-in')).toMatchObject({ valid: false, errors: [{ code: 'GRAPHICS_OVERLAP_LIMIT' }] })
+    expect((await book.readGraphics()).revision).toBe(saved.revision)
+    await book.saveGraphics({ edits: [{ op: 'set_timing', layer_id: 'l26', timing: { end: 31 / 30 } }] })
+    expect(await validate('burn-in')).toMatchObject({ valid: true })
+  })
+
+  it('checks overlapping timed layers even before the first clip is placed', async () => {
+    const { revision } = await book.readGraphics()
+    const edits = Array.from({ length: 25 }, (_, i) => addLayer(cue(i / 10, 4, 'สวัสดี', `Hello ${i}`)))
+    expect(await book.refusal('video_graphics', { op: 'update', timeline: true, expected_revision: revision, edits }))
+      .toMatchObject({ message: expect.stringMatching(/24 .*overlap/u) })
+    expect(await book.readGraphics()).toMatchObject({ saved: false, revision })
+  })
+
+  it('exports all 30 cues in order to the sidecar from a longer queued document', async () => {
+    const assetId = await book.clip('street', 'gray', 3)
+    await book.edit({ kind: 'insert', artifact_id: assetId, timeline_start_frame: 0 })
+    const edits = Array.from({ length: 30 }, (_, i) => addLayer(cue(i / 10, (i + 1) / 10, 'สวัสดี', `Hello ${i}`)))
+    const saved = await book.saveGraphics({ edits: edits.reverse() })
+    expect(await validate('burn-in')).toMatchObject({ valid: true, graphics: { layers: 30 }, errors: [], warnings: [] })
+    const sidecar = await book.export('sidecar')
+    const vtt = await readFile(join(sidecar.directory, 'captions.vtt'), 'utf8')
+    expect(vtt.match(/Hello \d+/gu)).toEqual(Array.from({ length: 30 }, (_, i) => `Hello ${i}`))
+    expect(sidecar.provenance.graphics).toEqual({ revision: saved.revision, document: saved.document })
+  }, testBudget(90_000))
+
   it('refuses what the timeline cannot do and saves nothing', async () => {
     const { revision } = await book.readGraphics()
     const refuse = (args: Record<string, unknown>) => book.refusal('video_graphics', { timeline: true, ...args })

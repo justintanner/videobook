@@ -8,6 +8,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Choose 24, 25 or 30 fps for a book in the timeline editor or call `set_sequence_frame_rate` with `frame_rate=24`, `25` or `30`. Set the rate before adding clips or captions.
+- To keep a take's sound when placing it on the timeline, use `plan_sequence_edit` with `kind=insert` and `audio_policy=preserve-pitch` or `audio_policy=resample`. Video inserts still start muted by default. Both `insert` and `volume` accept `audio_policy`, `gain_db`, `muted`, `fade_in_frames` and `fade_out_frames`. For a clip already on the timeline, use `kind=volume` with its `clip_id` and `muted=false` to turn the sound on. `plan_sequence_edit` refuses sound edits for media without an audio stream.
 - Timeline exports can burn in subtitles with the look of `video_graphics`: two lines in different sizes, a box or a shade behind them, a position, an opacity, and Thai and Latin text. Save them on the timeline with `video_graphics` `op=update timeline=true`, as edits or as the document that `op=get` returns for a video, then run `enqueue_sequence_export` with `captions=burn-in`. Times are timeline seconds, so subtitles stay where they are when clips move, and a finished film no longer needs a separate graphics render after every cut. Plain caption cues still export as before, and `captions=sidecar` writes the text of the timed layers to the plain `captions.vtt`.
 - Timeline previews in the app (`TimelineEditor` and the sequence preview dialog) now draw the timeline's graphics document (`video_graphics` `timeline=true`) over the video and plain caption cues using the same `GraphicsOverlay` layout and frame-snapped timing as `captions=burn-in` exports.
 - Kling 4.5 Preview, #1 on the text, frame and reference boards of 2026-12-23. MachGen (`machgen:Kling-v4.5-preview`) makes a 3 to 45 second clip from text, a first frame, a last frame alone or both, at $0.049 per second at 480p and $0.197 at 1080p; with `duration=-1` the model chooses the length, and the cost is known only afterwards. fal (`fal:kling/v4.5-preview/reference-to-video`) takes 1 to 9 reference images, at $0.066 and $0.246 per second. Both start at 1080p. No default model changes.
@@ -15,6 +17,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A film can now have up to 200 timed layers in one `video_graphics` document with `op=update timeline=true`. Up to 24 layers can appear on screen at once. One subtitle can start on the frame where another ends. On a single video, `video_graphics` still allows 24 layers in total.
 - Runs on Api City 0.34.0. WaveSpeed Eleven v4 and Eleven v4 Turbo now take up to 5,000 characters, down from 10,000, and refuse longer text before anything is sent; split a longer script into parts. WaveSpeed also raised their prices, to $0.12 and $0.06 per 1,000 characters. The frontier rankings in the model pickers are from 2026-12-23: Muse Video 2 is now #2 for text and references, HappyWan moves to #4, and Kling 4.0 and FLUX 3 Max drop out of the top ten and move to the other models. Default models do not change. Kie Veo 3 and Veo 3 Fast, which Kie retired on 2026-12-09, still open in old cells and point to Veo 3.1 Lite.
 - The Jobs page and its header icon are gone: every open job is on the notebook board. Jobs with no cell on the board (search indexing, the jobs of another notebook, jobs whose cell was deleted) share one **Book jobs** tile that lists each with its whole status and disappears when none is open. **View jobs** in the inspector header lists all jobs of the selected cell, finished ones included, with their duration, cost, provider task link and full error. `/jobs` shows the open jobs on the board and says how many are running, queued or failed. Finished jobs with no cell are no longer listed in the app; `list_jobs` still returns them. An old `/jobs` link opens the board.
 
@@ -22,6 +25,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 - Trimming a clip on the timeline without ripple keeps the right part of its source. A plain trim used to leave a video clip a few milliseconds of source, so the export held one frame for the rest of the clip. Now an end trim keeps the in-point, a start trim moves it, speed and reverse are respected, a longer clip takes more source, and a trim past the end of the source is refused with the number of frames that are left. A trim that follows an edit of the same clip's position or speed in one `plan_sequence_edit` batch is refused, so plan it on its own.
 - Edit, extend and product-page modes on HappyWan (Kie and Alibaba), fal Seedance 2.5, Nunchux Kling 4.0 Omni, Kling 4.0 Long Image (fal and WaveSpeed) and Google Gemini Omni now lock their mode-defining task, ratio, duration or base-video fields instead of letting control defaults or saved settings replace them; per-mode defaults on Gemini Omni 1.2, Seedance 2.6 frames, xAI Grok Imagine Video (capped at 10 s in References) and MachGen Vidu Q3 Pro now apply in previews and pickers while staying overridable.
+
+### Security
+
+- The lockfile now pins `axios` 1.23.0, `postcss-selector-parser` 7.2.1 and `hono` 4.13.28 to address four Dependabot alerts.
 
 ## [0.11.5] - 2026-12-24
 

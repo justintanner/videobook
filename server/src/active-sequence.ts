@@ -38,6 +38,16 @@ export function defaultStillDurationFrames(frameRate: Rational): number {
   return Math.max(1, Math.round(3 * frameRate.numerator / frameRate.denominator));
 }
 
+export function sequenceDurationFrames(sequence: Sequence): number {
+  return Math.max(
+    0,
+    ...sequence.clips.map((clip) =>
+      clip.timelineStartFrame + clip.durationFrames),
+    ...sequence.captions.map((cue) =>
+      cue.timelineStartFrame + cue.durationFrames),
+  );
+}
+
 export function activeSequence(engine: Engine): Sequence {
   const configuredId = engine.settings.get<string>(ACTIVE_SEQUENCE_SETTINGS_KEY);
   if (typeof configuredId === "string" && configuredId.length > 0) {

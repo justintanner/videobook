@@ -2,6 +2,8 @@ import { z } from "zod";
 
 export const GRAPHICS_DOCUMENT_VERSION = 1;
 export const MAX_GRAPHICS_LAYERS = 24;
+export const MAX_TIMELINE_GRAPHICS_LAYERS = 200;
+export type GraphicsTarget = "video" | "timeline";
 export const MAX_GRAPHICS_ITEMS = 6;
 export const MAX_GRAPHICS_TEXT_LENGTH = 280;
 export const MAX_GRAPHICS_NAME_LENGTH = 80;
@@ -202,7 +204,12 @@ const layerSchema = z.discriminatedUnion(
 );
 
 function firstDuplicate(ids: readonly string[]): string | null {
-  return ids.find((id, index) => ids.indexOf(id) !== index) ?? null;
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return null;
 }
 
 function idNumber(id: string): number {
@@ -228,6 +235,10 @@ export const graphicsDocumentSchema = z.object({
   if (document.nextId <= highest) {
     context.addIssue({ code: "custom", path: ["nextId"], message: `nextId must be above ${highest}, the highest id in use.` });
   }
+});
+
+const timelineGraphicsDocumentSchema = graphicsDocumentSchema.safeExtend({
+  layers: z.array(layerSchema).max(MAX_TIMELINE_GRAPHICS_LAYERS, `The timeline holds at most ${MAX_TIMELINE_GRAPHICS_LAYERS} layers.`),
 });
 
 const frameSide = wholeBetween(1, MAX_FRAME_SIDE, `Frame sides must be whole numbers from 1 to ${MAX_FRAME_SIDE} pixels.`);
@@ -280,8 +291,9 @@ function describeIssue(issue: GraphicsIssue): string {
   return path ? `${path}: ${message}` : message;
 }
 
-export function parseGraphicsDocument(value: unknown): GraphicsParseResult {
-  const parsed = graphicsDocumentSchema.safeParse(value);
+export function parseGraphicsDocument(value: unknown, target: GraphicsTarget = "video"): GraphicsParseResult {
+  const schema = target === "timeline" ? timelineGraphicsDocumentSchema : graphicsDocumentSchema;
+  const parsed = schema.safeParse(value);
   if (parsed.success) return { ok: true, document: parsed.data };
   const issues = parsed.error.issues.map(describeIssue);
   return { ok: false, error: issues[0] ?? "Invalid graphics document.", issues };

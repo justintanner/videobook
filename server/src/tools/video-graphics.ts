@@ -27,7 +27,9 @@ import {
   GRAPHICS_SCRIM_EDGES,
   GRAPHICS_SPACES,
   GRAPHICS_TEXT_SLOTS,
+  MAX_GRAPHICS_LAYERS,
   MAX_GRAPHICS_TEXT_LENGTH,
+  MAX_TIMELINE_GRAPHICS_LAYERS,
 } from "../graphics/model.js";
 import type { GraphicsPlacementInput } from "../graphics/regions.js";
 import { checkGraphicsPlacement, detectGraphicsRegions } from "../graphics/regions.js";
@@ -166,7 +168,7 @@ const schema = {
   asset_id: z.string().min(1).optional()
     .describe("Video artifact UUID or notebook address such as @a1. Required for get, update, render, suggest, check_placement, detect_regions, save_template and save_watermark, unless timeline is true"),
   timeline: z.boolean().optional()
-    .describe('get and update: the graphics of the book\'s timeline instead of a video\'s (leave asset_id out). enqueue_sequence_export with captions=burn-in draws them; their times are timeline seconds, so a layer keeps its time when clips move. A text layer with two items is a two-line subtitle, its plate is the box behind them. Example, after get with timeline=true returned the revision: op=update timeline=true expected_revision=<revision> edits=[{"op":"add_layer","layer":{"kind":"text","position":{"anchor":"center","x":0.5,"y":0.3,"space":"frame"},"plate":{"color":"#0B0B0F","opacity":0.7},"timing":{"start":1,"end":3},"items":[{"text":"สวัสดี","size":0.06},{"text":"Hello","size":0.035}]}}]. To reuse a video\'s look, pass the document its get returned as document'),
+    .describe(`get and update: the graphics of the book's timeline instead of a video's (leave asset_id out). enqueue_sequence_export with captions=burn-in draws them; their times are timeline seconds, so a layer keeps its time when clips move. A timeline holds up to ${MAX_TIMELINE_GRAPHICS_LAYERS} layers, with at most ${MAX_GRAPHICS_LAYERS} visible at once. A layer ending as another starts does not overlap it. A single video holds up to ${MAX_GRAPHICS_LAYERS} layers in total. A text layer with two items is a two-line subtitle, its plate is the box behind them. Example, after get with timeline=true returned the revision: op=update timeline=true expected_revision=<revision> edits=[{"op":"add_layer","layer":{"kind":"text","position":{"anchor":"center","x":0.5,"y":0.3,"space":"frame"},"plate":{"color":"#0B0B0F","opacity":0.7},"timing":{"start":1,"end":3},"items":[{"text":"สวัสดี","size":0.06},{"text":"Hello","size":0.035}]}}]. To reuse a video's look, pass the document its get returned as document`),
   notebook_id: z.string().uuid().optional().describe(RENDER_NOTEBOOK_DESCRIPTION),
   asset_ids: z.array(z.string().min(1)).min(1).max(50).optional().describe("apply_template: 1 to 50 video artifact UUIDs or notebook addresses"),
   render: z.boolean().optional().describe("apply_template: queue each video into a new cell (default true)"),

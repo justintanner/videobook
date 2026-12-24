@@ -40,7 +40,7 @@ export function sequenceDurationFrames(sequence: Sequence): number {
 export function parseTimelineGraphicsRead(value: unknown): TimelineGraphicsSnapshot | null {
   const parsed = timelineGraphicsReadSchema.safeParse(value)
   if (!parsed.success) return null
-  const document = parseGraphicsDocument(parsed.data.document)
+  const document = parseGraphicsDocument(parsed.data.document, 'timeline')
   if (!document.ok) return null
   return {
     revision: parsed.data.revision,

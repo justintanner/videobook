@@ -10,6 +10,7 @@ import type {
   GraphicsQrLayer,
   GraphicsScrimLayer,
   GraphicsSlot,
+  GraphicsTarget,
   GraphicsTextItem,
   GraphicsTextItemInput,
   GraphicsTextLayer,
@@ -25,6 +26,7 @@ import {
   MAX_GRAPHICS_ITEMS,
   MAX_GRAPHICS_LAYERS,
   MAX_GRAPHICS_NAME_LENGTH,
+  MAX_TIMELINE_GRAPHICS_LAYERS,
   nextGraphicsId,
   normalizeGraphicsText,
   parseGraphicsDocument,
@@ -146,17 +148,10 @@ function replaceLayer(document: GraphicsDocument, layer: GraphicsLayer): Graphic
   return { ...document, layers: document.layers.map((candidate) => (candidate.id === layer.id ? layer : candidate)) };
 }
 
-function checkLayerRoom(document: GraphicsDocument): void {
-  if (document.layers.length >= MAX_GRAPHICS_LAYERS) {
-    throw new EditFailure("layer_limit", `A document holds at most ${MAX_GRAPHICS_LAYERS} layers.`);
-  }
-}
-
 function addLayer(document: GraphicsDocument, input: GraphicsLayerInput, index: number | undefined): GraphicsDocument {
   if (!GRAPHICS_LAYER_KINDS.includes(input.kind)) {
     throw new EditFailure("invalid", `Layer kind must be one of ${GRAPHICS_LAYER_KINDS.join(", ")}.`);
   }
-  checkLayerRoom(document);
   const at = index ?? document.layers.length;
   checkIndex(at, document.layers.length, "Layer index");
   const { layer, nextId } = createGraphicsLayer(input, document.nextId);
@@ -175,7 +170,6 @@ function copyName(name: string): string {
 
 function duplicateLayer(document: GraphicsDocument, layerId: string): GraphicsDocument {
   const index = layerIndex(document, layerId);
-  checkLayerRoom(document);
   const original = document.layers[index];
   const { layer, nextId } = createGraphicsLayer(original, document.nextId);
   const copy = { ...withoutGraphicsImageRole(layer), name: copyName(original.name) };
@@ -360,8 +354,12 @@ function failure(code: GraphicsEditErrorCode, message: string, index: number | n
   return { ok: false, error: { code, message, index, op } };
 }
 
-function applyAt(document: GraphicsDocument, edit: GraphicsEdit, index: number): GraphicsEditResult {
+function applyAt(document: GraphicsDocument, edit: GraphicsEdit, index: number, target: GraphicsTarget): GraphicsEditResult {
   const op = typeof edit?.op === "string" ? edit.op : null;
+  const limit = target === "timeline" ? MAX_TIMELINE_GRAPHICS_LAYERS : MAX_GRAPHICS_LAYERS;
+  if ((op === "add_layer" || op === "duplicate_layer") && document.layers.length >= limit) {
+    return failure("layer_limit", `A document holds at most ${limit} layers.`, index, op);
+  }
   let next: GraphicsDocument;
   try {
     next = applyGraphicsEdit(document, edit);
@@ -369,16 +367,16 @@ function applyAt(document: GraphicsDocument, edit: GraphicsEdit, index: number):
     if (error instanceof EditFailure) return failure(error.code, error.message, index, op);
     throw error;
   }
-  const parsed = parseGraphicsDocument(next);
+  const parsed = parseGraphicsDocument(next, target);
   return parsed.ok ? parsed : failure("invalid", parsed.error, index, op);
 }
 
-export function applyGraphicsEdits(document: GraphicsDocument, edits: readonly GraphicsEdit[]): GraphicsEditResult {
-  const start = parseGraphicsDocument(document);
+export function applyGraphicsEdits(document: GraphicsDocument, edits: readonly GraphicsEdit[], target: GraphicsTarget = "video"): GraphicsEditResult {
+  const start = parseGraphicsDocument(document, target);
   if (!start.ok) return failure("invalid", start.error, null, null);
   let current: GraphicsEditResult = start;
   for (const [index, edit] of edits.entries()) {
-    current = applyAt(current.document, edit, index);
+    current = applyAt(current.document, edit, index, target);
     if (!current.ok) return current;
   }
   return current;

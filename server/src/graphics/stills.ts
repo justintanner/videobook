@@ -17,13 +17,13 @@ function sameTiming(left: ResolvedGraphicsTiming, right: ResolvedGraphicsTiming)
 }
 
 export function graphicsStillGroups(document: GraphicsDocument, durationSeconds: number): GraphicsStillGroup[] {
-  return document.layers.reduce<GraphicsStillGroup[]>((groups, layer) => {
+  const groups: GraphicsStillGroup[] = [];
+  for (const layer of document.layers) {
     const timing = drawsSomething(layer) ? resolveLayerTiming(layer.timing, durationSeconds) : null;
-    if (!timing) return groups;
+    if (!timing) continue;
     const last = groups.at(-1);
-    if (last && sameTiming(last.timing, timing)) {
-      return [...groups.slice(0, -1), { layerIds: [...last.layerIds, layer.id], timing: last.timing }];
-    }
-    return [...groups, { layerIds: [layer.id], timing }];
-  }, []);
+    if (last && sameTiming(last.timing, timing)) last.layerIds.push(layer.id);
+    else groups.push({ layerIds: [layer.id], timing });
+  }
+  return groups;
 }
