@@ -1,4 +1,3 @@
-import { useCallback } from 'react'
 import {
   AbsoluteFill,
   Audio,
@@ -55,6 +54,27 @@ function clipTransitions(
     outgoing: transitions.find((transition) =>
       transition.kind === 'dissolve' && transition.outgoingClipId === clip.clipId),
   }
+}
+
+function clipVolume(clip: SequenceClip, transitions: ReturnType<typeof clipTransitions>, frame: number) {
+  const audio = clip.audio
+  if (audio?.muted) return 0
+  const base = 10 ** ((audio?.gainDb ?? 0) / 20)
+  const fadeIn = Math.max(
+    1,
+    audio?.fadeInFrames ?? 0,
+    transitions.incoming?.durationFrames ?? 0,
+  )
+  const fadeOut = Math.max(
+    1,
+    audio?.fadeOutFrames ?? 0,
+    transitions.outgoing?.durationFrames ?? 0,
+  )
+  if (fadeIn > 0 && frame < fadeIn) return base * frame / fadeIn
+  if (fadeOut > 0 && frame > clip.durationFrames - fadeOut) {
+    return base * Math.max(0, clip.durationFrames - frame) / fadeOut
+  }
+  return base
 }
 
 function VisualClip({
@@ -123,7 +143,9 @@ function VisualClip({
       startFrom={sourceStartFrame(sequence, timed)}
       endAt={sourceEndFrame(sequence, timed)}
       playbackRate={timed.speed.numerator / timed.speed.denominator}
-      muted={timed.audioPolicy === 'mute'}
+      preservePitch={timed.audioPolicy === 'preserve-pitch'}
+      volume={clipVolume(timed, transitions, frame)}
+      muted={timed.audioPolicy === 'mute' || timed.audio?.muted}
       style={style}
     />
   )
@@ -138,27 +160,8 @@ function AudioClip({
   clip: TimedSequenceClip
   src: string
 }) {
-  const audio = clip.audio
+  const frame = useCurrentFrame()
   const transitions = clipTransitions(clip, sequence.transitions)
-  const volume = useCallback((frame: number) => {
-    if (audio?.muted) return 0
-    const base = 10 ** ((audio?.gainDb ?? 0) / 20)
-    const fadeIn = Math.max(
-      1,
-      audio?.fadeInFrames ?? 0,
-      transitions.incoming?.durationFrames ?? 0,
-    )
-    const fadeOut = Math.max(
-      1,
-      audio?.fadeOutFrames ?? 0,
-      transitions.outgoing?.durationFrames ?? 0,
-    )
-    if (fadeIn > 0 && frame < fadeIn) return base * frame / fadeIn
-    if (fadeOut > 0 && frame > clip.durationFrames - fadeOut) {
-      return base * Math.max(0, clip.durationFrames - frame) / fadeOut
-    }
-    return base
-  }, [audio, clip.durationFrames, transitions.incoming, transitions.outgoing])
   if (clip.reverse) return null
   return (
     <Audio
@@ -166,8 +169,9 @@ function AudioClip({
       startFrom={sourceStartFrame(sequence, clip)}
       endAt={sourceEndFrame(sequence, clip)}
       playbackRate={clip.speed.numerator / clip.speed.denominator}
-      volume={volume}
-      muted={clip.audioPolicy === 'mute' || audio?.muted}
+      preservePitch={clip.audioPolicy === 'preserve-pitch'}
+      volume={clipVolume(clip, transitions, frame)}
+      muted={clip.audioPolicy === 'mute' || clip.audio?.muted}
     />
   )
 }

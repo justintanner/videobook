@@ -111,7 +111,7 @@ export async function callTool<T>(
 interface PlannedEdit { stages: Array<{ intent: Record<string, unknown> }> }
 interface EditPreview { valid: boolean; previewHash: string }
 
-async function commitSequenceEdit(client: Client, bookId: string, current: Sequence, edit: Record<string, unknown>): Promise<Sequence> {
+export async function commitSequenceEdit(client: Client, bookId: string, current: Sequence, edit: Record<string, unknown>): Promise<Sequence> {
   const planned = await callTool<PlannedEdit>(client, 'plan_sequence_edit', {
     book_id: bookId, source_surface: 'ui', actor: 'e2e', expected_revision: current.revision, edits: [edit],
   })

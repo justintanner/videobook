@@ -274,11 +274,8 @@ function audioFilter(
     `anullsrc=r=${sequence.audioSampleRateHz}:cl=stereo,atrim=duration=${duration}[asilence]`,
   ];
   const audio = resolved.filter((item) => {
-    if (!item.hasAudio) return false;
-    if (item.track.kind === "audio") return !item.track.muted;
-    const clip = item.clip;
-    if (item.track.kind !== "video" || clip.source.kind !== "timed") return false;
-    return (clip as TimedSequenceClip).audioPolicy !== "mute";
+    if (!item.hasAudio || !("audioPolicy" in item.clip) || item.clip.audioPolicy === "mute") return false;
+    return item.track.kind === "video" || (item.track.kind === "audio" && !item.track.muted);
   });
   const labels = ["[asilence]"];
   audio.forEach((item, index) => {
@@ -306,9 +303,13 @@ function audioFilter(
         ? secondsForFrames(sequence, transitions.outgoing.durationFrames)
         : 0,
     );
+    const sampleRate = sequence.audioSampleRateHz;
+    const rateFilters = timed.audioPolicy === "resample" && speed !== 1
+      ? [`aresample=${sampleRate}`, `asetrate=${Math.round(sampleRate * speed)}`, `aresample=${sampleRate}`]
+      : atempoFilters(speed);
     const chain = [
       ...(timed.reverse ? ["areverse"] : []),
-      ...atempoFilters(speed),
+      ...rateFilters,
       "apad",
       `atrim=duration=${clipDuration}`,
       "asetpts=PTS-STARTPTS",

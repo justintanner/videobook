@@ -179,6 +179,55 @@ describe('timeline sequence edits', () => {
     expect(activeEngine.sequences.getPrimary().clips).toEqual(sequence.clips)
   })
 
+  it('edits only sound from the placed source and preserves other settings and playback', async () => {
+    rootDir = await mkdtemp(join(tmpdir(), 'videobook-take-audio-'))
+    const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'take-audio' })
+    activeEngine = engine
+    const { artifactId, stream } = await createTimedArtifact(engine, 'video', 'take', 90)
+    const insert = { kind: 'insert', artifact_id: artifactId, timeline_start_frame: 0 }
+    const silent = (await commitPlan(engine, insert)).clips[0]!
+    expect(silent).toMatchObject({ audioPolicy: 'mute' })
+    const audio = {
+      artifactId, kind: 'audio' as const, streamIndex: 1, codec: 'aac',
+      timeBase: { numerator: 1, denominator: 48_000 }, durationTicks: 144_000,
+      audio: { sampleRateHz: 48_000, channels: 2, channelLayout: 'stereo' },
+    }
+    const sidecar = await engine.files.write(artifactId, 'other.aac', Buffer.from('different source'))
+    if (!sidecar.ok) throw new Error(sidecar.error.message)
+    const manifest = await engine.files.manifest(artifactId)
+    if (!manifest.ok) throw new Error(manifest.error.message)
+    const objectHash = manifest.value.files.find((file) => file.name === 'other.aac')!.objectHash
+    expect((await engine.streams.register({ ...audio, sourcePath: 'other.aac', objectHash })).ok).toBe(true)
+    await expect(plan(engine, { ...insert, audio_policy: 'preserve-pitch' })).rejects.toThrow('no audio stream')
+    await expect(plan(engine, { kind: 'volume', clip_id: silent.clipId, gain_db: -6 })).rejects.toThrow('no audio stream')
+
+    expect((await engine.streams.register({ ...audio, sourcePath: stream.sourcePath, objectHash: stream.objectHash })).ok).toBe(true)
+    const withSound = { ...insert, timeline_start_frame: 90, audio_policy: 'resample', gain_db: -9, fade_in_frames: 3, fade_out_frames: 6 }
+    await expect(plan(engine, { ...withSound, duration_frames: 8 })).rejects.toThrow('fades exceed clip duration')
+    const clip = (await commitPlan(engine, withSound)).clips.find((entry) => entry.timelineStartFrame === 90)!
+    expect(clip).toMatchObject({
+      audioPolicy: 'resample', audio: { gainDb: -9, muted: false, fadeInFrames: 3, fadeOutFrames: 6 },
+    })
+    const volume = { kind: 'volume', clip_id: clip.clipId }
+    await expect(plan(engine, volume)).rejects.toThrow('Choose an audio policy')
+    const changed = await commitPlan(engine, [
+      { kind: 'speed', clip_id: clip.clipId, numerator: 3, denominator: 2, reverse: true, audio_policy: 'mute' },
+      { ...volume, gain_db: -3 },
+      { ...volume, muted: false, fade_in_frames: 0 },
+    ])
+    expect(changed.clips.find((entry) => entry.clipId === clip.clipId)).toMatchObject({
+      source: clip.source, speed: { numerator: 3, denominator: 2 }, reverse: true, audioPolicy: 'preserve-pitch',
+      audio: { gainDb: -3, muted: false, fadeInFrames: 0, fadeOutFrames: 6 },
+    })
+    const trimmed = await commitPlan(engine, [
+      { ...volume, audio_policy: 'mute' },
+      { kind: 'trim', clip_id: clip.clipId, timeline_start_frame: 90, duration_frames: 30 },
+    ])
+    expect(trimmed.clips.find((entry) => entry.clipId === clip.clipId)).toMatchObject({
+      audioPolicy: 'mute', durationFrames: 30, source: { range: { startTick: 45, durationTicks: 45 } },
+    })
+  })
+
   it('keeps batched appends in request order independently on each track', async () => {
     rootDir = await mkdtemp(join(tmpdir(), 'videobook-append-batch-'))
     const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'append-batch' })

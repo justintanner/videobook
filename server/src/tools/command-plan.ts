@@ -40,6 +40,14 @@ function sequenceContinuationRevision(sequence: Sequence): string {
   return createHash("sha256").update(JSON.stringify(content)).digest("hex");
 }
 const intentSchema = z.record(z.string(), z.unknown());
+const audioPolicySchema = z.enum(["preserve-pitch", "resample", "mute"]);
+const audioFields = {
+  audio_policy: audioPolicySchema.optional(),
+  gain_db: z.number().min(-96).max(24).optional(),
+  muted: z.boolean().optional(),
+  fade_in_frames: z.number().int().nonnegative().optional(),
+  fade_out_frames: z.number().int().nonnegative().optional(),
+};
 const editRequestSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("append"),
@@ -60,6 +68,7 @@ const editRequestSchema = z.discriminatedUnion("kind", [
     source_start_tick: z.number().int().nonnegative().optional(),
     source_duration_ticks: z.number().int().positive().optional(),
     mode: z.enum(["insert", "overwrite"]).optional(),
+    ...audioFields,
   }),
   z.object({
     kind: z.literal("trim"),
@@ -73,10 +82,7 @@ const editRequestSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("volume"),
     clip_id: z.string().uuid(),
-    gain_db: z.number().min(-96).max(24),
-    muted: z.boolean().optional(),
-    fade_in_frames: z.number().int().nonnegative().optional(),
-    fade_out_frames: z.number().int().nonnegative().optional(),
+    ...audioFields,
   }),
   z.object({
     kind: z.literal("duck"),
@@ -130,7 +136,7 @@ const editRequestSchema = z.discriminatedUnion("kind", [
     numerator: z.number().int().positive(),
     denominator: z.number().int().positive(),
     reverse: z.boolean(),
-    audio_policy: z.enum(["preserve-pitch", "resample", "mute"]),
+    audio_policy: audioPolicySchema,
     ripple: z.boolean().optional(),
     timeline_limit_frame: z.number().int().positive().optional(),
   }),
@@ -182,6 +188,7 @@ interface GenerationInsertRequest {
 }
 
 type EditRequest = z.infer<typeof editRequestSchema>;
+type AudioRequest = Extract<EditRequest, { kind: "insert" | "volume" }>;
 
 function json(value: unknown): ToolResult {
   return { content: [{ type: "text", text: JSON.stringify(value) }] };
@@ -214,6 +221,70 @@ type TimedClip = Extract<SequenceClip, { source: { kind: "timed" } }>;
 
 function isTimedClip(clip: SequenceClip): clip is TimedClip {
   return clip.source.kind === "timed";
+}
+
+function requireAudioStream(streams: ArtifactStream[], objectHash: string): void {
+  if (!streams.some((stream) => stream.kind === "audio" && stream.objectHash === objectHash)) {
+    throw new Error("The clip source has no audio stream");
+  }
+}
+
+function hasAudioSettings(request: AudioRequest): boolean {
+  return request.gain_db !== undefined || request.muted !== undefined
+    || request.fade_in_frames !== undefined || request.fade_out_frames !== undefined;
+}
+
+function requestedAudio(request: AudioRequest, durationFrames: number, current?: ClipAudio): ClipAudio | undefined {
+  if (!hasAudioSettings(request)) return undefined;
+  const audio = {
+    gainDb: request.gain_db ?? current?.gainDb ?? 0,
+    muted: request.muted ?? current?.muted ?? false,
+    fadeInFrames: request.fade_in_frames ?? current?.fadeInFrames ?? 0,
+    fadeOutFrames: request.fade_out_frames ?? current?.fadeOutFrames ?? 0,
+  };
+  if (audio.fadeInFrames + audio.fadeOutFrames > durationFrames) {
+    throw new Error("Clip fades exceed clip duration");
+  }
+  return audio;
+}
+
+function volumeOperations(
+  engine: Engine,
+  sequence: Sequence,
+  request: Extract<EditRequest, { kind: "volume" }>,
+  earlier: EditOperation[],
+): EditOperation[] {
+  const clip = sequence.clips.find((candidate) => candidate.clipId === request.clip_id);
+  if (!clip) throw new Error(`Sequence clip not found: ${request.clip_id}`);
+  if (!isTimedClip(clip)) throw new Error("The clip source has no audio stream");
+  const streams = engine.streams.list(clip.source.artifactId);
+  if (!streams.ok) throw new Error(streams.error.message);
+  requireAudioStream(streams.value, clip.source.range.objectHash);
+  let playback: Pick<TimedClip, "speed" | "reverse" | "audioPolicy"> = clip;
+  let currentAudio = clip.audio;
+  let durationFrames = clip.durationFrames;
+  for (const operation of earlier) {
+    if (!("clipId" in operation) || operation.clipId !== clip.clipId) continue;
+    if (operation.kind === "set-clip-speed") playback = operation;
+    if (operation.kind === "set-clip-audio") currentAudio = operation.audio;
+    if (operation.kind === "trim-clip") durationFrames = operation.durationFrames;
+  }
+  const audio = requestedAudio(request, durationFrames, currentAudio);
+  const audioPolicy = request.audio_policy
+    ?? (request.muted === false && playback.audioPolicy === "mute" ? "preserve-pitch" : undefined);
+  const operations: EditOperation[] = [];
+  if (audioPolicy) {
+    operations.push({
+      kind: "set-clip-speed",
+      clipId: clip.clipId,
+      speed: playback.speed,
+      reverse: playback.reverse,
+      audioPolicy,
+    });
+  }
+  if (audio) operations.push({ kind: "set-clip-audio", clipId: clip.clipId, audio });
+  if (!operations.length) throw new Error("Choose an audio policy, gain, mute setting or fade");
+  return operations;
 }
 
 function clipsOnTrack(sequence: Sequence, trackId: string): SequenceClip[] {
@@ -654,6 +725,7 @@ async function operationsForRequest(
   engine: Engine,
   sequence: Sequence,
   request: EditRequest,
+  earlier: EditOperation[],
 ): Promise<EditOperation[]> {
   if (request.kind === "remove_clip") {
     return [{ kind: "remove-clip", clipId: request.clip_id, ripple: request.ripple }];
@@ -813,30 +885,7 @@ async function operationsForRequest(
     return [trimOperation(engine, sequence, request, clip)];
   }
   if (request.kind === "volume") {
-    const clip = sequence.clips.find((candidate) =>
-      candidate.clipId === request.clip_id);
-    if (!clip) throw new Error(`Sequence clip not found: ${request.clip_id}`);
-    const track = sequence.tracks.find((candidate) =>
-      candidate.trackId === clip.trackId);
-    if (track?.kind !== "audio") {
-      throw new Error("Volume changes require a clip on an audio track");
-    }
-    const current: ClipAudio = clip.audio ?? {
-      gainDb: 0,
-      muted: false,
-      fadeInFrames: 0,
-      fadeOutFrames: 0,
-    };
-    return [{
-      kind: "set-clip-audio",
-      clipId: clip.clipId,
-      audio: {
-        gainDb: request.gain_db,
-        muted: request.muted ?? current.muted,
-        fadeInFrames: request.fade_in_frames ?? current.fadeInFrames,
-        fadeOutFrames: request.fade_out_frames ?? current.fadeOutFrames,
-      },
-    }];
+    return volumeOperations(engine, sequence, request, earlier);
   }
   if (request.kind === "duck") {
     const narration = sequence.clips.find((candidate) =>
@@ -1136,21 +1185,20 @@ async function operationsForRequest(
     ) {
       throw new Error("Insert source range exceeds the registered stream");
     }
+    const durationFrames = request.duration_frames ?? Math.max(
+      1,
+      sourceTicksToSequenceFrames(sourceDurationTicks, timedStream.timeBase, sequence.frameRate, "ceil"),
+    );
+    const audioPolicy = request.audio_policy ?? (timedStream.kind === "video" ? "mute" : "preserve-pitch");
+    const audio = requestedAudio(request, durationFrames);
+    if (audio || audioPolicy !== "mute") requireAudioStream(streams, timedStream.objectHash);
     return [{
       kind: "insert-clip",
       mode: request.mode ?? "insert",
       placement: {
         trackId: track.trackId,
         timelineStartFrame: request.timeline_start_frame,
-        durationFrames: request.duration_frames ?? Math.max(
-          1,
-          sourceTicksToSequenceFrames(
-            sourceDurationTicks,
-            timedStream.timeBase,
-            sequence.frameRate,
-            "ceil",
-          ),
-        ),
+        durationFrames,
         source: {
           kind: "timed",
           artifactId: artifact.value.artifactId,
@@ -1164,7 +1212,8 @@ async function operationsForRequest(
         },
         speed: { numerator: 1, denominator: 1 },
         reverse: false,
-        audioPolicy: timedStream.kind === "video" ? "mute" : "preserve-pitch",
+        audioPolicy,
+        ...(audio ? { audio } : {}),
       },
     }];
   }
@@ -1173,6 +1222,9 @@ async function operationsForRequest(
   }
   const media = findPrimaryMediaFile(manifest.value.files, artifact.value.kind);
   if (!media) throw new Error("The artifact has no insertable source media");
+  if (request.audio_policy || hasAudioSettings(request)) {
+    throw new Error("The clip source has no audio stream");
+  }
   const track = requiredTrack(sequence, request.track_id, "video");
   return [{
     kind: "insert-clip",
@@ -1191,7 +1243,7 @@ async function operationsForRequest(
   }];
 }
 
-function changesClipTiming(operation: EditOperation, clip: SequenceClip): boolean {
+function changesClipTiming(operation: EditOperation, clip: TimedClip): boolean {
   switch (operation.kind) {
     case "insert-clip":
       return operation.placement.trackId === clip.trackId;
@@ -1202,8 +1254,13 @@ function changesClipTiming(operation: EditOperation, clip: SequenceClip): boolea
     case "move-clip":
     case "trim-clip":
     case "split-clip":
-    case "set-clip-speed":
       return operation.clipId === clip.clipId;
+    case "set-clip-speed":
+      return operation.clipId === clip.clipId && (
+        operation.reverse !== clip.reverse
+        || operation.speed.numerator !== clip.speed.numerator
+        || operation.speed.denominator !== clip.speed.denominator
+      );
     default:
       return false;
   }
@@ -1248,7 +1305,7 @@ async function buildSequenceEditPlan(
   const operations: EditOperation[] = [];
   for (const request of requests) {
     requirePlannedTrimTiming(sequence, request, operations);
-    operations.push(...await operationsForRequest(engine, sequence, request));
+    operations.push(...await operationsForRequest(engine, sequence, request, operations));
   }
   if (appendsOnly) {
     const trackEnds = new Map<string, number>();
@@ -1446,7 +1503,7 @@ export function commandPlanDefs(engine: Engine): ToolDef[] {
   return [
     {
       name: "plan_sequence_edit",
-      description: "Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan",
+      description: "Plan sequence edits (insert, trim, move, volume, captions) for preview and commit. Insert defaults to mute for video and preserve-pitch for audio. Insert and volume accept audio_policy (mute, preserve-pitch, resample), gain_db, muted, fade_in_frames and fade_out_frames. Use volume with clip_id and muted=false to enable sound or muted=true to silence it. Place a take at -6 dB with edits='[{\"kind\":\"insert\",\"artifact_id\":\"TAKE_UUID\",\"timeline_start_frame\":30,\"audio_policy\":\"preserve-pitch\",\"gain_db\":-6}]'",
       scope: "book",
       schema: {
         ...bookSchema,

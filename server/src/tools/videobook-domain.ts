@@ -1085,7 +1085,7 @@ export function videobookDomainDefs(
     },
     {
       name: "get_primary_sequence",
-      description: "Read the canonical primary sequence",
+      description: "Read the primary sequence, including clipId, audioPolicy and any audio settings (gainDb, muted, fadeInFrames, fadeOutFrames) on video and audio tracks",
       scope: "book",
       schema: bookSchema,
       handler: async () => json(activeSequence(engine)),

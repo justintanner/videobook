@@ -87,7 +87,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `get_image_subject_map` — Read cached automatic image subjects without starting provider work
 - `get_notebook` — Read a notebook graph
 - `get_notebook_cell_details` — Return selected-cell details including raw Dolt row, edges, and action validation
-- `get_primary_sequence` — Read the canonical primary sequence
+- `get_primary_sequence` — Read the primary sequence, including clipId, audioPolicy and any audio settings (gainDb, muted, fadeInFrames, fadeOutFrames) on video and audio tracks
 - `get_render_settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations)
 - `get_search_coverage` — Read progressive semantic-index coverage for a book or asset
 - `get_search_index_status` — Read temporal search manifests, providers, and index statistics
@@ -124,7 +124,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `plan_notebook_generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution
 - `plan_notebook_run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure
 - `plan_notebook_subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation
-- `plan_sequence_edit` — Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan
+- `plan_sequence_edit` — Plan sequence edits (insert, trim, move, volume, captions) for preview and commit. Insert defaults to mute for video and preserve-pitch for audio. Insert and volume accept audio_policy (mute, preserve-pitch, resample), gain_db, muted, fade_in_frames and fade_out_frames. Use volume with clip_id and muted=false to enable sound or muted=true to silence it. Place a take at -6 dB with edits='[{"kind":"insert","artifact_id":"TAKE_UUID","timeline_start_frame":30,"audio_policy":"preserve-pitch","gain_db":-6}]'
 - `post` — Post a clip or image in one step. to: icloud saves the clip and its caption (.txt) straight into iCloud Drive › Videobook for the phones, named by date, time and book so the newest sorts last; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.
 - `prepare_search_reference` — Prepare an existing image or video asset for temporary reverse search
 - `preview_edit_intent` — Preview one CommandPlan edit stage through the canonical engine diff
@@ -292,7 +292,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/get-image-subject-map` — Read cached automatic image subjects without starting provider work; MCP: `get_image_subject_map`
 - `/get-notebook` — Read a notebook graph; MCP: `get_notebook`
 - `/get-notebook-cell-details` — Return selected-cell details including raw Dolt row, edges, and action validation; MCP: `get_notebook_cell_details`
-- `/get-primary-sequence` — Read the canonical primary sequence; MCP: `get_primary_sequence`
+- `/get-primary-sequence` — Read the primary sequence, including clipId, audioPolicy and any audio settings (gainDb, muted, fadeInFrames, fadeOutFrames) on video and audio tracks; MCP: `get_primary_sequence`
 - `/get-render-settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations); MCP: `get_render_settings`
 - `/get-search-coverage` — Read progressive semantic-index coverage for a book or asset; MCP: `get_search_coverage`
 - `/get-search-index-status` — Read temporal search manifests, providers, and index statistics; MCP: `get_search_index_status`
@@ -340,7 +340,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/plan-notebook-generation` — Plan a notebook prompt, image, or video generation with provider, model, cost, and revision-pinned execution; MCP: `plan_notebook_generation`
 - `/plan-notebook-run` — Plan every missing or stale notebook cell with aggregate provider cost and media disclosure; MCP: `plan_notebook_run`
 - `/plan-notebook-subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation; MCP: `plan_notebook_subgraph`
-- `/plan-sequence-edit` — Compile one or more sequence edits (insert, trim, move, volume, captions, ...) into one reviewable CommandPlan; MCP: `plan_sequence_edit`
+- `/plan-sequence-edit` — Plan sequence edits (insert, trim, move, volume, captions) for preview and commit. Insert defaults to mute for video and preserve-pitch for audio. Insert and volume accept audio_policy (mute, preserve-pitch, resample), gain_db, muted, fade_in_frames and fade_out_frames. Use volume with clip_id and muted=false to enable sound or muted=true to silence it. Place a take at -6 dB with edits='[{"kind":"insert","artifact_id":"TAKE_UUID","timeline_start_frame":30,"audio_policy":"preserve-pitch","gain_db":-6}]'; MCP: `plan_sequence_edit`
 - `/play` — Open the timeline player at a slot (default: first filled slot); UI: `open_slot_player`
 - `/portrait` — Show portrait crop (1080x1920); UI: `viewer_set_portrait`
 - `/post` — Post a clip in one step: save it to iPhone through iCloud, download it for a manual upload, or publish it to X now or scheduled; UI: `open_post_composer`
