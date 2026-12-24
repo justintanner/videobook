@@ -77,7 +77,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const schemas = FAL_ENDPOINT_REQUEST_SCHEMAS as unknown as Record<string, ZodType>;
     const t2i = build("fal:kling/v4/text-to-image", { prompt: "a red fox" });
     expect(schemas["kling/v4/text-to-image"]!.safeParse(t2i).success).toBe(true);
-    expect(boards("fal:kling/v4/text-to-image")).toEqual([["t2i", 10]]);
+    expect(boards("fal:kling/v4/text-to-image")).toEqual([]);
     const t2iPrice = await estimate("fal:kling/v4/text-to-image", { prompt: "a red fox" });
     expect(t2iPrice.usd).toBeCloseTo(0.063, 9);
     expect(t2iPrice.warnings).toEqual([]);
@@ -107,7 +107,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
   it("catalogs WaveSpeed Kling 4.0 Image and GPT Image 2.5 edits with schemas, boards and pricing", async () => {
     const t2i = build("wavespeed:kwaivgi/kling-image-v4.0/text-to-image", { prompt: "a red fox" });
     expect(WaveSpeedKwaivgiKlingImageV4p0TextToImageRequestSchema.safeParse(t2i).success).toBe(true);
-    expect(boards("wavespeed:kwaivgi/kling-image-v4.0/text-to-image")).toEqual([["t2i", 10]]);
+    expect(boards("wavespeed:kwaivgi/kling-image-v4.0/text-to-image")).toEqual([]);
     expect((await estimate("wavespeed:kwaivgi/kling-image-v4.0/text-to-image", { prompt: "a red fox" })).usd).toBeGreaterThan(0);
 
     const klingEdit = resolveModel("wavespeed:kwaivgi/kling-image-v4.0/edit");
@@ -120,7 +120,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     expect((await estimate("wavespeed:kwaivgi/kling-image-v4.0/edit", { prompt: "combine", refUrls: { image: [IMAGE] } })).usd).toBeGreaterThan(0);
 
     for (const [id, schema, rank] of [
-      ["wavespeed:openai/gpt-image-2.5-sunburst/edit", WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema, 3],
+      ["wavespeed:openai/gpt-image-2.5-sunburst/edit", WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema, 4],
       ["wavespeed:openai/gpt-image-2.5-flare/edit", WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema, 5],
     ] as const) {
       const model = resolveModel(id);
@@ -154,7 +154,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       const t2v = build(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(AlibabaVideoSynthesisRequestSchema.safeParse(t2v).success).toBe(true);
       expect(refusal(id, { prompt: "x", refUrls: { first_frame: [IMAGE], image: [IMAGE_2] } })).toMatch(/can't be combined/u);
-      expect(boards(id)).toEqual([["t2v", 6], ["v2v", 3], ["r2v", 4]]);
+      expect(boards(id)).toEqual([["t2v", 7], ["v2v", 3], ["r2v", 5]]);
       const priced = await estimate(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(priced.warnings).toEqual([]);
       expect(priced.usd).toBeGreaterThan(0);
@@ -171,8 +171,8 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
   it("catalogs OpenAI GPT Image models with mask/markup guards, boards and hidden GPT Image 2 revealed by frontier", async () => {
     for (const [id, expectedBoards] of [
       ["openai:gpt-image-2.6-sunburst", [["t2i", 1], ["i2i", 2]]],
-      ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 4]]],
-      ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 3]]],
+      ["openai:gpt-image-2.6-flare", [["t2i", 2], ["i2i", 3]]],
+      ["openai:gpt-image-2.5-sunburst", [["t2i", 3], ["i2i", 4]]],
       ["openai:gpt-image-2.5-flare", [["t2i", 4], ["i2i", 5]]],
       ["openai:gpt-image-2", [["t2i", 7]]],
     ] as const) {

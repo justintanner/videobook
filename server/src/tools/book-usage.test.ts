@@ -261,7 +261,7 @@ describe("provider usage through real HTTP and engine storage", () => {
     }
     const tasks = ["image-done", "image-failed", "veo-done", "veo-failed"];
     for (const taskId of tasks.slice(0, 2)) await submit("/api/v1/jobs/createTask", taskId, { model: "qwen2/text-to-image", input: { prompt: "test" } });
-    for (const taskId of tasks.slice(2)) await submit("/api/v1/veo/generate", taskId, { model: "veo3_fast", prompt: "test" });
+    for (const taskId of tasks.slice(2)) await submit("/api/v1/veo/generate", taskId, { model: "veo3_lite", prompt: "test" });
     for (const state of ["waiting", "queuing", "generating"]) {
       for (const taskId of tasks.slice(0, 2)) await poll("/api/v1/jobs/recordInfo", taskId, { state });
     }
@@ -273,10 +273,10 @@ describe("provider usage through real HTTP and engine storage", () => {
     await poll("/api/v1/veo/record-info", "veo-done", { successFlag: 1 });
     await poll("/api/v1/veo/record-info", "veo-failed", { successFlag: 3 });
     expect(tasks.map((taskId) => engine.usage.find("kie", taskId)?.status)).toEqual(["completed", "failed", "completed", "failed"]);
-    expect(engine.usage.find("kie", "veo-done")).toMatchObject({ model: "veo3_fast", activity: "video", costUsd: 0.3 });
+    expect(engine.usage.find("kie", "veo-done")).toMatchObject({ model: "veo3_lite", activity: "video", costUsd: 0.15 });
     const totals = engine.usage.summary().totals;
     expect(totals).toMatchObject({ count: 4, pendingCount: 0, pendingUsd: 0 });
-    expect(totals.estimatedUsd).toBeCloseTo(0.328);
+    expect(totals.estimatedUsd).toBeCloseTo(0.178);
   });
 
 

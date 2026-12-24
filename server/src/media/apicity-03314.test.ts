@@ -182,8 +182,7 @@ describe("apicity 0.33.14 Seedance 2.6 adoption", () => {
     expect(option("machgen:Seedance-2.5", "resolution")?.defaultValue).toBe("2160p");
   });
 
-  it("reads the refreshed image-edit board, where Seedance 2.6 holds no rank yet", () => {
-    expect(FRONTIER.i2i.capturedOn).toBe("2026-12-20");
+  it("holds no board rank for Seedance 2.6 yet", () => {
     expect(JSON.stringify(FRONTIER)).not.toMatch(/seedance-2[.-]6/iu);
   });
 

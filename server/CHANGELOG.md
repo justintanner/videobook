@@ -13,6 +13,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Runs on Api City 0.34.0. WaveSpeed Eleven v4 and Eleven v4 Turbo now take up to 5,000 characters, down from 10,000, and refuse longer text before anything is sent; split a longer script into parts. WaveSpeed also raised their prices, to $0.12 and $0.06 per 1,000 characters. The frontier rankings in the model pickers are from 2026-12-23: Muse Video 2 is now #2 for text and references, HappyWan moves to #4, and Kling 4.0 and FLUX 3 Max drop out of the top ten and move to the other models. Default models do not change. Kie Veo 3 and Veo 3 Fast, which Kie retired on 2026-12-09, still open in old cells and point to Veo 3.1 Lite.
 - The Jobs page and its header icon are gone: every open job is on the notebook board. Jobs with no cell on the board (search indexing, the jobs of another notebook, jobs whose cell was deleted) share one **Book jobs** tile that lists each with its whole status and disappears when none is open. **View jobs** in the inspector header lists all jobs of the selected cell, finished ones included, with their duration, cost, provider task link and full error. `/jobs` shows the open jobs on the board and says how many are running, queued or failed. Finished jobs with no cell are no longer listed in the app; `list_jobs` still returns them. An old `/jobs` link opens the board.
 
 ### Fixed

@@ -2592,7 +2592,8 @@ closed; the two new WaveSpeed HappyWan spicy variants are recorded in
   `nanoBanana3.textToVector`, `kie:nano-banana-3-layer-decomposition`,
   `kie:nano-banana-3-segment`).
 - Speech-to-text, voice enrollment, and realtime/live WebSocket endpoints
-  (`elevenlabs.scribeV2`/`scribeV3`, `alibaba:fun-asr-realtime`,
+  (`elevenlabs.scribeV2`/`scribeV3`, which WaveSpeed withdrew in 0.34.0, §77;
+  `alibaba:fun-asr-realtime`,
   `google:gemini-transcribe-live-1`, `xai:grok-voice-3.0`).
 
 Offline checks: `server/src/media/apicity-0338.test.ts` (including local HTTP
@@ -2921,3 +2922,69 @@ limits, requests against the provider schemas, estimates),
 canvas), `server/src/chat-router.test.ts` (a named Seedance 2.6 in chat),
 regenerated generation-input goldens and command docs. No live provider was
 called.
+
+## 77. Api City 0.34.0: removals, narrowed limits and the 2026-12-23 boards (2026-12-24)
+
+Every `@apicity/*` floor is raised from `^0.33.14` to `^0.34.0` in
+`package.json` and `server/package.json` (`vb-symch`). In `package-lock.json`
+only the `@apicity/*` packages move; `@apicity/fal` gains a dependency on `ws`,
+which was already in the tree. No default model and no default request changes.
+
+### Removed endpoints
+
+- **fal**: `creatify/boreal`, GPT Image 1.5 and its edit route, Kandinsky 6.0
+  Lite and VSR, MAI-Image-2.5 Pro and its edit route, the five H3 Max styles,
+  Cosmos 3 Super text-to-image and FLUX 3 Action so101. The catalog had no row
+  left for any of them.
+- **Kie Veo 3.1 Fast and Quality**: the package schema, prices, slugs and
+  display names no longer know `veo3` and `veo3_fast`. Both stay as retired
+  rows with their own titles, so an old cell opens and points to
+  `kie:veo3_lite`. They are refused before a request is built or priced. Usage
+  rows recorded earlier keep their stored cost; the usage panel shows no rate
+  for them.
+- **WaveSpeed Scribe v2 and v3**: Videobook never called them. It transcribes
+  with ElevenLabs `scribe_v2`.
+
+### Narrowed limits
+
+- **WaveSpeed Eleven v4 and Eleven v4 Turbo** take 5,000 characters (10,000
+  before), counted as Unicode code points. Longer text is refused before the
+  request, with the limit in the message.
+- **MachGen** takes at most 3 source videos on an image task. Videobook's
+  MachGen image models take images only and never send a source video.
+
+### Options left out
+
+These two arrive with the package schemas and are withheld
+(`FAL_WITHHELD_OPTIONS` in `server/src/media/wire.ts`):
+
+- **fal Mureka song and instrumental `num_outputs`** (1 to 3, each billed). A
+  generation keeps one output, so a second song would be billed and lost.
+  Requests send `num_outputs: 1`.
+- **fal Nano Banana 3 edit `image_size`**. The composer has no control for a
+  pixel size on this family; it sets the size with resolution and aspect ratio.
+
+### Moved estimates
+
+- WaveSpeed Eleven v4 rises from 0.08 to 0.12 USD per 1,000 characters, and
+  Eleven v4 Turbo from 0.04 to 0.06 USD.
+
+### Frontier boards
+
+All image and video boards are captured 2026-12-23, except video editing
+(2026-12-17):
+
+- Kling 4.5 Preview is new at #1 for text, frames and references. Muse Video 2
+  moves to #2 for text and references, PixVerse V7 to #3, and HappyWan to #4 for
+  text, frames and references.
+- Kling 4.0 leaves the frame and reference boards, Kling Image 4.0 leaves the
+  text-to-image board and FLUX 3 Max leaves the text-to-video board. They stay in
+  the pickers' other group.
+- GPT Image 2.6 Flare and GPT Image 2.5 Sunburst swap #3 and #4 for image
+  editing. Muse Image 2 is new at #9 for text-to-image.
+
+No hidden model becomes visible and no visible model becomes hidden.
+
+Offline checks: `server/src/media/apicity-0340.test.ts` (removals, retired rows,
+limits, withheld options, boards), unchanged generation-input goldens and
+regenerated command docs. No live provider was called.

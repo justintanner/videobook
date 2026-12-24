@@ -158,7 +158,7 @@ describe("kie 0.32.4 HappyWan catalog and adoption", () => {
 
     const preview = previewGeneration({ model: spec.id, prompt: "A red paper kite rises over a green hill" });
     expect(preview.ok && preview.preview.providerPath).toBe("kie.post.api.v1.jobs.createTask(request, { otp })");
-    expect(modelFrontierRankings(spec.id).map(({ type, rank }) => [type, rank])).toEqual([["t2v", 3], ["i2v", 1], ["v2v", 2], ["r2v", 3]]);
+    expect(modelFrontierRankings(spec.id).map(({ type, rank }) => [type, rank])).toEqual([["t2v", 4], ["i2v", 4], ["v2v", 2], ["r2v", 4]]);
   });
 
   it.each(HAPPYWAN_MODELS)("builds text, frame, reference, edit and extend requests for $id and enforces schema rules", (spec) => {

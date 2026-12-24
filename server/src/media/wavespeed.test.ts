@@ -91,14 +91,12 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
   "api.v3.bytedance.seedreamV5p5.layerDecomposition": "Returns a multi-layer image set, and a Videobook generation keeps one image",
   "api.v3.google.nanoBanana3.layerDecomposition": "Returns a multi-layer image set, and a Videobook generation keeps one image",
   "api.v3.google.nanoBanana3.textToVector": "Returns SVG vector output rather than a raster image",
-  "api.v3.elevenlabs.scribeV2": "Speech-to-text transcription endpoint, not audio generation",
-  "api.v3.elevenlabs.scribeV3": "Speech-to-text transcription endpoint, not audio generation",
 };
 
 describe("WaveSpeed catalog", () => {
   const wavespeed = MODEL_ENTRIES.filter((entry) => entry.id.startsWith("wavespeed:"));
 
-  it("catalogs every WaveSpeed image, video and audio generation endpoint apicity publishes apart from the spicy variants, multi-image/layer sets, vector and STT, and prices each one", () => {
+  it("catalogs every WaveSpeed image, video and audio generation endpoint apicity publishes apart from the spicy variants, multi-image/layer sets and vector, and prices each one", () => {
     const published = submitPaths(createWaveSpeed({ apiKey: "offline" }).api, ["api"]);
     expect(Object.keys(NOT_OFFERED).filter((path) => !published.includes(path))).toEqual([]);
     expect(wavespeed.map((entry) => wavespeedDotPath(entry.id.slice("wavespeed:".length))).sort())

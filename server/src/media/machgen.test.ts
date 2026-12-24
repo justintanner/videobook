@@ -45,7 +45,8 @@ const OPERATION_BY_TASK: Record<string, Operation> = {
 };
 
 const HIDDEN = ["Vidu-Q3", "Vidu-Q3-Pro", "Vidu-Q3-Pro-Fast", "Vidu-Q3-Turbo", "Vidu-Q4-Preview", "Wan2.2-A14B"];
-const DEFERRED_IMAGE_MODELS = [] as const;
+const DEFERRED_IMAGE_MODELS = ["Muse-Image-2.0"] as const;
+const DEFERRED_VIDEO_MODELS = ["Kling-v4.5-preview"] as const;
 const TOKEN_BILLED_IMAGE_MODELS: ReadonlySet<string> = new Set(["MAI-Image-2.7", "MAI-Image-2.7-Flash"]);
 
 function request(id: string, call: WireRequestInput): Record<string, unknown> {
@@ -66,7 +67,7 @@ describe("MachGen catalog", () => {
   it("catalogs every MachGen generation model apicity publishes and hides the ones MachGen keeps out of its picker", () => {
     const published: Record<string, readonly string[]> = MACHGEN_VIDEO_MODEL_TASK_TYPES;
     expect(Object.keys(published).filter((apiId) => !(apiId in MACHGEN_MODELS)).sort()).toEqual([
-      "Topaz-Video-Generative", "Topaz-Video-Generative-Fast", "Topaz-Video-Precision", "Topaz-Video-Precision-Animation",
+      ...DEFERRED_VIDEO_MODELS, "Topaz-Video-Generative", "Topaz-Video-Generative-Fast", "Topaz-Video-Precision", "Topaz-Video-Precision-Animation",
     ]);
     for (const apiId of Object.keys(MACHGEN_MODELS)) {
       const tasks = (published[apiId] ?? []).filter((task) => task !== "UPSCALE" && task !== "SHARPEN" && task !== "RECAST");

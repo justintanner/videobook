@@ -386,7 +386,15 @@ function flux31ReferenceInput(request: AnyObject): AnyObject {
   }) as unknown as AnyObject;
 }
 
+const FAL_WITHHELD_OPTIONS: Readonly<Record<string, readonly string[]>> = {
+  "google/nano-banana-3/edit": ["image_size"],
+  "mureka/api/generate/song": ["num_outputs"],
+  "mureka/api/generate/instrumental": ["num_outputs"],
+};
+
 function falInput(apiId: string, request: AnyObject): AnyObject {
+  const withheld = FAL_WITHHELD_OPTIONS[apiId];
+  if (withheld) return omitShape(request, withheld);
   if (LUMA_RAY_32.has(apiId)) return lumaRayInput(request);
   if (apiId.startsWith(KLING_4)) return klingHdrInput(request);
   if (SEEDANCE_REFERENCE.has(apiId)) return pricedSeedanceTasks(request);
