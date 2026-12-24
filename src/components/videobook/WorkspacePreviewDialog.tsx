@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import type { Sequence } from 'videobook-engine'
-import type { CanonicalPlaybackAsset } from '@/remotion/CanonicalSequenceComposition'
+import type { CanonicalPlaybackAsset, CanonicalSequenceGraphics } from '@/remotion/CanonicalSequenceComposition'
 import { CanonicalSequencePlayer } from './CanonicalSequencePlayer'
 import type { CanonicalSequencePlayerHandle } from './CanonicalSequencePlayer'
 import { MediaLoadingOverlay } from './LoadingSkeleton'
@@ -22,6 +22,7 @@ export type WorkspaceMediaPreview = {
 type Props = {
   media?: WorkspaceMediaPreview
   sequence?: Sequence
+  sequenceGraphics?: CanonicalSequenceGraphics | null
   assets: CanonicalPlaybackAsset[]
   opener: HTMLElement | null
   initialFrame?: number
@@ -31,7 +32,7 @@ type Props = {
   actionsOpen?: boolean
 }
 
-export function WorkspacePreviewDialog({ media, sequence, assets, opener, initialFrame = 0, onActions, onClose, composerPortalRef, actionsOpen = false }: Props) {
+export function WorkspacePreviewDialog({ media, sequence, sequenceGraphics = null, assets, opener, initialFrame = 0, onActions, onClose, composerPortalRef, actionsOpen = false }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const playerRef = useRef<CanonicalSequencePlayerHandle>(null)
   const imageRef = useRef<HTMLImageElement>(null)
@@ -77,7 +78,7 @@ export function WorkspacePreviewDialog({ media, sequence, assets, opener, initia
       {media && <label>Version or file<select value={filename} onChange={(event) => { setBuffering(false); setFilename(event.target.value) }}>
         <option value="">Current media</option>{media.files.map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
       </select></label>}
-      {sequence && <CanonicalSequencePlayer ref={playerRef} sequence={sequence} assets={assets} editingEnabled={false} onFrameUpdate={() => undefined} onKeyboardAction={() => undefined} />}
+      {sequence && <CanonicalSequencePlayer ref={playerRef} sequence={sequence} assets={assets} graphics={sequenceGraphics} editingEnabled={false} onFrameUpdate={() => undefined} onKeyboardAction={() => undefined} />}
       {media && !url && <p role="status">This media has no playable file yet. Its cell on the board shows the processing status.</p>}
       {url && type === 'image' && (
         <img

@@ -68,7 +68,9 @@ async function loadCaptionFonts(urls: CaptionFontUrls, scripts: ReadonlySet<Capt
 }
 
 function useFontLoad(key: string, label: string, load: () => Promise<void>): boolean {
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(
+    typeof document === "undefined" ? key : null,
+  );
   useEffect(() => {
     let active = true;
     const handle = delayRender(label, { timeoutInMilliseconds: FONT_TIMEOUT_MS });
@@ -106,6 +108,7 @@ export function useBundledFonts(urls: CaptionFontUrls): boolean {
 let canvas: HTMLCanvasElement | null = null;
 
 export function measureCaptionText(text: string, font: CaptionFontSpec, stack: string): number {
+  if (typeof document === "undefined") return text.length * font.size * 0.55;
   canvas ??= document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) return text.length * font.size * 0.55;

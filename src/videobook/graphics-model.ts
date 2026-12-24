@@ -767,7 +767,9 @@ export function stepGraphicsHistory(history: GraphicsHistory, direction: 'undo' 
   }
 }
 
-export function graphicsOverlayImages(read: GraphicsRead | null): GraphicsOverlayImages {
+export function graphicsOverlayImages(
+  read: { images: Record<string, { url: string | null; width: number | null; height: number | null }> } | null,
+): GraphicsOverlayImages {
   if (!read) return {}
   return Object.fromEntries(Object.entries(read.images).flatMap(([id, image]) => (
     image.url && image.width && image.height ? [[id, { src: image.url, width: image.width, height: image.height }]] : []

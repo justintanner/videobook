@@ -11,6 +11,7 @@ export type InitialWorkspacePayload = {
   notebookId: string
   assetValue: unknown
   sequenceValue: unknown
+  timelineGraphicsValue: unknown
   jobValue: unknown
   ingestStatusValue: unknown
   actionValue: unknown
@@ -84,6 +85,7 @@ async function loadInitialWorkspaceFromClient(
     notebookValue: [],
     assetValue: [],
     sequenceValue: null,
+    timelineGraphicsValue: null,
     jobValue: [],
     ingestStatusValue: [],
     actionValue: [],
@@ -92,6 +94,7 @@ async function loadInitialWorkspaceFromClient(
     notebookValue,
     assetValue,
     sequenceValue,
+    timelineGraphicsValue,
     jobValue,
     ingestStatusValue,
     actionValue,
@@ -104,6 +107,7 @@ async function loadInitialWorkspaceFromClient(
       include_referenced: true,
     }),
     callTool(client, 'get_primary_sequence', { book_id: bookId }),
+    callTool(client, 'video_graphics', { book_id: bookId, op: 'get', timeline: true }).catch(() => null),
     callTool(client, 'list_jobs', { book_id: bookId, limit: 200 }),
     callTool(client, 'list_ingest_status', { book_id: bookId, limit: 200 }),
     callTool(client, 'list_notebook_actions', { book_id: bookId }),
@@ -124,6 +128,7 @@ async function loadInitialWorkspaceFromClient(
     notebookId,
     assetValue,
     sequenceValue,
+    timelineGraphicsValue,
     jobValue,
     ingestStatusValue,
     actionValue,

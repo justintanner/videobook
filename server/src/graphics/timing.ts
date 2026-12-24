@@ -1,4 +1,4 @@
-import type { GraphicsMotion, GraphicsTiming } from "./model.js";
+import type { GraphicsDocument, GraphicsLayer, GraphicsMotion, GraphicsTiming } from "./model.js";
 import { MAX_GRAPHICS_FADE_SECONDS } from "./model.js";
 
 export type ResolvedGraphicsTiming = { start: number; end: number; fadeIn: number; fadeOut: number; enter: GraphicsMotion; exit: GraphicsMotion };
@@ -16,6 +16,34 @@ function roundSeconds(value: number): number {
 function requestedWindow(timing: GraphicsTiming, duration: number): { start: number; end: number } {
   if (timing.start !== null || timing.end !== null) return { start: timing.start ?? 0, end: timing.end ?? duration };
   return { start: timing.tail === null ? 0 : duration - timing.tail, end: duration };
+}
+
+function snapGraphicsTimingToFrameGrid(timing: GraphicsTiming, fps: number): GraphicsTiming {
+  if (!Number.isFinite(fps) || fps <= 0) return timing;
+  const snap = (seconds: number | null) => (seconds === null ? null : Math.round(seconds * fps) / fps);
+  return { ...timing, start: snap(timing.start), end: snap(timing.end), tail: snap(timing.tail) };
+}
+
+export function graphicsDocumentOnFrameGrid(document: GraphicsDocument, fps: number): GraphicsDocument {
+  if (!Number.isFinite(fps) || fps <= 0) return document;
+  return {
+    ...document,
+    layers: document.layers.map((layer): GraphicsLayer => ({
+      ...layer,
+      timing: snapGraphicsTimingToFrameGrid(layer.timing, fps),
+    })),
+  };
+}
+
+export function graphicsTimingFrameRange(
+  timing: Pick<ResolvedGraphicsTiming, "start" | "end">,
+  fps: number,
+): { firstFrame: number; endFrame: number } {
+  if (!Number.isFinite(fps) || fps <= 0) return { firstFrame: 0, endFrame: 0 };
+  return {
+    firstFrame: Math.round(timing.start * fps),
+    endFrame: Math.round(timing.end * fps),
+  };
 }
 
 export function resolveLayerTiming(timing: GraphicsTiming, durationSeconds: number): ResolvedGraphicsTiming | null {

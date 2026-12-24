@@ -8,14 +8,15 @@ import { readGraphicsDraft, writeGraphicsDraft } from "./drafts.js";
 import type { GraphicsEdit } from "./edits.js";
 import { GraphicsServiceError } from "./errors.js";
 import { graphicsDocumentImages } from "./images.js";
-import type { GraphicsDocument, GraphicsFrame, GraphicsLayer, GraphicsTiming } from "./model.js";
+import type { GraphicsDocument, GraphicsFrame, GraphicsTiming } from "./model.js";
 import { emptyGraphicsDocument } from "./model.js";
-import { drawnImageLayers, graphicsImagePath } from "./render.js";
+import { drawnImageLayers, graphicsImagePath, graphicsImageSize } from "./render.js";
 import { renderGraphicsStills } from "./render-stills.js";
-import { defaultDocument, nextDocument, requireBookImages } from "./service.js";
+import type { GraphicsImage } from "./service.js";
+import { bookGraphicsImages, defaultDocument, nextDocument, requireBookImages } from "./service.js";
 import { graphicsStillGroups } from "./stills.js";
 import { graphicsTemplateImageIds } from "./templates.js";
-import { resolveLayerTiming } from "./timing.js";
+import { graphicsDocumentOnFrameGrid, resolveLayerTiming } from "./timing.js";
 
 const TIMELINE_DRAFT = "timeline";
 
@@ -23,6 +24,7 @@ export type TimelineGraphics = { revision: string; document: GraphicsDocument };
 export type TimelineSubtitle = { start: number; end: number; text: string };
 
 type TimelineGraphicsRead = TimelineGraphics & { saved: boolean; updated_at: string | null };
+type TimelineGraphicsReadWithImages = TimelineGraphicsRead & { images: Record<string, GraphicsImage> };
 type TimelineGraphicsUpdate = { expectedRevision: string; edits?: readonly GraphicsEdit[]; document?: unknown };
 type TimelineGraphicsIssue = { code: string; message: string; layerId: string };
 
@@ -38,10 +40,22 @@ type TimelineOverlayInput = {
   signal: AbortSignal;
 };
 
-export function readTimelineGraphics(engine: Engine): TimelineGraphicsRead {
+function readTimelineGraphics(engine: Engine): TimelineGraphicsRead {
   const saved = readGraphicsDraft(engine, TIMELINE_DRAFT);
   const current = saved ?? defaultDocument(emptyGraphicsDocument());
   return { saved: saved !== null, revision: current.revision, updated_at: saved?.updatedAt ?? null, document: current.document };
+}
+
+export async function readTimelineGraphicsWithImages(engine: Engine): Promise<TimelineGraphicsReadWithImages> {
+  const read = readTimelineGraphics(engine);
+  const raw = await bookGraphicsImages(engine, graphicsTemplateImageIds(read.document));
+  const entries = await Promise.all(Object.entries(raw).map(async ([id, info]) => {
+    if (info.width !== null && info.height !== null) return [id, info] as const;
+    const path = await graphicsImagePath(engine, id);
+    const size = path ? await graphicsImageSize(path).catch(() => null) : null;
+    return [id, { ...info, width: info.width ?? size?.width ?? null, height: info.height ?? size?.height ?? null }] as const;
+  }));
+  return { ...read, images: Object.fromEntries(entries) };
 }
 
 export function updateTimelineGraphics(engine: Engine, input: TimelineGraphicsUpdate): Promise<GraphicsDraft> {
@@ -83,18 +97,10 @@ export async function timelineGraphicsIssues(
   return { errors, warnings };
 }
 
-function onFrameGrid(timing: GraphicsTiming, fps: number): GraphicsTiming {
-  const snap = (seconds: number | null) => (seconds === null ? null : Math.round(seconds * fps) / fps);
-  return { ...timing, start: snap(timing.start), end: snap(timing.end), tail: snap(timing.tail) };
-}
-
 export async function timelineGraphicsOverlay(engine: Engine, input: TimelineOverlayInput): Promise<GraphicsOverlay | null> {
   const { durationSeconds, frame, frameRate, outputDir, signal } = input;
   const fps = frameRate.numerator / frameRate.denominator;
-  const document: GraphicsDocument = {
-    ...input.document,
-    layers: input.document.layers.map((layer): GraphicsLayer => ({ ...layer, timing: onFrameGrid(layer.timing, fps) })),
-  };
+  const document = graphicsDocumentOnFrameGrid(input.document, fps);
   if (graphicsStillGroups(document, durationSeconds).length === 0) return null;
   await mkdir(outputDir, { recursive: true });
   const images = await graphicsDocumentImages(engine, document, durationSeconds);

@@ -23,6 +23,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import type { Sequence, SequenceClip, TimedSequenceClip } from 'videobook-engine'
+import type { CanonicalSequenceGraphics } from '@/remotion/CanonicalSequenceComposition'
 import type { TimelineAsset } from '@/videobook/useTimelineAssembly'
 import { formatTimecode } from '@/videobook/timecode'
 import { restoreFocusElement } from '@/videobook/command-composer-focus'
@@ -54,6 +55,7 @@ type TimelineEditorProps = {
   onExport: () => void
   sequence: Sequence
   assets: TimelineAsset[]
+  graphics?: CanonicalSequenceGraphics | null
   returnFocus: HTMLElement | null
   onClose: () => void
   onCommit: (
@@ -217,6 +219,7 @@ function SourceThumb({ asset }: { asset: TimelineAsset }) {
 export function TimelineEditor({
   sequence,
   assets,
+  graphics = null,
   returnFocus,
   assembly,
   address,
@@ -820,6 +823,7 @@ export function TimelineEditor({
                 ref={playerRef}
                 sequence={sequence}
                 assets={playbackAssets}
+                graphics={graphics}
                 onFrameUpdate={updateFrame}
                 initialFrame={playheadFrame}
                 presentation="preview"

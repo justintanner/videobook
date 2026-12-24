@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   AbsoluteFill,
   Audio,
@@ -13,15 +14,27 @@ import type {
   SequenceTransition,
   TimedSequenceClip,
 } from 'videobook-engine'
+import type { GraphicsDocument } from '../../server/src/graphics/model'
+import { graphicsStillGroups } from '../../server/src/graphics/stills'
+import { graphicsDocumentOnFrameGrid } from '../../server/src/graphics/timing'
+import { GraphicsOverlay, type GraphicsOverlayImage } from '../../server/src/remotion/graphics/GraphicsOverlay'
+import { sequenceDurationFrames } from '@/videobook/timeline-graphics'
+import { CAPTION_FONT_URLS } from './caption-font-urls'
 
 export interface CanonicalPlaybackAsset {
   artifactId: string
   mediaUrl: string
 }
 
+export interface CanonicalSequenceGraphics {
+  document: GraphicsDocument
+  images: Readonly<Record<string, GraphicsOverlayImage>>
+}
+
 interface CanonicalSequenceCompositionProps {
   sequence: Sequence
   assets: CanonicalPlaybackAsset[]
+  graphics?: CanonicalSequenceGraphics | null
   defaultFit?: 'fit' | 'fill'
 }
 
@@ -205,11 +218,53 @@ function Caption({
   )
 }
 
+function TimelineGraphicsLayer({
+  document,
+  images,
+  width,
+  height,
+  durationSeconds,
+  fps,
+}: {
+  document: GraphicsDocument
+  images: Readonly<Record<string, GraphicsOverlayImage>>
+  width: number
+  height: number
+  durationSeconds: number
+  fps: number
+}) {
+  const frame = useCurrentFrame()
+  const size = useMemo(() => ({ width, height }), [width, height])
+  return (
+    <GraphicsOverlay
+      document={document}
+      frame={size}
+      durationSeconds={durationSeconds}
+      images={images}
+      fontUrls={CAPTION_FONT_URLS}
+      frameIndex={frame}
+      fps={fps}
+    />
+  )
+}
+
 export function CanonicalSequenceComposition({
   sequence,
   assets,
+  graphics = null,
   defaultFit = 'fit',
 }: CanonicalSequenceCompositionProps) {
+  const fps = frameRate(sequence)
+  const durationSeconds = sequenceDurationFrames(sequence) / fps
+  const timelineGraphicsDocument = useMemo(
+    () => (graphics ? graphicsDocumentOnFrameGrid(graphics.document, fps) : null),
+    [fps, graphics],
+  )
+  const hasTimelineGraphics = useMemo(
+    () => timelineGraphicsDocument !== null
+      && graphicsStillGroups(timelineGraphicsDocument, durationSeconds).length > 0,
+    [durationSeconds, timelineGraphicsDocument],
+  )
   const assetById = new Map(assets.map((asset) => [asset.artifactId, asset]))
   const trackById = new Map(sequence.tracks.map((track) => [track.trackId, track]))
   const soloAudio = sequence.tracks.some((track) =>
@@ -273,6 +328,16 @@ export function CanonicalSequenceComposition({
           <Caption text={cue.text} styleId={cue.styleId} />
         </RemotionSequence>
       ))}
+      {hasTimelineGraphics && timelineGraphicsDocument && graphics && (
+        <TimelineGraphicsLayer
+          document={timelineGraphicsDocument}
+          images={graphics.images}
+          width={sequence.width}
+          height={sequence.height}
+          durationSeconds={durationSeconds}
+          fps={fps}
+        />
+      )}
     </AbsoluteFill>
   )
 }

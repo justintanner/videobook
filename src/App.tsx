@@ -533,6 +533,8 @@ import {
 } from '@/videobook/mcp-activity'
 import { useMcpConnection } from '@/videobook/useMcpConnection'
 import { useNotebookAutoRefresh } from '@/videobook/useNotebookAutoRefresh'
+import { parseTimelineGraphicsRead } from '@/videobook/timeline-graphics'
+import { useTimelineGraphics } from '@/videobook/useTimelineGraphics'
 import type {
   BookProjectMutationResult,
   BookProjectSummary,
@@ -1644,6 +1646,19 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     setSequence,
     watchSnapshotClockRef,
   })
+  const {
+    graphics: timelineGraphics,
+    read: readTimelineGraphics,
+    apply: applyTimelineGraphics,
+    refresh: refreshTimelineGraphics,
+    reset: resetTimelineGraphics,
+  } = useTimelineGraphics({
+    bookId,
+    ready: mcp.state === 'ready',
+    initialBookId: initialWorkspace?.bookId ?? '',
+    initialGraphics: initialWorkspace?.timelineGraphics ?? null,
+    call,
+  })
   const timelinePreviewCell = timelinePreview?.bookId === bookId
     ? notebook?.cells.find((cell) => cell.id === timelinePreview.cellId && cell.type === 'timeline')
     : undefined
@@ -1939,7 +1954,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     refresh: async (isCurrent) => {
       if (mcp.state !== 'ready' || !notebook || activeMcpCallsRef.current.size > 0) return
       const fetchedAt = performance.now()
-      const [notebookResult, assetResult, jobResult, sequenceResult] = await Promise.allSettled([
+      const shouldPollSequence = notebook.cells.some((cell) => cell.type === 'timeline')
+        || Boolean(workspacePreview && !workspacePreview.media)
+      const [notebookResult, assetResult, jobResult, sequenceResult, timelineGraphicsResult] = await Promise.allSettled([
         call('get_notebook', {
           book_id: bookId,
           notebook_id: notebook.id,
@@ -1951,8 +1968,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           include_referenced: true,
         }, { background: true }),
         call('list_jobs', { book_id: bookId, limit: 200 }, { background: true }),
-        notebook.cells.some((cell) => cell.type === 'timeline')
+        shouldPollSequence
           ? call('get_primary_sequence', { book_id: bookId }, { background: true })
+          : Promise.resolve(null),
+        shouldPollSequence
+          ? readTimelineGraphics(bookId)
           : Promise.resolve(null),
       ])
       if (!isCurrent() || activeMcpCallsRef.current.size > 0) return
@@ -1968,6 +1988,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       if (sequenceResult.status === 'fulfilled' && sequenceResult.value) {
         const nextSequence = asSequence(sequenceResult.value)
         if (nextSequence) setSequence((current) => jsonEqual(current, nextSequence) ? current : nextSequence)
+      }
+      if (timelineGraphicsResult.status === 'fulfilled' && timelineGraphicsResult.value) {
+        const nextTimelineGraphics = parseTimelineGraphicsRead(timelineGraphicsResult.value)
+        if (nextTimelineGraphics) applyTimelineGraphics(bookId, nextTimelineGraphics)
       }
       applyJobsSnapshot(nextJobs)
       applyNotebook(nextNotebook, nextAssets, nextJobs)
@@ -3653,6 +3677,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           include_referenced: true,
         }, { background: true, chat }),
         call('get_primary_sequence', { book_id: targetBookId }, { background: true, chat }),
+        readTimelineGraphics(targetBookId, { chat }).catch(() => null),
         call('list_jobs', { book_id: targetBookId, limit: 200 }, { background: true, chat }),
         call('list_notebook_actions', { book_id: targetBookId }, { background: true, chat }),
       ]),
@@ -3664,6 +3689,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       notebookValue,
       assetValue,
       sequenceValue,
+      timelineGraphicsValue,
       jobValue,
       actionValue,
     ] = response.value
@@ -3679,6 +3705,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     saveValue('videobook.active-book', targetBookId)
     setAssets(nextAssets)
     setSequence(asSequence(sequenceValue))
+    const nextTimelineGraphics = parseTimelineGraphicsRead(timelineGraphicsValue)
+    if (nextTimelineGraphics) applyTimelineGraphics(targetBookId, nextTimelineGraphics)
+    else if (targetBookId !== bookId) applyTimelineGraphics(targetBookId, null)
     setJobs(nextJobs)
     setGenerationActions(asNotebookGenerationActions(actionValue))
     if (!nextNotebook) {
@@ -3691,7 +3720,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     applyNotebook(nextNotebook, nextAssets, nextJobs, targetBookId)
     resumeMediaProcessingWatches(targetBookId, nextNotebook, nextAssets)
     return nextNotebook
-  }, [applyNotebook, call, resumeMediaProcessingWatches])
+  }, [applyNotebook, applyTimelineGraphics, bookId, call, readTimelineGraphics, resumeMediaProcessingWatches])
 
   const updateFullscreenSubjectMap = useCallback((
     key: string,
@@ -4333,6 +4362,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         setAssets([])
         setGenerationActions([])
         setSequence(null)
+        resetTimelineGraphics()
         setNodes([])
         setEdges([])
         setNotice('No videobook projects are available.')
@@ -4342,7 +4372,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     } finally {
       setBusy(false)
     }
-  }, [bookId, refreshBookCommands, refreshBookData, refreshBookList, refreshChatModels, setNotice])
+  }, [bookId, refreshBookCommands, refreshBookData, refreshBookList, refreshChatModels, resetTimelineGraphics, setNotice])
 
   const openBookMenu = useCallback(async (): Promise<BookProjectMutationResult> => {
     const requestId = bookMenuRequestRef.current + 1
@@ -8229,6 +8259,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (route.action === 'play') {
       const target = resolvePlaySlot(asString(values.slot), sequence)
       if (!target.ok) return { ok: false, message: target.message }
+      void refreshTimelineGraphics(bookId, { chat })
       presentChat(chat, () => setWorkspacePreview({ initialFrame: target.initialFrame, turnId: chat?.id, opener: document.activeElement instanceof HTMLElement ? document.activeElement : null }))
       return { ok: true, message: 'Sequence preview opened' }
     }
@@ -10295,6 +10326,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (!sequence) return
     selectCanvasCell(cellId)
     timeline.seek(frame)
+    void refreshTimelineGraphics(bookId)
     setTimelinePreview({
       bookId,
       cellId,
@@ -11002,6 +11034,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
             key={`${bookId}:${timelinePreviewCell.id}`}
             sequence={sequence}
             assets={assets}
+            graphics={timelineGraphics}
             assembly={timelineAssembly}
             address={notebookGridTag(timelinePreviewCell.slot)}
             initialFrame={timelinePreview.initialFrame}
@@ -11070,6 +11103,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       <input ref={actionUploadRef} type="file" multiple hidden aria-label="Import files from actions" onChange={upload} />
       {workspacePreview && <WorkspacePreviewDialog media={workspacePreview.media}
         sequence={workspacePreview.media ? undefined : sequence ?? undefined}
+        sequenceGraphics={workspacePreview.media ? undefined : timelineGraphics}
         assets={assets.flatMap((asset) => asset.mediaUrl ? [{ artifactId: asset.artifactId, mediaUrl: asset.mediaUrl }] : [])}
         opener={workspacePreview.opener} initialFrame={workspacePreview.initialFrame}
         composerPortalRef={setPreviewComposerTarget} actionsOpen={Boolean(currentActionComposer || workspaceChatPreview)}

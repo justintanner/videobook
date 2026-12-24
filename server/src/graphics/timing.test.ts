@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GraphicsTiming } from "./model.js";
-import { groupMotionAt, layerOpacityAt, resolveLayerTiming } from "./timing.js";
+import { graphicsDocumentFromLayers } from "./model.js";
+import { graphicsDocumentOnFrameGrid, graphicsTimingFrameRange, groupMotionAt, layerOpacityAt, resolveLayerTiming } from "./timing.js";
 
 const CLIPS = [3, 8, 30];
 
@@ -135,5 +136,33 @@ describe("groupMotionAt", () => {
     expect(groupMotionAt(words, 1.5, box).reveal).toBe(0.875);
     expect(groupMotionAt(words, 2, box).reveal).toBe(1);
     expect(groupMotionAt(words, 5, box).reveal).toBe(0);
+  });
+});
+
+describe("timeline frame-grid timing", () => {
+  it("snaps start, end, and tail timings onto the timeline frame grid", () => {
+    const document = graphicsDocumentFromLayers([
+      { kind: "text", timing: { start: 0.5, end: 1.2 }, items: [{ text: "One" }] },
+      { kind: "text", timing: { start: 1.2, end: 1.8 }, items: [{ text: "Two" }] },
+      { kind: "text", timing: { tail: 1.2 }, items: [{ text: "Tail" }] },
+    ]);
+
+    const snapped = graphicsDocumentOnFrameGrid(document, 24);
+    expect(snapped.layers.map((layer) => layer.timing)).toMatchObject([
+      { start: 12 / 24, end: 29 / 24, tail: null },
+      { start: 29 / 24, end: 43 / 24, tail: null },
+      { start: null, end: null, tail: 29 / 24 },
+    ]);
+
+    const first = resolveLayerTiming(snapped.layers[0]!.timing, 2)!;
+    const second = resolveLayerTiming(snapped.layers[1]!.timing, 2)!;
+    expect(graphicsTimingFrameRange(first, 24)).toEqual({ firstFrame: 12, endFrame: 29 });
+    expect(graphicsTimingFrameRange(second, 24)).toEqual({ firstFrame: 29, endFrame: 43 });
+  });
+
+  it("handles non-positive frame rates safely", () => {
+    const document = graphicsDocumentFromLayers([{ kind: "text", timing: { start: 0.5, end: 1.2 }, items: [{ text: "One" }] }]);
+    expect(graphicsDocumentOnFrameGrid(document, 0)).toBe(document);
+    expect(graphicsTimingFrameRange({ start: 0.5, end: 1.2 }, 0)).toEqual({ firstFrame: 0, endFrame: 0 });
   });
 });

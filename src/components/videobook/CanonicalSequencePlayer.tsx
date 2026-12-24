@@ -19,7 +19,9 @@ import type { Sequence } from 'videobook-engine'
 import {
   CanonicalSequenceComposition,
   type CanonicalPlaybackAsset,
+  type CanonicalSequenceGraphics,
 } from '@/remotion/CanonicalSequenceComposition'
+import { sequenceDurationFrames } from '@/videobook/timeline-graphics'
 
 export type TimelineKeyboardAction =
   | 'mark-in'
@@ -35,6 +37,7 @@ export type TimelineKeyboardAction =
 interface CanonicalSequencePlayerProps {
   sequence: Sequence
   assets: CanonicalPlaybackAsset[]
+  graphics?: CanonicalSequenceGraphics | null
   onFrameUpdate: (frame: number) => void
   onKeyboardAction: (action: TimelineKeyboardAction, frame: number) => void
   editingEnabled?: boolean
@@ -60,16 +63,6 @@ const renderPreviewPlayButton: RenderPlayPauseButton = ({ playing, isBuffering }
     : playing ? <Pause size={16} /> : <Play size={16} />
 )
 
-function sequenceDuration(sequence: Sequence): number {
-  return Math.max(
-    1,
-    ...sequence.clips.map((clip) =>
-      clip.timelineStartFrame + clip.durationFrames),
-    ...sequence.captions.map((cue) =>
-      cue.timelineStartFrame + cue.durationFrames),
-  )
-}
-
 function keyboardAction(
   event: KeyboardEvent<HTMLElement>,
 ): TimelineKeyboardAction | null {
@@ -93,6 +86,7 @@ export const CanonicalSequencePlayer = forwardRef<
 >(function CanonicalSequencePlayer({
   sequence,
   assets,
+  graphics = null,
   onFrameUpdate,
   onKeyboardAction,
   editingEnabled = true,
@@ -103,14 +97,14 @@ export const CanonicalSequencePlayer = forwardRef<
   const playerRef = useRef<PlayerRef>(null)
   const sectionRef = useRef<HTMLElement>(null)
   const fps = sequence.frameRate.numerator / sequence.frameRate.denominator
-  const durationInFrames = sequenceDuration(sequence)
+  const durationInFrames = sequenceDurationFrames(sequence)
   const firstFrame = Math.max(0, Math.min(durationInFrames - 1, Math.round(initialFrame)))
   const frameRef = useRef(firstFrame)
   const [frame, setFrame] = useState(firstFrame)
   const isPreview = presentation === 'preview'
   const inputProps = useMemo(
-    () => ({ sequence, assets, defaultFit: 'fit' as const }),
-    [assets, sequence],
+    () => ({ sequence, assets, graphics, defaultFit: 'fit' as const }),
+    [assets, graphics, sequence],
   )
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {

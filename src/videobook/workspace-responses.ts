@@ -35,6 +35,7 @@ import type { ForgetAssetOutcome, ForgetAssetReference } from '@/videobook/forge
 import type { InitialWorkspacePayload } from '@/videobook/initial-workspace'
 import type { FailedDownload } from '../../server/src/download-recovery'
 import { parseStickySettings, type StickySettings } from '../../server/src/media/preferred-defaults'
+import { parseTimelineGraphicsRead, type TimelineGraphicsSnapshot } from '@/videobook/timeline-graphics'
 
 type ToolResponse = {
   content?: Array<{ type: string; text?: string }>
@@ -143,6 +144,7 @@ type InitialWorkspace = {
   assets: AssetRecord[]
   ingestStatuses: IngestStatus[]
   sequence: Sequence | null
+  timelineGraphics: TimelineGraphicsSnapshot | null
   jobs: JobRecord[]
   commands: ServerCommand[]
   chatModelCatalog: ChatModelCatalog
@@ -918,6 +920,7 @@ export function asInitialWorkspace(
     assets: asAssets(payload.assetValue),
     ingestStatuses: asIngestStatuses(payload.ingestStatusValue),
     sequence: asSequence(payload.sequenceValue),
+    timelineGraphics: parseTimelineGraphicsRead(payload.timelineGraphicsValue),
     jobs: asJobs(payload.jobValue),
     commands: asCommands(payload.commandValue),
     chatModelCatalog: asChatModelCatalog(payload.chatModelValue),

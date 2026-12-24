@@ -37,7 +37,7 @@ describe('timeline graphics', () => {
 
   it('starts empty, saves edits against the revision and reads them back', async () => {
     const empty = await book.readGraphics()
-    expect(empty).toMatchObject({ timeline: true, saved: false, document: { version: 1, layers: [], nextId: 1 } })
+    expect(empty).toMatchObject({ timeline: true, saved: false, document: { version: 1, layers: [], nextId: 1 }, images: {} })
     const saved = await book.saveGraphics({ edits: [addLayer(cue(1, 3, 'สวัสดี', 'Hello'))] })
     expect(saved.document.layers).toMatchObject([{
       kind: 'text', timing: { start: 1, end: 3 }, plate: { color: '#0B0B0F', opacity: 0.7 },
@@ -125,6 +125,16 @@ describe('timeline graphics', () => {
     const png = await sharp({ create: { width: 40, height: 20, channels: 4, background: '#E11D48' } }).png().toBuffer()
     expect((await book.engine.files.write(artifactId, 'original.png', png)).ok).toBe(true)
     await book.saveGraphics({ edits: [addLayer(cue(5, 6, 'สาย', 'Late')), addLayer({ kind: 'image', artifactId })] })
+    expect(await book.readGraphics()).toMatchObject({
+      images: {
+        [artifactId]: {
+          label: 'logo',
+          url: expect.stringContaining(artifactId),
+          width: 40,
+          height: 20,
+        },
+      },
+    })
     expect(await validate('burn-in')).toMatchObject({
       valid: true, graphics: { layers: 2 }, errors: [], warnings: [{ code: 'GRAPHICS_OUTSIDE_TIMELINE', layerId: 'l1' }],
     })

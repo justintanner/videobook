@@ -25,7 +25,7 @@ import type {
 import { qrMatrix } from "../../graphics/qr.js";
 import type { GraphicsStillGroup } from "../../graphics/stills.js";
 import { graphicsStillGroups } from "../../graphics/stills.js";
-import { groupMotionAt } from "../../graphics/timing.js";
+import { graphicsTimingFrameRange, groupMotionAt } from "../../graphics/timing.js";
 import type { CaptionFontUrls } from "../captions/caption-fonts.js";
 import { measureCaptionText, useBundledFonts } from "../captions/caption-fonts.js";
 
@@ -40,7 +40,12 @@ type GraphicsOverlayInput = {
   onLayout?: (layout: GraphicsLayerLayout[]) => void;
 };
 
-export type GraphicsOverlayProps = GraphicsOverlayInput & { seconds?: number; groupIndex?: number };
+export type GraphicsOverlayProps = GraphicsOverlayInput & {
+  seconds?: number;
+  groupIndex?: number;
+  frameIndex?: number;
+  fps?: number;
+};
 
 export interface GraphicsStillProps extends Record<string, unknown> {
   document: GraphicsDocument;
@@ -230,7 +235,18 @@ function groupBox(group: GraphicsStillGroup, boxes: ReadonlyMap<string, Graphics
   return { x, y, width: Math.max(...rects.map((box) => box.x + box.width)) - x, height: Math.max(...rects.map((box) => box.y + box.height)) - y };
 }
 
-export const GraphicsOverlay: React.FC<GraphicsOverlayProps> = ({ document, frame, durationSeconds, images, fontUrls, onLayout, seconds, groupIndex }) => {
+export const GraphicsOverlay: React.FC<GraphicsOverlayProps> = ({
+  document,
+  frame,
+  durationSeconds,
+  images,
+  fontUrls,
+  onLayout,
+  seconds,
+  groupIndex,
+  frameIndex,
+  fps,
+}) => {
   const ready = useBundledFonts(fontUrls);
   const layout = useMemo(
     () => (ready ? layoutGraphics({ document, frame, images, measure: (text, font) => measureCaptionText(text, font, font.family) }) : null),
@@ -244,11 +260,18 @@ export const GraphicsOverlay: React.FC<GraphicsOverlayProps> = ({ document, fram
   const layers = new Map(document.layers.map((layer) => [layer.id, layer]));
   const boxes = new Map(layout.map((entry) => [entry.layerId, entry]));
   const shown = groupIndex === undefined ? groups : groups.slice(groupIndex, groupIndex + 1);
+  const useFrameWindow = frameIndex !== undefined && fps !== undefined && Number.isFinite(fps) && fps > 0;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {shown.map((group) => {
+        if (useFrameWindow) {
+          const { firstFrame, endFrame } = graphicsTimingFrameRange(group.timing, fps);
+          if (frameIndex < firstFrame || frameIndex >= endFrame) return null;
+        }
         const box = groupBox(group, boxes);
-        const motion = groupMotionAt(seconds === undefined ? { ...group.timing, fadeIn: 0, fadeOut: 0 } : group.timing, seconds ?? group.timing.start, { ...box, frameWidth: frame.width, frameHeight: frame.height });
+        const timing = !useFrameWindow && seconds === undefined ? { ...group.timing, fadeIn: 0, fadeOut: 0 } : group.timing;
+        const at = useFrameWindow ? Math.max(group.timing.start, frameIndex / fps) : seconds ?? group.timing.start;
+        const motion = groupMotionAt(timing, at, { ...box, frameWidth: frame.width, frameHeight: frame.height });
         return <AbsoluteFill key={group.layerIds.join(" ")} style={{ opacity: motion.opacity, transform: motion.dx !== 0 || motion.dy !== 0 || motion.scale !== 1 ? `translate(${motion.dx}px, ${motion.dy}px) scale(${motion.scale})` : undefined, transformOrigin: motion.scale !== 1 ? `${box.x + box.width / 2}px ${box.y + box.height / 2}px` : undefined }}>
           {group.layerIds.map((layerId) => {
             const layer = layers.get(layerId);

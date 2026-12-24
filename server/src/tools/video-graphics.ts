@@ -37,7 +37,7 @@ import { graphicsForTemplate, graphicsLogoRead, readGraphics, rememberWatermarkS
 import type { GraphicsSuggestKind, GraphicsSuggestLanguage } from "../graphics/slots.js";
 import { GRAPHICS_SUGGEST_KINDS, GRAPHICS_SUGGEST_LANGUAGES } from "../graphics/slots.js";
 import { requestGraphicsSuggestions } from "../graphics/suggest.js";
-import { readTimelineGraphics, updateTimelineGraphics } from "../graphics/timeline.js";
+import { readTimelineGraphicsWithImages, updateTimelineGraphics } from "../graphics/timeline.js";
 import { DEFAULT_GRAPHICS_STARTER_ID } from "../graphics/starters.js";
 import type { GraphicsTemplate } from "../graphics/templates.js";
 import {
@@ -302,7 +302,7 @@ async function timelineOperation(engine: Engine, args: VideoGraphicsArgs, op: st
   if (args.asset_id !== undefined || args.watermark || args.frame !== undefined) {
     throw new GraphicsServiceError("invalid", "timeline cannot be combined with asset_id, watermark or frame. The export's orientation sets the frame.");
   }
-  if (op === "get") return { timeline: true, ...readTimelineGraphics(engine) };
+  if (op === "get") return { timeline: true, ...(await readTimelineGraphicsWithImages(engine)) };
   if (!args.expected_revision) throw new GraphicsServiceError("invalid", "update needs expected_revision from get.");
   if ((args.edits === undefined) === (args.document === undefined)) {
     throw new GraphicsServiceError("invalid", "update of the timeline takes either edits or document.");

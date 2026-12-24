@@ -37,7 +37,7 @@ import { watermarkDrawnDocument, watermarkLookDocument, watermarkTemplateDraws }
 import type { WatermarkWindow } from "./watermark-profile.js";
 import { watermarkLayerInputs, watermarkSlotValues } from "./watermark-profile.js";
 
-type GraphicsImage = { label: string | null; url: string | null; width: number | null; height: number | null };
+export type GraphicsImage = { label: string | null; url: string | null; width: number | null; height: number | null };
 type GraphicsStarterDocument = { id: GraphicsStarterId; name: string; document: GraphicsDocument };
 type GraphicsSavedTemplate = { id: string; name: string; updated_at: string; document: GraphicsDocument; missing_layer_ids: string[] };
 type Revisioned = { revision: string; document: GraphicsDocument };
@@ -275,7 +275,8 @@ function lookImageIds(context: GraphicsContext): string[] {
   return [...templateImageIds(context.templates), ...(context.logo ? [context.logo.artifactId] : [])];
 }
 
-async function bookImages(engine: Engine, ids: readonly string[]): Promise<Record<string, GraphicsImage>> {
+export async function bookGraphicsImages(engine: Engine, ids: readonly string[]): Promise<Record<string, GraphicsImage>> {
+  if (ids.length === 0) return {};
   const entries = await Promise.all([...new Set(ids)].map(async (id) => [id, await imageInfo(engine, id)] as const));
   return Object.fromEntries(entries.filter((entry): entry is readonly [string, GraphicsImage] => entry[1] !== null));
 }
@@ -297,7 +298,7 @@ export async function readGraphics(
 ): Promise<GraphicsReadModel> {
   const context = await graphicsContext(engine, artifactId, options.look);
   const current = context.saved ?? context.fallback;
-  const images = await bookImages(engine, [...graphicsTemplateImageIds(current.document), ...lookImageIds(context)]);
+  const images = await bookGraphicsImages(engine, [...graphicsTemplateImageIds(current.document), ...lookImageIds(context)]);
   return {
     asset_id: artifactId,
     address: videoAddress(engine, artifactId, options.notebookId),

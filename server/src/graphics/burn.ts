@@ -7,6 +7,7 @@ import { AUDIO_OPTS, H264_MEDIUM, h264VisuallyLossless, probeVideo, runFfmpeg } 
 import type { ProbeResult } from "../ffmpeg.js";
 import type { GraphicsTransitionFrames } from "./render-stills.js";
 import type { ResolvedGraphicsTiming } from "./timing.js";
+import { graphicsTimingFrameRange } from "./timing.js";
 
 export type BurnFades = { fadeIn: number; fadeOut: number };
 
@@ -224,9 +225,11 @@ export async function graphicsOverlay(input: GraphicsOverlayInput): Promise<Grap
   const stills = (await Promise.all(input.stills.map((still) => placeGroup(still, input.frame, durationSeconds)))).flat();
   if (stills.length === 0) return null;
   const enable = (still: PlacedStill): string => {
-    const first = Math.round((still.start ?? 0) * fps);
-    const end = Math.round((still.end ?? durationSeconds) * fps);
-    return `:enable='between(n,${first},${end - 1})'`;
+    const { firstFrame, endFrame } = graphicsTimingFrameRange(
+      { start: still.start ?? 0, end: still.end ?? durationSeconds },
+      fps,
+    );
+    return `:enable='between(n,${firstFrame},${endFrame - 1})'`;
   };
   return {
     inputArgs: stills.flatMap((still) => stillInputArgs(still, durationSeconds, `${input.frameRate.numerator}/${input.frameRate.denominator}`)),

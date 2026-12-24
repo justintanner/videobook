@@ -9,6 +9,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Timeline exports can burn in subtitles with the look of `video_graphics`: two lines in different sizes, a box or a shade behind them, a position, an opacity, and Thai and Latin text. Save them on the timeline with `video_graphics` `op=update timeline=true`, as edits or as the document that `op=get` returns for a video, then run `enqueue_sequence_export` with `captions=burn-in`. Times are timeline seconds, so subtitles stay where they are when clips move, and a finished film no longer needs a separate graphics render after every cut. Plain caption cues still export as before, and `captions=sidecar` writes the text of the timed layers to the plain `captions.vtt`.
+- Timeline previews in the app (`TimelineEditor` and the sequence preview dialog) now draw the timeline's graphics document (`video_graphics` `timeline=true`) over the video and plain caption cues using the same `GraphicsOverlay` layout and frame-snapped timing as `captions=burn-in` exports.
 
 ### Changed
 
