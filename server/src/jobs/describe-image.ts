@@ -254,7 +254,10 @@ export function registerDescribeImageJob(engine: Engine): void {
 
     // When scriptAssetId is set, the queue wrote a pending row on it; claim
     // the lease so the wrapper finalizes it (ready/error). Analysis-only
-    // mode runs on the source asset, which already exists at status='ready'.
+    // mode runs on the source asset, which already exists at status='ready'
+    // and must stay ready when the description fails: an image is not broken
+    // because a provider refused to describe it, and an errored asset
+    // accepts no further work, the retry of this job included.
     const targetAssetId = scriptAssetId ?? sourceAssetId;
     return withLocalLease(engine, targetAssetId, ctx, "describe", async () => {
       const described = await describeSource(engine, request);
@@ -263,6 +266,6 @@ export function registerDescribeImageJob(engine: Engine): void {
       }
       if (scriptAssetId) await writeDescriptionScript(engine, scriptAssetId, sourceAssetId, described);
       return { success: true, sourceAssetId, scriptAssetId, prompt: described.result.prompt };
-    });
+    }, { keepAssetOnFailure: !scriptAssetId });
   });
 }
