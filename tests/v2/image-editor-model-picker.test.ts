@@ -167,7 +167,8 @@ describe('image editor model picker', () => {
     })
     expect(selectMarkup(html, 'Generation provider')).toMatch(/value="fal"[^>]*selected/)
     const model = selectMarkup(html, 'Generation model')
-    expect(model).toMatch(/value="google\/nano-banana-2.1\/edit"[^>]*selected/)
+    expect(model).toMatch(/value="google\/nano-banana-2.1\/edit" disabled="" selected/)
+    expect(optionText(model, 'google/nano-banana-2.1/edit')).toContain(' · provider not configured')
     expect(optionValues(model)).toEqual(['google/nano-banana-2.1/edit', 'alibaba/qwen-image-3/edit'])
     expect(model).toContain('Unavailable · provider not configured')
   })
@@ -254,11 +255,11 @@ describe('image editor model picker', () => {
     })
     const model = selectMarkup(html, 'Generation model')
     expect(model).toMatch(/value="text-only-model" disabled/)
-    expect(optionText(model, 'text-only-model')).toBe('Text-only Model · incompatible')
+    expect(optionText(model, 'text-only-model')).toBe('Text-only Model · cannot replace a region with an image')
     const provider = selectMarkup(html, 'Generation provider')
     expect(optionText(provider, 'kie')).toBe('Kie')
     expect(provider).toMatch(/value="wavespeed" disabled/)
-    expect(optionText(provider, 'wavespeed')).toBe('WaveSpeed · incompatible')
+    expect(optionText(provider, 'wavespeed')).toBe('WaveSpeed · no models match these inputs')
   })
 
   it('shows the estimate placeholder until a provider cost resolves', () => {

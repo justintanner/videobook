@@ -1,7 +1,9 @@
+import { generationInputMismatch } from '../../../../../server/src/generation-input-policy'
+import { GenerationModelOptions } from '@/components/videobook/GenerationModelOptions'
 import { generationFrontierType } from '@/videobook/generation-frontier'
 import {
   actionForProvider,
-  generationModelGroupsForProvider,
+  generationModelOptions,
   generationProviderFilterOptions,
   generationTypeOptions,
 } from '@/videobook/generation-provider-picker'
@@ -11,7 +13,9 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { frameAspectRatio as modelFrameAspectRatio, FRAME_ASPECT_DESCRIPTION } from '../../../../../server/src/media/frame-options'
 import { ChevronRight, CircleAlert, Plus, RefreshCw, X } from 'lucide-react'
 import {
+  compatibleGenerationModes,
   generationModeLabel,
+  type GenerationConnectedInput,
   type GenerationControlValue,
   type GenerationInputMode,
   type NotebookGenerationAction,
@@ -81,8 +85,7 @@ type GenerationBodyProps = {
   promptHistory?: PromptHistoryControl
   inputFooter?: ReactNode
   compatibleModeIds?: ReadonlySet<string>
-  isActionCompatible?: (action: NotebookGenerationAction) => boolean
-  siblingModes?: (action: NotebookGenerationAction) => readonly GenerationInputMode[]
+  connectedInputs?: readonly GenerationConnectedInput[]
   sourceVisible?: boolean
   notebookId?: string
   doltArtifactAssets?: DoltArtifactAssets
@@ -100,10 +103,6 @@ type GenerationBodyProps = {
     name: string,
     value: GenerationControlValue | undefined,
   ) => void
-}
-
-function allGenerationModes(action: NotebookGenerationAction): readonly GenerationInputMode[] {
-  return action.inputContract.modes
 }
 
 function generationMode(draft: NotebookChatGenerationDraft): string {
@@ -361,8 +360,7 @@ export function GenerationBody({
   promptHistory,
   inputFooter,
   compatibleModeIds,
-  isActionCompatible,
-  siblingModes = allGenerationModes,
+  connectedInputs = [],
   sourceVisible = false,
   notebookId = '',
   doltArtifactAssets,
@@ -382,20 +380,21 @@ export function GenerationBody({
   const tokenSources = promptTokenSources(slotEditor)
   const frontierType = generationFrontierType(draft.cell.type, generationMode(draft), draft.action.operation, sources)
   const pickerActions = actions.some((action) => action.id === draft.action.id) ? actions : [draft.action, ...actions]
-  const providerOptions = generationProviderFilterOptions(pickerActions, { compatible: isActionCompatible })
-  const modelGroups = generationModelGroupsForProvider(pickerActions, draft.action.provider, {
+  const inputIssue = (action: NotebookGenerationAction) => generationInputMismatch(action.inputContract.modes, connectedInputs)
+  const providerOptions = generationProviderFilterOptions(pickerActions, { inputIssue })
+  const models = generationModelOptions(pickerActions, draft.action.provider, {
     frontierType,
-    compatible: isActionCompatible,
+    inputIssue,
     selectedId: draft.action.id,
   })
   const typeOptions = generationTypeOptions(pickerActions, draft.action, (action) =>
-    action.id === draft.action.id ? modes : siblingModes(action))
+    action.id === draft.action.id ? modes : compatibleGenerationModes(action, connectedInputs))
   const currentType = typeOptions.find((option) => option.action.id === draft.action.id && option.modeId === generationMode(draft))
     ?? typeOptions.find((option) => option.action.id === draft.action.id)
   const changeProvider = (provider: string) => {
     const next = actionForProvider(pickerActions, provider, {
       frontierType,
-      compatible: isActionCompatible,
+      inputIssue,
       currentFamilyId: draft.action.family.id,
       ...(draft.action.variant ? { currentVariant: draft.action.variant } : {}),
     })
@@ -491,9 +490,9 @@ export function GenerationBody({
               disabled={busy || providerOptions.length <= 1}
               onChange={(event) => changeProvider(event.target.value)}
             >
-              {providerOptions.map(({ provider, label, available, compatible }) => (
+              {providerOptions.map(({ provider, label, available }) => (
                 <option key={provider} value={provider} disabled={!available && provider !== draft.action.provider}>
-                  {[label, available ? null : 'not configured', compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
+                  {label}
                 </option>
               ))}
             </select>
@@ -506,15 +505,7 @@ export function GenerationBody({
               disabled={busy || pickerActions.length === 0}
               onChange={(event) => onActionChange(event.target.value)}
             >
-              {modelGroups.map(group => (
-                <optgroup key={group.label} label={group.label}>
-                  {group.rows.map(({ key, action, label, ranking, available, compatible }) => (
-                    <option key={key} value={action.id} disabled={!available}>
-                      {[ranking ? `#${ranking.rank}` : null, label, ranking ? `Elo ${ranking.elo}` : null, action.retired ? 'no longer available' : compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
+              <GenerationModelOptions options={models} />
             </select>
           </label>
           {typeOptions.length > 1 && (

@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { GenerationModelOptions } from './GenerationModelOptions'
 import type { ActionChoice } from '@/videobook/workspace-actions'
 import {
   generationModelChoices,
@@ -16,21 +16,6 @@ type WorkspaceGenerationModelFieldProps = {
   hint?: string
   onChange: (value: string | undefined) => void
   onRememberProvider?: (familyId: string, provider: string) => void
-}
-
-function optionGroups(options: readonly ActionChoice[]): string[] {
-  return [...new Set(options.map(option => option.group ?? ''))]
-}
-
-function ChoiceOptions({ options }: { options: readonly ActionChoice[] }) {
-  return optionGroups(options).map(group => {
-    const entries = options.filter(option => (option.group ?? '') === group).map(option => (
-      <option key={option.value} value={option.value} disabled={option.available === false}>{option.label}</option>
-    ))
-    return group
-      ? <optgroup key={group} label={group}>{entries}</optgroup>
-      : <Fragment key="ungrouped">{entries}</Fragment>
-  })
 }
 
 function emptyModelLabel(provider: string, models: readonly ActionChoice[], required: boolean): string {
@@ -89,7 +74,7 @@ export function WorkspaceGenerationModelField({
           onChange={(event) => onChange(generationModelIdForChange(choices, media, draft, { modelId: event.target.value }))}
         >
           {!listed && <option value="">{emptyModelLabel(provider, models, required)}</option>}
-          <ChoiceOptions options={models} />
+          <GenerationModelOptions options={models} />
         </select>
       </label>
     </div>

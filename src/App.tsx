@@ -315,9 +315,9 @@ import {
 import { isValidNotebookFlowConnection } from '@/videobook/notebook-graph'
 import {
   asNotebookGenerationActions,
-  compatibleGenerationActions,
   compatibleGenerationModes,
   generationActionIsCompatible,
+  generationActionsForCell,
   generationRequiresPrompt,
   rememberedGenerationModel,
   type GenerationControlValue,
@@ -1367,19 +1367,16 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       : [],
     [notebook, pendingGenerationDraft],
   )
-  const pendingGenerationActionOptions = useMemo(
+  const pendingGenerationModels = useMemo(
     () => pendingGenerationDraft
-      ? compatibleGenerationActions(
-          generationActions,
-          pendingGenerationDraft.cell.type as NotebookChatGenerationCommand['cellType'],
-          pendingGenerationConnectedInputs,
-        )
+      ? generationActionsForCell(generationActions, pendingGenerationDraft.cell.type as NotebookChatGenerationCommand['cellType'])
       : [],
-    [
-      generationActions,
-      pendingGenerationConnectedInputs,
-      pendingGenerationDraft,
-    ],
+    [generationActions, pendingGenerationDraft],
+  )
+  const pendingGenerationActionOptions = useMemo(
+    () => pendingGenerationModels.filter((action) => action.available !== false
+      && generationActionIsCompatible(action, pendingGenerationConnectedInputs)),
+    [pendingGenerationConnectedInputs, pendingGenerationModels],
   )
   const pendingGenerationModeOptions = useMemo(
     () => pendingGenerationDraft
@@ -9892,12 +9889,11 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           onCancel={dismissPendingChatAction}
         >
           <GenerationBody
-            actions={pendingGenerationActionOptions}
+            actions={pendingGenerationModels}
             busy={busy}
             draft={action.draft}
             modes={pendingGenerationModeOptions}
-            isActionCompatible={(candidate) => generationActionIsCompatible(candidate, pendingGenerationConnectedInputs)}
-            siblingModes={(candidate) => compatibleGenerationModes(candidate, pendingGenerationConnectedInputs)}
+            connectedInputs={pendingGenerationConnectedInputs}
             preview={action.preview}
             previewError={action.previewError}
             previewLoading={action.previewLoading}

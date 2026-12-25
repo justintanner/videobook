@@ -426,7 +426,9 @@ describe('workspace action sheet', () => {
     const unavailableProvider = selectMarkup(unavailableHtml, 'Generation provider')
     expect(unavailableProvider).toContain('<option value="wavespeed" selected="">WaveSpeed · not configured</option>')
     expect(unavailableProvider).toContain('<option value="xai" disabled="">xAI · not configured</option>')
-    expect(selectMarkup(unavailableHtml, 'Generation model')).toContain(`value="${wavespeedText}" disabled="" selected="">`)
+    const unavailableModels = selectMarkup(unavailableHtml, 'Generation model')
+    expect(unavailableModels).toContain(`value="${wavespeedText}" disabled="" selected="">`)
+    expect(unavailableModels).toContain(' · provider not configured</option>')
 
     const optional = renderToStaticMarkup(createElement(WorkspaceGenerationModelField, {
       media: 'image', values: {}, value: '', choices, required: false, onChange: () => undefined,
@@ -455,6 +457,23 @@ describe('workspace action sheet', () => {
     expect(videoModel).toContain(`value="${omni!.value}" selected=""`)
     expect(optionValues(videoModel)).toEqual(['google:gemini-omni-1.2-flash', 'google:gemini-omni-1.1-flash-preview'])
     expect(videoHtml).not.toContain('Model and provider')
+  })
+
+  it('explains missing and excess references and enables the model when the count fits', async () => {
+    const image = catalogAction('tool.generate_image')
+    const resources = await loadWorkspaceActionResources(image, {}, async () => ({
+      models: listModels({ media: 'image' }).map(modelListing),
+    }))
+    const choices = resources.choices.model!.map(choice => ({ ...choice, available: true }))
+    const value = 'kie:nano-banana-3'
+    const render = (refs: string[]) => renderToStaticMarkup(createElement(WorkspaceGenerationModelField, {
+      media: 'image', values: { refs: { image: refs } }, value, choices, onChange: () => undefined,
+    }))
+    expect(render([])).toMatch(/value="kie:kie\/image-upscale" disabled="">[^<]+ · needs 1 image reference</u)
+    expect(render(['@a1'])).toContain('<option value="kie:kie/image-upscale">')
+    const excess = render(['@a1', '@a2'])
+    expect(excess).toMatch(/value="kie:kie\/image-upscale" disabled="">[^<]+ · at most 1 image reference</u)
+    expect(excess).toContain(`<option value="${value}" selected="">`)
   })
 
   it('keeps a generation variant switch on a Provider select and a Model select filtered to it', () => {

@@ -21,11 +21,17 @@ interface InputMode {
   limits?: readonly InputLimit[];
 }
 
-function unmetRequirement(mode: InputMode, counts: ReadonlyMap<string, number>): string | null {
+interface InputIssue {
+  summary: string;
+  message: string;
+  unsupported?: boolean;
+}
+
+function unmetRequirement(mode: InputMode, counts: ReadonlyMap<string, number>): InputIssue | null {
   const limit = (mode.limits ?? []).find((candidate) => candidate.kind === "requires"
     && (counts.get(candidate.role) ?? 0) > 0
     && (counts.get(candidate.requires) ?? 0) === 0);
-  return limit ? `${limit.message}. Add it or change the type.` : null;
+  return limit ? { summary: limit.message, message: `${limit.message}. Add it or change the type.` } : null;
 }
 
 function modeInputs(mode: InputMode, inputs: readonly ModeInput[]): ModeInput[] {
@@ -57,20 +63,21 @@ function inputLabel(target: string): string {
   return `${target} reference`;
 }
 
-export function generationModeInputError(
-  mode: InputMode,
-  inputs: readonly ModeInput[],
-): string | null {
+function modeInputIssue(mode: InputMode, inputs: readonly ModeInput[], mapping: "notebook" | "exact"): InputIssue | null {
   const name = mode.id === "default" || mode.id === "text" ? "this model" : mode.id.toUpperCase();
   const subject = name === "this model" ? "This model" : name;
   const counts = new Map(mode.slots.map((slot) => [slot.field, 0]));
-  const sorted = modeInputs(mode, inputs).sort((left, right) =>
+  const sorted = (mapping === "notebook" ? modeInputs(mode, inputs) : [...inputs]).sort((left, right) =>
     Number(right.target !== right.kind) - Number(left.target !== left.kind));
   for (const input of sorted) {
     const matching = mode.slots.filter((slot) =>
       slot.kind === input.kind && slot.targets.includes(input.target));
     if (matching.length === 0) {
-      return `${subject} does not accept ${inputLabel(input.target)} inputs. Change the type or remove that input.`;
+      return {
+        summary: `unsupported ${inputLabel(input.target)}`,
+        message: `${subject} does not accept ${inputLabel(input.target)} inputs. Change the type or remove that input.`,
+        unsupported: true,
+      };
     }
     const available = matching.filter((slot) =>
       slot.max === null || (counts.get(slot.field) ?? 0) < slot.max)
@@ -82,13 +89,20 @@ export function generationModeInputError(
     const slot = available[0];
     if (!slot) {
       const maximum = matching.reduce((total, candidate) => total + (candidate.max ?? 0), 0);
-      return `${subject} accepts at most ${maximum} ${inputLabel(input.target)} input${maximum === 1 ? "" : "s"}. Remove an input or change the model.`;
+      return {
+        summary: `at most ${maximum} ${inputLabel(input.target)}${maximum === 1 ? "" : "s"}`,
+        message: `${subject} accepts at most ${maximum} ${inputLabel(input.target)} input${maximum === 1 ? "" : "s"}. Remove an input or change the model.`,
+      };
     }
     counts.set(slot.field, (counts.get(slot.field) ?? 0) + 1);
   }
   const missing = mode.slots.find((slot) => (counts.get(slot.field) ?? 0) < slot.min);
   if (missing) {
-    return `Add at least ${missing.min} ${inputLabel(missing.targets[0] ?? missing.kind)} input${missing.min === 1 ? "" : "s"} for ${name}.`;
+    const label = inputLabel(missing.targets[0] ?? missing.kind);
+    return {
+      summary: `needs ${missing.min} ${label}${missing.min === 1 ? "" : "s"}`,
+      message: `Add at least ${missing.min} ${label} input${missing.min === 1 ? "" : "s"} for ${name}.`,
+    };
   }
   const requirement = unmetRequirement(mode, counts);
   if (requirement) return requirement;
@@ -97,5 +111,30 @@ export function generationModeInputError(
   if (!group) return null;
   const labels = [...new Set(mode.slots.filter((slot) => group.includes(slot.field))
     .flatMap((slot) => slot.targets).map(inputLabel))];
-  return `Add at least one ${labels.join(" or ")} input for ${name}.`;
+  return {
+    summary: `needs ${labels.join(" or ")}`,
+    message: `Add at least one ${labels.join(" or ")} input for ${name}.`,
+  };
+}
+
+export function generationModeInputError(mode: InputMode, inputs: readonly ModeInput[]): string | null {
+  return modeInputIssue(mode, inputs, "notebook")?.message ?? null;
+}
+
+export function generationInputMismatch(
+  modes: readonly InputMode[],
+  inputs: readonly ModeInput[],
+  mapping: "notebook" | "exact" = "notebook",
+): string | null {
+  if (!modes.length) return "unsupported generation type";
+  const issues: InputIssue[] = [];
+  for (const mode of modes) {
+    const issue = modeInputIssue(mode, inputs, mapping);
+    if (!issue) return null;
+    issues.push(issue);
+  }
+  const requirement = issues.find((issue) => !issue.unsupported);
+  if (requirement) return requirement.summary;
+  const first = issues[0]!.summary;
+  return issues.every((issue) => issue.summary === first) ? first : "unsupported combination of inputs";
 }

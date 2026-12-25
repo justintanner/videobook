@@ -1,6 +1,6 @@
 import type { ModelFrontierRanking } from '../../server/src/media/frontier'
 import { frontierPickerGroups, type FrontierType } from './generation-frontier'
-import type { GenerationFamily } from './notebook-generation-actions'
+import type { GenerationFamily, GenerationInputMode } from './notebook-generation-actions'
 
 export type FamilyPickerAction = {
   id: string
@@ -10,15 +10,9 @@ export type FamilyPickerAction = {
   family: GenerationFamily
   variant?: string
   available?: boolean
+  retired?: boolean
   frontier?: readonly ModelFrontierRanking[]
-  inputContract?: { modes: readonly { id: string }[] }
-}
-
-export type GenerationProviderFilterOption = {
-  provider: string
-  label: string
-  available: boolean
-  compatible: boolean
+  inputContract?: { modes: readonly GenerationInputMode[] }
 }
 
 export type GenerationModelRow<T extends FamilyPickerAction> = {
@@ -30,7 +24,7 @@ export type GenerationModelRow<T extends FamilyPickerAction> = {
   actions: T[]
   ranking?: ModelFrontierRanking
   available: boolean
-  compatible: boolean
+  disabledReason: string | null
 }
 
 export type GenerationTypeOption<T extends FamilyPickerAction> = {
@@ -40,7 +34,7 @@ export type GenerationTypeOption<T extends FamilyPickerAction> = {
 }
 
 type Compatibility<T extends FamilyPickerAction> = {
-  compatible?: (action: T) => boolean
+  inputIssue?: (action: T) => string | null
 }
 
 type ProviderPickerOptions<T extends FamilyPickerAction> = Compatibility<T> & {
@@ -74,8 +68,10 @@ function bestRanking(actions: readonly FamilyPickerAction[], type: FrontierType 
     .sort((left, right) => left.rank - right.rank)[0]
 }
 
-function isCompatible<T extends FamilyPickerAction>(action: T, options: Compatibility<T>): boolean {
-  return options.compatible?.(action) ?? true
+function disabledReason<T extends FamilyPickerAction>(action: T, options: Compatibility<T>): string | null {
+  if (action.retired) return 'no longer available'
+  if (action.available === false) return 'provider not configured'
+  return options.inputIssue?.(action) ?? null
 }
 
 function servesType(action: FamilyPickerAction, type: FrontierType | null): boolean {
@@ -84,8 +80,9 @@ function servesType(action: FamilyPickerAction, type: FrontierType | null): bool
 }
 
 function endpointScore<T extends FamilyPickerAction>(action: T, options: ProviderPickerOptions<T>): number {
-  return (frontierRanking(action, options.frontierType) ? 4 : 0)
-    + (isCompatible(action, options) ? 2 : 0)
+  return (disabledReason(action, options) ? 0 : 8)
+    + (action.available === false ? 0 : 4)
+    + (frontierRanking(action, options.frontierType) ? 2 : 0)
     + (servesType(action, options.frontierType) ? 1 : 0)
 }
 
@@ -96,24 +93,28 @@ function requestEndpoint<T extends FamilyPickerAction>(endpoints: readonly T[], 
 
 function rowEndpoint<T extends FamilyPickerAction>(candidates: readonly T[], options: ProviderPickerOptions<T>): T {
   const selected = candidates.filter(action => action.id === options.selectedId)
-  return selected.find(action => isCompatible(action, options)) ?? selected[0] ?? requestEndpoint(candidates, options)
+  return requestEndpoint(selected.length ? selected : candidates, options)
 }
 
 export function generationProviderFilterOptions<T extends FamilyPickerAction>(
   actions: readonly T[],
   options: Compatibility<T> = {},
-): GenerationProviderFilterOption[] {
-  const providers = new Map<string, GenerationProviderFilterOption>()
+) {
+  const providers = new Map<string, T[]>()
   for (const action of actions) {
     const known = providers.get(action.provider)
-    providers.set(action.provider, {
-      provider: action.provider,
-      label: known?.label ?? action.providerLabel,
-      available: Boolean(known?.available) || action.available !== false,
-      compatible: Boolean(known?.compatible) || isCompatible(action, options),
-    })
+    if (known) known.push(action)
+    else providers.set(action.provider, [action])
   }
-  return [...providers.values()].sort((left, right) => left.label.localeCompare(right.label))
+  return [...providers.entries()].map(([provider, models]) => {
+    const live = models.filter(action => !action.retired)
+    const configured = live.filter(action => action.available !== false)
+    const reason = !live.length ? 'no longer available'
+      : !configured.length ? 'not configured'
+        : configured.some(action => !disabledReason(action, options)) ? null : 'no models match these inputs'
+    const label = [(live[0] ?? models[0]!).providerLabel, reason].filter(Boolean).join(' · ')
+    return { provider, value: provider, label, available: !reason }
+  }).sort((left, right) => left.label.localeCompare(right.label))
 }
 
 function modelRowKey(action: FamilyPickerAction): string {
@@ -132,8 +133,8 @@ function modelRow<T extends FamilyPickerAction>(key: string, candidates: T[], op
     action,
     actions: candidates,
     ...(ranking ? { ranking } : {}),
-    available: available.length > 0,
-    compatible: isCompatible(action, options),
+    available: action.available !== false,
+    disabledReason: disabledReason(action, options),
   }
 }
 
@@ -158,10 +159,30 @@ export function generationModelGroupsForProvider<T extends FamilyPickerAction>(
   const rows = providerModelRows(actions, provider, options).map(row => ({
     row,
     available: row.available,
+    disabledReason: row.disabledReason,
     frontier: row.ranking ? [row.ranking] : [],
   }))
   return frontierPickerGroups(rows, options.frontierType)
     .map(group => ({ label: group.label, rows: group.rows.map(({ action }) => action.row) }))
+}
+
+export function generationModelOptions<T extends FamilyPickerAction>(
+  actions: readonly T[],
+  provider: string,
+  options: ProviderPickerOptions<T>,
+) {
+  return generationModelGroupsForProvider(actions, provider, options).flatMap(group => group.rows.map(row => ({
+    value: row.action.id,
+    label: [
+      row.ranking ? `#${row.ranking.rank}` : '',
+      row.label,
+      row.ranking ? `Elo ${row.ranking.elo}` : '',
+      row.disabledReason,
+    ].filter(Boolean).join(' · '),
+    group: group.label,
+    available: !row.disabledReason,
+    provider: row.action.provider,
+  })))
 }
 
 function byRank<T extends FamilyPickerAction>(rows: readonly GenerationModelRow<T>[]): GenerationModelRow<T>[] {
@@ -184,17 +205,8 @@ export function actionForProvider<T extends FamilyPickerAction>(
   provider: string,
   options: ProviderSwitchOptions<T>,
 ): T | null {
-  const rows = providerModelRows(actions, provider, options)
-  const available = rows.filter(row => row.available)
-  const usable = available.filter(row => row.compatible)
-  return (familyMatch(usable, options)
-    ?? familyMatch(available, options)
-    ?? byRank(usable)[0]
-    ?? usable[0]
-    ?? byRank(available)[0]
-    ?? available[0]
-    ?? familyMatch(rows, options)
-    ?? rows[0])?.action ?? null
+  const usable = providerModelRows(actions, provider, options).filter(row => !row.disabledReason)
+  return (familyMatch(usable, options) ?? byRank(usable)[0] ?? usable[0])?.action ?? null
 }
 
 function endpointRow(action: FamilyPickerAction): string {
@@ -216,7 +228,8 @@ export function generationTypeOptions<T extends FamilyPickerAction>(
   current: T,
   modesOf: (action: T) => readonly { id: string }[],
 ): GenerationTypeOption<T>[] {
-  const siblings = actions.filter(action => action.id !== current.id && endpointRow(action) === endpointRow(current))
+  const siblings = actions.filter(action => action.id !== current.id && action.available !== false
+    && !action.retired && endpointRow(action) === endpointRow(current))
   const options = [current, ...siblings].flatMap(action => modesOf(action)
     .map(mode => ({ value: generationTypeValue(action, mode.id), action, modeId: mode.id })))
   return options.filter((option, index) => options.findIndex(other => other.value === option.value) === index)

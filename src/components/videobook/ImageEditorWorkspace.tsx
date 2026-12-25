@@ -30,9 +30,10 @@ import {
 import { imageEditInstructionPlaceholder, imageEditTargetSummary } from '@/videobook/image-editor-copy'
 import {
   actionForProvider,
-  generationModelGroupsForProvider,
+  generationModelOptions,
   generationProviderFilterOptions,
 } from '@/videobook/generation-provider-picker'
+import { GenerationModelOptions } from './GenerationModelOptions'
 import { notebookReferences } from '@/videobook/notebook-addressing'
 import type { ImageEditModelOption } from '@/videobook/use-image-edit-models'
 
@@ -643,15 +644,17 @@ export function ImageEditorWorkspace({
     ?? defaultImageEditModelId
     ?? imageEditModels?.[0]?.id
     ?? null
-  const modelSupportsTarget = (model: ImageEditModelOption) =>
-    model.capabilities[replacing ? 'regionReplace' : 'semantic']
+  const inputIssue = (model: ImageEditModelOption) => {
+    if (replacing) return model.capabilities.regionReplace ? null : 'cannot replace a region with an image'
+    return model.capabilities.semantic ? null : 'does not support instruction edits'
+  }
   const models = imageEditModels ?? []
   const currentModel = models.find((model) => model.id === effectiveModelId) ?? null
-  const providerOptions = generationProviderFilterOptions(models, { compatible: modelSupportsTarget })
-  const modelGroups = currentModel
-    ? generationModelGroupsForProvider(models, currentModel.provider, {
+  const providerOptions = generationProviderFilterOptions(models, { inputIssue })
+  const modelOptions = currentModel
+    ? generationModelOptions(models, currentModel.provider, {
       frontierType: editFrontierType,
-      compatible: modelSupportsTarget,
+      inputIssue,
       selectedId: currentModel.id,
     })
     : []
@@ -673,7 +676,7 @@ export function ImageEditorWorkspace({
   const changeProvider = (provider: string) => {
     const next = actionForProvider(models, provider, {
       frontierType: editFrontierType,
-      compatible: modelSupportsTarget,
+      inputIssue,
       ...(currentModel ? { currentFamilyId: currentModel.family.id } : {}),
       ...(currentModel?.variant ? { currentVariant: currentModel.variant } : {}),
     })
@@ -997,9 +1000,9 @@ export function ImageEditorWorkspace({
                 disabled={imageEditModelsLoading || providerOptions.length <= 1}
                 onChange={(event) => changeProvider(event.target.value)}
               >
-                {providerOptions.map(({ provider, label, available, compatible }) => (
-                  <option key={provider} value={provider} disabled={!compatible && provider !== currentModel?.provider}>
-                    {[label, available ? null : 'not configured', compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
+                {providerOptions.map(({ provider, label, available }) => (
+                  <option key={provider} value={provider} disabled={!available && provider !== currentModel?.provider}>
+                    {label}
                   </option>
                 ))}
               </select>
@@ -1011,15 +1014,7 @@ export function ImageEditorWorkspace({
                 disabled={imageEditModelsLoading}
                 onChange={(event) => selectModel(event.target.value)}
               >
-                {modelGroups.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.rows.map(({ key, action, label, ranking, compatible }) => (
-                      <option key={key} value={action.id} disabled={!compatible}>
-                        {[ranking ? `#${ranking.rank}` : null, label, ranking ? `Elo ${ranking.elo}` : null, compatible ? null : 'incompatible'].filter(Boolean).join(' · ')}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+                <GenerationModelOptions options={modelOptions} />
               </select>
               <p className="image-editor-cost" role="status">
                 {imageEditModelsLoading

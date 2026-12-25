@@ -1,4 +1,5 @@
 import type { ModelFrontierRanking } from '../../server/src/media/frontier'
+import type { GenerationInputMode } from './notebook-generation-actions'
 import type {
   ActionInputSchema,
   WorkspaceAction,
@@ -19,7 +20,7 @@ export type ActionChoice = {
   operations?: readonly string[]
   family?: { id: string; title: string }
   variant?: string
-  modes?: readonly { id: string }[]
+  modes?: readonly GenerationInputMode[]
 }
 
 export function workspaceCropPreset(ratio: string, sourceWidth: number | null, sourceHeight: number | null): Record<string, unknown> {

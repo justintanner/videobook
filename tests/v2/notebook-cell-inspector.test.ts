@@ -1001,16 +1001,17 @@ describe('NotebookCellInspector', () => {
     expect(html).toContain('<span>Add input</span>')
   })
 
-  it('keeps an incompatible saved model visible and disables generation', () => {
+  it.each([true, false])('keeps a text-only model disabled with an image attached, whether selected or not (selected %s)', (textOnly) => {
+    const saved = generationActions[textOnly ? 0 : 1]!
     const generationCell: NotebookCell = {
       ...cell,
       type: 'generate_image',
       label: 'generate-image-01',
       prompt: 'Edit this image',
       provider: 'kie',
-      model: 'GptImage2TextToImageRequestSchema',
+      model: saved.model,
       operation: 'text_to_image',
-      tool: 'generate_kie_gpt_image_2_text_to_image',
+      tool: saved.tool,
       outputArtifactId: undefined,
     }
     const sourceCell: NotebookCell = {
@@ -1039,7 +1040,7 @@ describe('NotebookCellInspector', () => {
       busy: false,
       deleting: false,
       sourceVisible: false,
-      generationActions,
+      generationActions: [...generationActions, { ...saved, id: 'hidden', family: { id: 'hidden', title: 'Hidden' }, existingCellOnly: true }],
       onUpdate: async () => undefined,
       onSetInput: async () => undefined,
       onRun: async () => undefined,
@@ -1052,11 +1053,16 @@ describe('NotebookCellInspector', () => {
     }))
 
     expect(html).toContain(
-      '<option value="generation.generate_kie_gpt_image_2_text_to_image" selected="">GPT Image 2 · incompatible</option>',
+      `<option value="generation.generate_kie_gpt_image_2_text_to_image" disabled=""${textOnly ? ' selected=""' : ''}>GPT Image 2 · unsupported image reference</option>`,
     )
+    expect(html).toContain(`<option value="generation.generate_kie_nano_banana_pro_text_to_image"${textOnly ? '' : ' selected=""'}>Nano Banana Pro</option>`)
+    expect(html).not.toContain('<option value="hidden"')
+    expect(html).not.toContain('<option value="generation.generate_kie_gemini_omni_video"')
     expect(html).toContain('<option value="kie" selected="">Kie</option>')
-    expect(html).toContain('This model does not accept image reference inputs.')
-    expect(html).toMatch(/class="inspector-run-action"[^>]*disabled=""/)
+    if (textOnly) {
+      expect(html).toContain('This model does not accept image reference inputs.')
+      expect(html).toMatch(/class="inspector-run-action"[^>]*disabled=""/)
+    }
     expect(html).toContain('aria-label="Generation payload JSON"')
     expect(previewCalls).toBe(0)
   })
@@ -1100,7 +1106,7 @@ describe('NotebookCellInspector', () => {
       },
     }))
 
-    expect(html).toContain('<option value="fal:creatify/boreal" selected="">fal:creatify/boreal · no longer available</option>')
+    expect(html).toContain('<option value="fal:creatify/boreal" disabled="" selected="">fal:creatify/boreal · no longer available</option>')
     expect(html).toContain('fal:creatify/boreal is no longer available. Choose a replacement model.')
     expect(html).toMatch(/class="inspector-run-action"[^>]*disabled=""/)
     expect(previewCalls).toBe(0)

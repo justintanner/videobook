@@ -227,6 +227,10 @@ button {
   color: inherit;
 }
 
+:is(.generation-review-model-section, .workspace-generation-models, .image-editor-model) option:disabled {
+  color: #7fa992;
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,

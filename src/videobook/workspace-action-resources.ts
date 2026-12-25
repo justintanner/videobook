@@ -1,5 +1,7 @@
 import { graphicsTemplateChoices, parseGraphicsRead } from './graphics-model'
 import { parseFrontierRankings } from './generation-frontier'
+import { generationInputLimits } from './generation-input-contract'
+import type { GenerationInputMode } from './notebook-generation-actions'
 import type { WorkspaceAction } from '../../server/src/workspace-action-contract'
 import type { ActionChoice } from './workspace-actions'
 import { dubCatalogLanguages } from './useDubVideo'
@@ -42,6 +44,21 @@ function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0) : []
 }
 
+function generationModelModes(model: Record<string, unknown>): GenerationInputMode[] {
+  const slots: GenerationInputMode['slots'] = rows(model, 'inputs').flatMap(({ role, kind, min, max }) => {
+    if (typeof role !== 'string' || (kind !== 'image' && kind !== 'audio' && kind !== 'video')
+      || typeof min !== 'number' || (max !== null && typeof max !== 'number')) return []
+    return [{ field: role, targets: [role], kind, min, max }]
+  })
+  const limits = generationInputLimits(model.limits) ?? []
+  return rows(model, 'modes').flatMap(({ id, roles, requireAny }) => {
+    if (typeof id !== 'string') return []
+    const required = stringList(requireAny)
+    const accepted = stringList(roles)
+    return [{ id, slots: slots.filter(slot => accepted.includes(slot.field)), requiredGroups: required.length ? [required] : [], limits }]
+  })
+}
+
 function generationModelChoice(model: Record<string, unknown>): ActionChoice | null {
   const id = typeof model.id === 'string' ? model.id : ''
   if (!id) return null
@@ -52,10 +69,7 @@ function generationModelChoice(model: Record<string, unknown>): ActionChoice | n
   const familyTitle = typeof familyRecord?.title === 'string' ? familyRecord.title : ''
   const operations = stringList(model.operations)
   const variant = typeof model.variant === 'string' && model.variant ? model.variant : undefined
-  const modes = Array.isArray(model.modes) ? model.modes.flatMap((entry) => {
-    const row = record(entry)
-    return typeof row?.id === 'string' ? [{ id: row.id }] : []
-  }) : []
+  const modes = generationModelModes(model)
   return {
     value: id,
     label: title,

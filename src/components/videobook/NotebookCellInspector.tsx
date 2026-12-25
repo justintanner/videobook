@@ -117,13 +117,13 @@ import {
 } from '@/videobook/provider-payload-preview'
 import {
   abbreviateGenerationPhrases,
-  compatibleGenerationActions,
   compatibleGenerationModes,
   effectiveGenerationSettings,
   generationSettingsWithDefaults,
   generationSettingsError,
   generationActionForSelection,
   generationActionIsCompatible,
+  generationActionsForCell,
   generationConnectedInputs,
   generationInputAttachments,
   generationModeIsCompatible,
@@ -3337,13 +3337,8 @@ function ExecutableCellInspector({
           },
         }))
     : generationActions
-  const compatibleActions = generationCellType
-    ? compatibleGenerationActions(
-        inspectorGenerationActions,
-        generationCellType,
-        connectedGenerationInputs,
-        imageEdit,
-      )
+  const generationPickerActions = generationCellType
+    ? generationActionsForCell(inspectorGenerationActions, generationCellType, imageEdit)
     : []
   const selectedGenerationAction = generationCellType
     ? generationActionForSelection(
@@ -3411,12 +3406,6 @@ function ExecutableCellInspector({
   const generationCompatible = generationActionCompatible
     && generationModeCompatible
     && generationSettingsValid
-  const generationPickerActions = selectedGenerationAction
-    && !generationActionCompatible
-    && !compatibleActions.some((candidate) =>
-      candidate.id === selectedGenerationAction.id)
-    ? [selectedGenerationAction, ...compatibleActions]
-    : compatibleActions
   const selectedGenerationValue = selectedGenerationAction?.id
     ?? draft.tool
   const cyclicInputMentions = useMemo(
@@ -3641,7 +3630,7 @@ function ExecutableCellInspector({
   const updateGenerationAction = (actionId: string, modeId?: string) => {
     const selected = generationPickerActions.find((candidate) =>
       candidate.id === actionId)
-    if (!selected) return
+    if (!selected || selected.available === false || !generationActionIsCompatible(selected, connectedGenerationInputs)) return
     if (cell.type === 'generate_audio'
       && selected.controls.some((control) => control.name === 'voice_id')) {
       ensureVoiceCatalog()
@@ -3796,13 +3785,6 @@ function ExecutableCellInspector({
     controls: [],
     inputContract: { modes: [] },
   }
-  const generationEditorActions = selectedGenerationAction
-    ? generationPickerActions
-    : [editorAction, ...generationPickerActions]
-  const generationEditorCompatible = (candidate: NotebookGenerationAction) =>
-    generationActionIsCompatible(candidate, connectedGenerationInputs)
-  const generationEditorSiblingModes = (candidate: NotebookGenerationAction) =>
-    compatibleGenerationModes(candidate, connectedGenerationInputs)
   const generationEditorDraft = {
     action: editorAction,
     cell: { ...cell, ...generationPreviewDraft(draft) },
@@ -4090,13 +4072,12 @@ function ExecutableCellInspector({
           onSubmit={submitCellForm}
         >
           <GenerationBody
-            actions={generationEditorActions}
+            actions={generationPickerActions}
             busy={busy || saving}
             draft={generationEditorDraft}
             modes={generationModeOptions}
             compatibleModeIds={compatibleModeIds}
-            isActionCompatible={generationEditorCompatible}
-            siblingModes={generationEditorSiblingModes}
+            connectedInputs={connectedGenerationInputs}
             sourceVisible={sourceVisible}
             notebookId={notebookId}
             doltArtifactAssets={artifactAssets}
