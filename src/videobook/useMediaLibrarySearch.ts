@@ -13,19 +13,7 @@ import { captureDismissedComposerFocus } from './command-composer-focus'
 import type { LibraryBrowsePage as LibrarySearchPage } from './library-browse'
 import type { NotebookGridSlot } from './notebook-grid'
 import { passiveMediaKind } from './notebook-media-drop'
-import {
-  prepareExistingSearchReference,
-  referenceKind,
-  searchReferenceRange,
-  uploadSearchReference,
-  type ReverseSearchMode,
-  type SearchReferenceDescriptor,
-} from './search-reference'
-import type { SearchReferenceLifecycleState, SearchReferenceMode } from './search-reference-lifecycle'
-import { repairSearchIndexes } from './search-index-repair'
 import { searchWithPreparation } from './search-preparation'
-import { useSearchReferenceLifecycle } from './useSearchReferenceLifecycle'
-import { asNumber, asString, recordValue } from './value-decoders'
 import { asLibrarySearchResult, type LibraryAssetRecord } from './workspace-responses'
 
 type MediaLibrarySearchOptions = {
@@ -41,10 +29,7 @@ type MediaLibrarySearchOptions = {
   setNotice: (message: string, tone?: 'info' | 'error') => void
 }
 
-type MediaSearchMode = SearchReferenceMode
-
 type MediaLibraryPickerState = {
-  unindexedVisualAssets: number
   preparingIndex: boolean
   bookId: string
   notebookId: string
@@ -62,24 +47,6 @@ type MediaLibraryPickerState = {
   /** Exact tag terms narrowing this search; changing them resets paging. */
   tagFilters: TagFilterTerm[]
   tagSuggestions: TagSuggestion[]
-}
-
-type MediaLibrarySearchCriteria = {
-  mode: MediaSearchMode
-  reference: SearchReferenceDescriptor | null
-  referenceStartSeconds: string
-  referenceDurationSeconds: string
-}
-
-function mediaLibrarySearchCriteria(
-  state: SearchReferenceLifecycleState,
-): MediaLibrarySearchCriteria {
-  return {
-    mode: state.mode,
-    reference: state.reference,
-    referenceStartSeconds: state.startSeconds,
-    referenceDurationSeconds: state.durationSeconds,
-  }
 }
 
 const emptyLibraryPage: LibrarySearchPage = {
@@ -110,7 +77,6 @@ export function useMediaLibrarySearch({
   setNotice,
 }: MediaLibrarySearchOptions) {
   const [mediaLibraryPicker, setMediaLibraryPicker] = useState<MediaLibraryPickerState | null>(null)
-  const mediaLibraryReference = useSearchReferenceLifecycle()
   const mediaLibraryRequestRef = useRef(0)
   const mediaLibraryOpenerRef = useRef<HTMLElement | null>(null)
 
@@ -124,19 +90,12 @@ export function useMediaLibrarySearch({
     ? {
         ...mediaLibraryPicker,
         uploading: mediaLibraryPicker.cellId !== null && mediaSlotStates[mediaLibraryPicker.cellId]?.operation === 'upload',
-        mode: mediaLibraryReference.state.mode,
-        reference: mediaLibraryReference.state.reference,
-        referenceStartSeconds: mediaLibraryReference.state.startSeconds,
-        referenceDurationSeconds: mediaLibraryReference.state.durationSeconds,
-        preparingReference: mediaLibraryReference.state.preparing,
-        error: mediaLibraryReference.state.error ?? mediaLibraryPicker.error,
       }
     : null
 
   const closeMediaLibrary = () => {
     const restoreFocus = captureDismissedComposerFocus(mediaLibraryOpenerRef.current)
     mediaLibraryRequestRef.current += 1
-    mediaLibraryReference.lifecycle.close()
     setMediaLibraryPicker(null)
     mediaLibraryOpenerRef.current = null
     restoreFocus()
@@ -147,22 +106,12 @@ export function useMediaLibrarySearch({
     query: string,
     offset: number,
     append: boolean,
-    criteria?: MediaLibrarySearchCriteria,
     tagFilters?: readonly TagFilterTerm[],
     knownKind?: MediaLibraryKind,
   ) => {
     const cell = notebook?.cells.find((candidate) => candidate.id === cellId)
     const kind = knownKind ?? (cellId === null ? 'all' : cell && passiveMediaKind(cell.type))
     if (!kind) return
-    const activeCriteria = criteria
-      ?? (mediaLibraryPicker?.cellId === cellId
-        ? mediaLibrarySearchCriteria(mediaLibraryReference.state)
-        : {
-            mode: 'text' as const,
-            reference: null,
-            referenceStartSeconds: '0',
-            referenceDurationSeconds: '',
-          })
     // Terms come in with the call rather than being read from state: a chip
     // click sets state and searches in the same tick, and state has not
     // updated yet.
@@ -188,35 +137,10 @@ export function useMediaLibrarySearch({
       }
     })
     try {
-      let referenceRange
-      try {
-        referenceRange = activeCriteria.mode === 'video-reverse'
-          && activeCriteria.reference
-          ? searchReferenceRange(
-              activeCriteria.referenceStartSeconds,
-              activeCriteria.referenceDurationSeconds,
-              activeCriteria.reference,
-            )
-          : undefined
-      } catch (error) {
-        const message = mediaLibraryReference.lifecycle.getState().reference
-          === activeCriteria.reference
-          ? mediaLibraryReference.lifecycle.resetInvalidRange(error)
-          : error instanceof Error ? error.message : String(error)
-        throw new Error(message)
-      }
       const isCancelled = () => mediaLibraryRequestRef.current !== requestId
       const response = await searchWithPreparation({
         search: () => call('search_library_assets', {
-          ...(activeCriteria.mode === 'text' && query.trim()
-            ? { query: query.trim() }
-            : {}),
-          ...(activeCriteria.mode !== 'text' && activeCriteria.reference
-            ? { reference_id: activeCriteria.reference.referenceId }
-            : {}),
-          ...(referenceRange
-            ? { reference_range: referenceRange }
-            : {}),
+          ...(query.trim() ? { query: query.trim() } : {}),
           kinds: kind === 'all' ? ['audio', 'image', 'video'] : [kind],
           ...tagFilterArgs(activeTagFilters),
           limit: emptyLibraryPage.limit,
@@ -249,7 +173,6 @@ export function useMediaLibrarySearch({
           assets: [...unique.values()],
           page: result.page,
           booksWithErrors: result.booksWithErrors,
-          unindexedVisualAssets: result.unindexedVisualAssets,
           loading: false,
           loadingMore: false,
         }
@@ -279,9 +202,7 @@ export function useMediaLibrarySearch({
     mediaLibraryOpenerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null
-    mediaLibraryReference.lifecycle.close()
     setMediaLibraryPicker({
-      unindexedVisualAssets: 0,
       preparingIndex: false,
       bookId,
       notebookId: currentNotebook.id,
@@ -299,156 +220,14 @@ export function useMediaLibrarySearch({
       tagFilters: [],
       tagSuggestions: [],
     })
-    void loadMediaLibrary(cellId, '', 0, false, {
-      mode: 'text',
-      reference: null,
-      referenceStartSeconds: '0',
-      referenceDurationSeconds: '',
-    }, [], kind)
+    void loadMediaLibrary(cellId, '', 0, false, [], kind)
   }
 
   const updateMediaLibraryDraft = (query: string) => {
     setMediaLibraryPicker((current) => current ? { ...current, draftQuery: query } : current)
   }
-  const changeMediaLibraryMode = (mode: MediaSearchMode) => {
-    if (!mediaLibraryPicker || mediaLibraryReference.state.mode === mode) return
-    const cellId = mediaLibraryPicker.cellId
-    mediaLibraryRequestRef.current += 1
-    mediaLibraryReference.lifecycle.changeMode(mode)
-    setMediaLibraryPicker((current) => current && current.cellId === cellId
-      ? {
-          ...current,
-          page: mode === 'text'
-            ? current.page
-            : {
-                ...emptyLibraryPage,
-                total: current.assets.length,
-              },
-          error: null,
-          loading: false,
-          loadingMore: false,
-          preparingIndex: false,
-        }
-      : current)
-    if (mode === 'text') {
-      void loadMediaLibrary(
-        cellId,
-        mediaLibraryPicker.draftQuery,
-        0,
-        false,
-        {
-          mode,
-          reference: null,
-          referenceStartSeconds: '0',
-          referenceDurationSeconds: '',
-        },
-      )
-    }
-  }
-  const prepareMediaLibraryFile = async (file: File) => {
-    if (!mediaLibraryPicker || mediaLibraryReference.state.mode === 'text' || !bookId) return
-    const picker = mediaLibraryPicker
-    mediaLibraryRequestRef.current += 1
-    const mode = mediaLibraryReference.state.mode
-    setMediaLibraryPicker((current) => current && current.cellId === picker.cellId
-      ? { ...current, error: null, loading: false, loadingMore: false, preparingIndex: false }
-      : current)
-    const result = await mediaLibraryReference.lifecycle.prepare(
-      mode,
-      () => uploadSearchReference(file, bookId, referenceKind(mode)),
-    )
-    if (result.status === 'error') {
-      setNotice(result.error, 'error')
-      return
-    }
-    if (result.status === 'stale') return
-    await loadMediaLibrary(picker.cellId, '', 0, false, {
-      mode: result.mode,
-      reference: result.reference,
-      referenceStartSeconds: '0',
-      referenceDurationSeconds: '',
-    })
-  }
-  const prepareMediaLibrarySimilar = async (asset: LibraryAssetRecord) => {
-    if (!mediaLibraryPicker) return
-    const picker = mediaLibraryPicker
-    mediaLibraryRequestRef.current += 1
-    const mode: ReverseSearchMode = asset.type === 'image'
-      ? 'image-reverse'
-      : 'video-reverse'
-    setMediaLibraryPicker((current) => current && current.cellId === picker.cellId
-      ? {
-          ...current,
-          error: null,
-          loading: false,
-          loadingMore: false,
-          preparingIndex: false,
-        }
-      : current)
-    const result = await mediaLibraryReference.lifecycle.prepare(
-      mode,
-      () => prepareExistingSearchReference(call, {
-        sourceBookId: asset.owningBookId,
-        sourceArtifactId: asset.artifactId,
-        mode,
-        previewUrl: mode === 'image-reverse'
-          ? asset.thumbnailUrl ?? asset.mediaUrl
-          : asset.mediaUrl,
-      }),
-    )
-    if (result.status === 'error') {
-      setNotice(result.error, 'error')
-      return
-    }
-    if (result.status === 'stale') return
-    await loadMediaLibrary(picker.cellId, '', 0, false, {
-      mode: result.mode,
-      reference: result.reference,
-      referenceStartSeconds: '0',
-      referenceDurationSeconds: '',
-    })
-  }
-  const clearMediaLibraryReference = () => {
-    if (!mediaLibraryPicker) return
-    mediaLibraryRequestRef.current += 1
-    mediaLibraryReference.lifecycle.clearReference()
-    setMediaLibraryPicker((current) => current ? { ...current, error: null, loading: false, loadingMore: false, preparingIndex: false } : current)
-  }
-  const repairMediaLibraryIndexes = async () => {
-    if (!mediaLibraryPicker || !mediaLibraryKind || mediaLibraryKind === 'audio') return
-    const picker = mediaLibraryPicker
-    const requestId = ++mediaLibraryRequestRef.current
-    setMediaLibraryPicker((current) => current ? { ...current, preparingIndex: true, error: null } : current)
-    try {
-      const result = await repairSearchIndexes({
-        start: () => call('repair_library_search_indexes', { kinds: mediaLibraryKind === 'all' ? ['image', 'video'] : [mediaLibraryKind] }),
-        listJobs: (bookId, jobIds) => call('list_jobs', { book_id: bookId, job_ids: jobIds }),
-        isCancelled: () => mediaLibraryRequestRef.current !== requestId,
-      })
-      if (mediaLibraryRequestRef.current !== requestId) return
-      const reloadId = mediaLibraryRequestRef.current + 1
-      await loadMediaLibrary(picker.cellId, picker.query, 0, false)
-      if (mediaLibraryRequestRef.current !== reloadId) return
-      const failed = asNumber(result?.failed) ?? 0
-      if (failed > 0) {
-        const failures = Array.isArray(result?.failures) ? result.failures : []
-        const detail = asString(recordValue(failures[0])?.message)
-        const message = `Some media could not be indexed.${detail ? ` ${detail}` : ''}`
-        setMediaLibraryPicker((current) => current ? { ...current, error: message } : current)
-        setNotice(message, 'error')
-      } else {
-        setNotice(`Indexed ${asNumber(result?.indexed) ?? 0} media assets for Similar search`)
-      }
-    } catch (error) {
-      if (mediaLibraryRequestRef.current !== requestId) return
-      const message = error instanceof Error ? error.message : String(error)
-      setMediaLibraryPicker((current) => current ? { ...current, preparingIndex: false, error: message } : current)
-      setNotice(message, 'error')
-    }
-  }
   const searchMediaLibrary = () => {
     if (!mediaLibraryPicker) return
-    mediaLibraryReference.lifecycle.clearError()
     void loadMediaLibrary(
       mediaLibraryPicker.cellId,
       mediaLibraryPicker.draftQuery,
@@ -480,7 +259,6 @@ export function useMediaLibrarySearch({
       mediaLibraryPicker.query,
       0,
       false,
-      undefined,
       next,
     )
   }
@@ -492,7 +270,6 @@ export function useMediaLibrarySearch({
       mediaLibraryPicker.query,
       0,
       false,
-      undefined,
       [],
     )
   }
@@ -532,18 +309,12 @@ export function useMediaLibrarySearch({
   return {
     mediaLibraryPicker,
     setMediaLibraryPicker,
-    mediaLibraryReference,
     mediaLibraryRequestRef,
     mediaLibraryKind,
     mediaLibraryPanelState,
     closeMediaLibrary,
     openMediaLibraryPicker,
     updateMediaLibraryDraft,
-    changeMediaLibraryMode,
-    prepareMediaLibraryFile,
-    prepareMediaLibrarySimilar,
-    clearMediaLibraryReference,
-    repairMediaLibraryIndexes,
     searchMediaLibrary,
     loadMoreMediaLibrary,
     toggleMediaLibraryTagFilter,

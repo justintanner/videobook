@@ -51,10 +51,10 @@ describe('CommandPlan', () => {
     expect(equivalentEditOperations(plans)).toBe(true)
   })
 
-  it('never confirms a read-only semantic search plan', () => {
+  it('never confirms a read-only search plan', () => {
     const fixture: SearchQuery = {
       text: 'red van at dusk',
-      modalities: ['visual', 'metadata'],
+      modalities: ['speech', 'metadata'],
       limit: 20,
     }
     expect(createSearchCommandPlan(

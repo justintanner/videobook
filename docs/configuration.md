@@ -119,32 +119,21 @@ keep the whole source clip. Chat accepts only the URL for an import; trimming
 is a separate edit after downloading. Audio extraction also starts immediately
 without an approval preview, including extraction from notebook video cells.
 
-## Local search models
+## Search
 
-Search and indexing use cached CLIP/CLAP models by default. They do not download missing models. To check readiness without downloading, run:
+Search is plain text search over a per-book index; it uses no models and
+downloads nothing. The index holds each asset's label, prompt, analysis
+description, on-screen text, scene descriptions and transcript. A match is a
+case-insensitive substring: every word of the query must appear somewhere in
+the asset's indexed text, and text in double quotes must appear exactly.
+Results are ordered by the date the asset was created, newest first.
 
-```bash
-npm run prepare:search-models
-```
+An asset is indexed when it is imported or generated and again when its
+analysis, captions or transcript change (`search_index` jobs). A book last
+opened by a release that searched with local models gets its index built once,
+by a `rebuild_search_index` job that the first search in that book starts;
+that search returns what is already indexed, and the Assets panel repeats it
+when the job ends. The index is local state: it is not part of a book's
+history, its archive or its backup, and it is rebuilt from the book.
 
-To explicitly download and prepare the pinned models from Hugging Face:
-
-```bash
-npm run prepare:search-models -- --download --models all
-```
-
-Use `--models visual` for image/video search or `--models audio` for audio search. The command operates only on the model cache and exits unsuccessfully if a model cannot be prepared. Interrupting the command stops its process; rerun it to reuse completed cache files.
-
-The cache defaults to `~/.cache/videobook/models`; `VIDEOBOOK_MODEL_CACHE_DIR` selects another location. Ordinary operations remain offline after preparation. Administrators who want the server to download missing pinned models during search/indexing can explicitly set `VIDEOBOOK_MODEL_DOWNLOAD=enabled`; unset, `disabled`, and unrecognized values keep downloads disabled. The preparation command requires `--download` even when that server setting is enabled.
-
-The bundled engine requires a full `modelRevision` commit SHA for custom remote models in its compatibility similarity API. Older compatibility image/video caches require reindexing. The application uses temporal search, whose model and index identities are unchanged by this migration.
-
-Built-in providers declare local inference; the server grants model-download permission only from the explicit setting above. Injected providers must declare network capabilities and receive separate application consent.
-
-Pinned model files are checked before inference, including files already cached. Corrupted files fail with `MODEL_UNAVAILABLE`; they are not treated as missing offline models or silently accepted. Failed indexing and reference jobs preserve the source media. Replace the damaged cache files with verified model files before retrying.
-
-When models are missing, reverse-search errors include the preparation command. Missing-model semantic indexing stays deferred while preserving the original media and existing coverage. Decoder failures, timeouts and model resource failures fail the auxiliary indexing job while leaving the media itself ready; retry that job after addressing the cause. Cancelling indexing or reference preparation stops active model work. Failed or cancelled reference preparation also preserves the source media's status. Audio-only sources use the audio model without invoking the image decoder.
-
-After preparation, retry the search and reindex affected media to populate semantic coverage; preparing models alone does not index the library.
-
-Search, index jobs, ingest status, and reverse-reference preparation use local media only, even when remote storage is configured. Missing media fails an auxiliary indexing/reference job with `MEDIA_MISSING` and retrieval instructions; the source asset remains ready. Retrieve the file explicitly before retrying. Library browsing does not download absent files to generate previews. History restores commit the requested metadata and defer unavailable media hydration. Explicit file retrieval, copying, and backup retain their normal storage behavior.
+Search, index jobs and ingest status use local media only, even when remote storage is configured. Missing media fails a `search_index` job with `MEDIA_MISSING` and retrieval instructions, and an index rebuild reports the asset as not indexed; the source asset remains ready. Retrieve the file explicitly before retrying. Library browsing does not download absent files to generate previews. History restores commit the requested metadata and defer unavailable media hydration. Explicit file retrieval, copying, and backup retain their normal storage behavior.

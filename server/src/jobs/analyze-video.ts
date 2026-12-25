@@ -286,8 +286,8 @@ async function runVideoAnalysis(engine: Engine, payload: AnalyzeVideoPayload, si
       provenance: { analyzer: "video-analysis", ...analysisIdentity() },
     });
   }
-  await queue.enqueue(`semantic-index-${assetId}-analysis-${Date.now()}`, {
-    type: "semantic_index",
+  await queue.enqueue(`search-index-${assetId}-analysis-${Date.now()}`, {
+    type: "search_index",
     assetId,
     bookId,
   } as unknown as Record<string, unknown>);

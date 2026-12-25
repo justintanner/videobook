@@ -80,7 +80,7 @@
     "remotion": "4.0.494",
     "sharp": "0.35.5",
     "uuid": "^14.0.0",
-    "videobook-engine": "5.9.4",
+    "videobook-engine": "6.0.0",
     "werift": "^0.29.4",
     "ws": "^8.23.0",
     "ytdlp-nodejs": "^3.4.4",

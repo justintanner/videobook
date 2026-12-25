@@ -31,10 +31,7 @@
     "docs:commands": "tsx scripts/generate-command-docs.ts",
     "test:goldens:update": "tsx scripts/generate-generation-input-goldens.ts",
     "seed:dancing": "tsx scripts/seed-dancing.ts",
-    "benchmark:search": "tsx scripts/run-search-benchmark.ts",
-    "prepare:search-models": "tsx scripts/prepare-search-models.ts",
     "benchmark:startup": "tsx scripts/benchmark-startup.ts",
-    "extract:videocity-benchmark": "node tools/extract-videocity-benchmark.mjs",
     "install:acestep": "tsx scripts/install-acestep.ts",
     "mint:x-token": "op run --no-masking --env-file=.env.tpl -- node scripts/mint-x-token.mjs",
     "test": "vitest run",
@@ -45,7 +42,6 @@
     "test:clean-install": "npm run test:pack-install --",
     "pretest:e2e": "playwright install chromium",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "test:models": "vitest run --config vitest.models.config.ts",
     "test:live": "vitest run --config vitest.live.config.ts",
     "test:voice:live": "vitest run --config vitest.live.config.ts tests/v2/voice-chat.live.test.ts",
     "test:image-edit:live": "vitest run --config vitest.live.config.ts server/src/jobs/_image-edit-adapter.live.test.ts",
@@ -68,7 +64,7 @@
     "remotion": "4.0.494",
     "tailwind-merge": "^3.5.0",
     "uuid": "^14.0.0",
-    "videobook-engine": "5.9.4"
+    "videobook-engine": "6.0.0"
   },
   "overrides": {
     "adm-zip": "^0.6.0",
@@ -142,8 +138,6 @@
     "@ffprobe-installer/win32-x64@5.1.0": true,
     "esbuild": true,
     "ffmpeg-static@5.3.0": true,
-    "onnxruntime-node@1.29.0": true,
-    "usearch@2.26.0": true,
     "ytdlp-nodejs@3.4.5": true
   }
 }

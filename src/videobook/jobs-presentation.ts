@@ -89,7 +89,6 @@ export interface JobsRow {
 
 const JOB_TITLES: Record<string, string> = {
   run_notebook: 'Run notebook',
-  semantic_index: 'Semantic index',
   extract_waveform: 'Extract waveform',
   extract_video_poster: 'Create video poster',
   assess_video_proxy: 'Check video proxy',

@@ -1,5 +1,3 @@
-import { compatibleReferenceFile } from './search-reference'
-
 type SearchSubmitIntent =
   | { kind: 'url'; url: string }
   | { kind: 'text'; text: string }
@@ -45,13 +43,6 @@ export function downloadWatchStep(
     return { kind: 'continue' }
   }
   return { kind: 'continue' }
-}
-
-/** The search-reference kind a file can act as, or null when it can't be one. */
-export function searchReferenceKindForFile(file: File): 'image' | 'video' | null {
-  if (compatibleReferenceFile(file, 'image')) return 'image'
-  if (compatibleReferenceFile(file, 'video')) return 'video'
-  return null
 }
 
 const importWatchIntervalMs = 2_000

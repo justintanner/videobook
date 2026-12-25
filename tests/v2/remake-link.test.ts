@@ -203,7 +203,7 @@ describe("one-link remake on the nightly engine", () => {
     expect(stub.requests[1]!.body.generationConfig).toEqual({ aspectRatio: "9:16" });
     expect(stub.requests[1]!.body.contents[0]!.parts.map((part) => part.inlineData?.mimeType ?? part.text)).toEqual(["video/mp4", "image/png", EDIT_TEXT]);
     expect(link.engine.usage.recent(20).map((row) => row.provider)).toEqual(["flow2api", "flow2api"]);
-    expect(link.engine.jobs.queue.list().filter((job) => !job.payload.cacheOnly && job.type !== "semantic_index")).toEqual([]);
+    expect(link.engine.jobs.queue.list().filter((job) => !job.payload.cacheOnly && job.type !== "search_index")).toEqual([]);
 
     const cells = cellsOf(link.engine, notebookId);
     const byId = new Map(cells.map((cell) => [cell.id, cell]));

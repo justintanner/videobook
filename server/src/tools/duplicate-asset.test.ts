@@ -129,8 +129,8 @@ describe("duplicate_asset tool", () => {
       "original",
     );
     expect(copiedMetadata).toMatchObject({ ok: true, value: sourceMetadata });
-    expect(fs.jobs.queue.list({ type: "semantic_index" })).toEqual(expect.arrayContaining([
-      expect.objectContaining({ artifactId: null, payload: expect.objectContaining({ assetId: parsed.new_asset_id, prepareVisualMedia: true }) }),
+    expect(fs.jobs.queue.list({ type: "search_index" })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ artifactId: null, payload: expect.objectContaining({ assetId: parsed.new_asset_id, prepareStreams: true }) }),
     ]));
   });
 

@@ -81,19 +81,6 @@
   background: #e1ffed;
 }
 
-.media-library-search-reverse {
-  border-color: transparent;
-  background: transparent;
-  font-size: 12px;
-}
-
-.media-library-search-reverse > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .media-library-toolbar-divider {
   width: 1px;
   height: 20px;
@@ -205,135 +192,6 @@
 
 .media-library-upload-input {
   display: none;
-}
-
-.media-library-search-panel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin: 0 0 16px;
-}
-
-.media-library-search-panel .reverse-search-reference {
-  flex: 1 1 360px;
-}
-
-.media-library-reverse-submit {
-  border-color: var(--green);
-  color: #b5f5d2;
-  background: rgba(50, 147, 91, 0.16);
-}
-
-.reverse-search-reference {
-  display: grid;
-  min-width: 0;
-  gap: 10px;
-}
-
-.reverse-search-dropzone {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border: 1px dashed #385847;
-  border-radius: var(--dock-card-radius);
-  outline: none;
-  color: #7fa992;
-  background: var(--dock-field-bg);
-}
-
-.reverse-search-dropzone:focus,
-.reverse-search-dropzone:focus-within {
-  border-color: var(--green);
-  box-shadow: 0 0 0 2px rgba(114, 231, 170, 0.18);
-}
-
-.reverse-search-dropzone > svg {
-  flex: 0 0 auto;
-}
-
-.reverse-search-dropzone > img,
-.reverse-search-dropzone > video {
-  display: block;
-  width: 104px;
-  height: 68px;
-  flex: 0 0 auto;
-  border-radius: 4px;
-  object-fit: cover;
-  background: #000;
-}
-
-.reverse-search-dropzone > div {
-  display: grid;
-  min-width: 0;
-  flex: 1 1 220px;
-  gap: 4px;
-}
-
-.reverse-search-dropzone > div > strong {
-  overflow: hidden;
-  color: #e1ffed;
-  font-size: 13px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reverse-search-dropzone > div > span {
-  color: #7fa992;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.reverse-search-upload {
-  position: relative;
-}
-
-.reverse-search-upload > input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.reverse-search-upload:focus-within {
-  border-color: var(--control-border-hover);
-  color: var(--control-fg-hover);
-  background: var(--control-bg-hover);
-}
-
-.reverse-search-upload:has(> input:disabled) {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.reverse-search-range {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.reverse-search-range > .dock-field {
-  width: 140px;
-}
-
-.reverse-search-range > .dock-field + .dock-field {
-  width: 220px;
-}
-
-.reverse-search-range > span {
-  display: inline-flex;
-  min-height: var(--dock-control-h);
-  align-items: center;
-  color: #7fa992;
-  font-size: 12px;
 }
 
 .media-library-results {
@@ -672,7 +530,6 @@
   opacity: 0;
 }
 
-.media-library-asset-similar,
 .media-library-asset-use-hint {
   display: inline-flex;
   min-height: var(--dock-control-compact-h);
@@ -684,29 +541,6 @@
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
-}
-
-.media-library-asset-similar {
-  padding: 0 10px;
-  border: 1px solid var(--control-border);
-  color: #c6f2d8;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.media-library-asset-similar > svg {
-  display: none;
-  width: 15px;
-  height: 15px;
-}
-
-.media-library-asset-similar:hover:not(:disabled),
-.media-library-asset-similar:focus-visible:not(:disabled) {
-  border-color: var(--green);
-  outline: 0;
-  color: #e1ffed;
-  background: var(--control-bg-hover);
 }
 
 .media-library-asset-use-hint {
@@ -792,24 +626,6 @@
   .media-library-asset-use-hint {
     display: none;
   }
-
-  .media-library-asset-similar {
-    width: var(--dock-control-compact-h);
-    padding: 0;
-  }
-
-  .media-library-asset-similar > svg {
-    display: block;
-  }
-
-  .media-library-asset-similar-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 @media (hover: hover) {
@@ -832,35 +648,6 @@
     padding: 6px;
     background: transparent;
     opacity: 1;
-  }
-
-  .media-library-asset-similar {
-    position: relative;
-    width: 36px;
-    min-height: 36px;
-    padding: 0;
-    border-color: transparent;
-    border-radius: 18px;
-    background: var(--media-library-overlay);
-  }
-
-  .media-library-asset-similar::before {
-    position: absolute;
-    inset: -4px;
-    content: '';
-  }
-
-  .media-library-asset-similar > svg {
-    display: block;
-  }
-
-  .media-library-asset-similar-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .media-library-asset-use-hint,
@@ -902,10 +689,6 @@
     height: 17px;
   }
 
-  .media-library-search-reverse {
-    font-size: 14px;
-  }
-
   .media-library-upload {
     margin-left: 0;
   }
@@ -936,10 +719,6 @@
     font-size: 12px;
   }
 
-  .media-library-asset-similar {
-    font-size: 14px;
-  }
-
   .media-library-asset-use-hint {
     padding: 0 18px;
     font-size: 15px;
@@ -947,15 +726,6 @@
 
   .media-library-notice,
   .media-library-empty > span {
-    font-size: 13px;
-  }
-
-  .reverse-search-dropzone > div > strong {
-    font-size: 15px;
-  }
-
-  .reverse-search-dropzone > div > span,
-  .reverse-search-range > span {
     font-size: 13px;
   }
 }
@@ -1010,10 +780,6 @@
     flex: 1 1 0;
   }
 
-  .media-library-modes {
-    order: 1;
-  }
-
   .media-library-tags-toggle,
   .media-library-upload {
     width: var(--dock-control-h);
@@ -1060,44 +826,5 @@
 
   .media-library-asset-copy > small {
     font-size: 11px;
-  }
-
-  .media-library-search-panel {
-    gap: 10px;
-    margin-bottom: 12px;
-  }
-
-  .reverse-search-dropzone {
-    gap: 10px;
-    padding: 10px;
-  }
-
-  .reverse-search-dropzone > svg,
-  .reverse-search-dropzone > div > span {
-    display: none;
-  }
-
-  .reverse-search-dropzone > div {
-    flex-basis: 120px;
-  }
-
-  .reverse-search-dropzone > div > strong {
-    white-space: normal;
-  }
-
-  .reverse-search-dropzone > img,
-  .reverse-search-dropzone > video {
-    width: 72px;
-    height: 48px;
-  }
-
-  .reverse-search-range > .dock-field,
-  .reverse-search-range > .dock-field + .dock-field {
-    width: auto;
-    flex: 1 1 140px;
-  }
-
-  .media-library-reverse-submit {
-    width: 100%;
   }
 }

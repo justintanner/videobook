@@ -615,8 +615,8 @@ async function processVideoSnapshot(
       hasElevenLabsKey: Boolean(getApiKey("ELEVENLABS_API_KEY")),
     });
     if (process.env.NODE_ENV !== "test") {
-      await queue.enqueue(`semantic-index-${assetId}-${Date.now()}`, {
-        type: "semantic_index",
+      await queue.enqueue(`search-index-${assetId}-${Date.now()}`, {
+        type: "search_index",
         assetId,
         bookId,
       } as unknown as Record<string, unknown>);

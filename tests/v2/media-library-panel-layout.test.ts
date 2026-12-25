@@ -55,7 +55,6 @@ const asset: LibraryAssetRecord = {
 
 function state(overrides: Partial<MediaLibraryPanelState> = {}): MediaLibraryPanelState {
   return {
-    unindexedVisualAssets: 0,
     preparingIndex: false,
     cellId: null,
     query: '',
@@ -69,11 +68,6 @@ function state(overrides: Partial<MediaLibraryPanelState> = {}): MediaLibraryPan
     activeArtifactId: null,
     tagFilters: [],
     tagSuggestions: [],
-    mode: 'text',
-    reference: null,
-    referenceStartSeconds: '',
-    referenceDurationSeconds: '',
-    preparingReference: false,
     uploading: false,
     ...overrides,
   }
@@ -87,18 +81,11 @@ function panel(overrides: Partial<MediaLibraryPanelState> = {}, kind: MediaLibra
     accept: 'image/*,video/*',
     targetBookId: 'book-1',
     onClose: ignore,
-    onMode: ignore,
     onDraftQuery: ignore,
     onSearch: ignore,
     onLoadMore: ignore,
     onAttach: ignore,
     onUpload: ignore,
-    onReferenceFile: ignore,
-    onClearReference: ignore,
-    onReferenceStart: ignore,
-    onReferenceDuration: ignore,
-    onSimilar: ignore,
-    onRepairIndexes: ignore,
     onToggleTagFilter: ignore,
     onClearTagFilters: ignore,
     onTagQuery: ignore,
@@ -146,31 +133,20 @@ function cssColors(css: string): string[] {
 }
 
 describe('media library panel layout', () => {
-  it('lays the toolbar out as search, mode switch, tags and Upload on the dock vocabulary', () => {
+  it('lays the toolbar out as search, tags and Upload on the dock vocabulary', () => {
     const html = panel()
     inOrder(html, [
       '<form class="media-library-search" role="search">',
       'aria-label="Search library"',
-      'class="dock-segmented media-library-modes" role="tablist" aria-label="Search mode"',
       'class="dock-button media-library-tags-toggle" aria-expanded="false"',
       'class="media-library-tag-row"',
       'aria-label="Filter by tag"',
       'class="dock-button media-library-upload"',
     ])
     expect(html).toContain('placeholder="Search media in every book"')
-    const tabs = [...html.matchAll(/role="tab" aria-selected="(true|false)"[^>]*>([^<]+)<\/button>/gu)]
-      .map((match) => [match[2], match[1]])
-    expect(tabs).toEqual([['Text', 'true'], ['Like an image', 'false'], ['Like a video', 'false']])
+    expect(html).not.toContain('role="tablist"')
     const toggle = /aria-controls="([^"]+)"/u.exec(html)?.[1]
     expect(html).toContain(`id="${toggle}" class="media-library-tag-row"`)
-  })
-
-  it('drops the mode switch for audio and keeps the reverse note in place of the field', () => {
-    expect(panel({}, 'audio')).not.toContain('role="tablist"')
-    const reverse = panel({ mode: 'image-reverse' })
-    expect(reverse).toContain('class="media-library-search media-library-search-reverse"')
-    expect(reverse).toContain('Reverse search across every book')
-    expect(reverse).toContain('role="tab" aria-selected="true">Like an image</button>')
   })
 
   it('shows active tag filters as removable chips inside the field, with Clear tags beside it', () => {
@@ -191,12 +167,11 @@ describe('media library panel layout', () => {
       'class="media-library-asset-used">Used 5m ago<',
       'class="asset-tag-summary"',
       'class="media-library-asset-aspect">16:9<',
-      'class="media-library-asset-similar"',
-      '<span class="media-library-asset-similar-label">Similar</span>',
       'class="media-library-asset-use-hint" aria-hidden="true">Use<',
       '<small>from night-drive</small>',
       'aria-label="Use Rooftop turn from night-drive"',
     ])
+    expect(html).not.toContain('Similar')
   })
 
   it('puts the result line and Load more in a dock footer', () => {
@@ -206,40 +181,19 @@ describe('media library panel layout', () => {
     expect(footer).toContain('<strong>Recently used</strong> <span>· 1 of 312 media</span>')
     expect(footer).toContain('class="dock-button-quiet media-library-load-more"')
     expect(footer).toContain('Load more')
+    expect(panel({ query: 'van', draftQuery: 'van' })).toContain('<strong>Newest first</strong> <span>· 1 of 312 media</span>')
   })
 
-  it('shows errors and warnings as notices, the index repair with its button', () => {
-    const html = panel({ error: 'The library is offline', unindexedVisualAssets: 3, booksWithErrors: [{ bookId: 'b', message: 'x' }] })
+  it('shows errors and warnings as notices', () => {
+    const html = panel({ error: 'The library is offline', booksWithErrors: [{ bookId: 'b', message: 'x' }] })
     expect(html).toContain('class="media-library-notice media-library-error" role="alert"')
     expect(html).toContain('<span>The library is offline</span>')
     inOrder(html, [
       'class="media-library-notice media-library-warning" role="status"',
-      '3 media assets are missing from Similar search.',
-      'class="dock-button-quiet"',
-      'Index missing media',
       '1 book could not be searched.',
     ])
     expect(rule(panelCss, '.media-library-error')).toContain('color: #f5a3a3;')
     expect(rule(panelCss, '.media-library-warning')).toContain('color: #f7cb6e;')
-  })
-
-  it('puts the reverse search reference on the vocabulary, with sized range fields', () => {
-    const html = panel({
-      mode: 'video-reverse',
-      reference: { referenceId: 'r', kind: 'video', name: 'clip.mp4', durationMs: 8_000, expiresAt: 0 },
-    })
-    inOrder(html, [
-      'class="reverse-search-dropzone"',
-      'class="dock-button reverse-search-upload"',
-      'class="dock-button reverse-search-clear"',
-      'class="dock-help media-library-similar-hint"',
-      'class="dock-field">Start seconds',
-      'class="dock-field">Duration seconds',
-      '8.0s available',
-      'class="dock-button media-library-reverse-submit"',
-    ])
-    expect(rule(panelCss, '.reverse-search-range > .dock-field')).toContain('width: 140px;')
-    expect(rule(panelCss, '.reverse-search-upload > input')).not.toContain('display: none')
   })
 
   it('sizes controls from the dock tokens and collapses tags behind the toggle on touch and phones', () => {
@@ -265,6 +219,7 @@ describe('media library panel layout', () => {
   it('no longer styles the library from the shared stylesheet, but keeps the shared preview', () => {
     expect(indexCss).not.toMatch(/\.media-library-(?:panel|toolbar|search|modes|tag|upload|grid|footer|notice|error|warning|empty|loading)\b/u)
     expect(indexCss).not.toMatch(/\.reverse-search-|\.asset-tag-summary/u)
+    expect(panelCss).not.toMatch(/reverse-search|media-library-(?:modes|asset-similar|similar-hint|search-panel|reverse-submit)/u)
     expect(indexCss).toContain('.media-library-asset-preview,\n.media-library-asset-placeholder {')
     expect(indexCss).toContain('.media-library-results:focus,')
   })

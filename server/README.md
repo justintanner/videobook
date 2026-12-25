@@ -29,22 +29,21 @@ videobook doctor
 ```
 
 npm 12 and newer skip dependency install scripts unless you approve them.
-Approve the six that videobook needs, either per install or once for your
+Approve the four that videobook needs, either per install or once for your
 user:
 
 ```bash
-npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,usearch,onnxruntime-node,esbuild
-npm config set allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,usearch,onnxruntime-node,esbuild --location=user
+npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,esbuild
+npm config set allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,esbuild --location=user
 ```
 
 - `ffmpeg-static` downloads ffmpeg, which every media operation needs.
 - `ytdlp-nodejs` downloads yt-dlp, which downloading videos from URLs needs.
   Without it, videobook uses `yt-dlp` on `PATH` or `VIDEOBOOK_YTDLP_PATH`.
-- `@dolthub/doltlite` and `usearch` use prebuilt native binaries on macOS
-  arm64 and x64, Linux x64 and arm64, and Windows x64, and build from source
+- `@dolthub/doltlite` uses a prebuilt native binary on macOS
+  arm64 and x64, Linux x64 and arm64, and Windows x64, and builds from source
   elsewhere. A source build needs a C/C++ toolchain and the `node-gyp` that npm
   puts on `PATH`.
-- `onnxruntime-node` only downloads optional CUDA libraries on Linux.
 - `esbuild` checks its platform binary for the Remotion renderer.
 
 npm also reports the install script of `@ffprobe-installer/<platform>`, for
@@ -133,8 +132,8 @@ Caches live in `~/.cache/videobook`. Other settings: `PORT`,
 `VIDEOBOOK_FFMPEG_PATH`, `VIDEOBOOK_FFPROBE_PATH`, `VIDEOBOOK_YTDLP_PATH`,
 `VIDEOBOOK_RESEARCH_PROXY` (one more try through an `http://` proxy for research
 picks TikTok refuses with status code 10231),
-`VIDEOBOOK_REMOTION_CACHE_DIR`, `VIDEOBOOK_MODEL_CACHE_DIR`,
-`VIDEOBOOK_DOWNLOADS_DIR` and `VIDEOBOOK_LOG_LEVEL`.
+`VIDEOBOOK_REMOTION_CACHE_DIR`, `VIDEOBOOK_DOWNLOADS_DIR` and
+`VIDEOBOOK_LOG_LEVEL`.
 
 ## Provider keys
 
@@ -200,8 +199,7 @@ come from 1Password are read-only in Settings.
 ## Platform notes
 
 - macOS on Apple Silicon is the primary platform.
-- macOS on Intel works, but ONNX Runtime has no Intel Mac build, so semantic
-  search is unavailable there.
+- macOS on Intel is supported.
 - Linux x64 and arm64 are supported.
 - Windows x64 is supported. Windows has no SIGTERM, so stopping
   `videobook serve` from another process ends it without a clean shutdown,

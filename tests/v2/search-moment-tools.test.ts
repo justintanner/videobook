@@ -2,56 +2,24 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  createEngine,
-  type IndexManifest,
-  type SearchHit,
-  type TemporalSearchProvider,
-} from 'videobook-engine'
-import { comparableHitScore } from '../../server/src/search-scoring.js'
-import { semanticSearchDefs } from '../../server/src/tools/semantic-search.js'
+import { createEngine, type SearchHit } from 'videobook-engine'
+import { rebuildSearchIndex } from '../../server/src/jobs/rebuild-search-index.js'
+import { searchMomentDefs } from '../../server/src/tools/search-moments.js'
 import type { ToolDef } from '../../server/src/tools/tool-def.js'
-import { searchReferenceStore } from '../../server/src/search-reference-store.js'
 
 function resultJson(result: Awaited<ReturnType<ToolDef['handler']>>): unknown {
   expect(result.isError, result.content[0]?.text).toBeUndefined()
   return JSON.parse(result.content[0]!.text) as unknown
 }
 
-const manifest: IndexManifest = {
-  manifestId: 'search-tool-fixture',
-  provider: 'fixture',
-  modelId: 'fixture',
-  modelRevision: '1',
-  license: 'test',
-  embeddingSpace: 'fixture-space',
-  dimensions: 3,
-  modalities: ['visual', 'audio', 'metadata'],
-  supportedLanguages: ['en'],
-  preprocessingVersion: '1',
-  extractorVersion: '1',
-  createdAt: 1,
-}
-
-class Provider implements TemporalSearchProvider {
-  readonly networkAccess = { modelDownloads: false, inference: false }
-  readonly manifestId = manifest.manifestId
-
-  async prepare(): Promise<void> {}
-
-  async embedText(): Promise<Float32Array> {
-    return Float32Array.from([1, 0, 0])
-  }
-}
-
-describe('semantic search MCP tools', () => {
+describe('moment search MCP tools', () => {
   let rootDir: string | undefined
 
   afterEach(async () => {
     if (rootDir) await rm(rootDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   })
 
-  it('returns bounded moments, reasons, coverage, and index status', async () => {
+  it('returns dated moments, reasons and coverage, then pins and sequences a hit', async () => {
     rootDir = await mkdtemp(join(tmpdir(), 'videobook-search-tools-'))
     const engine = createEngine({ durableWrites: false, rootDir, initialBookName: 'search-tools' })
     await engine.ready
@@ -88,103 +56,69 @@ describe('semantic search MCP tools', () => {
     })
     expect(stream.ok).toBe(true)
     if (!stream.ok) return
-    expect(engine.temporalSearch.manifests.register(manifest).ok).toBe(true)
-    engine.temporalSearch.providers.register(new Provider())
-    expect(engine.temporalSearch.commitBatch({
+    const moment = {
+      streamId: stream.value.streamId,
+      objectHash,
+      startTick: 2_000,
+      durationTicks: 3_000,
+      timeBase: { numerator: 1, denominator: 1_000 },
+    }
+    expect(engine.search.index({
       artifactId: artifact.value.artifactId,
       objectHash,
-      manifestId: manifest.manifestId,
-      generation: 'fixture-generation',
-      phase: 'visual',
-      maxUnits: 1,
-      observations: [{
+      location: {
+        kind: 'timed',
         artifactId: artifact.value.artifactId,
-        objectHash,
-        streamId: stream.value.streamId,
-        range: {
-          streamId: stream.value.streamId,
-          objectHash,
-          startTick: 2_000,
-          durationTicks: 3_000,
-          timeBase: { numerator: 1, denominator: 1_000 },
-        },
-        kind: 'shot',
+        range: { ...moment, startTick: 0, durationTicks: 10_000 },
+      },
+      entries: [{
+        kind: 'description',
+        text: 'A red delivery van crosses a sunlit yard',
+        location: { kind: 'timed', artifactId: artifact.value.artifactId, range: moment },
         representativeTick: 3_500,
-        segmentationVersion: '1',
-        texts: [{
-          kind: 'description',
-          language: 'en',
-          text: 'A red delivery van crosses a sunlit yard',
-        }],
-        embeddings: [{
-          modality: 'visual',
-          embeddingSpace: manifest.embeddingSpace,
-          vector: [1, 0, 0],
-          sourceHash: `${objectHash}:2000`,
-        }],
-        fingerprints: [],
       }],
-      coveredRanges: [{
-        streamId: stream.value.streamId,
-        objectHash,
-        startTick: 2_000,
-        durationTicks: 3_000,
-        timeBase: { numerator: 1, denominator: 1_000 },
-      }],
-      totalUnits: 1,
-      complete: true,
     }).ok).toBe(true)
-    expect(engine.temporalSearch.activate(
-      manifest.manifestId,
-      'fixture-generation',
-    ).ok).toBe(true)
+    await rebuildSearchIndex(engine, { signal: new AbortController().signal })
 
-    const tools = new Map(semanticSearchDefs(engine).map((tool) => [tool.name, tool]))
+    const tools = new Map(searchMomentDefs(engine).map((tool) => [tool.name, tool]))
     const search = resultJson(await tools.get('search_moments')!.handler({
       book_id: engine.book.get().bookId,
       query: { text: 'red van', limit: 5 },
     })) as {
       hits: SearchHit[]
-      coverage: { state: string }
+      coverage: { state: string; partialResults: boolean }
+      preparationJobs: unknown[]
     }
     expect(search.hits).toHaveLength(1)
     expect(search.hits[0]).toMatchObject({
+      artifactId: artifact.value.artifactId,
+      artifactCreatedAt: artifact.value.createdAt,
       excerpt: 'A red delivery van crosses a sunlit yard',
-      signals: expect.arrayContaining([expect.objectContaining({ kind: 'visual' })]),
+      location: { kind: 'timed', range: { startTick: 2_000, durationTicks: 3_000 } },
+      score: 1,
+      signals: [expect.objectContaining({ kind: 'metadata' })],
     })
-    const inBookHit = search.hits[0]!
-    expect(inBookHit.score).toBe(comparableHitScore(inBookHit))
-    expect(inBookHit.score).toBeGreaterThan(0.5)
-    expect(search.coverage.state).toBe('ready')
-    const reference = searchReferenceStore.put({
-      kind: 'image',
-      name: 'portable-reference.png',
-      reference: {
-        kind: 'image',
-        embeddingSpace: manifest.embeddingSpace,
-        vector: [1, 0, 0],
-      },
-    })
-    const reverse = resultJson(await tools.get('search_moments')!.handler({
+    expect(search.coverage).toMatchObject({ state: 'ready', partialResults: false })
+    expect(search.preparationJobs).toEqual([])
+    const unmatched = resultJson(await tools.get('search_moments')!.handler({
       book_id: engine.book.get().bookId,
-      query: { artifactKinds: ['video'], limit: 5 },
-      reference_id: reference.reference_id,
+      query: { text: 'red van', modalities: ['speech'] },
     })) as { hits: SearchHit[] }
-    expect(reverse.hits[0]?.artifactId).toBe(artifact.value.artifactId)
-    searchReferenceStore.release(reference.reference_id)
-    const status = resultJson(await tools.get('get_search_index_status')!.handler({
+    expect(unmatched.hits).toEqual([])
+    expect(tools.has('get_search_index_status')).toBe(false)
+    const indexCoverage = resultJson(await tools.get('get_search_coverage')!.handler({
       book_id: engine.book.get().bookId,
-    })) as { manifests: IndexManifest[]; providers: string[]; stats: { segments: number } }
-    expect(status.manifests).toEqual([manifest])
-    expect(status.providers).toEqual(expect.arrayContaining([manifest.manifestId]))
-    expect(status.stats.segments).toBe(1)
+      asset_id: artifact.value.artifactId,
+    }))
+    expect(indexCoverage).toMatchObject({ state: 'ready', indexedArtifactCount: 1, entryCount: 1 })
     const ingest = resultJson(await tools.get('list_ingest_status')!.handler({
       book_id: engine.book.get().bookId,
-    })) as Array<{ state: string; missingOutputs: string[] }>
+    })) as Array<{ state: string; missingOutputs: string[]; phases: Record<string, string> }>
     expect(ingest).toEqual([
       expect.objectContaining({
         state: 'partial',
-        missingOutputs: expect.arrayContaining(['ocr']),
+        missingOutputs: ['proxy'],
+        phases: expect.objectContaining({ search: 'ready' }),
       }),
     ])
     const notebook = await engine.notebooks.create('Search selects')
@@ -193,7 +127,7 @@ describe('semantic search MCP tools', () => {
     const coverage = resultJson(
       await tools.get('suggest_sequence_coverage')!.handler({
         book_id: engine.book.get().bookId,
-        text: 'red van at golden hour',
+        text: 'delivery van',
         timeline_start_frame: 180,
         duration_frames: 45,
       }),

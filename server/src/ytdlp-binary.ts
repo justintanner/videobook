@@ -38,7 +38,7 @@ const impersonateProbes = new Map<string, Promise<string[]>>();
 
 export const YTDLP_MISSING_MESSAGE =
   "yt-dlp is not installed. Put yt-dlp on PATH (for example brew install yt-dlp), set VIDEOBOOK_YTDLP_PATH, "
-  + "or reinstall with npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,usearch,onnxruntime-node,esbuild";
+  + "or reinstall with npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,esbuild";
 
 function isAccessibleFile(path: string, mode: number): boolean {
   try {

@@ -111,8 +111,7 @@ describe('v2 MCP server', () => {
       ['GET', `/files/${book.bookId}/missing/original.png`],
       ['GET', `/api/books/${book.bookId}/artifacts/missing/manifest`],
       ['POST', `/api/books/${book.bookId}/upload?filename=attack.png`],
-      ['POST', `/api/search-references?bookId=${book.bookId}&kind=image&filename=attack.png`],
-      ['DELETE', '/api/search-references/missing'], ['GET', '/archive-files/private.txt'],
+      ['GET', '/archive-files/private.txt'],
     ]
     await mkdir(join(rootDir, 'archive'), { recursive: true })
     await writeFile(join(rootDir, 'archive/private.txt'), 'PRIVATE_ARCHIVE_BYTES')
@@ -469,7 +468,7 @@ describe('v2 MCP server', () => {
     const asset = await upload.json() as { assetId: string }
     const svgPath = `${base}/files/${book.bookId}/${asset.assetId}/original.svg`
     await mkdir(join(rootDir, 'archive'), { recursive: true })
-    await writeFile(join(rootDir, 'archive/active.html'), `<h1>Visible content</h1><script>${script}</script><form action="${base}/api/search-references" method="post"><button>Submit</button></form><img src="https://untrusted.example/track" onerror="${script}">`)
+    await writeFile(join(rootDir, 'archive/active.html'), `<h1>Visible content</h1><script>${script}</script><form action="${base}/api/books/${book.bookId}/upload?filename=attack.png" method="post"><button>Submit</button></form><img src="https://untrusted.example/track" onerror="${script}">`)
     const browser = await chromium.launch({ headless: true })
     try {
       const page = await browser.newPage()
@@ -480,7 +479,7 @@ describe('v2 MCP server', () => {
         if (request.url().startsWith('https://untrusted.example')) externalFailures.push(request.failure()?.errorText ?? '')
       })
       page.on('request', (request) => {
-        if (request.url().endsWith('/mcp') || request.url().includes('/api/search-references')) unexpected.push(request.url())
+        if (request.url().endsWith('/mcp') || request.url().includes('/upload')) unexpected.push(request.url())
       })
       page.on('console', (message) => { if (message.type() === 'error') violations.push(message.text()) })
       const svgResponse = await page.goto(svgPath)

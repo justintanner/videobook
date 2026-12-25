@@ -105,7 +105,7 @@ const JOB_INDEX_MAX = 2_000;
 const ASSET_REAPER_INTERVAL_MS = 30_000;
 const DEFAULT_PROVIDER_POLL_INTERVAL_MS = 10_000;
 const DEFAULT_RUNNER_IDLE_STOP_MS = 60_000;
-const SEARCH_REFERENCE_JOB_TYPES = ["prepare_search_reference", "prepare_temporal_search"] as const;
+const SEARCH_PREPARATION_JOB_TYPES = ["rebuild_search_index"] as const;
 
 let providerPollIntervalMs = DEFAULT_PROVIDER_POLL_INTERVAL_MS;
 let providerPollTimeoutOverrideMs: number | undefined;
@@ -750,13 +750,13 @@ async function createBookRunner(bookId: string, engine: Engine): Promise<RunnerI
     concurrency: 5,
     pollIntervalMs: currentQueuePollIntervalMs(),
     leaseMs: 10 * 60_000,
-    preferredJobTypes: SEARCH_REFERENCE_JOB_TYPES,
+    preferredJobTypes: SEARCH_PREPARATION_JOB_TYPES,
     resolveHandler: makeWrappedResolver(bookId, engine),
   });
   const searchRunner = engine.jobs.queue.createRunner({
     concurrency: 1,
     pollIntervalMs: currentQueuePollIntervalMs(),
-    jobTypes: SEARCH_REFERENCE_JOB_TYPES,
+    jobTypes: SEARCH_PREPARATION_JOB_TYPES,
     resolveHandler: makeWrappedResolver(bookId, engine),
   });
   runner.start();
@@ -812,10 +812,11 @@ const ARTIFACT_DETACHED_JOB_TYPES: ReadonlySet<string> = new Set([
   "post_copy",
   "suggest_graphics",
   "graphics_regions",
+  "search_index",
   "semantic_index",
   "tag_asset",
   "backfill_asset_tags",
-  ...SEARCH_REFERENCE_JOB_TYPES,
+  ...SEARCH_PREPARATION_JOB_TYPES,
 ]);
 
 function isArtifactDetachedJob(type: string, payload: JobPayload): boolean {

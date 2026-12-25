@@ -189,7 +189,7 @@ describe("server queue (Dolt-native)", () => {
       started.push("background");
       return { ok: true };
     });
-    registerJobHandler("prepare_search_reference", async () => {
+    registerJobHandler("rebuild_search_index", async () => {
       started.push("preferred");
       return { ok: true };
     });
@@ -212,8 +212,8 @@ describe("server queue (Dolt-native)", () => {
       payload: { type: "priority_background_probe", bookId },
     });
     const preferred = cfs.jobs.queue.enqueue({
-      type: "prepare_search_reference",
-      payload: { type: "prepare_search_reference", bookId },
+      type: "rebuild_search_index",
+      payload: { type: "rebuild_search_index", bookId },
     });
     try {
       const preferredDeadline = Date.now() + testBudget(5_000);

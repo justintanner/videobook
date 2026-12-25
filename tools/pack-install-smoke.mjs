@@ -19,7 +19,7 @@ const children = new Set()
 const WINDOWS = process.platform === 'win32'
 const NPM = npmInvocation()
 
-const ALLOW_SCRIPTS = ['ffmpeg-static', 'ytdlp-nodejs', '@dolthub/doltlite', 'usearch', 'onnxruntime-node', 'esbuild']
+const ALLOW_SCRIPTS = ['ffmpeg-static', 'ytdlp-nodejs', '@dolthub/doltlite', 'esbuild']
 const FFPROBE_PLATFORM_PACKAGE = `@ffprobe-installer/${process.platform}-${process.arch}`
 const SCRIPT_NOT_REQUIRED = /^@ffprobe-installer\//
 const MAX_PACKED_BYTES = 10 * 1024 * 1024
@@ -129,8 +129,6 @@ function isolatedEnvironment(extra = {}) {
     ...env,
     CI: '1',
     VIDEOBOOK_HOME: join(runtimeRoot, 'home'),
-    VIDEOBOOK_MODEL_DOWNLOAD: 'disabled',
-    VIDEOBOOK_MODEL_CACHE_DIR: join(runtimeRoot, 'models'),
     VIDEOBOOK_REMOTION_CACHE_DIR: join(runtimeRoot, 'remotion'),
     VIDEOBOOK_DOWNLOADS_DIR: join(runtimeRoot, 'downloads'),
     VIDEOBOOK_LOG_LEVEL: 'info',

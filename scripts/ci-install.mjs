@@ -236,9 +236,7 @@ export async function installWorkspace({ root, env = process.env, run, fetchImpl
   await run('npm', [
     'rebuild',
     'esbuild',
-    'usearch',
     '@dolthub/doltlite',
-    'onnxruntime-node',
     `@ffprobe-installer/${platform}-${arch}`,
     'ffmpeg-static',
     'ytdlp-nodejs',

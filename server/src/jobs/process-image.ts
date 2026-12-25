@@ -69,8 +69,8 @@ export async function deriveImageVariants(
   }
 
   if (process.env.NODE_ENV !== "test" && !skipDownstreamJobs) {
-    await queue.enqueue(`semantic-index-${assetId}-${Date.now()}`, {
-      type: "semantic_index",
+    await queue.enqueue(`search-index-${assetId}-${Date.now()}`, {
+      type: "search_index",
       assetId,
       bookId,
     } as unknown as Record<string, unknown>);

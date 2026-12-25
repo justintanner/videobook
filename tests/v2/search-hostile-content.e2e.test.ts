@@ -8,7 +8,7 @@ import {
 import { chromium } from "playwright";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Engine, IndexManifest, Result } from "videobook-engine";
+import type { Engine, Result } from "videobook-engine";
 import { BookManager } from "../../server/src/book-manager.js";
 import {
   availablePort,
@@ -30,21 +30,6 @@ const EXCERPT =
   '<script>window.__xssExcerpt=1</script><img src=x onerror="window.__xssExcerpt=2"> hostile-excerpt-marker <a href="javascript:window.__xssExcerpt=3">link</a>';
 const MCP_ROUNDTRIP_MS = 15_000;
 
-const manifest: IndexManifest = {
-  manifestId: "hostile-lexical-v1",
-  provider: "fixture",
-  modelId: "fixture",
-  modelRevision: "1",
-  license: "test",
-  embeddingSpace: "hostile-lexical-space",
-  dimensions: 3,
-  modalities: ["visual", "metadata"],
-  supportedLanguages: ["en"],
-  preprocessingVersion: "1",
-  extractorVersion: "1",
-  createdAt: 1,
-};
-
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC",
   "base64",
@@ -60,43 +45,19 @@ async function seedHostileBook(engine: Engine): Promise<string> {
   value(await engine.files.write(artifact.artifactId, "original.png", png));
   const source = value(await engine.files.manifest(artifact.artifactId))
     .files[0]!;
-  value(engine.temporalSearch.manifests.register(manifest));
   value(
-    engine.temporalSearch.commitBatch({
+    engine.search.index({
       artifactId: artifact.artifactId,
       objectHash: source.objectHash,
-      manifestId: manifest.manifestId,
-      generation: "hostile-generation",
-      phase: "lexical",
-      maxUnits: 1,
-      observations: [
-        {
-          artifactId: artifact.artifactId,
-          objectHash: source.objectHash,
-          sourcePath: source.name,
-          kind: "frame",
-          segmentationVersion: "1",
-          texts: [{ kind: "description", language: "en", text: EXCERPT }],
-          embeddings: [
-            {
-              modality: "visual",
-              embeddingSpace: manifest.embeddingSpace,
-              vector: [1, 0, 0],
-              sourceHash: source.objectHash,
-            },
-          ],
-          fingerprints: [],
-        },
-      ],
-      coveredRanges: [],
-      totalUnits: 1,
-      complete: true,
+      location: {
+        kind: "still",
+        artifactId: artifact.artifactId,
+        sourcePath: source.name,
+        objectHash: source.objectHash,
+      },
+      entries: [{ kind: "description", text: EXCERPT }],
     }),
   );
-  value(
-    engine.temporalSearch.activate(manifest.manifestId, "hostile-generation"),
-  );
-  value(await engine.temporalSearch.prepare());
   return artifact.artifactId;
 }
 
@@ -129,8 +90,6 @@ describe("hostile search content across browser surfaces", () => {
       PORT: String(mcpPort),
       VIDEOBOOK_APP_STATE_PATH: join(rootDir, "runtime", "app-state.json"),
       VIDEOBOOK_LIBRARY_DIR: libraryDir,
-      VIDEOBOOK_MODEL_DOWNLOAD: "disabled",
-      VIDEOBOOK_MODEL_CACHE_DIR: join(rootDir, "missing-models"),
     });
     await waitForHttp(`${mcpOrigin}/healthz`, mcpProcess, 200);
     const client = new Client(

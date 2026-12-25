@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   detectSearchSubmitIntent,
   downloadWatchStep,
-  searchReferenceKindForFile,
   watchDownloadJob,
 } from '../../src/videobook/import-then-search'
 
@@ -140,25 +139,5 @@ describe('watchDownloadJob', () => {
       timeoutMs: 10,
     })
     expect(outcome).toEqual({ kind: 'timeout' })
-  })
-})
-
-describe('searchReferenceKindForFile', () => {
-  it('classifies by mime type', () => {
-    expect(searchReferenceKindForFile(new File([''], 'a', { type: 'image/png' })))
-      .toBe('image')
-    expect(searchReferenceKindForFile(new File([''], 'a', { type: 'video/mp4' })))
-      .toBe('video')
-  })
-
-  it('falls back to the file extension', () => {
-    expect(searchReferenceKindForFile(new File([''], 'still.webp'))).toBe('image')
-    expect(searchReferenceKindForFile(new File([''], 'clip.mkv'))).toBe('video')
-  })
-
-  it('returns null for unsupported files', () => {
-    expect(searchReferenceKindForFile(new File([''], 'voice.mp3', { type: 'audio/mpeg' })))
-      .toBeNull()
-    expect(searchReferenceKindForFile(new File([''], 'notes.txt'))).toBeNull()
   })
 })

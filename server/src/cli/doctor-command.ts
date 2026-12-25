@@ -31,7 +31,7 @@ export interface DoctorCheck {
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const ALLOW_SCRIPTS = "ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,usearch,onnxruntime-node,esbuild";
+const ALLOW_SCRIPTS = "ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,esbuild";
 const INSTALL_REMEDY = `Reinstall with install scripts allowed: npm install -g videobook --allow-scripts=${ALLOW_SCRIPTS}`;
 
 function check(fields: DoctorCheck): DoctorCheck {
@@ -249,23 +249,6 @@ function nativeCoreCheck(): DoctorCheck {
   }
 }
 
-function searchRuntimeCheck(): DoctorCheck {
-  const fromEngine = engineRequire();
-  try {
-    fromEngine("onnxruntime-node");
-    fromEngine("usearch");
-    return check({ id: "search-runtime", label: "Semantic search", status: "ok", detail: "ONNX Runtime and USearch load", required: false });
-  } catch (error) {
-    return check({
-      id: "search-runtime",
-      label: "Semantic search",
-      status: "warn",
-      detail: `unavailable on ${process.platform}-${process.arch}: ${message(error)}`,
-      required: false,
-    });
-  }
-}
-
 async function renderBrowserCheck(): Promise<DoctorCheck> {
   const root = remotionCacheRoot();
   if (!root) {
@@ -386,7 +369,6 @@ async function collectDoctorChecks(): Promise<DoctorCheck[]> {
     await ytdlpCheck(),
     researchProxyCheck(),
     nativeCoreCheck(),
-    searchRuntimeCheck(),
     await renderBrowserCheck(),
     await onePasswordCheck(),
     providerKeysCheck(),

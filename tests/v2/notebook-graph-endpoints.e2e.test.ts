@@ -80,7 +80,7 @@ describe('notebook graph endpoints over HTTP MCP', () => {
     const hit = {
       artifactId: uploaded.assetId, artifactKind: 'image', artifactLabel: 'Blue image', score: 1,
       location: { kind: 'still', artifactId: uploaded.assetId, sourcePath: 'original.png', objectHash: createHash('sha256').update(data).digest('hex') },
-      signals: [{ kind: 'metadata', rank: 1, score: 1 }], indexManifestIds: [],
+      signals: [{ kind: 'metadata', rank: 1, score: 1 }],
     }
     await call('pin_search_moment', { slot: { row: 63, column: 7 }, query: { text: 'blue' }, hit })
     expect((await graph()).cells.find((cell) => cell.slot.row === 63 && cell.slot.column === 7)?.type).toBe('image')

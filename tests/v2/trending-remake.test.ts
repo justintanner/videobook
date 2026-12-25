@@ -325,7 +325,7 @@ describe("nightly Flow2API remake", () => {
       expect(request.body.contents[0]!.parts.map((part) => part.inlineData?.mimeType ?? part.text)).toEqual(["video/mp4", "image/png", EDIT_TEXT]);
     }
     expect(day.engine.usage.recent(20).map((row) => row.provider)).toEqual(Array(4).fill("flow2api"));
-    expect(day.engine.jobs.queue.list().filter((job) => !job.payload.cacheOnly && job.type !== "semantic_index")).toEqual([]);
+    expect(day.engine.jobs.queue.list().filter((job) => !job.payload.cacheOnly && job.type !== "search_index")).toEqual([]);
 
     const cells = notebookCells(day.engine, run.notebookId!);
     const byId = new Map(cells.map((cell) => [cell.id, cell]));

@@ -1,11 +1,11 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   Artifact,
   Engine,
-  IndexManifest,
   NotebookCell,
   NotebookDocument,
 } from 'videobook-engine'
@@ -15,24 +15,9 @@ import {
   searchLibraryAssets,
   setNotebookMediaSlot,
 } from '../../server/src/media-library.js'
-import { searchReferenceStore } from '../../server/src/search-reference-store.js'
+import { indexArtifact } from '../../server/src/jobs/search-index.js'
 import { seedMixedStatusCatalog } from './library-browse-fixture.js'
 import { testBudget } from '../../server/src/test-budget.js'
-
-const reverseSearchManifest: IndexManifest = {
-  manifestId: 'media-library-reverse-v1',
-  provider: 'fixture',
-  modelId: 'fixture',
-  modelRevision: '1',
-  license: 'test',
-  embeddingSpace: 'media-library-reverse-space',
-  dimensions: 3,
-  modalities: ['visual'],
-  supportedLanguages: ['en'],
-  preprocessingVersion: '1',
-  extractorVersion: '1',
-  createdAt: 1,
-}
 
 async function readyArtifact(
   engine: Engine,
@@ -85,50 +70,19 @@ async function writeNotebook(
   if (!written.ok) throw new Error(written.error.message)
 }
 
-async function indexReadyArtifact(
+async function indexDescribedArtifact(
   engine: Engine,
   artifact: Artifact,
-  vector = [1, 0, 0],
+  summary: string,
 ): Promise<void> {
-  const files = await engine.files.manifest(artifact.artifactId)
-  if (!files.ok) throw new Error(files.error.message)
-  const source = files.value.files[0]!
-  const registered = engine.temporalSearch.manifests.register(
-    reverseSearchManifest,
+  const written = await engine.files.write(
+    artifact.artifactId,
+    '.original.analysis.json',
+    JSON.stringify({ summary }),
   )
-  if (!registered.ok) throw new Error(registered.error.message)
-  const committed = engine.temporalSearch.commitBatch({
-    artifactId: artifact.artifactId,
-    objectHash: source.objectHash,
-    manifestId: reverseSearchManifest.manifestId,
-    generation: 'media-library-reverse-generation',
-    phase: 'lexical',
-    maxUnits: 1,
-    observations: [{
-      artifactId: artifact.artifactId,
-      objectHash: source.objectHash,
-      sourcePath: source.name,
-      kind: 'frame',
-      segmentationVersion: '1',
-      texts: [],
-      embeddings: [{
-        modality: 'visual',
-        embeddingSpace: reverseSearchManifest.embeddingSpace,
-        vector,
-        sourceHash: source.objectHash,
-      }],
-      fingerprints: [],
-    }],
-    coveredRanges: [],
-    totalUnits: 1,
-    complete: true,
-  })
-  if (!committed.ok) throw new Error(committed.error.message)
-  const activated = engine.temporalSearch.activate(
-    reverseSearchManifest.manifestId,
-    'media-library-reverse-generation',
-  )
-  if (!activated.ok) throw new Error(activated.error.message)
+  if (!written.ok) throw new Error(written.error.message)
+  const indexed = await indexArtifact(engine, artifact.artifactId)
+  if (!indexed.indexed) throw new Error(`${artifact.label} was not indexed`)
 }
 
 describe('media Library slots', () => {
@@ -448,54 +402,43 @@ describe('media Library slots', () => {
     expect(images.books_with_errors).toEqual([])
   })
 
-  it('returns indexed matches without admitting unrelated assets during reverse search', async () => {
-    const alpha = await books.create('reverse-alpha')
-    const beta = await books.create('reverse-beta')
+  it('finds assets by their indexed text, newest first, with the matched excerpt', async () => {
+    const alpha = await books.create('text-alpha')
+    const beta = await books.create('text-beta')
     expect(alpha.ok && beta.ok).toBe(true)
     if (!alpha.ok || !beta.ok) return
     const alphaBook = books.get(alpha.value.bookId)
     const betaBook = books.get(beta.value.bookId)
     expect(alphaBook.ok && betaBook.ok).toBe(true)
     if (!alphaBook.ok || !betaBook.ok) return
-    const indexed = await readyArtifact(
-      alphaBook.value.engine,
-      'image',
-      'indexed match',
-      'original.png',
-      'indexed image',
-    )
-    await indexReadyArtifact(alphaBook.value.engine, indexed)
-    await readyArtifact(
-      betaBook.value.engine,
-      'image',
-      'unindexed asset',
-      'original.png',
-      'unindexed image',
-    )
-    const reference = searchReferenceStore.put({
-      kind: 'image',
-      name: 'reference.png',
-      reference: {
-        kind: 'image',
-        embeddingSpace: reverseSearchManifest.embeddingSpace,
-        vector: [1, 0, 0],
-      },
-    })
+    const older = await readyArtifact(alphaBook.value.engine, 'image', 'frame one', 'original.png', 'older image')
+    await indexDescribedArtifact(alphaBook.value.engine, older, 'A lighthouse above the harbour')
+    await delay(3)
+    await readyArtifact(betaBook.value.engine, 'image', 'frame two', 'original.png', 'unrelated image')
+    await delay(3)
+    const newer = await readyArtifact(betaBook.value.engine, 'image', 'frame three', 'original.png', 'newer image')
+    await indexDescribedArtifact(betaBook.value.engine, newer, 'The lighthouse at night')
 
     const result = await searchLibraryAssets(books, {
-      referenceId: reference.reference_id,
+      query: 'lighthouse',
       kinds: ['image'],
       limit: 10,
     })
-    searchReferenceStore.release(reference.reference_id)
 
     expect(result.assets.map((asset) => asset.artifact_id)).toEqual([
-      indexed.artifactId,
+      newer.artifactId,
+      older.artifactId,
     ])
-    expect(result.assets[0]?.search_match?.score).toBeGreaterThan(0)
+    expect(result.assets.map((asset) => asset.search_match?.excerpt)).toEqual([
+      'The lighthouse at night',
+      'A lighthouse above the harbour',
+    ])
+    expect(result.assets[0]?.search_match?.score).toBe(1)
+    expect(result.page.total).toBe(2)
+    expect(result.books_with_errors).toEqual([])
   })
 
-  it('finds a tagged reference match beyond the global first hundred hits', async () => {
+  it('finds a tagged text match beyond the first hundred hits', async () => {
     const created = await books.create('many-tagged-candidates')
     if (!created.ok) throw new Error(created.error.message)
     const managed = books.get(created.value.bookId)
@@ -503,30 +446,26 @@ describe('media Library slots', () => {
     const engine = managed.value.engine
     let selected = ''
     for (let index = 0; index < 102; index += 1) {
-      const artifact = await readyArtifact(engine, 'image', `candidate-${index}`, 'original.png', `image-${index}`)
-      await indexReadyArtifact(engine, artifact, [1, index / 100, 0])
-      selected = artifact.artifactId
+      const artifact = await readyArtifact(engine, 'image', `shot-${index}`, 'original.png', `image-${index}`)
+      await indexDescribedArtifact(engine, artifact, `candidate frame ${index}`)
+      selected ||= artifact.artifactId
+      await delay(2)
     }
     expect((await engine.tags.add(selected, { facet: 'editing', label: 'close-up' })).ok).toBe(true)
-    const reference = searchReferenceStore.put({
-      kind: 'image', name: 'reference.png',
-      reference: { kind: 'image', embeddingSpace: reverseSearchManifest.embeddingSpace, vector: [1, 0, 0] },
+    const global = await searchLibraryAssets(books, { query: 'candidate', kinds: ['image'], limit: 100 })
+    expect(global.assets).toHaveLength(100)
+    expect(global.page.total).toBe(102)
+    expect(global.assets.some((asset) => asset.artifact_id === selected)).toBe(false)
+    const filtered = await searchLibraryAssets(books, {
+      query: 'candidate', kinds: ['image'],
+      tags: { all: [{ label: 'closeup' }] }, limit: 10,
     })
-    try {
-      const global = await searchLibraryAssets(books, { referenceId: reference.reference_id, kinds: ['image'], limit: 100 })
-      expect(global.assets).toHaveLength(100)
-      expect(global.assets.some((asset) => asset.artifact_id === selected)).toBe(false)
-      const filtered = await searchLibraryAssets(books, {
-        referenceId: reference.reference_id, kinds: ['image'],
-        tags: { all: [{ label: 'closeup' }] }, limit: 10,
-      })
-      expect(filtered.assets.map((asset) => asset.artifact_id)).toEqual([selected])
-      expect(filtered.page.total).toBe(1)
-      expect(filtered.tag_facets).toEqual([{ facet: 'editing', key: 'close-up', label: 'close-up', assets: 1 }])
-      expect((await searchLibraryAssets(books, {
-        referenceId: reference.reference_id, kinds: ['image'], tags: { all: [{ label: 'missing' }] },
-      })).assets).toEqual([])
-    } finally { searchReferenceStore.release(reference.reference_id) }
+    expect(filtered.assets.map((asset) => asset.artifact_id)).toEqual([selected])
+    expect(filtered.page.total).toBe(1)
+    expect(filtered.tag_facets).toEqual([{ facet: 'editing', key: 'close-up', label: 'close-up', assets: 1 }])
+    expect((await searchLibraryAssets(books, {
+      query: 'candidate', kinds: ['image'], tags: { all: [{ label: 'missing' }] },
+    })).assets).toEqual([])
   }, testBudget(120_000))
 
   it('copies a foreign asset through Engine files and attaches its canonical target UUID', async () => {
@@ -570,8 +509,8 @@ describe('media Library slots', () => {
       cellId: media.id,
       expectedOutputArtifactId: null,
     })
-    expect(targetBook.value.engine.jobs.queue.list({ type: 'semantic_index' })).toEqual([
-      expect.objectContaining({ artifactId: null, payload: expect.objectContaining({ assetId: copied.targetArtifactId, prepareVisualMedia: true }) }),
+    expect(targetBook.value.engine.jobs.queue.list({ type: 'search_index' })).toEqual([
+      expect.objectContaining({ artifactId: null, payload: expect.objectContaining({ assetId: copied.targetArtifactId, prepareStreams: true }) }),
     ])
     const targetArtifact = targetBook.value.engine.artifacts.get(
       copied.targetArtifactId,

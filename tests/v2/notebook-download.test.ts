@@ -223,10 +223,10 @@ describe('notebook download placement', () => {
       status: 'processing',
     }, [{
       artifactId: 'artifact-01',
-      error: { message: 'semantic index boom' },
+      error: { message: 'search index boom' },
       result: null,
       state: 'failed',
-      type: 'semantic_index',
+      type: 'search_index',
     }])).toEqual({ kind: 'continue' })
   })
 })

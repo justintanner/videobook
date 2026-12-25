@@ -75,9 +75,7 @@ export type LibraryAssetRecord = AssetRecord & {
   lastUsedAt: string | null
 }
 
-type LibrarySearchResult = LibraryBrowseResult<LibraryAssetRecord> & {
-  unindexedVisualAssets: number
-}
+type LibrarySearchResult = LibraryBrowseResult<LibraryAssetRecord>
 
 export type IngestStatus = {
   artifactId: string
@@ -701,7 +699,6 @@ export function asLibrarySearchResult(
     ? container.books_with_errors
     : []
   return {
-    unindexedVisualAssets: Math.max(0, asNumber(container?.unindexed_visual_assets) ?? 0),
     receivedCount: source.length,
     assets: source.flatMap((entry) => {
       const item = recordValue(entry)

@@ -11,7 +11,7 @@ import { bookManager } from "../engine.js";
 import { isVisibleTo, toMcpToolResult, type ToolDef } from "./tool-def.js";
 import type { ToolAudience } from "../mcp-server-info.js";
 import { videobookDomainDefs } from "./videobook-domain.js";
-import { semanticSearchDefs } from "./semantic-search.js";
+import { searchMomentDefs } from "./search-moments.js";
 import { commandPlanDefs } from "./command-plan.js";
 import { exportSequenceDefs } from "./export-sequence.js";
 import { providerKeyStatusDef } from "./provider-key-status.js";
@@ -326,7 +326,7 @@ export function getAllToolDefs(
     getWatermarkConfigDef(engine),
     ...commandPlanDefs(engine),
     ...exportSequenceDefs(engine),
-    ...semanticSearchDefs(engine, books),
+    ...searchMomentDefs(engine, books),
     ...mediaLibraryDefs(books),
     ...videobookDomainDefs(engine, books),
     workspaceActionsDef(() => rawDefs),

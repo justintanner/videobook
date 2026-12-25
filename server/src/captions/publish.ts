@@ -61,8 +61,8 @@ export async function publishCaptionCorrections(engine: Engine, bookId: string, 
   const revised = await engine.transcripts.revise({ sourceTranscriptId: current.transcriptId, provider: CAPTION_TRANSCRIPT_PROVIDER, model, segments });
   if (!revised.ok) throw new Error(revised.error.message);
   if (process.env.NODE_ENV !== "test") {
-    await queue.enqueue(`semantic-index-${document.source.artifactId}-captions-${Date.now()}`, {
-      type: "semantic_index",
+    await queue.enqueue(`search-index-${document.source.artifactId}-captions-${Date.now()}`, {
+      type: "search_index",
       assetId: document.source.artifactId,
       bookId,
     });

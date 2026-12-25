@@ -909,9 +909,9 @@ describe('v2 notebook domain tools', () => {
     expect(managed.ok).toBe(true)
     if (!managed.ok) return
     const queued = managed.value.engine.jobs.queue.enqueue({
-      type: 'semantic_index',
+      type: 'search_index',
       payload: {
-        type: 'semantic_index',
+        type: 'search_index',
         bookId: created.bookId,
         assetId: '019f94ce-bc08-7428-8a9c-8da26066141c',
       },

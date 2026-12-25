@@ -4,11 +4,8 @@ import { AssetTagSummary } from '@/components/videobook/AssetTagSummary'
 import { BusyIndicator } from '@/components/videobook/BusyIndicator'
 import { LoadingScanBar, MediaLibrarySkeleton } from '@/components/videobook/LoadingSkeleton'
 import { MediaLibraryAssetPreview } from '@/components/videobook/MediaLibraryAssetPreview'
-import { ReverseSearchReference } from '@/components/videobook/ReverseSearchReference'
 import { useConfirmSheetCompact } from '@/components/videobook/confirm/useConfirmSheetChrome'
 import type { TagFilterTerm, TagSuggestion } from '@/videobook/asset-tag-editing'
-import type { SearchReferenceDescriptor } from '@/videobook/search-reference'
-import type { SearchReferenceMode } from '@/videobook/search-reference-lifecycle'
 import type { LibraryBrowsePage } from '@/videobook/library-browse'
 import type { LibraryAssetRecord } from '@/videobook/workspace-responses'
 import {
@@ -24,7 +21,6 @@ import './MediaLibraryPanel.css'
 export type MediaLibraryKind = 'all' | 'audio' | 'image' | 'video'
 
 export type MediaLibraryPanelState = {
-  unindexedVisualAssets: number
   preparingIndex: boolean
   cellId: string | null
   query: string
@@ -38,11 +34,6 @@ export type MediaLibraryPanelState = {
   activeArtifactId: string | null
   tagFilters: TagFilterTerm[]
   tagSuggestions: TagSuggestion[]
-  mode: SearchReferenceMode
-  reference: SearchReferenceDescriptor | null
-  referenceStartSeconds: string
-  referenceDurationSeconds: string
-  preparingReference: boolean
   uploading: boolean
 }
 
@@ -53,28 +44,15 @@ type MediaLibraryPanelProps = {
   accept: string
   targetBookId: string
   onClose: () => void
-  onMode: (mode: SearchReferenceMode) => void
   onDraftQuery: (query: string) => void
   onSearch: () => void
   onLoadMore: () => void
   onAttach: (asset: LibraryAssetRecord) => void
   onUpload: (file: File) => void
-  onReferenceFile: (file: File) => void
-  onClearReference: () => void
-  onReferenceStart: (value: string) => void
-  onReferenceDuration: (value: string) => void
-  onSimilar: (asset: LibraryAssetRecord) => void
-  onRepairIndexes: () => void
   onToggleTagFilter: (term: TagFilterTerm) => void
   onClearTagFilters: () => void
   onTagQuery: (prefix: string) => void
 }
-
-const searchModes: Array<{ id: SearchReferenceMode; label: string }> = [
-  { id: 'text', label: 'Text' },
-  { id: 'image-reverse', label: 'Like an image' },
-  { id: 'video-reverse', label: 'Like a video' },
-]
 
 function kindNoun(kind: MediaLibraryKind): string {
   if (kind === 'all') return 'media'
@@ -94,12 +72,7 @@ function relativeTime(iso: string | null, now: number): string | null {
 }
 
 function sortLabel(state: MediaLibraryPanelState): string {
-  if (state.mode !== 'text') return 'Most similar'
-  return state.query.trim() ? 'Best match' : 'Recently used'
-}
-
-function canSearchSimilar(asset: LibraryAssetRecord): boolean {
-  return asset.type === 'image' || asset.type === 'video' || asset.type === 'final'
+  return state.query.trim() ? 'Newest first' : 'Recently used'
 }
 
 function searchPlaceholder(kind: MediaLibraryKind, compact: boolean): string {
@@ -129,7 +102,6 @@ function MediaLibraryCard({
   busy,
   now,
   onAttach,
-  onSimilar,
   onToggleTagFilter,
 }: {
   asset: LibraryAssetRecord
@@ -138,7 +110,6 @@ function MediaLibraryCard({
   busy: boolean
   now: number
   onAttach: (asset: LibraryAssetRecord) => void
-  onSimilar: (asset: LibraryAssetRecord) => void
   onToggleTagFilter: (term: TagFilterTerm) => void
 }) {
   const [measured, setMeasured] = useState<MediaSize | null>(null)
@@ -174,18 +145,6 @@ function MediaLibraryCard({
         />
         {aspect && <span className="media-library-asset-aspect">{aspect}</span>}
         <span className="media-library-asset-actions">
-          {canSearchSimilar(asset) && (
-            <button
-              type="button"
-              className="media-library-asset-similar"
-              disabled={busy}
-              title="Find similar media"
-              onClick={() => onSimilar(asset)}
-            >
-              <Search size={15} aria-hidden="true" />
-              <span className="media-library-asset-similar-label">Similar</span>
-            </button>
-          )}
           <span className="media-library-asset-use-hint" aria-hidden="true">Use</span>
         </span>
         {active && (
@@ -218,14 +177,6 @@ function MediaLibrarySearchField({
   onSearch,
 }: Pick<MediaLibraryPanelProps, 'state' | 'kind' | 'onDraftQuery' | 'onSearch'> & { busy: boolean }) {
   const compact = useConfirmSheetCompact()
-  if (state.mode !== 'text') {
-    return (
-      <span className="media-library-search media-library-search-reverse">
-        <Search aria-hidden="true" />
-        <span>Reverse search across every book</span>
-      </span>
-    )
-  }
   return (
     <form
       className="media-library-search"
@@ -246,31 +197,6 @@ function MediaLibrarySearchField({
         onChange={(event) => onDraftQuery(event.target.value)}
       />
     </form>
-  )
-}
-
-function MediaLibraryModes({
-  state,
-  kind,
-  busy,
-  onMode,
-}: Pick<MediaLibraryPanelProps, 'state' | 'kind' | 'onMode'> & { busy: boolean }) {
-  if (kind === 'audio') return null
-  return (
-    <div className="dock-segmented media-library-modes" role="tablist" aria-label="Search mode">
-      {searchModes.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          role="tab"
-          aria-selected={state.mode === item.id}
-          disabled={busy}
-          onClick={() => onMode(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -407,7 +333,6 @@ function MediaLibraryToolbar(props: MediaLibraryPanelProps & { busy: boolean }) 
   return (
     <div className="media-library-toolbar">
       <MediaLibrarySearchField {...props} />
-      <MediaLibraryModes {...props} />
       <span className="media-library-toolbar-divider" aria-hidden="true" />
       <MediaLibraryTagsToggle
         open={tagsOpen}
@@ -421,46 +346,7 @@ function MediaLibraryToolbar(props: MediaLibraryPanelProps & { busy: boolean }) 
   )
 }
 
-function MediaLibraryReversePanel(props: MediaLibraryPanelProps & { busy: boolean }) {
-  const { state, busy } = props
-  if (state.mode === 'text') return null
-  return (
-    <div className="media-library-search-panel">
-      <ReverseSearchReference
-        mode={state.mode}
-        reference={state.reference}
-        preparing={state.preparingReference}
-        disabled={state.activeArtifactId !== null}
-        startSeconds={state.referenceStartSeconds}
-        durationSeconds={state.referenceDurationSeconds}
-        onFile={props.onReferenceFile}
-        onClear={props.onClearReference}
-        onStartSeconds={props.onReferenceStart}
-        onDurationSeconds={props.onReferenceDuration}
-      >
-        <p className="dock-help media-library-similar-hint">
-          Or choose Similar on any result below.
-        </p>
-      </ReverseSearchReference>
-      {state.reference && (
-        <button
-          type="button"
-          className="dock-button media-library-reverse-submit"
-          disabled={busy || state.loading}
-          onClick={props.onSearch}
-        >
-          <Search aria-hidden="true" />Search similar media
-        </button>
-      )}
-    </div>
-  )
-}
-
-function MediaLibraryNotices({
-  state,
-  busy,
-  onRepairIndexes,
-}: Pick<MediaLibraryPanelProps, 'state' | 'onRepairIndexes'> & { busy: boolean }) {
+function MediaLibraryNotices({ state }: Pick<MediaLibraryPanelProps, 'state'>) {
   return (
     <>
       {state.error && (
@@ -468,23 +354,6 @@ function MediaLibraryNotices({
           <CircleAlert aria-hidden="true" />
           <span>{state.error}</span>
         </p>
-      )}
-      {state.unindexedVisualAssets > 0 && (
-        <div className="media-library-notice media-library-warning" role="status">
-          <TriangleAlert aria-hidden="true" />
-          <span>
-            {state.unindexedVisualAssets} media {state.unindexedVisualAssets === 1 ? 'asset is' : 'assets are'} missing from Similar search.
-          </span>
-          {' '}
-          <button
-            type="button"
-            className="dock-button-quiet"
-            disabled={busy || state.loading || state.preparingIndex}
-            onClick={onRepairIndexes}
-          >
-            {state.preparingIndex ? 'Indexing…' : 'Index missing media'}
-          </button>
-        </div>
       )}
       {state.booksWithErrors.length > 0 && (
         <p className="media-library-notice media-library-warning" role="status">
@@ -538,7 +407,6 @@ function MediaLibraryResults(props: MediaLibraryPanelProps & { busy: boolean; no
             busy={busy}
             now={now}
             onAttach={props.onAttach}
-            onSimilar={props.onSimilar}
             onToggleTagFilter={props.onToggleTagFilter}
           />
         ))}
@@ -577,7 +445,7 @@ function MediaLibraryFooter({
 
 export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
   const { state, kind, onClose } = props
-  const busy = props.disabled || state.activeArtifactId !== null || state.preparingReference || state.uploading
+  const busy = props.disabled || state.activeArtifactId !== null || state.uploading
   const [now] = useState(() => Date.now())
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || busy || event.nativeEvent.isComposing) return
@@ -594,8 +462,7 @@ export function MediaLibraryPanel(props: MediaLibraryPanelProps) {
     >
       <MediaLibraryToolbar {...props} busy={busy} />
       <div className="media-library-results" aria-busy={state.loading || state.loadingMore}>
-        <MediaLibraryReversePanel {...props} busy={busy} />
-        <MediaLibraryNotices state={state} busy={busy} onRepairIndexes={props.onRepairIndexes} />
+        <MediaLibraryNotices state={state} />
         <MediaLibraryResults {...props} busy={busy} now={now} />
       </div>
       <MediaLibraryFooter state={state} kind={kind} busy={busy} onLoadMore={props.onLoadMore} />

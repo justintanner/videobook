@@ -10,13 +10,13 @@ import { BookManager } from "../../server/src/book-manager.js";
 import { scopedBookEngine } from "../../server/src/book-context.js";
 import { FFMPEG } from "../../server/src/ffmpeg.js";
 import { enqueueSearchIndex } from "../../server/src/jobs/enqueue-search-index.js";
-import { registerSemanticIndexJob } from "../../server/src/jobs/semantic-index.js";
+import { registerSearchIndexJob } from "../../server/src/jobs/search-index.js";
 import { queue, setEngineRoot } from "../../server/src/queue.js";
 import { testBudget } from "../../server/src/test-budget.js";
 
 const execFileAsync = promisify(execFile);
 
-/** VE-NFR-002: new metadata and an imported normalized transcript become lexically searchable within 5 s of their semantic commit. */
+/** VE-NFR-002: new metadata and an imported normalized transcript become searchable within 5 s of their semantic commit. */
 const READINESS_BUDGET_MS = 5_000;
 
 function value<T>(result: Result<T>): T {
@@ -28,33 +28,24 @@ let root: string;
 let books: BookManager;
 let engine: Engine;
 let bookId: string;
-const keys = ["VIDEOBOOK_MODEL_DOWNLOAD", "VIDEOBOOK_MODEL_CACHE_DIR"];
-let previous: Array<string | undefined>;
 
 beforeEach(async () => {
-  previous = keys.map((key) => process.env[key]);
   root = await mkdtemp(join(tmpdir(), "videobook-text-readiness-"));
-  process.env.VIDEOBOOK_MODEL_DOWNLOAD = "disabled";
-  process.env.VIDEOBOOK_MODEL_CACHE_DIR = join(root, "missing-models");
   books = new BookManager({ libraryDir: join(root, "books") });
   bookId = value(await books.create("Readiness")).bookId;
   const managed = value(books.get(bookId));
   engine = managed.engine;
   await setEngineRoot(managed.rootDir, engine);
-  registerSemanticIndexJob(scopedBookEngine);
+  registerSearchIndexJob(scopedBookEngine);
 });
 
 afterEach(async () => {
   await queue.stop();
   await books.close();
-  keys.forEach((key, index) => {
-    if (previous[index] === undefined) delete process.env[key];
-    else process.env[key] = previous[index];
-  });
   await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 
-/** Polls the public lexical query until `artifactId` is a hit; returns the elapsed time since `committedAt`. */
+/** Polls the public search query until `artifactId` is a hit; returns the elapsed time since `committedAt`. */
 async function readinessMs(
   artifactId: string,
   text: string,
@@ -63,11 +54,7 @@ async function readinessMs(
 ): Promise<number> {
   const deadline = committedAt + READINESS_BUDGET_MS * 3;
   while (performance.now() < deadline) {
-    const page = await engine.temporalSearch.query({
-      text,
-      modalities,
-      limit: 5,
-    });
+    const page = engine.search.query({ text, modalities, limit: 5 });
     if (page.ok && page.value.hits.some((hit) => hit.artifactId === artifactId))
       return performance.now() - committedAt;
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -77,7 +64,7 @@ async function readinessMs(
   );
 }
 
-it("makes committed analysis metadata and an imported transcript lexically searchable within five seconds through the real job queue", async () => {
+it("makes committed analysis metadata and an imported transcript searchable within five seconds through the real job queue", async () => {
   const videoPath = join(root, "readiness.mp4");
   await execFileAsync(FFMPEG, [
     "-y",
@@ -185,7 +172,7 @@ it("makes committed analysis metadata and an imported transcript lexically searc
   );
   expect(transcriptMs).toBeLessThan(READINESS_BUDGET_MS);
   const hit = value(
-    await engine.temporalSearch.query({
+    engine.search.query({
       text: '"corrected launch phrase"',
       modalities: ["speech"],
       limit: 5,
@@ -200,16 +187,12 @@ it("makes committed analysis metadata and an imported transcript lexically searc
     },
   });
   expect(transcript.segments).toHaveLength(1);
-  const jobs = engine.jobs.queue.list({ type: "semantic_index" });
-  expect(jobs.length).toBeGreaterThanOrEqual(2);
-  expect(
-    jobs.every(
-      (job) =>
-        job.state === "done" ||
-        job.state === "running" ||
-        job.state === "queued",
-    ),
-  ).toBe(true);
+  const jobs = [
+    ...engine.jobs.queue.list({ type: "search_index" }),
+    ...engine.jobs.queue.list({ type: "semantic_index" }),
+  ];
+  expect(jobs.map((job) => job.type)).toEqual(["search_index", "semantic_index"]);
+  expect(jobs.every((job) => job.state === "done" || job.state === "running")).toBe(true);
   console.info(
     `text readiness: metadata ${metadataMs.toFixed(0)} ms, ocr ${ocrMs.toFixed(0)} ms, transcript ${transcriptMs.toFixed(0)} ms`,
   );

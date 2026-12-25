@@ -157,7 +157,7 @@ describe('asset tag lifecycle', () => {
     expect(engine.notebooks.list().every((notebook) =>
       notebook.cells.every((cell) => cell.outputArtifactId !== assetId))).toBe(true)
     expect((await tag(assetId)).outcome).toBe('tagged')
-    const indexJobsBefore = engine.jobs.queue.list({ type: 'semantic_index' }).length
+    const indexJobsBefore = engine.jobs.queue.list({ type: 'search_index' }).length
     await invoke('edit_asset_tag', {
       op: 'add',
       asset_id: assetId,
@@ -170,7 +170,7 @@ describe('asset tag lifecycle', () => {
       facet: 'places',
       label: 'kitchen',
     })
-    expect(engine.jobs.queue.list({ type: 'semantic_index' }).length).toBe(indexJobsBefore)
+    expect(engine.jobs.queue.list({ type: 'search_index' }).length).toBe(indexJobsBefore)
 
     expect((await tag(assetId, true)).outcome).toBe('tagged')
     expect(tagsOf(assetId)).not.toContain('places/kitchen')

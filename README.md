@@ -59,7 +59,7 @@ The [package README](server/README.md) covers install scripts under npm 12, ever
 - **Generate and compare takes.** Run image, video and audio models from fal, KIE, OpenAI, xAI, ElevenLabs and other providers on one grid. Each prompt version keeps its own column of takes, with a cost estimate before you spend. See the [model catalog](docs/generation-models.md).
 - **Finish the edit.** Add titles, credits, QR codes and watermarks over a live preview, subtitle and dub into other languages, and reframe for 9:16, 1:1 or 16:9. See [on-screen graphics](docs/on-screen-graphics.md) and [dubbing](docs/dubbing.md).
 - **Make lyric videos.** Turn a song, its lyrics and footage from a book into a beat-locked lyric video: every sung word on screen as it is sung, a graphic that explains each line, and every cut on a beat, drawn by [Claudia](https://github.com/anabologyco-maker/claudia-bot)'s lyric engine. See [lyric music videos](docs/music-videos.md).
-- **Find anything.** Search every book by text, by image or by video with local models, and filter by [tags](docs/asset-tags.md).
+- **Find anything.** Search every book by text — labels, prompts, descriptions, on-screen text and transcripts — newest first, and filter by [tags](docs/asset-tags.md).
 - **Publish and measure.** Post to X now or on a schedule, hand a clip to your phone, and track how each post performs. See [posts and results](docs/posts.md).
 - **Research what is trending.** Keep a daily TikTok research timetable that ranks clips, downloads them and files them into dated books; your agent or cron decides when it runs. See [research books](docs/research-books.md).
 - **Work by chat or voice.** The command composer has a slash action for everything on the grid, and [voice chat](docs/voice-chat.md) works hands-free. See the [command reference](docs/command-reference.md).
@@ -68,11 +68,11 @@ The [package README](server/README.md) covers install scripts under npm 12, ever
 <table>
   <tr>
     <td width="50%"><img src="docs/images/readme/graphics.webp" alt="The on-screen graphics editor: a video preview with a title, a second line and a handle, the template picker, text settings and the layer timeline"></td>
-    <td width="50%"><img src="docs/images/readme/library.webp" alt="The Assets library: a search box with text, image and video modes above a grid of image and video thumbnails"></td>
+    <td width="50%"><img src="docs/images/readme/library.webp" alt="The Assets library: a search box above a grid of image and video thumbnails"></td>
   </tr>
   <tr>
     <td align="center"><sub>On-screen graphics: titles, credits and watermarks over a live preview</sub></td>
-    <td align="center"><sub>Assets: search every book by text, image or video</sub></td>
+    <td align="center"><sub>Assets: search every book by text</sub></td>
   </tr>
 </table>
 
@@ -111,7 +111,7 @@ flowchart LR
 | **Reference** | [Command reference](docs/command-reference.md) | Every MCP tool and slash action |
 | | [Generation models](docs/generation-models.md) | The model catalog, with [notes](docs/model-notes.md) on the picker and cost estimates |
 | | [Storage](docs/storage.md) | Revisions, portable book archives and object storage |
-| | [Configuration](docs/configuration.md) | Environment variables, media binaries, downloads and local search models |
+| | [Configuration](docs/configuration.md) | Environment variables, media binaries, downloads and search |
 | | [Diagnostics](docs/diagnostics.md) | The logging policy and opt-in provider captures |
 | **Contributing** | [Development](docs/development.md) | Running from source, the local request policy, quality gates and releases |
 | | [Architecture](docs/architecture.md) | How the frontend, server, storage and main subsystems fit together |

@@ -47,7 +47,7 @@ exclusive library ownership when it is stopped.
 Export requires an idle book. It briefly fences that book for a consistent
 snapshot; editing can continue while the CLI compresses the pinned snapshot.
 The archive preserves identities, notebook graphs, media versions, history,
-job records, and posting records. Canonical media appears once; model caches,
+job records, and posting records. Canonical media appears once; the search index,
 duplicate workspaces, source connection configuration, and application
 credentials are excluded.
 

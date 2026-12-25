@@ -63,10 +63,9 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   ],
   Search: [
     "search_moments", "suggest_sequence_coverage",
-    "get_search_coverage", "get_search_index_status",
+    "get_search_coverage",
     "pin_search_moment", "send_search_moment_to_sequence",
     "list_sequence_replace_targets", "replace_sequence_clip_with_search_moment",
-    "repair_library_search_indexes", "prepare_search_reference",
     "search_library_assets",
   ],
   Tags: [

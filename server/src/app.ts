@@ -1,25 +1,18 @@
 import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
-import { createWriteStream, existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import { extname, join, resolve } from "node:path";
-import { Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import type { McpHttpHandler } from "@modelcontextprotocol/server";
 import { SCHEMA_VERSION } from "videobook-engine";
-import { v7 as uuidv7 } from "uuid";
 import { localArchiveDir } from "./archive-store.js";
 import { bookManager, scopedEngine } from "./engine.js";
 import { restrictHttpAccess, restrictMediaContent } from "./http-access.js";
 import { uploadLocalStream, type DownloadRecovery } from "./local-upload.js";
 import { MediaFileServer } from "./media-file-server.js";
 import { precompressedAssets } from "./precompressed-assets.js";
-import { queue } from "./queue.js";
-import { searchReferenceStore } from "./search-reference-store.js";
 import { SERVER_VERSION, createHttpHandler } from "./server.js";
 import { VoiceSessions } from "./voice-session.js";
 import { voiceRouter } from "./voice-http.js";
@@ -43,26 +36,11 @@ export interface VideobookApp {
 const enginePackage = createRequire(import.meta.url)("videobook-engine/package.json") as {
   version: string;
 };
-const SEARCH_REFERENCE_LIMIT_BYTES = 500 * 1024 * 1024;
 const RESERVED_ROOTS: ReadonlySet<string> = new Set(["mcp", "api", "files", "archive-files", "healthz", "assets"]);
 
 function defaultUiDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.VIDEOBOOK_UI_DIR?.trim();
   return override ? resolve(override) : fileURLToPath(new URL("../ui/", import.meta.url));
-}
-
-function limitUploadBytes(maxBytes: number): Transform {
-  let received = 0;
-  return new Transform({
-    transform(chunk: Buffer, _encoding, callback) {
-      received += chunk.byteLength;
-      if (received > maxBytes) {
-        callback(new Error("Search reference exceeds the 500 MB limit"));
-        return;
-      }
-      callback(null, chunk);
-    },
-  });
 }
 
 async function engineForBook(
@@ -160,76 +138,6 @@ async function receiveUpload(req: Request, res: Response): Promise<void> {
   res.json(result.value);
 }
 
-async function receiveSearchReference(req: Request, res: Response): Promise<void> {
-  const filename = typeof req.query.filename === "string" ? req.query.filename : "";
-  const bookId = typeof req.query.bookId === "string" ? req.query.bookId : "";
-  const kind = req.query.kind === "image" || req.query.kind === "video"
-    ? req.query.kind
-    : null;
-  if (!filename || !bookId || !kind) {
-    res.status(400).json({ error: "filename, bookId, and kind are required" });
-    return;
-  }
-  const book = await engineForBook(bookId);
-  if (!book.ok) {
-    res.status(404).json({ error: book.error.message });
-    return;
-  }
-  const declaredLength = Number(req.headers["content-length"] ?? 0);
-  if (declaredLength > SEARCH_REFERENCE_LIMIT_BYTES) {
-    res.status(413).json({ error: "Search reference exceeds the 500 MB limit" });
-    return;
-  }
-  const uploadRoot = await mkdtemp(join(tmpdir(), "videobook-search-upload-"));
-  const suffix = extname(filename).toLowerCase().replace(/[^a-z0-9.]/g, "");
-  const uploadPath = join(uploadRoot, `reference${suffix}`);
-  try {
-    await pipeline(
-      req,
-      limitUploadBytes(SEARCH_REFERENCE_LIMIT_BYTES),
-      createWriteStream(uploadPath, { flags: "wx" }),
-    );
-    const result = await queue.enqueueAndWait(
-      `prepare-search-reference-${uuidv7()}`,
-      {
-        type: "prepare_search_reference",
-        bookId,
-        mediaKind: kind,
-        name: filename,
-        uploadPath,
-        cleanupRoot: uploadRoot,
-      },
-      15 * 60_000,
-    );
-    res.json(result);
-  } catch (cause) {
-    await rm(uploadRoot, { recursive: true, force: true });
-    const message = cause instanceof Error ? cause.message : String(cause);
-    res.status(message.includes("500 MB limit") ? 413 : 400).json({
-      error: message,
-    });
-  }
-}
-
-function sendSearchReferencePreview(req: Request, res: Response): void {
-  try {
-    const preview = searchReferenceStore.get(String(req.params.referenceId)).preview;
-    if (!preview) {
-      res.status(404).json({ error: "Search reference preview is unavailable" });
-      return;
-    }
-    res.set("Cache-Control", "no-store").type("png").send(preview);
-  } catch (cause) {
-    res.status(404).json({ error: cause instanceof Error ? cause.message : String(cause) });
-  }
-}
-
-function releaseSearchReference(req: Request, res: Response): void {
-  res.json({
-    released: searchReferenceStore.release(String(req.params.referenceId)),
-  });
-}
-
 async function sendArtifactManifest(req: Request, res: Response): Promise<void> {
   const book = await engineForBook(String(req.params.bookId));
   if (!book.ok) {
@@ -265,9 +173,6 @@ function registerMediaRoutes(app: Express, mediaFiles: MediaFileServer): void {
 
 function registerApiRoutes(app: Express, voiceSessions: VoiceSessions): void {
   app.post("/api/books/:bookId/upload", receiveUpload);
-  app.post("/api/search-references", receiveSearchReference);
-  app.get("/api/search-references/:referenceId/preview", sendSearchReferencePreview);
-  app.delete("/api/search-references/:referenceId", releaseSearchReference);
   app.use("/api/voice", voiceRouter(voiceSessions));
   app.use(express.json({ limit: "500mb" }));
   app.get("/api/books/:bookId/artifacts/:artifactId/manifest", sendArtifactManifest);

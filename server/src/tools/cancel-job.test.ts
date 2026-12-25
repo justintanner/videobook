@@ -71,7 +71,7 @@ describe("cancel orphaned provider task", () => {
 
   it("refuses a task while a local job or live work lease remains", async () => {
     const target = await pending("active");
-    const queued = engine.jobs.queue.enqueue({ type: "semantic_index", payload: {}, dedupeKey: "active" }).job;
+    const queued = engine.jobs.queue.enqueue({ type: "search_index", payload: {}, dedupeKey: "active" }).job;
     expect((await cancel(target.assetId, "active")).isError).toBe(true);
     expect(value(engine.jobs.pending.read(target.assetId))?.taskId).toBe("active");
     expect(await engine.jobs.queue.abort(queued.id, "test cleanup")).toBe(true);

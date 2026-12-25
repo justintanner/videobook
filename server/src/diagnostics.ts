@@ -19,7 +19,7 @@ const EVENTS = [
   "poster-enqueue-failed", "proxy-assessment-enqueue-failed", "duration-backfill-enqueue-failed",
   "watermark-probe-fallback", "generation-error-clear-failed", "generation-model-memory-write-failed",
   "timeline-orientation-failed",
-  "generation-cost-estimate", "job-error", "semantic-index-deferred",
+  "generation-cost-estimate", "job-error", "search-index-deferred",
   "tag-asset-failed", "voice-session-closed",
   "caption-preparation-continue-failed", "caption-transcript-publish-failed",
   "model-unresolvable", "trending-sample-failed", "trending-cut-failed",

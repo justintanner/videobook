@@ -114,6 +114,15 @@ There is no Jobs page. The **View jobs** toggle in the inspector header lists ev
 
 While a tool call holds the notebook refresh, the app still reads `list_jobs` every two seconds. `jobsAheadOfNotebook` shows a job that ends in that time as finishing until the notebook is read again, so its tile does not disappear before the result is on the board.
 
+## Search
+
+Search is plain text search over an index the engine keeps per book (`engine.search`, `videobook-engine` `docs/search.md`). There are no models, embeddings or vector indexes: a match is a case-insensitive substring, every word of the query must appear in the asset's indexed text, and hits are ordered by the asset's creation date, newest first (`order: "oldest"` reverses it). The index is runtime state, outside the book's history, archive and backup.
+
+- **Indexing an asset.** `indexArtifact` (`server/src/jobs/search-index.ts`) replaces the asset's entries: its prompt, the analysis description with its effective tags, the on-screen text, one entry per analysis scene at that scene's range, and the transcript segments at their ranges (the untimed transcript over the whole audio when there are no segments). The label is matched by the engine and needs no entry. `enqueueSearchIndex` queues a `search_index` job after an import, a generation, an analysis, a transcription and a caption publish; the job is detached from the asset, so a failed index never marks healthy media as failed. A job queued as `semantic_index` by an earlier release runs the same handler.
+- **Existing books.** A book has the runtime setting `searchIndexBuilt` once its index was built. Until then the first search of that book queues one `rebuild_search_index` job (`server/src/jobs/rebuild-search-index.ts`; an empty book is marked without a job), returns what is already indexed and names the job in `preparationJobs`. The Assets panel waits for it and searches again (`searchWithPreparation`). The rebuild indexes every image, video, audio and final asset that has no current index and reports the ones it could not index.
+- **Searching.** `search_moments` (`server/src/tools/search-moments.ts`) returns moments with their locations for one book or the whole library; across books the hits are merged by date. `search_library_assets` (`server/src/media-library.ts`) returns one card per asset, newest first: the assets with a text hit plus those whose id, label, book name or prompt contains the query. Browsing without a query stays ordered by recent use.
+- **Local media only.** Indexing and search never download from the object store. A `search_index` job for media that is not local fails with `MEDIA_MISSING`; a rebuild counts it as a failure and goes on.
+
 ## On-screen graphics
 
 The code is in `server/src/graphics/`. A video's graphics are a document of up to 24 layers (text, image, QR, shade, and a solid `box` that covers burned-in text) kept in book settings (`graphics.draft.<artifactId>`, `graphics.templates.v1`, `graphics.logo.v1`). `src/` imports only its browser-safe files, which `server/src/graphics/browser-safe.test.ts` lists and checks.

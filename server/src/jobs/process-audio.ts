@@ -54,8 +54,8 @@ export async function processAudioFile(
     if (!written.ok) throw new Error(written.error.message);
   }
   if (process.env.NODE_ENV !== "test") {
-    await queue.enqueue(`semantic-index-${payload.assetId}-${Date.now()}`, {
-      type: "semantic_index",
+    await queue.enqueue(`search-index-${payload.assetId}-${Date.now()}`, {
+      type: "search_index",
       assetId: payload.assetId,
       bookId: payload.bookId,
     } as unknown as Record<string, unknown>);

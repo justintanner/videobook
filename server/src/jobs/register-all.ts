@@ -80,13 +80,11 @@ import { registerExtendAudioJob } from "./extend-audio.js";
 import { registerRemoveSoundJob } from "./remove-sound.js";
 import { registerRunNotebookJob } from "./run-notebook.js";
 import { registerRelayoutNotebookJob } from "./relayout-notebook.js";
-import { registerRepairSearchIndexesJob } from "./repair-search-indexes.js";
-import { registerSemanticIndexJob } from "./semantic-index.js";
+import { registerRebuildSearchIndexJob } from "./rebuild-search-index.js";
+import { registerSearchIndexJob } from "./search-index.js";
 import { registerBackfillAssetTagsJob } from "./backfill-asset-tags.js";
 import { registerForgetAssetJob } from "./forget-asset.js";
 import { registerTagAssetJob } from "./tag-asset.js";
-import { registerPrepareSearchReferenceJob } from "./prepare-search-reference.js";
-import { registerPrepareTemporalSearchJob } from "./prepare-temporal-search.js";
 import { registerImageSubjectJobs } from "./image-subjects.js";
 import { registerGenerateMediaJob } from "./generate-media.js";
 
@@ -173,13 +171,11 @@ export function registerAllJobHandlers(
   registerPostRecordJobs(engine);
   registerRunNotebookJob(engine);
   registerRelayoutNotebookJob(engine);
-  registerSemanticIndexJob(engine);
+  registerSearchIndexJob(engine);
+  registerRebuildSearchIndexJob(engine);
   registerTagAssetJob(engine);
   registerBackfillAssetTagsJob(engine);
   registerForgetAssetJob(engine, books);
-  registerRepairSearchIndexesJob(engine);
-  registerPrepareSearchReferenceJob(engine);
-  registerPrepareTemporalSearchJob(engine);
   registerImageSubjectJobs(engine);
   registerCopyLibraryAssetJob(books);
 

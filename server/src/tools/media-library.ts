@@ -35,67 +35,6 @@ function failure(cause: unknown): ToolResult {
 export function mediaLibraryDefs(books: BookManager): ToolDef[] {
   return [
     {
-      name: "repair_library_search_indexes",
-      description: "Index ready visual media that is missing Similar-search coverage across books",
-      scope: "global",
-      schema: { kinds: z.array(z.enum(["image", "video"])).min(1).optional() },
-      handler: async (args) => {
-        await books.ready();
-        const kinds = [...new Set((args.kinds as string[] | undefined) ?? ["image", "video"])].sort();
-        const summaries = books.list();
-        const jobs = await Promise.all(summaries.map(async (book) => {
-          const job = await queue.enqueue(`repair-search:${book.bookId}:${kinds.join(",")}`, {
-            type: "repair_search_indexes", bookId: book.bookId, kinds,
-          });
-          return { bookId: book.bookId, jobId: job.id };
-        }));
-        return json({ jobs });
-      },
-    },
-    {
-      name: "prepare_search_reference",
-      description: "Prepare an existing image or video asset for temporary reverse search",
-      scope: "global",
-      schema: {
-        source_book_id: z.string().uuid(),
-        source_asset_id: z.string().uuid(),
-        kind: z.enum(["image", "video"]),
-        source_start_seconds: z.number().nonnegative().optional(),
-        source_duration_seconds: z.number().positive().optional(),
-      },
-      handler: async (args) => {
-        try {
-          const sourceBookId = String(args.source_book_id);
-          const source = await books.ensure(sourceBookId);
-          if (!source.ok) throw new Error(source.error.message);
-          const artifact = source.value.engine.artifacts.get(
-            String(args.source_asset_id),
-          );
-          if (!artifact.ok) throw new Error(artifact.error.message);
-          const result = await queue.enqueueAndWait(
-            `prepare-search-reference-${uuidv7()}`,
-            {
-              type: "prepare_search_reference",
-              bookId: sourceBookId,
-              mediaKind: String(args.kind),
-              name: artifact.value.label ?? artifact.value.artifactId,
-              assetId: artifact.value.artifactId,
-              ...(typeof args.source_start_seconds === "number"
-                ? { sourceStartMs: args.source_start_seconds * 1_000 }
-                : {}),
-              ...(typeof args.source_duration_seconds === "number"
-                ? { sourceDurationMs: args.source_duration_seconds * 1_000 }
-                : {}),
-            },
-            15 * 60_000,
-          );
-          return json(result);
-        } catch (cause) {
-          return failure(cause);
-        }
-      },
-    },
-    {
       name: "set_notebook_media_slot",
       description: "Attach or clear a passive notebook media slot",
       scope: "global",
@@ -132,15 +71,11 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
     },
     {
       name: "search_library_assets",
-      description: "Search ready audio, image, and video assets across all books",
+      description: "Browse audio, image, and video assets across all books, or search them by keyword, newest first",
       scope: "global",
       schema: {
-        query: z.string().optional(),
-        reference_id: z.string().uuid().optional(),
-        reference_range: z.object({
-          start_seconds: z.number().nonnegative(),
-          duration_seconds: z.number().positive().optional(),
-        }).optional(),
+        query: z.string().optional()
+          .describe("Keywords matched against names, prompts, book names, transcripts, on-screen text, descriptions and tags"),
         kinds: z.array(z.enum(mediaKinds)).min(1),
         tags_all: z.array(tagSelectorSchema).optional()
           .describe("Only assets carrying every one of these tags"),
@@ -148,14 +83,13 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
           .describe("Only assets carrying at least one of these tags"),
         browse_status: z.enum(LIBRARY_BROWSE_STATUSES).optional()
           .describe(
-            "Browse ready, processing, error, or all media when there is no text or reverse-search query. Semantic and reverse search stay ready-only.",
+            "Browse ready, processing, error, or all media when there is no query. A keyword search stays ready-only.",
           ),
         limit: z.number().int().positive().max(100).optional(),
         offset: z.number().int().nonnegative().optional(),
       },
       handler: async (args) => {
         try {
-          const referenceRange = searchReferenceRange(args.reference_range);
           const tags: AssetTagFilter = {
             ...(args.tags_all ? { all: args.tags_all as AssetTagFilter["all"] } : {}),
             ...(args.tags_any ? { any: args.tags_any as AssetTagFilter["any"] } : {}),
@@ -165,10 +99,6 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
             : undefined;
           return json(await searchLibraryAssets(books, {
             ...(typeof args.query === "string" ? { query: args.query } : {}),
-            ...(typeof args.reference_id === "string"
-              ? { referenceId: args.reference_id }
-              : {}),
-            ...(referenceRange ? { referenceRange } : {}),
             kinds: args.kinds as Array<typeof mediaKinds[number]>,
             tags,
             ...(browseStatus ? { browseStatus } : {}),
@@ -239,19 +169,4 @@ export function mediaLibraryDefs(books: BookManager): ToolDef[] {
       },
     },
   ];
-}
-
-function searchReferenceRange(value: unknown): {
-  startMs: number;
-  durationMs?: number;
-} | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const range = value as Record<string, unknown>;
-  if (typeof range.start_seconds !== "number") return undefined;
-  return {
-    startMs: range.start_seconds * 1_000,
-    ...(typeof range.duration_seconds === "number"
-      ? { durationMs: range.duration_seconds * 1_000 }
-      : {}),
-  };
 }

@@ -6,6 +6,14 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Search is plain text search ordered by date. `search_moments` and `search_library_assets` match the words of a query (and text in double quotes exactly) against each asset's label, prompt, description, on-screen text, scene descriptions and transcript, and return the newest assets first; `search_moments` takes `order: "oldest"` to reverse it. Nothing is downloaded and no model runs: the CLIP and CLAP models, ONNX Runtime, USearch and Transformers.js are no longer installed, so an install approves four scripts instead of six (`ffmpeg-static`, `ytdlp-nodejs`, `@dolthub/doltlite`, `esbuild`) and Intel Macs search like every other platform. The first search of an existing book builds its text index in the background (`rebuild_search_index`) and the Assets panel repeats the search when it is done. Runs on `videobook-engine` 6.0.0.
+
+### Removed
+
+- Searching by image or video: the **Like an image** and **Like a video** modes and the **Similar** button of the Assets panel, the `reference_id` and `reference_range` arguments of `search_moments` and `search_library_assets`, the `prepare_search_reference`, `repair_library_search_indexes` and `get_search_index_status` tools, the `/api/search-references` routes, `visual` and `audio` search modalities, the `prepare:search-models`, `test:models`, `benchmark:search` and `extract:videocity-benchmark` scripts, and the `VIDEOBOOK_MODEL_CACHE_DIR` and `VIDEOBOOK_MODEL_DOWNLOAD` settings. The model cache in `~/.cache/videobook/models` is no longer read and can be deleted.
+
 ## [0.11.6] - 2026-12-24
 
 ### Added

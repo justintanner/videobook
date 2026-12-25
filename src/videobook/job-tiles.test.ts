@@ -164,7 +164,7 @@ describe('a job whose result is a cell on the board', () => {
       board: board([cell('@a1', { outputArtifactId: 'video-1' })]),
       jobs: [
         failed(1, { type: 'tag_asset', artifactId: 'video-1' }),
-        job(2, { type: 'semantic_index', state: 'queued', artifactId: 'video-1' }),
+        job(2, { type: 'search_index', state: 'queued', artifactId: 'video-1' }),
         job(3, { type: 'transcribe', artifactId: 'video-1' }),
         job(4, { type: 'extract_waveform', state: 'done', artifactId: 'video-1' }),
       ],
@@ -240,7 +240,7 @@ describe('jobs with no cell on this board', () => {
       artifactId: 'copy-1',
       payload: { resultPlace: { sourceArtifactId: 'video-1', notebookId: 'notebook-2' } },
     }),
-    job(9, { type: 'repair_search_indexes' }),
+    job(9, { type: 'rebuild_search_index' }),
     job(10, {
       type: 'await_notebook_output',
       state: 'queued',
@@ -285,11 +285,11 @@ describe('jobs with no cell on this board', () => {
   })
 
   it('stay below the start tiles of an empty board and beside result tiles', () => {
-    const empty = build({ board: board([]), jobs: [job(9, { type: 'repair_search_indexes' })] })
+    const empty = build({ board: board([]), jobs: [job(9, { type: 'rebuild_search_index' })] })
     expect(empty.tiles.map((tile) => tile.slot)).toEqual([{ row: 1, column: 0 }])
     const both = build({
       board: board([]),
-      jobs: [job(4, { type: 'generate_media', artifactId: 'image-1' }), job(9, { type: 'repair_search_indexes' })],
+      jobs: [job(4, { type: 'generate_media', artifactId: 'image-1' }), job(9, { type: 'rebuild_search_index' })],
     })
     expect(both.tiles.map((tile) => tile.place.kind)).toEqual(['result', 'book'])
     expect(both.tiles[0]?.slot).not.toEqual(both.tiles[1]?.slot)
@@ -303,7 +303,7 @@ describe('the job list of one cell', () => {
     failed(2, { type: 'transcribe', artifactId: 'video-1' }),
     job(3, { type: 'transcribe', state: 'done', artifactId: 'video-1', finishedAt: NOW - 500 }),
     failed(4, { type: 'tag_asset', artifactId: 'video-1' }),
-    job(5, { type: 'semantic_index', artifactId: 'video-1' }),
+    job(5, { type: 'search_index', artifactId: 'video-1' }),
     job(6, { type: 'process_video', state: 'done', artifactId: 'video-2', finishedAt: NOW }),
   ]
 
@@ -353,7 +353,7 @@ describe('the /jobs answer', () => {
       jobs: [
         job(1, { type: 'transcribe', artifactId: 'video-1' }),
         failed(2, { type: 'tag_asset', artifactId: 'video-1' }),
-        job(3, { type: 'repair_search_indexes', state: 'queued', startedAt: null }),
+        job(3, { type: 'rebuild_search_index', state: 'queued', startedAt: null }),
       ],
     })
     expect(openJobNodeIds(jobs)).toEqual(['cell-@a1', 'job-tile:book'])
@@ -367,7 +367,7 @@ describe('the /jobs answer', () => {
       type: 'video',
       slot: { row: Math.floor(index / 8), column: index % 8 },
     }) as NotebookCell)
-    const jobs = build({ board: board(cells), jobs: [job(3, { type: 'repair_search_indexes' })] })
+    const jobs = build({ board: board(cells), jobs: [job(3, { type: 'rebuild_search_index' })] })
     expect(jobs.tiles).toEqual([])
     expect(openJobsMessage(jobs)).toBe('No open jobs on the board. The board has no free square for 1 more')
   })

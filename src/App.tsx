@@ -1550,18 +1550,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const {
     mediaLibraryPicker,
     setMediaLibraryPicker,
-    mediaLibraryReference,
     mediaLibraryRequestRef,
     mediaLibraryKind,
     mediaLibraryPanelState,
     closeMediaLibrary,
     openMediaLibraryPicker,
     updateMediaLibraryDraft,
-    changeMediaLibraryMode,
-    prepareMediaLibraryFile,
-    prepareMediaLibrarySimilar,
-    clearMediaLibraryReference,
-    repairMediaLibraryIndexes,
     searchMediaLibrary,
     loadMoreMediaLibrary,
     toggleMediaLibraryTagFilter,
@@ -10393,7 +10387,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       accept={mediaLibraryKind === 'all' ? Object.values(mediaFileAccept).join(',') : mediaFileAccept[mediaLibraryKind]}
       targetBookId={bookId}
       onClose={dismissMediaLibrary}
-      onMode={changeMediaLibraryMode}
       onDraftQuery={updateMediaLibraryDraft}
       onSearch={searchMediaLibrary}
       onLoadMore={loadMoreMediaLibrary}
@@ -10414,12 +10407,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           setNotice(error instanceof Error ? error.message : String(error), 'error')
         }
       }}
-      onReferenceFile={(file) => void prepareMediaLibraryFile(file)}
-      onClearReference={clearMediaLibraryReference}
-      onReferenceStart={mediaLibraryReference.lifecycle.setStartSeconds}
-      onReferenceDuration={mediaLibraryReference.lifecycle.setDurationSeconds}
-      onSimilar={(asset) => void prepareMediaLibrarySimilar(asset)}
-      onRepairIndexes={() => void repairMediaLibraryIndexes()}
       onToggleTagFilter={toggleMediaLibraryTagFilter}
       onClearTagFilters={clearMediaLibraryTagFilters}
       onTagQuery={(prefix) => void loadMediaLibraryTagSuggestions(prefix)}

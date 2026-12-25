@@ -3,7 +3,7 @@ import type {
   Engine,
   EditIntent,
   NotebookCell,
-  PreparedSearchOptions,
+  SearchCoverage,
   SearchHit,
   SearchQuery,
 } from "videobook-engine";
@@ -22,17 +22,13 @@ import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import { activeSequence, defaultStillDurationFrames } from "../active-sequence.js";
 import { mutateNotebook } from "../notebook-mutations.js";
-import {
-  registerLocalClapSearchProvider,
-  registerLocalClipSearchProvider,
-} from "../local-search-models.js";
-import { FFMPEG } from "../ffmpeg.js";
 import type { BookManager } from "../book-manager.js";
 import { queue } from "../queue.js";
-import { enqueueTemporalSearchPreparation } from "../jobs/prepare-temporal-search.js";
+import {
+  searchPreparationJobs,
+  type SearchPreparationJob,
+} from "../jobs/rebuild-search-index.js";
 import { PLAIN_TRANSCRIPT_FILE } from "../transcript-projection.js";
-import { comparableHitScore } from "../search-scoring.js";
-import { searchReferenceStore } from "../search-reference-store.js";
 import { extname, join } from "node:path";
 import type { ToolDef, ToolResult } from "./tool-def.js";
 import { advertisedAs } from "./tool-json-schema.js";
@@ -54,18 +50,6 @@ const sourceRangeSchema = z.object({
   durationTicks: z.number().int().positive(),
   timeBase: rationalSchema,
 });
-const sourcePointSchema = z.object({
-  streamId: z.string().min(1),
-  objectHash: z.string().min(1),
-  tick: z.number().int().nonnegative(),
-  timeBase: rationalSchema,
-});
-const searchReferenceSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("image"), artifact: z.string().min(1) }),
-  z.object({ kind: z.literal("frame"), source: sourcePointSchema }),
-  z.object({ kind: z.literal("video"), range: sourceRangeSchema }),
-  z.object({ kind: z.literal("audio"), range: sourceRangeSchema }),
-]);
 const searchLocationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("still"),
@@ -88,20 +72,18 @@ const searchLocationSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 const searchSignalSchema = z.object({
-  kind: z.enum(["visual", "speech", "ocr", "audio", "metadata", "exact", "near"]),
+  kind: z.enum(["speech", "ocr", "metadata"]),
   rank: z.number().int().positive(),
   score: z.number().optional(),
   explanation: z.string().optional(),
 });
 const searchQuerySchema = z.object({
-  text: z.string().optional(),
-  reference: searchReferenceSchema.optional(),
+  text: z.string().optional()
+    .describe("Every word and every \"quoted phrase\" must appear in the asset's label or indexed text"),
   modalities: z.array(z.enum([
     "auto",
-    "visual",
     "speech",
     "ocr",
-    "audio",
     "metadata",
   ])).optional(),
   artifactKinds: z.array(z.enum([
@@ -120,27 +102,15 @@ const searchQuerySchema = z.object({
   orientations: z.array(z.enum(["landscape", "portrait", "square"])).optional(),
   labels: z.array(z.string().min(1)).optional(),
   sourceArtifactIds: z.array(z.string().uuid()).optional(),
-  indexingStates: z.array(z.enum([
-    "not-indexed",
-    "partial",
-    "ready",
-    "stale",
-    "failed",
-    "unsupported",
-  ])).optional(),
   createdAfter: z.number().int().nonnegative().optional(),
   createdBefore: z.number().int().nonnegative().optional(),
-  minScore: z.number().min(0).max(1).optional(),
+  order: z.enum(["newest", "oldest"]).optional()
+    .describe("Hits are ordered by the asset's creation date; newest first unless set"),
+  distinctArtifacts: z.boolean().optional()
+    .describe("Return only the best moment of each asset"),
   limit: z.number().int().positive().max(100).optional(),
   cursor: z.string().min(1).optional(),
 });
-const preparedReferenceFields = {
-  reference_id: z.string().uuid().optional(),
-  reference_range: z.object({
-    start_seconds: z.number().nonnegative(),
-    duration_seconds: z.number().positive().optional(),
-  }).optional(),
-};
 const searchHitSchema = advertisedAs(z.object({
   artifactId: z.string().uuid(),
   artifactLabel: z.string().min(1).optional(),
@@ -153,12 +123,12 @@ const searchHitSchema = advertisedAs(z.object({
     "scene",
     "final",
   ]),
+  artifactCreatedAt: z.number().int().nonnegative().optional(),
   location: searchLocationSchema,
   representativeTick: z.number().int().nonnegative().optional(),
   score: z.number(),
   signals: z.array(searchSignalSchema),
   excerpt: z.string().optional(),
-  indexManifestIds: z.array(z.string().min(1)),
 }), {
   type: "object",
   description: "One hit copied unchanged from a search_moments result",
@@ -178,16 +148,15 @@ function ingestReadiness(
   hasAudio: boolean,
 ): { state: "ready" | "partial" | "failed"; missingOutputs: string[] } {
   const required = kind === "image"
-    ? ["source", "proxy", "visual", "ocr"]
+    ? ["source", "proxy", "search"]
     : kind === "audio"
-      ? ["source", "probe", "waveform", "transcript", "audio"]
+      ? ["source", "probe", "waveform", "transcript", "search"]
       : [
           "source",
           "probe",
           "proxy",
-          ...(hasAudio ? ["waveform", "transcript", "audio"] : []),
-          "visual",
-          "ocr",
+          ...(hasAudio ? ["waveform", "transcript"] : []),
+          "search",
         ];
   const failed = required.filter((name) => phases[name] === "failed");
   const missingOutputs = required.filter((name) =>
@@ -204,7 +173,7 @@ function isDotfilePath(name: string): boolean {
   return name.split("/").some((segment) => segment.startsWith("."));
 }
 
-export function semanticSearchDefs(
+export function searchMomentDefs(
   engine: Engine,
   books?: BookManager,
 ): ToolDef[] {
@@ -226,7 +195,7 @@ export function semanticSearchDefs(
             Promise.resolve(engine.streams.list(artifact.artifactId)),
             engine.metadata.waveforms.exists(artifact.artifactId),
             Promise.resolve(engine.transcripts.list(artifact.artifactId)),
-            Promise.resolve(engine.temporalSearch.coverage(artifact.artifactId)),
+            Promise.resolve(engine.search.coverage(artifact.artifactId)),
             engine.metadata.artifacts.read<VideoProxyAssessment>(artifact.artifactId, "proxy"),
           ]);
           const allFiles = manifest.ok ? manifest.value.files : [];
@@ -242,9 +211,6 @@ export function semanticSearchDefs(
             && proxyFile !== undefined
             && proxyMetadata.ok
             && videoProxyMetadataMatches(proxyMetadata.value, sourceFile, proxyFile);
-          const modalities = coverage.ok ? coverage.value.modalities : [];
-          const phase = (name: string) =>
-            modalities.find((item) => item.modality === name)?.state ?? "not-indexed";
           const hasAudio = streams.ok && streams.value.some((stream) => stream.kind === "audio");
           const phases = {
             source: files.length > 0 ? "ready" : "failed",
@@ -265,9 +231,7 @@ export function semanticSearchDefs(
             || legacyTranscript
               ? "ready"
               : artifact.kind === "image" || !hasAudio ? "not-applicable" : "not-indexed",
-            visual: phase("visual"),
-            audio: artifact.kind === "image" || !hasAudio ? "not-applicable" : phase("audio"),
-            ocr: phase("ocr"),
+            search: coverage.ok ? coverage.value.state : "not-indexed",
           };
           const readiness = ingestReadiness(artifact.kind, phases, hasAudio);
           return {
@@ -351,72 +315,48 @@ export function semanticSearchDefs(
     },
     {
       name: "search_moments",
-      description: "Search indexed moments with text, media references and filters in this book, or in every book with scope library",
+      description: "Search transcripts, on-screen text, descriptions, tags, prompts and labels by keyword, newest asset first, in this book or in every book with scope library",
       scope: "book",
       schema: {
         ...bookSchema,
         scope: z.enum(["book", "library"]).optional(),
         query: searchQuerySchema,
-        ...preparedReferenceFields,
       },
       handler: async (args) => {
         if (args.scope === "library") {
           return books ? searchLibraryMoments(books, args) : failure("Library search is unavailable");
         }
-        registerLocalClipSearchProvider(engine);
-        registerLocalClapSearchProvider(engine, FFMPEG);
-        const query = args.query as SearchQuery;
-        const referenceId = typeof args.reference_id === "string"
-          ? args.reference_id
-          : undefined;
-        const result = referenceId
-          ? await engine.temporalSearch.queryPrepared(
-              query,
-              searchReferenceStore.get(referenceId).reference,
-              preparedSearchOptions(args.reference_range),
-            )
-          : await engine.temporalSearch.query(query);
-        if (!result.ok) {
-          if (result.error.code !== "NOT_READY" || !result.error.details?.requiresIndexPreparation) {
-            return failure(result.error.message);
-          }
-          return json({
-            hits: [],
-            coverage: { state: "partial", partialResults: true, indexedArtifactCount: 0, totalArtifactCount: 0 },
-            preparationJobs: [await enqueueTemporalSearchPreparation(String(args.book_id))],
-          });
-        }
+        const result = engine.search.query(args.query as SearchQuery);
+        if (!result.ok) return failure(result.error.message);
+        const preparationJobs = await searchPreparationJobs(engine, String(args.book_id));
         return json({
           ...result.value,
-          hits: result.value.hits.map((hit) => ({
-            ...hit,
-            score: comparableHitScore(hit),
-          })),
+          coverage: preparingCoverage(result.value.coverage, preparationJobs),
+          preparationJobs,
         });
       },
     },
     {
       name: "suggest_sequence_coverage",
-      description: "Rank existing visual moments for a sequence range before offering generation",
+      description: "Find existing moments whose indexed text matches a sequence range's description before offering generation",
       scope: "book",
       schema: {
         ...bookSchema,
-        text: z.string().min(1),
+        text: z.string().min(1).describe("Keywords; every one must appear in a moment's description, tags, prompt, label or on-screen text"),
         timeline_start_frame: z.number().int().nonnegative(),
         duration_frames: z.number().int().positive(),
         exclude_asset_ids: z.array(z.string().uuid()).optional(),
         limit: z.number().int().positive().max(20).optional(),
       },
       handler: async (args) => {
-        registerLocalClipSearchProvider(engine);
         const excluded = new Set(
           Array.isArray(args.exclude_asset_ids)
             ? args.exclude_asset_ids.map(String)
             : [],
         );
-        const result = await engine.temporalSearch.query({
+        const result = engine.search.query({
           text: String(args.text),
-          modalities: ["visual", "metadata"],
+          modalities: ["metadata", "ocr"],
           artifactKinds: ["video", "image"],
           limit: Math.min(100, (Number(args.limit) || 5) + excluded.size),
         });
@@ -446,27 +386,16 @@ export function semanticSearchDefs(
     },
     {
       name: "get_search_coverage",
-      description: "Read progressive semantic-index coverage for a book or asset",
+      description: "Read how much of a book, or whether one asset, is in the text search index",
       scope: "book",
       schema: { ...bookSchema, asset_id: z.string().uuid().optional() },
       handler: async (args) => {
         const artifact = typeof args.asset_id === "string"
           ? args.asset_id
           : undefined;
-        const result = engine.temporalSearch.coverage(artifact);
+        const result = engine.search.coverage(artifact);
         return result.ok ? json(result.value) : failure(result.error.message);
       },
-    },
-    {
-      name: "get_search_index_status",
-      description: "Read temporal search manifests, providers, and index statistics",
-      scope: "book",
-      schema: bookSchema,
-      handler: async () => json({
-        manifests: engine.temporalSearch.manifests.list(),
-        providers: engine.temporalSearch.providers.list(),
-        stats: engine.temporalSearch.stats(),
-      }),
     },
     {
       name: "list_media_streams",
@@ -568,7 +497,7 @@ export function semanticSearchDefs(
               }],
               pinnedResults: [pinnedResult],
               inputs: {
-                selectionKind: "semantic-search",
+                selectionKind: "search",
                 ...(hit.location.kind === "timed"
                   ? {
                       startSeconds: hit.location.range.startTick
@@ -808,119 +737,115 @@ export function semanticSearchDefs(
   ];
 }
 
+type LibraryMomentHit = SearchHit & {
+  mediaUrl: string | null;
+  thumbnailUrl: string | null;
+  owningBookId: string;
+  owningBookName: string;
+};
+
+interface LibraryMomentPage {
+  bookId: string;
+  name: string;
+  hits: LibraryMomentHit[];
+  coverage?: SearchCoverage;
+  preparationJobs: SearchPreparationJob[];
+  error?: string;
+}
+
+function preparingCoverage(
+  coverage: SearchCoverage,
+  preparationJobs: readonly SearchPreparationJob[],
+): SearchCoverage {
+  return preparationJobs.length === 0 ? coverage : { ...coverage, partialResults: true };
+}
+
+function hitInstant(hit: SearchHit): number {
+  return hit.artifactCreatedAt ?? 0;
+}
+
+function compareLibraryHits(
+  order: SearchQuery["order"],
+): (left: LibraryMomentHit, right: LibraryMomentHit) => number {
+  const direction = order === "oldest" ? -1 : 1;
+  return (left, right) =>
+    direction * (hitInstant(right) - hitInstant(left))
+    || left.owningBookName.localeCompare(right.owningBookName)
+    || left.artifactId.localeCompare(right.artifactId)
+    || right.score - left.score
+    || JSON.stringify(left.location).localeCompare(JSON.stringify(right.location));
+}
+
+async function searchBookMoments(
+  books: BookManager,
+  summary: { bookId: string; name: string },
+  query: SearchQuery,
+): Promise<LibraryMomentPage> {
+  const empty = { bookId: summary.bookId, name: summary.name, hits: [], preparationJobs: [] };
+  const managed = books.get(summary.bookId);
+  if (!managed.ok) return { ...empty, error: managed.error.message };
+  const engine = managed.value.engine;
+  const result = engine.search.query(query);
+  if (!result.ok) return { ...empty, error: result.error.message };
+  const assets = await engine.withLocalMedia(() => buildAssetList(
+    engine,
+    summary.bookId,
+    "newest",
+  )).catch(() => []);
+  const assetById = new Map(assets.map((asset) => [asset.artifact_id, asset]));
+  return {
+    ...empty,
+    hits: result.value.hits.map((hit) => ({
+      ...hit,
+      mediaUrl: assetById.get(hit.artifactId)?.media_url ?? null,
+      thumbnailUrl: assetById.get(hit.artifactId)?.thumbnail_url ?? null,
+      owningBookId: summary.bookId,
+      owningBookName: summary.name,
+    })),
+    coverage: result.value.coverage,
+    preparationJobs: await searchPreparationJobs(engine, summary.bookId),
+  };
+}
+
+function libraryCoverage(pages: readonly LibraryMomentPage[]) {
+  const partialResults = pages.some((page) =>
+    Boolean(page.error || page.preparationJobs.length > 0 || page.coverage?.partialResults));
+  const sum = (count: (coverage: SearchCoverage) => number) =>
+    pages.reduce((total, page) => total + (page.coverage ? count(page.coverage) : 0), 0);
+  return {
+    state: partialResults ? "partial" : "ready",
+    partialResults,
+    indexedArtifactCount: sum((coverage) => coverage.indexedArtifactCount),
+    staleArtifactCount: sum((coverage) => coverage.staleArtifactCount),
+    totalArtifactCount: sum((coverage) => coverage.totalArtifactCount),
+    entryCount: sum((coverage) => coverage.entryCount),
+    books: pages.map((page) => ({
+      bookId: page.bookId,
+      name: page.name,
+      ...(page.coverage ? { coverage: page.coverage } : {}),
+      ...(page.error ? { error: page.error } : {}),
+    })),
+  };
+}
+
 async function searchLibraryMoments(
   books: BookManager,
   args: Record<string, unknown>,
 ): Promise<ToolResult> {
   await books.ready();
   const query = args.query as SearchQuery;
-  const referenceId = typeof args.reference_id === "string"
-    ? args.reference_id
-    : undefined;
-  const prepared = referenceId
-    ? searchReferenceStore.get(referenceId).reference
-    : undefined;
-  const preparedOptions = preparedSearchOptions(args.reference_range);
-  const pages = await Promise.all(books.list().map(async (summary) => {
-    const managed = books.get(summary.bookId);
-    if (!managed.ok) {
-      return { summary, error: managed.error.message };
-    }
-    registerLocalClipSearchProvider(managed.value.engine);
-    registerLocalClapSearchProvider(managed.value.engine, FFMPEG);
-    const bookQuery = {
-      ...query,
-      cursor: undefined,
-      limit: Math.min(query.limit ?? 30, 100),
-    };
-    const result = prepared
-      ? await managed.value.engine.temporalSearch.queryPrepared(
-          bookQuery,
-          prepared,
-          preparedOptions,
-        )
-      : await managed.value.engine.temporalSearch.query(bookQuery);
-    if (!result.ok) {
-      const preparationJob = result.error.code === "NOT_READY" && result.error.details?.requiresIndexPreparation
-        ? await enqueueTemporalSearchPreparation(summary.bookId)
-        : undefined;
-      return { summary, error: result.error.message, preparationJob };
-    }
-    const assets = await managed.value.engine.withLocalMedia(() => buildAssetList(
-      managed.value.engine,
-      summary.bookId,
-      "newest",
-    )).catch(() => []);
-    const assetById = new Map(
-      assets.map((asset) => [asset.artifact_id, asset]),
-    );
-    return {
-      summary,
-      page: {
-        ...result.value,
-        hits: result.value.hits.map((hit) => {
-          const asset = assetById.get(hit.artifactId);
-          return {
-            ...hit,
-            mediaUrl: asset?.media_url ?? null,
-            thumbnailUrl: asset?.thumbnail_url ?? null,
-          };
-        }),
-      },
-    };
-  }));
-  const hits = pages.flatMap((entry) =>
-    entry.page?.hits.map((hit) => ({
-      ...hit,
-      score: comparableHitScore(hit),
-      owningBookId: entry.summary.bookId,
-      owningBookName: entry.summary.name,
-    })) ?? []);
-  hits.sort((left, right) =>
-    right.score - left.score
-    || left.owningBookName.localeCompare(right.owningBookName)
-    || left.artifactId.localeCompare(right.artifactId)
-    || JSON.stringify(left.location).localeCompare(JSON.stringify(right.location)));
   const limit = Math.min(query.limit ?? 30, 100);
+  const bookQuery: SearchQuery = { ...query, cursor: undefined, limit };
+  const pages = await Promise.all(books.list().map((summary) =>
+    searchBookMoments(books, summary, bookQuery)));
+  const hits = pages
+    .flatMap((page) => page.hits)
+    .sort(compareLibraryHits(query.order));
   return json({
     hits: hits.slice(0, limit),
-    preparationJobs: pages.flatMap((entry) => entry.preparationJob ? [entry.preparationJob] : []),
-    coverage: {
-      state: pages.some((entry) => entry.error || entry.page?.coverage.partialResults)
-        ? "partial"
-        : "ready",
-      partialResults: pages.some((entry) =>
-        Boolean(entry.error || entry.page?.coverage.partialResults)),
-      indexedArtifactCount: pages.reduce(
-        (sum, entry) => sum + (entry.page?.coverage.indexedArtifactCount ?? 0),
-        0,
-      ),
-      totalArtifactCount: pages.reduce(
-        (sum, entry) => sum + (entry.page?.coverage.totalArtifactCount ?? 0),
-        0,
-      ),
-      books: pages.map((entry) => ({
-        bookId: entry.summary.bookId,
-        name: entry.summary.name,
-        ...(entry.page ? { coverage: entry.page.coverage } : {}),
-        ...(entry.error ? { error: entry.error } : {}),
-      })),
-    },
+    preparationJobs: pages.flatMap((entry) => entry.preparationJobs),
+    coverage: libraryCoverage(pages),
   });
-}
-
-function preparedSearchOptions(value: unknown): PreparedSearchOptions {
-  if (typeof value !== "object" || value === null) return {};
-  const range = value as Record<string, unknown>;
-  if (typeof range.start_seconds !== "number") return {};
-  return {
-    range: {
-      startMs: range.start_seconds * 1_000,
-      ...(typeof range.duration_seconds === "number"
-        ? { durationMs: range.duration_seconds * 1_000 }
-        : {}),
-    },
-  };
 }
 
 function objectHashForHit(hit: SearchHit): string {

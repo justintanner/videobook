@@ -51,8 +51,8 @@ export function registerTranscribeJob(engine: Engine): void {
       { waitForActiveMs: DOWNSTREAM_LEASE_WAIT_MS, keepAssetOnFailure: true },
     );
     if (!result.cached) {
-      await queue.enqueue(`semantic-index-${assetId}-transcript-${Date.now()}`, {
-        type: "semantic_index",
+      await queue.enqueue(`search-index-${assetId}-transcript-${Date.now()}`, {
+        type: "search_index",
         assetId,
         bookId,
       } as unknown as Record<string, unknown>);

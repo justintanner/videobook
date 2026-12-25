@@ -102,9 +102,6 @@ await timed("import", "local-upload", () =>
   import("../server/src/local-upload.ts"),
 );
 await timed("import", "queue", () => import("../server/src/queue.ts"));
-await timed("import", "search-reference-store", () =>
-  import("../server/src/search-reference-store.ts"),
-);
 const sched = await timed("import", "scheduled-posts", () =>
   import("../server/src/scheduled-posts.ts"),
 );

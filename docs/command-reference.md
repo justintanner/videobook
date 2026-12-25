@@ -8,7 +8,7 @@ Image, video and audio generation runs through `generate_image`, `generate_video
 
 Routine pointer actions return focus to chat. Editing fields, open dialogs, keyboard navigation and native playback retain focus. Closing a dialog restores its opener when appropriate; delayed work cannot take focus from a newer edit.
 
-## MCP endpoints (192)
+## MCP endpoints (189)
 
 - `add_sequence_track` — Append a canonical video, audio, or caption track
 - `analyze_image_subjects` — Find and cache image subjects with Seedream 5 Pro and match them to Grok masks for exact edits
@@ -89,8 +89,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `get_notebook_cell_details` — Return selected-cell details including raw Dolt row, edges, and action validation
 - `get_primary_sequence` — Read the primary sequence, including clipId, audioPolicy and any audio settings (gainDb, muted, fadeInFrames, fadeOutFrames) on video and audio tracks
 - `get_render_settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations)
-- `get_search_coverage` — Read progressive semantic-index coverage for a book or asset
-- `get_search_index_status` — Read temporal search manifests, providers, and index statistics
+- `get_search_coverage` — Read how much of a book, or whether one asset, is in the text search index
 - `get_watermark_config` — Read the effective watermark profile for TikTok or X, including alias preferences and appearance. A fresh book returns the TikTok profile. The authenticated handle is available only for X.
 - `inject_first_frame` — Replace the first frame of a video, or of the final render, with an image asset in place, keeping runtime and audio; for final, orientation defaults to the timeline's.
 - `inspect_generation_request` — Read the persisted provider request payload, task details, status-page information, failure info and HAR capture status for a single asset. Used by the generating-cell inspector to show what was sent to the provider.
@@ -126,7 +125,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `plan_notebook_subgraph` — Plan the selected cell plus required stale ancestors, with paid-stage fingerprints, cost, and confirmation
 - `plan_sequence_edit` — Plan sequence edits (insert, trim, move, volume, captions) for preview and commit. Insert defaults to mute for video and preserve-pitch for audio. Insert and volume accept audio_policy (mute, preserve-pitch, resample), gain_db, muted, fade_in_frames and fade_out_frames. Use volume with clip_id and muted=false to enable sound or muted=true to silence it. Place a take at -6 dB with edits='[{"kind":"insert","artifact_id":"TAKE_UUID","timeline_start_frame":30,"audio_policy":"preserve-pitch","gain_db":-6}]'
 - `post` — Post a clip or image in one step. to: icloud saves the clip and its caption (.txt) straight into iCloud Drive › Videobook for the phones, named by date, time and book so the newest sorts last; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.
-- `prepare_search_reference` — Prepare an existing image or video asset for temporary reverse search
 - `preview_edit_intent` — Preview one CommandPlan edit stage through the canonical engine diff
 - `preview_notebook_generation` — Preview the exact provider payload a generation cell would submit, without running it
 - `preview_splice` — Score how closely each frame near the end of the first video matches the second video's first frame. splice_video cuts at the lowest score inside its overlap window, so callers can preview the cut for any overlap up to window without rendering.
@@ -148,7 +146,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `rename_notebook` — Rename a notebook
 - `render_video` — Render a video artifact into landscape.mp4, portrait.mp4, or square.mp4. Renders all 3 orientations when orientation is omitted.
 - `reopen_books` — Rescan the library and retry books that could not open, for example after moving a catalog back to its own book directory. Returns the books opened and those still unavailable, each with its directory and cause.
-- `repair_library_search_indexes` — Index ready visual media that is missing Similar-search coverage across books
 - `replace_sequence_clip_with_search_moment` — Preview, then confirm, replacing one explicit sequence clip with a search moment
 - `replace_video_audio` — Replace a video's audio track in place with an audio asset, or with one file of another asset given as <artifactId>/<filename>. Existing renders become stale.
 - `restore_archive_clips` — Restore selected archived video/audio clips into the current Videobook as new assets.
@@ -164,8 +161,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `run_notebook` — Run missing, stale, or explicitly selected notebook cells topologically
 - `run_notebook_cell` — Run one selected notebook cell using saved upstream media. retry_failed_cell_id replaces an output that failed only because provider credits ran out.
 - `search_archive` — Search the global clip archive (B2 if configured, otherwise the local archive folder) by topics, named people, or text query.
-- `search_library_assets` — Search ready audio, image, and video assets across all books
-- `search_moments` — Search indexed moments with text, media references and filters in this book, or in every book with scope library
+- `search_library_assets` — Browse audio, image, and video assets across all books, or search them by keyword, newest first
+- `search_moments` — Search transcripts, on-screen text, descriptions, tags, prompts and labels by keyword, newest asset first, in this book or in every book with scope library
 - `send_search_moment_to_sequence` — Append one search moment to the primary sequence as a reversible edit
 - `service_status` — Read X or iCloud Drive status without exposing credentials. X adds the account, its subscription tier and post_max_characters; iCloud adds the Videobook root folder and whether it is shared with the phones, or, with book_id and post_cell_id, whether that Post's clip and caption.txt finished uploading.
 - `set_analysis_model` — Choose the provider and model for future text and vision analysis across all projects on this server.
@@ -184,7 +181,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `storage_sync` — Publish a book's pending content-addressed objects and catalog
 - `suggest_asset_tags` — List the tags in use in a book with the number of assets carrying each, optionally narrowed by prefix or facet. Use it for autocomplete and to discover the groups available for filtering.
 - `suggest_cuts` — Suggest trims for visual pacing and awkward transitions from a video's frames in a background job. Uses a transcript when available for dialogue, dead air and fillers; no transcript is required. Pass the editing goal in instructions; review the result before trim_video with cuts. Returns status cached with the earlier trims when the same video, transcript and instructions were already reviewed; pass force for fresh suggestions.
-- `suggest_sequence_coverage` — Rank existing visual moments for a sequence range before offering generation
+- `suggest_sequence_coverage` — Find existing moments whose indexed text matches a sequence range's description before offering generation
 - `suggest_sfx` — Suggest timed sound effects for a video from its frames and transcript in a background job. Needs a transcript; mix the result in with apply_sfx. Returns status cached with the earlier sound effects when the same video and transcript were already reviewed; pass force for fresh suggestions.
 - `sync_video_to_audio` — Smoothly retime a video's picture through multiple anchors while preserving its original audio unchanged.
 - `transcribe` — Transcribe a video or audio asset: word-timed ElevenLabs speech-to-text when available, otherwise OpenAI speech-to-text. Returns status cached when the current audio already has a transcript with these settings; a repeated or concurrent request joins the running job.
@@ -203,7 +200,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `watch_video` — Play a video with its sound to GPT-Live once, in real time, and return its spoken answer to a question about what it saw and heard: what happens in each shot, what the sound is, what looks or sounds wrong. analyze_video reads sampled frames and the transcript; this model takes picture and sound together, as a viewer would. It gives an impression, not a measurement: it does not verify lip sync or frame timing. The call takes the clip's length plus about 40 s. It is billed by OpenAI per second of session at 0.07 USD a minute, about 0.08 USD for a 30 s clip. It watches at most 180 s per call: give start and end for a longer video. Returns status cached when this question was already answered for the current video and part; force asks again. Needs OPENAI_API_KEY.
 - `zoom_video` — Zoom in on parts of a video toward a focus point, easing in, holding and returning, with an optional built-in sound. Local and free: one FFmpeg encode, in place with history, or on a copy with output new. preview true changes nothing: it returns each zoom's visible area and a picture of the held frames, to check the framing first.
 
-## Slash actions (233; 95 dedicated command routes)
+## Slash actions (230; 95 dedicated command routes)
 
 - `/actions` — Search and run every workspace action.; UI: `open_actions`
 - `/activity` (aliases: `/status`, `/revisions`) — View project activity log; UI: `open_status`
@@ -294,8 +291,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/get-notebook-cell-details` — Return selected-cell details including raw Dolt row, edges, and action validation; MCP: `get_notebook_cell_details`
 - `/get-primary-sequence` — Read the primary sequence, including clipId, audioPolicy and any audio settings (gainDb, muted, fadeInFrames, fadeOutFrames) on video and audio tracks; MCP: `get_primary_sequence`
 - `/get-render-settings` — Fetch stored render settings for a single asset across all orientations, plus transcript language info (detected source language and cached subtitle translations); MCP: `get_render_settings`
-- `/get-search-coverage` — Read progressive semantic-index coverage for a book or asset; MCP: `get_search_coverage`
-- `/get-search-index-status` — Read temporal search manifests, providers, and index statistics; MCP: `get_search_index_status`
+- `/get-search-coverage` — Read how much of a book, or whether one asset, is in the text search index; MCP: `get_search_coverage`
 - `/get-watermark-config` — Read the effective watermark profile for TikTok or X, including alias preferences and appearance. A fresh book returns the TikTok profile. The authenticated handle is available only for X.; MCP: `get_watermark_config`
 - `/group-images` — Gather all image cells into horizontal lines starting at the selected cell, wrapping onto the next row at the grid edge; cells in the way move to free slots; preview or workspace operation
 - `/history` — View asset version history; UI: `show_history`
@@ -344,7 +340,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/play` — Open the timeline player at a slot (default: first filled slot); UI: `open_slot_player`
 - `/portrait` — Show portrait crop (1080x1920); UI: `viewer_set_portrait`
 - `/post` — Post a clip in one step: save it to iPhone through iCloud, download it for a manual upload, or publish it to X now or scheduled; UI: `open_post_composer`
-- `/prepare-search-reference` — Prepare an existing image or video asset for temporary reverse search; MCP: `prepare_search_reference`
 - `/preview-edit-intent` — Preview one CommandPlan edit stage through the canonical engine diff; MCP: `preview_edit_intent`
 - `/preview-notebook-generation` — Preview the exact provider payload a generation cell would submit, without running it; MCP: `preview_notebook_generation`
 - `/preview-splice` — Score how closely each frame near the end of the first video matches the second video's first frame. splice_video cuts at the lowest score inside its overlap window, so callers can preview the cut for any overlap up to window without rendering.; MCP: `preview_splice`
@@ -369,7 +364,6 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/rename-notebook` — Rename a notebook; MCP: `rename_notebook`
 - `/render-video` (aliases: `/render`) — Render a video asset; MCP: `render_video`
 - `/reopen-books` — Rescan the library and retry books that could not open, for example after moving a catalog back to its own book directory. Returns the books opened and those still unavailable, each with its directory and cause.; MCP: `reopen_books`
-- `/repair-library-search-indexes` — Index ready visual media that is missing Similar-search coverage across books; MCP: `repair_library_search_indexes`
 - `/replace-audio` — Replace the audio track of a video asset with an audio asset's audio; MCP: `replace_video_audio`
 - `/replace-first-frame` (aliases: `/inject-first-frame`) — Replace frame zero of a video or final output with an image while preserving audio and timing; MCP: `inject_first_frame`
 - `/replace-sequence-clip-with-search-moment` — Preview, then confirm, replacing one explicit sequence clip with a search moment; MCP: `replace_sequence_clip_with_search_moment`
@@ -388,8 +382,8 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/save` — Save the active notebook as a new revision; UI: `save_notebook`
 - `/scene-new` — Create a reusable scene entity; MCP: `create_entity`
 - `/search-archive` — Search the global clip archive (B2 if configured, otherwise the local archive folder) by topics, named people, or text query.; MCP: `search_archive`
-- `/search-library-assets` — Search ready audio, image, and video assets across all books; MCP: `search_library_assets`
-- `/search-moments` — Search indexed moments with text, media references and filters in this book, or in every book with scope library; MCP: `search_moments`
+- `/search-library-assets` — Browse audio, image, and video assets across all books, or search them by keyword, newest first; MCP: `search_library_assets`
+- `/search-moments` — Search transcripts, on-screen text, descriptions, tags, prompts and labels by keyword, newest asset first, in this book or in every book with scope library; MCP: `search_moments`
 - `/send-search-moment-to-sequence` — Append one search moment to the primary sequence as a reversible edit; MCP: `send_search_moment_to_sequence`
 - `/service-status` — Read X or iCloud Drive status without exposing credentials. X adds the account, its subscription tier and post_max_characters; iCloud adds the Videobook root folder and whether it is shared with the phones, or, with book_id and post_cell_id, whether that Post's clip and caption.txt finished uploading.; MCP: `service_status`
 - `/set-book-automation` — Pause or explicitly resume a book's automatic publishing, research and metrics schedules. Imported books start paused; schedule configuration and history are preserved.; MCP: `set_book_automation`
@@ -413,7 +407,7 @@ Routine pointer actions return focus to chat. Editing fields, open dialogs, keyb
 - `/subs` (aliases: `/alive`) — Open the TikTok-style subtitle editor for a video (/subs @a1), or change a render subtitle setting (/subs position top); UI: `settings_subs`
 - `/suggest-asset-tags` — List the tags in use in a book with the number of assets carrying each, optionally narrowed by prefix or facet. Use it for autocomplete and to discover the groups available for filtering.; MCP: `suggest_asset_tags`
 - `/suggest-cuts` — Suggest video trims for pacing and transitions, using dialogue when available; MCP: `suggest_cuts`
-- `/suggest-sequence-coverage` — Rank existing visual moments for a sequence range before offering generation; MCP: `suggest_sequence_coverage`
+- `/suggest-sequence-coverage` — Find existing moments whose indexed text matches a sequence range's description before offering generation; MCP: `suggest_sequence_coverage`
 - `/sync-audio` — Smoothly retime video action to match fixed original-audio cues at multiple anchors; MCP: `sync_video_to_audio`
 - `/tool-apply-sfx` — Generate ElevenLabs sound effects and mix them into a video's audio in place, one cue per entry at its timestamp and duration. Get entries from suggest_sfx; use apply_builtin_sfx for free built-in sounds.; MCP: `apply_sfx`
 - `/tool-post` — Post a clip or image in one step. to: icloud saves the clip and its caption (.txt) straight into iCloud Drive › Videobook for the phones, named by date, time and book so the newest sorts last; download freezes them and returns download links for a manual upload; x publishes to X now or at scheduled_for, with optional thread replies; draft only saves the Post. Pass asset_id for a new Post or post_cell_id to send an existing one.; MCP: `post`

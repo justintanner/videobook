@@ -30,8 +30,8 @@ describe("Videobook MCP parity", () => {
     expect(acceptsCell("image")).toBe(true);
     expect(acceptsCell("goal")).toBe(false);
     expect(names).not.toContain("video_goal");
-    expect(names).toHaveLength(192);
-    expect(new Set(names).size).toBe(192);
+    expect(names).toHaveLength(189);
+    expect(new Set(names).size).toBe(189);
     expect(names).toEqual(
       expect.arrayContaining([
         "dub_video",
@@ -60,7 +60,6 @@ describe("Videobook MCP parity", () => {
         "delete_notebook",
         "run_notebook",
         "list_jobs",
-        "repair_library_search_indexes",
         "cancel_job",
         "retry_job",
         "list_cell_generations",

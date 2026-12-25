@@ -29,7 +29,7 @@ describe('videobook doctor', () => {
     const report = JSON.parse(result.stdout) as { ok: boolean; checks: DoctorCheck[] }
     expect(report.ok).toBe(true)
     expect(report.checks.map((check) => check.id)).toEqual([
-      'node', 'data-home', 'har-capture', 'library', 'ffmpeg', 'ffprobe', 'yt-dlp', 'research-proxy', 'native-runtime', 'search-runtime', 'render-browser', 'one-password', 'provider-keys', 'owner',
+      'node', 'data-home', 'har-capture', 'library', 'ffmpeg', 'ffprobe', 'yt-dlp', 'research-proxy', 'native-runtime', 'render-browser', 'one-password', 'provider-keys', 'owner',
     ])
     const byId = new Map(report.checks.map((check) => [check.id, check]))
     expect(byId.get('data-home')?.detail).toContain(`${home} (VIDEOBOOK_HOME)`)
@@ -109,6 +109,6 @@ describe('videobook doctor', () => {
     expect(result.stdout).toMatch(/^ok\s+Research proxy\s+not set; research downloads go direct$/mu)
     expect(result.code).toBe(1)
     expect(result.stdout).toMatch(/FAIL\s+ffmpeg\s+\/nonexistent\/ffmpeg did not run/u)
-    expect(result.stdout).toContain('npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,usearch,onnxruntime-node,esbuild')
+    expect(result.stdout).toContain('npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,esbuild')
   }, testBudget(60_000))
 })

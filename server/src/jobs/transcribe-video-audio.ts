@@ -127,8 +127,8 @@ export async function runTranscribeVideoAudio(
       const written = await engine.files.write(assetId, ".analysis.gpt4otrans.json", jsonString);
       if (!written.ok) throw new Error(written.error.message);
       if (mediaHash) await recordOpenAiTranscript(engine, assetId, mediaHash);
-      await queue.enqueue(`semantic-index-${assetId}-transcript-${Date.now()}`, {
-        type: "semantic_index",
+      await queue.enqueue(`search-index-${assetId}-transcript-${Date.now()}`, {
+        type: "search_index",
         assetId,
         bookId,
       } as unknown as Record<string, unknown>);

@@ -225,7 +225,7 @@ function isEmptyTagFilter(filter: AssetTagFilter | undefined): boolean {
 /**
  * Exact identity matching against the effective set only: a dismissed tag
  * must not match, and neither may a transcript that merely mentions the word
- * — that is what semantic search is for.
+ * — that is what text search is for.
  */
 export function matchesTagFilter(
   summary: AssetTagSummary | undefined,

@@ -150,17 +150,17 @@ describe('the shared Book jobs tile', () => {
 
   it('lists every job with its whole status', () => {
     const html = render(JobTileNode, tile([
-      row({ type: 'repair_search_indexes' }, { target, note: 'est. $0.42 in progress' }),
+      row({ type: 'rebuild_search_index' }, { target, note: 'est. $0.42 in progress' }),
       failedRow({ key: 'job:13' }),
     ]))
     expect(html).toContain('data-job-tile="book"')
     expect(html).toContain('Book jobs · 2')
     expect(html).toContain('@e1')
-    for (const text of ['Repair search indexes', 'Its cell was deleted', 'est. $0.42 in progress', 'kie · bytedance/seedance-2-5']) {
+    for (const text of ['Rebuild search index', 'Its cell was deleted', 'est. $0.42 in progress', 'kie · bytedance/seedance-2-5']) {
       expect(html).toContain(text)
     }
     expect(html).toMatch(/<details[^>]*><summary>Details<\/summary><pre>TIMEOUT · The provider took too long\noperation operation-12/u)
-    button(html, 'Cancel repair search indexes')
+    button(html, 'Cancel rebuild search index')
     button(html, 'Dismiss render subtitles')
     expect(html).not.toContain('Dismiss all')
   })
@@ -214,9 +214,9 @@ describe('a job on a cell', () => {
   })
 
   it('leaves finished media in view and docks background work under it', () => {
-    const html = render(CellNode, cellData({ jobs: [row({ type: 'semantic_index' })] }))
+    const html = render(CellNode, cellData({ jobs: [row({ type: 'search_index' })] }))
     expect(html).toContain('job-tile-strip')
-    expect(html).toContain('Semantic index')
+    expect(html).toContain('Search index')
     expect(html).not.toContain('job-tile-card')
   })
 

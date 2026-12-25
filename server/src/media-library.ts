@@ -6,21 +6,18 @@ import {
   type Engine,
   type NotebookCell,
   type NotebookDocument,
-  type PreparedSearchOptions,
-  type PreparedSearchReference,
   type EngineError,
   type Result,
   type SearchHit,
 } from "videobook-engine";
 import type { BookManager, ManagedBook } from "./book-manager.js";
-import { registerLocalClipSearchProvider } from "./local-search-models.js";
-import { enqueueTemporalSearchPreparation } from "./jobs/prepare-temporal-search.js";
 import { enqueueSearchIndex } from "./jobs/enqueue-search-index.js";
-import { missingVisualIndexes } from "./search-index-coverage.js";
+import {
+  searchPreparationJobs,
+  type SearchPreparationJob,
+} from "./jobs/rebuild-search-index.js";
 import { markDescendantsStale } from "./notebook-action-catalog.js";
 import { mutateNotebook } from "./notebook-mutations.js";
-import { searchReferenceStore } from "./search-reference-store.js";
-import { comparableHitScore } from "./search-scoring.js";
 import {
   projectLibraryAsset,
   readLibraryCandidates,
@@ -53,14 +50,14 @@ interface LibraryAsset extends LibraryAssetRow {
   search_match?: {
     score: number;
     location: SearchHit["location"];
+    excerpt?: string;
   };
 }
 
 interface LibraryAssetSearchResult {
-  unindexed_visual_assets: number;
   /** Tag groups present in the filtered result, with distinct asset counts. */
   tag_facets: TagFacetCountRecord[];
-  preparationJobs: Array<{ bookId: string; jobId: number }>;
+  preparationJobs: SearchPreparationJob[];
   assets: LibraryAsset[];
   page: {
     offset: number;
@@ -79,14 +76,11 @@ type LibraryBook = Pick<ManagedBook, "bookId" | "name">;
 
 interface LibrarySearchInput {
   query?: string;
-  referenceId?: string;
-  referenceRange?: PreparedSearchOptions["range"];
   kinds: MediaCellType[];
   tags?: AssetTagFilter;
   limit?: number;
   offset?: number;
   browseStatus?: LibraryBrowseStatus;
-  indexCoverage?: boolean;
 }
 
 interface CopiedLibraryAsset {
@@ -259,21 +253,20 @@ type BookSearchResult = {
   statusCounts: LibraryStatusCounts;
   hits: SearchHit[];
   searchError?: string;
-  preparationJob?: { bookId: string; jobId: number };
-  unindexed: number;
+  preparationJobs: SearchPreparationJob[];
 };
 
 type LibrarySearchPlan = {
   query: string;
-  prepared: PreparedSearchReference | undefined;
-  referenceRange: PreparedSearchOptions["range"] | undefined;
   searching: boolean;
   browseStatus: LibraryBrowseStatus;
   candidateKinds: ReadonlySet<ArtifactKind>;
   searchKinds: ArtifactKind[];
   tags: AssetTagFilter | undefined;
-  indexCoverage: boolean;
 };
+
+const TEXT_HIT_PAGE_SIZE = 100;
+const TEXT_HIT_PAGE_LIMIT = 50;
 
 function libraryArtifactKinds(requested: ReadonlySet<MediaCellType>): ArtifactKind[] {
   return [
@@ -281,19 +274,6 @@ function libraryArtifactKinds(requested: ReadonlySet<MediaCellType>): ArtifactKi
     ...(requested.has("image") ? ["image" as const] : []),
     ...(requested.has("video") ? ["video" as const, "final" as const] : []),
   ];
-}
-
-function searchRank(
-  asset: LibraryEntry,
-  query: string,
-): number {
-  if (!query) return 3;
-  const label = asset.label?.toLowerCase() ?? "";
-  const book = asset.owning_book_name.toLowerCase();
-  const prompt = asset.prompt?.toLowerCase() ?? "";
-  if ((label && label === query) || book === query) return 0;
-  if ((label && label.startsWith(query)) || book.startsWith(query)) return 1;
-  return prompt.startsWith(query) ? 2 : 3;
 }
 
 function matchesQuery(asset: LibraryEntry, query: string): boolean {
@@ -335,29 +315,26 @@ function entryKey(entry: { owning_book_id: string; artifact_id: string }): strin
   return `${entry.owning_book_id}:${entry.artifact_id}`;
 }
 
-async function querySemanticHits(
+function queryTextHits(
   engine: Engine,
   plan: LibrarySearchPlan,
-  readyEntries: readonly LibraryEntry[],
-): Promise<Result<SearchHit[], EngineError>> {
-  registerLocalClipSearchProvider(engine);
-  const searchQuery = {
-    ...(plan.query ? { text: plan.query } : {}),
-    modalities: plan.query
-      ? ["visual" as const, "metadata" as const]
-      : ["visual" as const],
-    artifactKinds: plan.searchKinds,
-    sourceArtifactIds: readyEntries.map((entry) => entry.artifact_id),
-    limit: 100,
-  };
-  const result = plan.prepared
-    ? await engine.temporalSearch.queryPrepared(
-        searchQuery,
-        plan.prepared,
-        plan.referenceRange ? { range: plan.referenceRange } : {},
-      )
-    : await engine.temporalSearch.query(searchQuery);
-  return result.ok ? { ok: true, value: result.value.hits } : result;
+): Result<SearchHit[], EngineError> {
+  const hits: SearchHit[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < TEXT_HIT_PAGE_LIMIT; page += 1) {
+    const result = engine.search.query({
+      text: plan.query,
+      artifactKinds: plan.searchKinds,
+      distinctArtifacts: true,
+      limit: TEXT_HIT_PAGE_SIZE,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!result.ok) return result;
+    hits.push(...result.value.hits);
+    cursor = result.value.nextCursor;
+    if (!cursor) break;
+  }
+  return { ok: true, value: hits };
 }
 
 async function searchBook(
@@ -379,67 +356,34 @@ async function searchBook(
     owning_book_name: summary.name,
     last_used_at: lastUsedAt(usage.get(candidate.artifact_id)),
   }));
-  const readyEntries = eligible.filter((entry) => entry.status === "ready");
   const result: BookSearchResult = {
     entries: plan.searching
-      ? readyEntries
+      ? eligible.filter((entry) => entry.status === "ready")
       : eligible.filter((entry) => matchesBrowseStatus(entry.status, plan.browseStatus)),
     statusCounts: countBrowseStatuses(eligible),
     hits: [],
-    unindexed: plan.indexCoverage ? missingVisualIndexes(engine, readyEntries).length : 0,
+    preparationJobs: [],
   };
   if (!plan.searching) return result;
-  const hits = await querySemanticHits(engine, plan, readyEntries);
-  if (hits.ok) return { ...result, hits: hits.value };
-  if (hits.error.code === "NOT_READY" && hits.error.details?.requiresIndexPreparation) {
-    return { ...result, preparationJob: await enqueueTemporalSearchPreparation(summary.bookId) };
-  }
-  return { ...result, searchError: hits.error.message };
+  const preparationJobs = await searchPreparationJobs(engine, summary.bookId);
+  const hits = queryTextHits(engine, plan);
+  return hits.ok
+    ? { ...result, hits: hits.value, preparationJobs }
+    : { ...result, searchError: hits.error.message, preparationJobs };
 }
 
 function rankEntries(
   entries: readonly LibraryEntry[],
-  semanticHits: ReadonlyArray<{ key: string; hit: SearchHit }>,
+  textHits: ReadonlyMap<string, SearchHit>,
   plan: LibrarySearchPlan,
 ): Array<{ entry: LibraryEntry; hit: SearchHit | undefined }> {
   if (!plan.searching) {
     return [...entries].sort(compareRecentlyUsed).map((entry) => ({ entry, hit: undefined }));
   }
-  const metadataRank = new Map(
-    entries
-      .filter((entry) => !plan.prepared && matchesQuery(entry, plan.query))
-      .sort((left, right) =>
-        searchRank(left, plan.query) - searchRank(right, plan.query)
-        || compareNewest(left, right))
-      .map((entry, index) => [entryKey(entry), index + 1]),
-  );
-  const sortedHits = [...semanticHits].sort((left, right) =>
-    comparableHitScore(right.hit) - comparableHitScore(left.hit)
-    || left.key.localeCompare(right.key));
-  const semanticRank = new Map<string, number>();
-  const semanticMatch = new Map<string, SearchHit>();
-  for (const item of sortedHits) {
-    if (semanticRank.has(item.key)) continue;
-    semanticRank.set(item.key, semanticRank.size + 1);
-    semanticMatch.set(item.key, item.hit);
-  }
   return entries
-    .flatMap((entry) => {
-      const key = entryKey(entry);
-      const metadata = metadataRank.get(key);
-      const semantic = semanticRank.get(key);
-      if (metadata === undefined && semantic === undefined) return [];
-      return [{
-        entry,
-        hit: semanticMatch.get(key),
-        score:
-          (metadata === undefined ? 0 : 1 / (60 + metadata))
-          + (semantic === undefined ? 0 : 1 / (60 + semantic)),
-      }];
-    })
-    .sort((left, right) =>
-      right.score - left.score || compareNewest(left.entry, right.entry))
-    .map(({ entry, hit }) => ({ entry, hit }));
+    .map((entry) => ({ entry, hit: textHits.get(entryKey(entry)) }))
+    .filter(({ entry, hit }) => hit !== undefined || matchesQuery(entry, plan.query))
+    .sort((left, right) => compareNewest(left.entry, right.entry));
 }
 
 async function projectLibraryEntry(
@@ -458,28 +402,28 @@ async function projectLibraryEntry(
     owning_book_name: entry.owning_book_name,
     last_used_at: entry.last_used_at,
     ...(hit
-      ? { search_match: { score: comparableHitScore(hit), location: hit.location } }
+      ? {
+          search_match: {
+            score: hit.score,
+            location: hit.location,
+            ...(hit.excerpt ? { excerpt: hit.excerpt } : {}),
+          },
+        }
       : {}),
   };
 }
 
 function librarySearchPlan(input: LibrarySearchInput): LibrarySearchPlan {
   const query = input.query?.trim().toLowerCase() ?? "";
-  const prepared = input.referenceId
-    ? searchReferenceStore.get(input.referenceId).reference
-    : undefined;
-  const searching = Boolean(query || prepared);
+  const searching = Boolean(query);
   const searchKinds = libraryArtifactKinds(new Set(input.kinds));
   return {
     query,
-    prepared,
-    referenceRange: input.referenceRange,
     searching,
     browseStatus: searching ? "ready" : (input.browseStatus ?? "ready"),
     candidateKinds: new Set<ArtifactKind>(searchKinds),
     searchKinds,
     tags: input.tags,
-    indexCoverage: input.indexCoverage ?? searching,
   };
 }
 
@@ -496,7 +440,7 @@ export async function searchLibraryAssets(
   const errors: LibraryAssetSearchResult["books_with_errors"] = [];
   const entries: LibraryEntry[] = [];
   let statusCounts = emptyStatusCounts();
-  const semanticHits: Array<{ key: string; hit: SearchHit }> = [];
+  const textHits = new Map<string, SearchHit>();
   results.forEach((result, index) => {
     const bookId = summaries[index]?.bookId ?? "unknown";
     if (result.status === "rejected") {
@@ -510,15 +454,12 @@ export async function searchLibraryAssets(
     }
     entries.push(...result.value.entries);
     statusCounts = addStatusCounts(statusCounts, result.value.statusCounts);
-    semanticHits.push(...result.value.hits.map((hit) => ({
-      key: `${bookId}:${hit.artifactId}`,
-      hit,
-    })));
+    for (const hit of result.value.hits) textHits.set(`${bookId}:${hit.artifactId}`, hit);
     if (result.value.searchError) {
       errors.push({ book_id: bookId, message: result.value.searchError });
     }
   });
-  const ranked = rankEntries(entries, semanticHits, plan);
+  const ranked = rankEntries(entries, textHits, plan);
   const paged = pageLibraryAssets(ranked.map(({ entry }) => entry), {
     offset: input.offset ?? 0,
     limit: input.limit ?? 50,
@@ -529,12 +470,8 @@ export async function searchLibraryAssets(
     assets: await Promise.all(pageHits.map(({ entry, hit }) =>
       projectLibraryEntry(books, entry, hit))),
     tag_facets: tagFacetCounts(paged.matching),
-    unindexed_visual_assets: results.reduce((count, result) =>
-      count + (result.status === "fulfilled" ? result.value.unindexed : 0), 0),
     preparationJobs: results.flatMap((result) =>
-      result.status === "fulfilled" && result.value.preparationJob
-        ? [result.value.preparationJob]
-        : []),
+      result.status === "fulfilled" ? result.value.preparationJobs : []),
     page: paged.page,
     status_counts: statusCounts,
     books_with_errors: errors,

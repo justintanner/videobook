@@ -104,7 +104,7 @@ changes only when the effective set or a dismissal does.
 Terms are `{ facet?, label }`; a bare label matches the identity in any facet.
 Matching is exact against the effective set — a dismissed tag never matches,
 and neither does a transcript that merely mentions the word, which is what
-semantic search is for. Filters apply before paging and before top-k, so
+text search is for. Filters apply before paging and before top-k, so
 totals and `tag_facets` counts describe the filtered result.
 
 ```json

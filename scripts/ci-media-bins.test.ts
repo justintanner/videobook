@@ -253,7 +253,7 @@ describe('CI install with release downloads blocked', () => {
     expect(urls).toEqual([])
     expect(events).toEqual([
       ['npm', 'ci', '--ignore-scripts'],
-      ['npm', 'rebuild', 'esbuild', 'usearch', '@dolthub/doltlite', 'onnxruntime-node', '@ffprobe-installer/linux-x64', 'ffmpeg-static', 'ytdlp-nodejs'],
+      ['npm', 'rebuild', 'esbuild', '@dolthub/doltlite', '@ffprobe-installer/linux-x64', 'ffmpeg-static', 'ytdlp-nodejs'],
     ])
     expect(installed.ytdlp.source).toBe('fallback')
     expect(installed.ffmpeg.source).toBe('fallback')

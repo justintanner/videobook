@@ -94,7 +94,7 @@ describe("private runtime diagnostics", () => {
     expect(diagnosticRecord("mcp", { cleanupKey })).toEqual({ event: "mcp" });
   });
 
-  it.each(["diagnostic_failure", "semantic_index"])("preserves full %s job errors while persisting only safe diagnostics", async (type) => {
+  it.each(["diagnostic_failure", "search_index"])("preserves full %s job errors while persisting only safe diagnostics", async (type) => {
     const current = await open();
     const artifact = value(await current.artifacts.create("image", "Private asset title"));
     const bookId = current.book.get().bookId;
@@ -110,7 +110,7 @@ describe("private runtime diagnostics", () => {
     expect(records[0]).toMatchObject({ event: "job-error", assetId: artifact.artifactId, jobType: type, errorCode: "OFFLINE" });
     expect(records[0]).not.toHaveProperty("error");
     expect(JSON.stringify(records)).not.toContain(PRIVATE);
-    if (type === "semantic_index") expect(records[0]).toMatchObject({ detached: true });
+    if (type === "search_index") expect(records[0]).toMatchObject({ detached: true });
   });
 
   it("keeps provider failure details in artifact state and explicit chat messages in chat history", async () => {

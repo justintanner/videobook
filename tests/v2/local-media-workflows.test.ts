@@ -8,12 +8,10 @@ import { scopedBookEngine } from '../../server/src/book-context.js'
 import { BookManager } from '../../server/src/book-manager.js'
 import { contentStoreFromEnvironment } from '../../server/src/content-store.js'
 import { searchLibraryAssets } from '../../server/src/media-library.js'
-import { indexArtifact, registerSemanticIndexJob } from '../../server/src/jobs/semantic-index.js'
-import { registerPrepareSearchReferenceJob } from '../../server/src/jobs/prepare-search-reference.js'
+import { indexArtifact, registerSearchIndexJob } from '../../server/src/jobs/search-index.js'
+import { registerRebuildSearchIndexJob } from '../../server/src/jobs/rebuild-search-index.js'
 import { queue, setEngineRoot } from '../../server/src/queue.js'
-import { semanticSearchDefs } from '../../server/src/tools/semantic-search.js'
-import { searchReferenceStore } from '../../server/src/search-reference-store.js'
-import { installLocalSearchProviderFixtures } from '../../server/src/local-search-models.js'
+import { searchMomentDefs } from '../../server/src/tools/search-moments.js'
 import { testBudget } from '../../server/src/test-budget.js'
 
 function value<T>(result: Result<T>): T {
@@ -21,24 +19,20 @@ function value<T>(result: Result<T>): T {
   return result.value
 }
 
-interface TransformersRuntime { env: { remoteHost: string } }
-const runtime: TransformersRuntime = await import(new URL('./transformers-runtime.js', import.meta.resolve('videobook-engine')).href)
-
-it.each(['direct-index', 'migration-index', 'semantic_index', 'prepare_search_reference', 'browse', 'ingest-status', 'retry-ingest', 'edit-history', 'library-moments'])(
+it.each(['direct-index', 'rebuild-index', 'stream-index', 'search_index', 'semantic_index', 'browse', 'ingest-status', 'retry-ingest', 'edit-history', 'library-moments'])(
   '%s does not hydrate missing media from the application object store', runWorkflow, testBudget(20_000),
 )
 it(
-  'runs cached-model search, indexing, edits and history without model or object requests, then backs up explicitly',
+  'runs indexing, search, edits and history without object requests, then backs up explicitly',
   () => runWorkflow('cached'), testBudget(60_000),
 )
 
 async function runWorkflow(operation: string) {
   const root = await mkdtemp(join(tmpdir(), 'videobook-local-workflow-'))
-  const keys = ['B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY', 'B2_REGION', 'B2_BUCKET', 'B2_ENDPOINT', 'VIDEOBOOK_MODEL_DOWNLOAD', 'VIDEOBOOK_MODEL_CACHE_DIR']
+  const keys = ['B2_ACCESS_KEY_ID', 'B2_SECRET_ACCESS_KEY', 'B2_REGION', 'B2_BUCKET', 'B2_ENDPOINT']
   const previous = new Map(keys.map((key) => [key, process.env[key]]))
   const requests: string[] = []
   const uploaded = new Map<string, Buffer>()
-  const originalModelHost = runtime.env.remoteHost
   const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC', 'base64')
   const server = createServer((request, response) => {
     requests.push(`${request.method} ${request.url}`)
@@ -62,7 +56,6 @@ async function runWorkflow(operation: string) {
     response.end(bytes)
   })
   let books: BookManager | undefined
-  let referenceId: string | undefined
   try {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const address = server.address()
@@ -72,16 +65,13 @@ async function runWorkflow(operation: string) {
     process.env.B2_REGION = 'us-west-004'
     process.env.B2_BUCKET = 'fixture-bucket'
     process.env.B2_ENDPOINT = `http://127.0.0.1:${address.port}`
-    process.env.VIDEOBOOK_MODEL_DOWNLOAD = 'disabled'
-    process.env.VIDEOBOOK_MODEL_CACHE_DIR = join(root, 'missing-models')
-    runtime.env.remoteHost = `http://127.0.0.1:${address.port}/models/`
     const remoteObjects = contentStoreFromEnvironment()
     if (!remoteObjects) throw new Error('No remote adapter')
     const options = { libraryDir: join(root, 'books'), remoteObjects, objectPrefix: 'media' }
     books = new BookManager(options)
     const summary = value(await books.create('Local workflow'))
     let managed = value(books.get(summary.bookId))
-    const kind = operation === 'migration-index' ? 'video' : 'image'
+    const kind = operation === 'rebuild-index' || operation === 'stream-index' ? 'video' : 'image'
     const sourceName = kind === 'video' ? 'original.mp4' : 'original.png'
     const artifact = value(await managed.engine.artifacts.create(kind, 'Original'))
     const id = artifact.artifactId
@@ -106,21 +96,15 @@ async function runWorkflow(operation: string) {
     const engine = managed.engine
     const head = engine.head
     await setEngineRoot(managed.rootDir, engine)
-    registerSemanticIndexJob(scopedBookEngine)
-    registerPrepareSearchReferenceJob(scopedBookEngine)
+    registerSearchIndexJob(scopedBookEngine)
+    registerRebuildSearchIndexJob(scopedBookEngine)
     if (operation === 'cached') {
-      installLocalSearchProviderFixtures(engine)
-      expect(await queue.enqueueAndWait('offline-index', { type: 'semantic_index', assetId: id, bookId: summary.bookId }, testBudget(30_000))).toMatchObject({ semanticVisual: 'ready' })
-      const descriptor = await queue.enqueueAndWait('offline-reference', {
-        type: 'prepare_search_reference', assetId: id, bookId: summary.bookId, mediaKind: 'image', name: 'Reference',
-      }, testBudget(30_000)) as { reference_id: string }
-      referenceId = descriptor.reference_id
-      const prepared = searchReferenceStore.get(referenceId).reference
-      expect((await engine.temporalSearch.prepare()).ok).toBe(true)
-      expect(value(await engine.temporalSearch.queryPrepared({ modalities: ['visual'] }, prepared)).hits[0]?.artifactId).toBe(id)
-      expect((await engine.temporalSearch.query({ text: 'a blue image', modalities: ['visual'] })).ok).toBe(true)
-      const library = await searchLibraryAssets(books, { referenceId, kinds: ['image'] })
+      expect(await queue.enqueueAndWait('offline-index', { type: 'search_index', assetId: id, bookId: summary.bookId }, testBudget(30_000))).toMatchObject({ indexed: true })
+      expect(await queue.enqueueAndWait('offline-rebuild', { type: 'rebuild_search_index', bookId: summary.bookId }, testBudget(30_000))).toMatchObject({ current: 1, failed: 0 })
+      expect(value(engine.search.query({ text: 'original' })).hits[0]?.artifactId).toBe(id)
+      const library = await searchLibraryAssets(books, { query: 'original', kinds: ['image'] })
       expect(library.assets[0]?.artifact_id).toBe(id)
+      expect(library.preparationJobs).toEqual([])
       expect(library.books_with_errors).toEqual([])
       await exerciseEdits(engine, id, hash, head)
       expect(requests).toEqual([])
@@ -130,17 +114,20 @@ async function runWorkflow(operation: string) {
       expect(engine.head).toBe(beforeBackup)
       expect(requests.some((request) => request.startsWith('HEAD '))).toBe(true)
       expect(requests.some((request) => request.startsWith('PUT '))).toBe(true)
-      expect(requests.some((request) => request.includes('/models/'))).toBe(false)
       return
     } else if (operation === 'edit-history') {
       await exerciseEdits(engine, id, hash, head)
-      expect((await engine.temporalSearch.query({ text: 'Original', modalities: ['metadata'] })).ok).toBe(true)
+      expect(engine.search.query({ text: 'Original', modalities: ['metadata'] }).ok).toBe(true)
     } else if (operation === 'direct-index') {
       await expect(indexArtifact(engine, id)).rejects.toMatchObject({ error: { code: 'MEDIA_MISSING' } })
-    } else if (operation === 'semantic_index' || operation === 'prepare_search_reference' || operation === 'migration-index') {
-      const type = operation === 'migration-index' ? 'semantic_index' : operation
+    } else if (operation === 'rebuild-index') {
+      expect(await queue.enqueueAndWait('missing-media', { type: 'rebuild_search_index', bookId: summary.bookId }, testBudget(10_000))).toMatchObject({
+        indexed: 0, failed: 1, failures: [{ artifactId: id, message: expect.stringContaining('not available locally') }],
+      })
+    } else if (operation === 'search_index' || operation === 'semantic_index' || operation === 'stream-index') {
+      const type = operation === 'stream-index' ? 'search_index' : operation
       await expect(queue.enqueueAndWait('missing-media', {
-        type, migration: operation === 'migration-index', assetId: id, bookId: summary.bookId, mediaKind: 'image', name: 'Reference',
+        type, prepareStreams: operation === 'stream-index', assetId: id, bookId: summary.bookId,
       }, testBudget(10_000))).rejects.toThrow('not available locally')
       expect(engine.jobs.queue.list({ states: ['failed'] })).toEqual([
         expect.objectContaining({ type, artifactId: null, error: expect.objectContaining({ code: 'MEDIA_MISSING' }) }),
@@ -150,13 +137,13 @@ async function runWorkflow(operation: string) {
       expect(result.assets).toEqual([])
     } else {
       const name = operation === 'ingest-status' ? 'list_ingest_status' : operation === 'retry-ingest' ? 'retry_ingest' : 'search_moments'
-      const tool = semanticSearchDefs(engine, books).find((entry) => entry.name === name)!
-      referenceId = searchReferenceStore.put({ kind: 'image', name: 'Reference', reference: { kind: 'image', embeddingSpace: 'fixture', vector: [1, 0, 0] } }).reference_id
-      const result = await tool.handler({ book_id: summary.bookId, ...(name === 'search_moments' ? { scope: 'library' } : {}), asset_id: id, reference_id: referenceId, query: { modalities: ['visual'] } })
+      const tool = searchMomentDefs(engine, books).find((entry) => entry.name === name)!
+      const result = await tool.handler({ book_id: summary.bookId, ...(name === 'search_moments' ? { scope: 'library' } : {}), asset_id: id, query: { text: 'original' } })
       if (operation === 'retry-ingest') {
         expect(result.isError).toBe(true)
         expect(result.content[0]?.text).toContain('not available locally')
       } else expect(result.isError).toBeUndefined()
+      if (operation === 'library-moments') await settlePreparation(engine, result.content[0]!.text)
     }
     expect(requests).toEqual([])
     if (operation !== 'edit-history') expect(engine.head).toBe(head)
@@ -167,8 +154,6 @@ async function runWorkflow(operation: string) {
     expect(requests).toEqual([`GET /fixture-bucket/media/books/${summary.bookId}/${hash.slice(0, 2)}/${hash}`])
   } finally {
     await queue.stop()
-    runtime.env.remoteHost = originalModelHost
-    if (referenceId) searchReferenceStore.release(referenceId)
     await books?.close()
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -178,6 +163,15 @@ async function runWorkflow(operation: string) {
     }
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
   }
+}
+
+async function settlePreparation(engine: Engine, text: string) {
+  const page = JSON.parse(text) as { preparationJobs: Array<{ jobId: number }> }
+  expect(page.preparationJobs).toHaveLength(1)
+  await expect.poll(
+    () => engine.jobs.queue.get(page.preparationJobs[0]!.jobId)?.state,
+    { timeout: testBudget(10_000), interval: 20 },
+  ).toBe('done')
 }
 
 async function exerciseEdits(engine: Engine, id: string, hash: string, revision: string) {
