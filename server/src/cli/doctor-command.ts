@@ -198,14 +198,14 @@ async function ytdlpCheck(): Promise<DoctorCheck> {
 function researchProxyCheck(): DoctorCheck {
   const proxy = researchProxySetting();
   if (!proxy) {
-    return check({ id: "research-proxy", label: "Research proxy", status: "ok", detail: "not set; research downloads go direct", required: false });
+    return check({ id: "research-proxy", label: "Research proxy", status: "ok", detail: "not set; every download goes direct", required: false });
   }
   if (!proxy.usable) {
     return check({
       id: "research-proxy",
       label: "Research proxy",
       status: "warn",
-      detail: "VIDEOBOOK_RESEARCH_PROXY is not an http:// address; research downloads go direct",
+      detail: "VIDEOBOOK_RESEARCH_PROXY is not an http:// address; every download goes direct",
       remedy: "Set VIDEOBOOK_RESEARCH_PROXY to an http://host:port address, or unset it.",
       required: false,
     });
@@ -214,7 +214,7 @@ function researchProxyCheck(): DoctorCheck {
     id: "research-proxy",
     label: "Research proxy",
     status: "ok",
-    detail: `${proxy.address}; one more try through it for research downloads TikTok refuses with status code 10231`,
+    detail: `${proxy.address}; one more try through it for research downloads TikTok refuses with status code 10231 and for added links a site answers with a bot check`,
     required: false,
   });
 }

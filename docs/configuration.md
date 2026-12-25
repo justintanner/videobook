@@ -94,10 +94,11 @@ permission to read Chrome's encrypted cookies. **Retry download** uses the norma
 download configuration, including `VIDEOBOOK_YTDLP_COOKIES` when set. Each
 recovery keeps the original cell and artifact ID.
 
-`VIDEOBOOK_RESEARCH_PROXY` names an `http://host:port` proxy for one purpose:
-a ranked clip of scheduled TikTok research whose download TikTok refuses with
-status code 10231 (the post is shown only in its home region) gets one more try
-through it. Before that try the server asks
+`VIDEOBOOK_RESEARCH_PROXY` names an `http://host:port` proxy for two kinds of
+refused download. The first is a ranked clip of scheduled TikTok research whose
+download TikTok refuses with status code 10231 (the post is shown only in its
+home region): it gets one more try through the proxy. Before that try the
+server asks
 `https://www.cloudflare.com/cdn-cgi/trace` through the proxy, inside an HTTPS
 tunnel (`CONNECT www.cloudflare.com:443`) with normal certificate checks, and
 uses the proxy only if the answer's `loc=` country is the research schedule's
@@ -106,6 +107,17 @@ a proxy that allows only port 443 is enough.
 The try repeats the same yt-dlp request with `--proxy` added, starts at least
 5 seconds after the direct try and is stopped after 3 minutes. If it fails, or
 the check does not pass, the download fails with the usual `geo-blocked` reason.
+
+The second is a link you add (not a research download) that the site answers
+with a bot check, as YouTube does for many server addresses ("Sign in to confirm
+you're not a bot"). It gets one more try through the proxy as well. The server
+makes the same trace request first and continues when the proxy answers, from
+any country. The try repeats the yt-dlp request with `--proxy` added, for the
+video file too, and is stopped after 15 minutes. If the proxy does not answer,
+the download fails with the site's refusal followed by
+`(not retried through the exit: …)`. If the try fails, it fails with what the
+try reported followed by `(retried through the exit)`.
+
 No other download uses the proxy. Unset, the default, leaves every download
 direct. `videobook doctor` shows whether it is set, without any credentials in
 the address.

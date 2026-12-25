@@ -6,7 +6,7 @@ import { setTimeout as sleepFor } from "node:timers/promises";
 import { YtDlp } from "ytdlp-nodejs";
 import { researchProxySetting, ytdlpChromeProfile, ytdlpCookiesSetting, ytdlpImpersonateTargets, ytdlpRunOptions } from "../ytdlp-binary.js";
 import type { ResearchProxySetting } from "../ytdlp-binary.js";
-import { checkResearchExit, formatLimit, writeResearchRoute } from "../research-exit.js";
+import { checkExit, checkResearchExit, formatLimit, writeResearchRoute } from "../research-exit.js";
 import type { TrendingDownloadRoute } from "../trending/types.js";
 import { clearDownloadFailure, DOWNLOAD_FAILURE_METADATA_KEY, downloadFailureMessage, isTikTokSignInFailure, isTikTokUrl } from "../download-recovery.js";
 import { extractOpenGraph } from "../open-graph.js";
@@ -31,6 +31,7 @@ const YTDLP_RETRY_DELAYS_MS = [2_000, 4_000, 8_000];
 const FAILURE_TAIL_CHARS = 240;
 const EXIT_CHECK_TIMEOUT_MS = 10_000;
 const EXIT_TRY_LIMIT_MS = 180_000;
+const BOT_CHECK_TRY_LIMIT_MS = 900_000;
 
 export type DownloadFailureClass =
   | "private"
@@ -77,6 +78,7 @@ const TRANSIENT_FAILURES: ReadonlySet<DownloadFailureClass> = new Set(["rate-lim
 const TIKTOK_HOME_REGION_ONLY = /Video not available, status code 10231\b/u;
 const TIKTOK_HOME_REGION_ONLY_TEXT = "TikTok shows this post only in its home region (status code 10231, cross_border_violation)";
 const YTDLP_SIGN_IN_HELP = /(?<=\S)\s+Use --(?:cookies|username)\b[\s\S]*$/u;
+const BOT_CHECK = /confirm you\S{0,3}re not a bot/iu;
 
 const tiktokTurns = new Map<string, number>();
 
@@ -88,6 +90,7 @@ let downloadNow: () => number = Date.now;
 let downloadSleep: DownloadSleep = defaultDownloadSleep;
 let exitCheckTimeoutMs = EXIT_CHECK_TIMEOUT_MS;
 let exitTryLimitMs = EXIT_TRY_LIMIT_MS;
+let botCheckTryLimitMs = BOT_CHECK_TRY_LIMIT_MS;
 let exitCheckCa: string | undefined;
 
 export function configureDownloadClockForTests(options: {
@@ -101,6 +104,7 @@ export function configureDownloadClockForTests(options: {
   downloadSleep = options?.sleep ?? defaultDownloadSleep;
   exitCheckTimeoutMs = options?.exitCheckTimeoutMs ?? EXIT_CHECK_TIMEOUT_MS;
   exitTryLimitMs = options?.exitTryLimitMs ?? EXIT_TRY_LIMIT_MS;
+  botCheckTryLimitMs = options?.exitTryLimitMs ?? BOT_CHECK_TRY_LIMIT_MS;
   exitCheckCa = options?.exitCheckCa;
 }
 
@@ -279,9 +283,9 @@ function researchExitProxy(input: ResearchExitInput): ResearchProxySetting | nul
   return researchProxySetting();
 }
 
-function exitSession(direct: YtdlpSession, proxy: ResearchProxySetting, signal: AbortSignal) {
+function exitSession(direct: YtdlpSession, proxy: ResearchProxySetting, signal: AbortSignal, limitMs: number) {
   const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(new Error(`no result through the exit within ${formatLimit(exitTryLimitMs)}`)), exitTryLimitMs);
+  const timer = setTimeout(() => deadline.abort(new Error(`no result through the exit within ${formatLimit(limitMs)}`)), limitMs);
   const stop = AbortSignal.any([signal, deadline.signal]);
   const args = [...direct.args, "--proxy", proxy.url];
   let attempts = 0;
@@ -323,7 +327,7 @@ async function tryThroughExit<T>(
   });
   if (!check.ok) return { delivered: false, route: { via: "direct", exit: { ...check, tried: false } } };
   await waitForTikTokTurn(input.bookId, input.signal, directEndedAt + TIKTOK_DOWNLOAD_SPACING_MS);
-  const session = exitSession(direct, proxy, input.signal);
+  const session = exitSession(direct, proxy, input.signal, exitTryLimitMs);
   try {
     const result = await deliver(session);
     return { delivered: true, route: { via: "exit", exit: { ...check, tried: true } }, result };
@@ -362,13 +366,75 @@ async function withResearchExit<T>(
   throw refused;
 }
 
+class ExitNote extends Error {
+  readonly note: string;
+
+  constructor(cause: unknown, note: string) {
+    super(errorMessage(cause), { cause });
+    this.note = note;
+  }
+}
+
+function withExitNote(failure: DownloadFailure, error: unknown): DownloadFailure {
+  if (!(error instanceof ExitNote) || failure.reason.includes("through the exit")) return failure;
+  return { ...failure, reason: `${failure.reason} (${error.note})` };
+}
+
+async function retryThroughExit<T>(
+  input: ResearchExitInput,
+  proxy: ResearchProxySetting,
+  direct: YtdlpSession,
+  refused: unknown,
+  deliver: (session: YtdlpSession) => Promise<T>,
+): Promise<T> {
+  const check = await checkExit(proxy, {
+    checkedAt: new Date(downloadNow()).toISOString(),
+    timeoutMs: exitCheckTimeoutMs,
+    signal: input.signal,
+    ...(exitCheckCa ? { ca: exitCheckCa } : {}),
+  });
+  if (!check.ok) throw new ExitNote(refused, `not retried through the exit: ${check.reason}`);
+  const session = exitSession(direct, proxy, input.signal, botCheckTryLimitMs);
+  try {
+    return await deliver(session);
+  } catch (error) {
+    if (input.signal.aborted) throw error;
+    throw new ExitNote(error, "retried through the exit");
+  } finally {
+    await session.close();
+  }
+}
+
+async function withBotCheckExit<T>(
+  input: ResearchExitInput,
+  session: YtdlpSession,
+  deliver: (session: YtdlpSession) => Promise<T>,
+): Promise<T> {
+  const proxy = researchProxySetting();
+  if (!proxy) return deliver(session);
+  try {
+    return await deliver(session);
+  } catch (error) {
+    if (input.signal.aborted || !BOT_CHECK.test(errorMessage(error))) throw error;
+    return retryThroughExit(input, proxy, session, error, deliver);
+  }
+}
+
+function withExit<T>(
+  input: ResearchExitInput,
+  session: YtdlpSession,
+  deliver: (session: YtdlpSession) => Promise<T>,
+): Promise<T> {
+  return input.research ? withResearchExit(input, session, deliver) : withBotCheckExit(input, session, deliver);
+}
+
 async function recordDownloadFailure(
   engine: Engine,
   input: { assetId: string; url: string },
   error: unknown,
   attempts: number,
 ): Promise<Error> {
-  const failure = classifyDownloadFailure(errorMessage(error));
+  const failure = withExitNote(classifyDownloadFailure(errorMessage(error)), error);
   await engine.metadata.artifacts.write(input.assetId, DOWNLOAD_FAILURE_METADATA_KEY, {
     ...failure,
     attempts,
@@ -646,7 +712,8 @@ export function registerDownloadVideoJob(engine: Engine): void {
       }
 
       const exitInput = { engine, assetId, bookId, jobId: ctx.jobId, research, researchAttempt, signal: ctx.signal };
-      return withResearchExit(exitInput, session, async (session) => {
+      let playlistEntriesQueued = false;
+      return withExit(exitInput, session, async (session) => {
       // (b) Fetch ytdlp metadata
       let info: InfoResult;
       try {
@@ -715,7 +782,9 @@ export function registerDownloadVideoJob(engine: Engine): void {
         playlistItem = 1;
 
         // Enqueue separate jobs for entries 2+
-        for (let i = 1; !remakeCandidate && i < info.entries.length; i++) {
+        const queueEntries = !remakeCandidate && !playlistEntriesQueued;
+        playlistEntriesQueued = true;
+        for (let i = 1; queueEntries && i < info.entries.length; i++) {
           const entry = info.entries[i];
           const entryKind = isImageContent(entry) ? "image" : "video";
           const entryName = `${sourcePrefix} ${entry.title ?? `${entryKind} ${i + 1}`}`;

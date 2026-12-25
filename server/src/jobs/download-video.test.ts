@@ -42,12 +42,20 @@ interface FakeYtdlpConfig {
   error?: string;
   failures?: Partial<Record<FakeStep, number>>;
   refuse?: "direct" | "always";
+  refusal?: string;
+  refuseStep?: FakeStep;
+  info?: Record<string, unknown>;
   hangThroughProxy?: boolean;
 }
 
 const TIKTOK_URL = "https://www.tiktok.com/@creator/video/7430000000000000001";
 const OTHER_URL = "http://127.0.0.1:9/video/1";
 const FORBIDDEN = "[TikTok] 7430000000000000001: Unable to download webpage: HTTP Error 403: Forbidden (caused by <HTTPError 403: Forbidden>)";
+const HOME_REGION_ONLY = "[TikTok] 7430000000000000001: Video not available, status code 10231";
+const BOT_CHECK = "[youtube] jb2hghEJ_TM: Sign in to confirm you’re not a bot. This helps protect our community. "
+  + "Use --cookies-from-browser or --cookies for the authentication. "
+  + "See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. "
+  + "Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies";
 const IMPERSONATE_TARGETS = [
   "[info] Available impersonate targets",
   "Client          OS           Source",
@@ -70,7 +78,8 @@ const FAKE_YTDLP_SCRIPT = [
   "fs.appendFileSync(path.join(__dirname, \"calls.jsonl\"), JSON.stringify({ step, args, cookies }) + \"\\n\");",
   "if (step === \"probe\") { process.stdout.write(config.targets); process.exit(0); }",
   "const proxied = args.includes(\"--proxy\");",
-  "if (config.refuse === \"always\" || (config.refuse === \"direct\" && !proxied)) { process.stderr.write(\"ERROR: [TikTok] 7430000000000000001: Video not available, status code 10231\\n\"); process.exit(1); }",
+  "const refusing = config.refuse === \"always\" || (config.refuse === \"direct\" && !proxied);",
+  "if (refusing && (!config.refuseStep || config.refuseStep === step)) { process.stderr.write(\"ERROR: \" + config.refusal + \"\\n\"); process.exit(1); }",
   "if (proxied && config.hangThroughProxy) { setInterval(() => undefined, 1000); return; }",
   "if (cookies !== null) fs.appendFileSync(args[cookiesAt + 1], \"# rewritten by yt-dlp\\n\");",
   "const counter = path.join(__dirname, step + \".count\");",
@@ -89,8 +98,10 @@ async function writeFakeYtdlp(directory: string, config: FakeYtdlpConfig = {}): 
     error: config.error ?? FORBIDDEN,
     failures: config.failures ?? {},
     ...(config.refuse ? { refuse: config.refuse } : {}),
+    refusal: config.refusal ?? HOME_REGION_ONLY,
+    ...(config.refuseStep ? { refuseStep: config.refuseStep } : {}),
     ...(config.hangThroughProxy ? { hangThroughProxy: true } : {}),
-    info: { title: "Rank one", uploader: "creator", extractor: "TikTok", ext: "mp4", vcodec: "h264", duration: 1 },
+    info: config.info ?? { title: "Rank one", uploader: "creator", extractor: "TikTok", ext: "mp4", vcodec: "h264", duration: 1 },
     fixture,
   }));
   const path = join(directory, "yt-dlp");
@@ -1015,7 +1026,7 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     expect(sleeps).toEqual([5_000]);
   }, testBudget(90_000));
 
-  it("never uses the proxy for other downloads or for research failures other than 10231", async () => {
+  it("never uses the proxy for a 10231 refusal of other downloads or for research failures other than 10231", async () => {
     const proxy = await standInProxy("TH");
     process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
     await useFake({ refuse: "always" });
@@ -1040,6 +1051,112 @@ describe("research downloads TikTok refuses with status code 10231", () => {
     expect(await route(delivered.artifactId)).toEqual({ jobId: queueJobId(delivered.artifactId), via: "direct" });
     expect(sleeps).toEqual([]);
   }, testBudget(120_000));
+
+  describe("a link a person added that the site answers with a bot check", () => {
+    const BOT_CHECKED = "login-required: jb2hghEJ_TM: Sign in to confirm you’re not a bot. This helps protect our community.";
+
+    it("is delivered through the exit, whatever country it leaves from", async () => {
+      const proxy = await standInProxy("FI");
+      process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+      await useFake({ refuse: "direct", refusal: BOT_CHECK });
+      const { artifactId, jobId } = await startDownload({ research: false });
+
+      await waitForJob(jobId, testBudget(60_000));
+
+      expect(proxy.heads.map((head) => head.split("\r\n")[0])).toEqual(["CONNECT www.cloudflare.com:443 HTTP/1.1"]);
+      const calls = await fakeCalls(fakeDir);
+      expect(calls.map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true], ["download", true]]);
+      expect(calls[2]?.args.filter((arg) => arg === "--proxy")).toHaveLength(1);
+      expect(await failure(artifactId)).toBeNull();
+      expect(await route(artifactId)).toBeNull();
+      expect(engine.jobs.queue.list({ type: "download_video", artifactId })[0]?.state).toBe("done");
+      expect(sleeps).toEqual([]);
+    }, testBudget(90_000));
+
+    it("is delivered through the exit when the bot check comes with the video file", async () => {
+      const proxy = await standInProxy("TH");
+      process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+      await useFake({ refuse: "direct", refuseStep: "download", refusal: BOT_CHECK });
+      const { artifactId, jobId } = await startDownload({ research: false });
+
+      await waitForJob(jobId, testBudget(60_000));
+
+      expect((await fakeCalls(fakeDir)).map((call) => [call.step, call.args.includes("--proxy")]))
+        .toEqual([["info", false], ["download", false], ["info", true], ["download", true]]);
+      expect(await failure(artifactId)).toBeNull();
+    }, testBudget(90_000));
+
+    it("queues a playlist's other entries once when the first entry is retried", async () => {
+      const proxy = await standInProxy("TH");
+      process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+      const entry = { ext: "mp4", vcodec: "h264", duration: 1 };
+      await useFake({
+        refuse: "direct",
+        refuseStep: "download",
+        refusal: BOT_CHECK,
+        info: { _type: "playlist", title: "List", entries: [{ ...entry, title: "One" }, { ...entry, title: "Two" }] },
+      });
+      const { jobId } = await startDownload({ research: false });
+
+      await waitForJob(jobId, testBudget(60_000));
+
+      await expect.poll(() => engine.jobs.queue.list({ type: "download_video" }).map((job) => job.state), { timeout: testBudget(60_000) })
+        .toEqual(["done", "done"]);
+      expect((await proxiedCalls()).filter((call) => call.step === "download")).toHaveLength(2);
+    }, testBudget(120_000));
+
+    it("fails with the refusal and why the exit was not tried when the exit gives no answer", async () => {
+      process.env.VIDEOBOOK_RESEARCH_PROXY = await closedPort();
+      await useFake({ refuse: "direct", refusal: BOT_CHECK });
+      const { artifactId, jobId } = await startDownload({ research: false });
+      const reason = `${BOT_CHECKED} (not retried through the exit: no answer: ECONNREFUSED)`;
+
+      await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${reason}`));
+
+      expect(await proxiedCalls()).toEqual([]);
+      expect(await failure(artifactId)).toEqual({ class: "login-required", reason, transient: false, signInRequired: true, attempts: 1, url: POST_URL });
+    }, testBudget(90_000));
+
+    it("fails with what the site answered through the exit when it refuses there as well", async () => {
+      const proxy = await standInProxy("TH");
+      process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+      await useFake({ refuse: "always", refusal: BOT_CHECK });
+      const { artifactId, jobId } = await startDownload({ research: false });
+      const reason = `${BOT_CHECKED} (retried through the exit)`;
+
+      await expect(waitForJob(jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${jobId} failed: ${reason}`));
+
+      expect((await fakeCalls(fakeDir)).map((call) => [call.step, call.args.includes("--proxy")])).toEqual([["info", false], ["info", true]]);
+      expect(await failure(artifactId)).toMatchObject({ class: "login-required", reason, attempts: 1 });
+    }, testBudget(90_000));
+
+    it("names the time limit when the exit delivers nothing in time", async () => {
+      configureClock({ exitTryLimitMs: 500 });
+      const proxy = await standInProxy("TH");
+      process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+      await useFake({ refuse: "direct", refusal: BOT_CHECK, hangThroughProxy: true });
+      const { jobId } = await startDownload({ research: false });
+
+      await expect(waitForJob(jobId, testBudget(60_000))).rejects
+        .toThrow(new Error(`Job ${jobId} failed: error: Failed to fetch video info: no result through the exit within 0.5 s`));
+    }, testBudget(90_000));
+
+    it("stays direct without a proxy setting, and for research downloads", async () => {
+      const proxy = await standInProxy("TH");
+      await useFake({ refuse: "always", refusal: BOT_CHECK });
+      const unset = await startDownload({ research: false });
+      await expect(waitForJob(unset.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${unset.jobId} failed: ${BOT_CHECKED}`));
+
+      process.env.VIDEOBOOK_RESEARCH_PROXY = proxy.url;
+      const ranked = await startDownload();
+      await expect(waitForJob(ranked.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${ranked.jobId} failed: ${BOT_CHECKED}`));
+      const remakeCandidate = await startDownload({ attempt: false });
+      await expect(waitForJob(remakeCandidate.jobId, testBudget(60_000))).rejects.toThrow(new Error(`Job ${remakeCandidate.jobId} failed: ${BOT_CHECKED}`));
+
+      expect(proxy.heads).toEqual([]);
+      expect(await proxiedCalls()).toEqual([]);
+    }, testBudget(120_000));
+  });
 
   it("stops the try through the exit at its time limit and keeps today's failure", async () => {
     configureClock({ exitTryLimitMs: 500 });

@@ -138,14 +138,16 @@ function failureReason(error: unknown, timeoutMs: number): string {
   return `no answer: ${code ?? (error instanceof Error ? error.message : String(error))}`;
 }
 
-export async function checkResearchExit(
-  proxy: ResearchProxySetting,
-  wanted: string | undefined,
-  input: { checkedAt: string; timeoutMs: number; signal?: AbortSignal; ca?: string },
-): Promise<TrendingExitCheck> {
+interface ExitCheckInput {
+  checkedAt: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+  ca?: string;
+}
+
+export async function checkExit(proxy: ResearchProxySetting, input: ExitCheckInput): Promise<TrendingExitCheck> {
   const checkedAt = input.checkedAt;
   if (!proxy.usable) return { checkedAt, ok: false, reason: "VIDEOBOOK_RESEARCH_PROXY is not an http:// address" };
-  if (!wanted) return { checkedAt, ok: false, reason: "the schedule names no country" };
   let answer: TraceAnswer;
   try {
     answer = await traceThroughProxy(new URL(proxy.url), input);
@@ -156,9 +158,20 @@ export async function checkResearchExit(
   if (answer.status !== 200) return { checkedAt, ok: false, reason: `the check answered HTTP ${answer.status}` };
   const country = TRACE_COUNTRY.exec(answer.body)?.[1]?.toUpperCase();
   if (!country) return { checkedAt, ok: false, reason: "the check's answer names no country" };
-  const expected = wanted.toUpperCase();
-  if (country !== expected) return { checkedAt, ok: false, country, reason: `the exit leaves from ${country}, wanted ${expected}` };
   return { checkedAt, ok: true, country };
+}
+
+export async function checkResearchExit(
+  proxy: ResearchProxySetting,
+  wanted: string | undefined,
+  input: ExitCheckInput,
+): Promise<TrendingExitCheck> {
+  const checkedAt = input.checkedAt;
+  if (proxy.usable && !wanted) return { checkedAt, ok: false, reason: "the schedule names no country" };
+  const check = await checkExit(proxy, input);
+  const expected = wanted?.toUpperCase();
+  if (!check.ok || !check.country || check.country === expected) return check;
+  return { checkedAt, ok: false, country: check.country, reason: `the exit leaves from ${check.country}, wanted ${expected}` };
 }
 
 export async function writeResearchRoute(engine: Engine, assetId: string, jobId: number, route: TrendingDownloadRoute): Promise<void> {

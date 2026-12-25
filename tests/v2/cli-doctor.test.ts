@@ -81,7 +81,7 @@ describe('videobook doctor', () => {
     }))
     expect(result.code, result.stdout + result.stderr).toBe(0)
     expect(result.stdout).not.toContain('Remake history')
-    expect(result.stdout).toMatch(/^ok\s+Research proxy\s+http:\/\/127\.0\.0\.1:18080; one more try through it for research downloads TikTok refuses with status code 10231$/mu)
+    expect(result.stdout).toMatch(/^ok\s+Research proxy\s+http:\/\/127\.0\.0\.1:18080; one more try through it for research downloads TikTok refuses with status code 10231 and for added links a site answers with a bot check$/mu)
     expect(result.stdout.match(/Research proxy/gu)).toHaveLength(1)
     expect(result.stdout + result.stderr).not.toContain('exit-secret')
     expect(result.stdout).toMatch(/ok\s+ffprobe\s+ffprobe version n6\.0 \(VIDEOBOOK_FFPROBE_PATH: /u)
@@ -97,7 +97,7 @@ describe('videobook doctor', () => {
     expect(result.code, result.stdout + result.stderr).toBe(0)
     expect(result.stdout).toMatch(/warn\s+yt-dlp\s+.*no-yt-dlp \(VIDEOBOOK_YTDLP_PATH\); impersonation: none; cookies: .*missing-cookies\.txt \(not readable\)/u)
     expect(result.stdout).toContain('fix: Point VIDEOBOOK_YTDLP_COOKIES at a readable Netscape cookies file, or unset it.')
-    expect(result.stdout).toMatch(/^warn\s+Research proxy\s+VIDEOBOOK_RESEARCH_PROXY is not an http:\/\/ address; research downloads go direct$/mu)
+    expect(result.stdout).toMatch(/^warn\s+Research proxy\s+VIDEOBOOK_RESEARCH_PROXY is not an http:\/\/ address; every download goes direct$/mu)
     expect(result.stdout).toContain('fix: Set VIDEOBOOK_RESEARCH_PROXY to an http://host:port address, or unset it.')
   }, testBudget(60_000))
 
@@ -106,7 +106,7 @@ describe('videobook doctor', () => {
     const result = await runCli(['doctor', '--home', home], cliEnv({
       VIDEOBOOK_FFMPEG_PATH: '/nonexistent/ffmpeg', VIDEOBOOK_YTDLP_PATH: join(home, 'no-yt-dlp'), VIDEOBOOK_RESEARCH_PROXY: '',
     }))
-    expect(result.stdout).toMatch(/^ok\s+Research proxy\s+not set; research downloads go direct$/mu)
+    expect(result.stdout).toMatch(/^ok\s+Research proxy\s+not set; every download goes direct$/mu)
     expect(result.code).toBe(1)
     expect(result.stdout).toMatch(/FAIL\s+ffmpeg\s+\/nonexistent\/ffmpeg did not run/u)
     expect(result.stdout).toContain('npm install -g videobook --allow-scripts=ffmpeg-static,ytdlp-nodejs,@dolthub/doltlite,esbuild')
