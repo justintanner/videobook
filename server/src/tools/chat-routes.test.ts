@@ -51,6 +51,14 @@ function responsesBody(model: unknown, mode: Mode): Record<string, unknown> {
   };
 }
 
+function kieEventStream(response: Record<string, unknown>): string {
+  const events = [
+    { type: "response.created", response: { ...response, status: "in_progress", output: [] } },
+    { type: "response.completed", response },
+  ];
+  return events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join("");
+}
+
 function googleBody(mode: Mode): Record<string, unknown> {
   return mode === "refusal"
     ? { promptFeedback: { blockReason: "PROHIBITED_CONTENT" }, candidates: [] }
@@ -81,10 +89,15 @@ describe("Chat and analysis provider and model routes", () => {
       const body = JSON.parse(Buffer.concat(chunks).toString() || "{}") as Record<string, unknown>;
       const path = req.url!;
       requests.push({ path, headers: req.headers, body });
+      const responses = responsesBody(body.model === "gpt-6-3-astra" ? "gpt-6.3-astra" : body.model, mode);
+      if (path === "/codex/v1/responses" && body.stream !== false) {
+        res.writeHead(200, { "content-type": "text/event-stream;charset=UTF-8" });
+        return res.end(kieEventStream(responses));
+      }
       res.writeHead(200, { "content-type": "application/json" });
       if (path.endsWith("/messages")) return res.end(JSON.stringify(messagesBody(body.model, mode)));
       if (path.endsWith(":generateContent")) return res.end(JSON.stringify(googleBody(mode)));
-      return res.end(JSON.stringify(responsesBody(body.model === "gpt-6-3-astra" ? "gpt-6.3-astra" : body.model, mode)));
+      return res.end(JSON.stringify(responses));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -135,8 +148,8 @@ describe("Chat and analysis provider and model routes", () => {
   it.each([
     ["openai:gpt-6.3-astra", "/responses", { model: "gpt-6.3-astra", reasoning: { effort: "medium" }, text: { format: { type: "json_object" } }, max_output_tokens: 2048, store: false }],
     ["openai:gpt-6-astra", "/responses", { model: "gpt-6-astra", reasoning: { effort: "medium" } }],
-    ["kie:gpt-6-3-astra", "/codex/v1/responses", { model: "gpt-6-3-astra", reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
-    ["kie:gpt-6-astra", "/codex/v1/responses", { model: "gpt-6-astra", reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
+    ["kie:gpt-6-3-astra", "/codex/v1/responses", { model: "gpt-6-3-astra", stream: false, reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
+    ["kie:gpt-6-astra", "/codex/v1/responses", { model: "gpt-6-astra", stream: false, reasoning: { effort: "medium" }, input: [{ role: "developer" }, { role: "user" }] }],
     ["anthropic:claude-opus-5-5", "/v1/messages", { model: "claude-opus-5-5", max_tokens: 16000, thinking: { type: "adaptive" }, messages: [{ role: "user" }] }],
     ["anthropic:claude-fable-5-2", "/v1/messages", { model: "claude-fable-5-2", thinking: { type: "adaptive" } }],
     ["kie:claude-opus-5-5", "/anthropic/v1/messages", { model: "claude-opus-5-5", thinking: { type: "adaptive" } }],
@@ -382,6 +395,7 @@ describe("Chat and analysis provider and model routes", () => {
     expect(requests[2]!.body).toMatchObject({ model: "grok-4.7", text: { format: { type: "json_schema" } } });
     expect(requests[3]!.body).toMatchObject({
       model: "gpt-5-6-sol",
+      stream: false,
       input: [
         { role: "developer", content: [{ text: expect.stringContaining("Return only JSON matching this schema") }] },
         { role: "user", content: [{ type: "input_image", image_url: `data:image/png;base64,${png}` }, { type: "input_text" }] },

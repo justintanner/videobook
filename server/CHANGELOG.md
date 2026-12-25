@@ -16,6 +16,7 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Analysis and chat through Kie's GPT models work again. With **Astra 6.3**, **Astra** or **Sol 5.6** through Kie selected, every request failed with `KieError: Failed to parse responses response`: Describe image, video analysis, prompt rewrites and chat routing among them. Kie's Responses endpoint answers with an event stream unless a request turns streaming off, and Videobook did not turn it off. It does now. Opus 5.5 through Kie was not affected. Retry a failed job to run it again.
 - On an Apple silicon Mac, a timeline export no longer goes black partway through a clip. Since 0.11.6, a clip that did not start on the first frame of the timeline showed one frame and then black until twice its start position, because the FFmpeg 6.0 bundled for that platform counts overlay frames differently from the Linux build. The export now switches each clip on and off by time, half a frame either side of its first and last frame, which gives the same frames on every build.
 
 ## [0.11.6] - 2026-12-24

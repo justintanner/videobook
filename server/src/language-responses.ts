@@ -139,6 +139,7 @@ export function buildLanguageResponses(
       const system = [instructions, schema].filter(Boolean).join("\n\n");
       const response = await kie.post.codex.v1.responses({
         model: route.model,
+        stream: false,
         input: system ? [{ role: "developer", content: [{ type: "input_text", text: system }] }, ...messages] : messages,
         reasoning: { effort: request.reasoning?.effort === "high" ? "high" : "medium" },
       }, signal);

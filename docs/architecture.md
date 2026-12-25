@@ -26,7 +26,7 @@ The web app sends the header on every request (`src/videobook/mcp-client.ts`), a
 
 `list_chat_models` returns the available routes and key status for both controls in Settings. Chat sends the browser's selected route on each composer request. `set_analysis_model` saves one validated route ID for all books on the server. `withBookContext` reads this preference at the start of a book operation. Analysis jobs carry the ID in their payload so a change to Settings leaves queued work on the original provider. Analysis component keys include the route. The default retains the old Sol key for existing caches.
 
-`server/src/language-responses.ts` sends text and inline images through the Api City clients and adapts structured output for the shared analysis code. The Gemini API and Vertex AI use separate keys and hosts. Both go through the Google client and usage recorder. Kie receives the JSON schema in the instructions. Media generation selects its provider separately through the generation catalog.
+`server/src/language-responses.ts` sends text and inline images through the Api City clients and adapts structured output for the shared analysis code. The Gemini API and Vertex AI use separate keys and hosts. Both go through the Google client and usage recorder. Kie receives the JSON schema in the instructions, and every request to its Responses endpoint sets `stream: false`: without it Kie answers with an event stream, which the client cannot read as one reply. Media generation selects its provider separately through the generation catalog.
 
 ## Looking and measuring tools
 
