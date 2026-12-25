@@ -14,6 +14,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 - Searching by image or video: the **Like an image** and **Like a video** modes and the **Similar** button of the Assets panel, the `reference_id` and `reference_range` arguments of `search_moments` and `search_library_assets`, the `prepare_search_reference`, `repair_library_search_indexes` and `get_search_index_status` tools, the `/api/search-references` routes, `visual` and `audio` search modalities, the `prepare:search-models`, `test:models`, `benchmark:search` and `extract:videocity-benchmark` scripts, and the `VIDEOBOOK_MODEL_CACHE_DIR` and `VIDEOBOOK_MODEL_DOWNLOAD` settings. The model cache in `~/.cache/videobook/models` is no longer read and can be deleted.
 
+### Fixed
+
+- On an Apple silicon Mac, a timeline export no longer goes black partway through a clip. Since 0.11.6, a clip that did not start on the first frame of the timeline showed one frame and then black until twice its start position, because the FFmpeg 6.0 bundled for that platform counts overlay frames differently from the Linux build. The export now switches each clip on and off by time, half a frame either side of its first and last frame, which gives the same frames on every build.
+
 ## [0.11.6] - 2026-12-24
 
 ### Added

@@ -143,6 +143,8 @@ The timeline player in the app (`CanonicalSequencePlayer`, `src/remotion/Canonic
 
 The still renderer lays out only the layers in the group it is drawing. For timeline exports, `server/src/graphics/timeline-overlay.ts` packs groups with disjoint windows into one FFmpeg input using a concat playlist of the PNGs. An overlapping group goes above every earlier group it overlaps, preserving layer order. Each input is cropped to the combined visible area of its images. The playlist skips gaps. A track with fades gets frames at the timeline rate within the cue windows, with each fade enabled only in its own window. Hard cuts use just the image timestamps. The `setpts` filter restores the timeline offsets before compositing. FFmpeg composites the tracks in the export's own pass.
 
+The same pass composites the clips (`server/src/jobs/export-sequence.ts`). Each clip's overlay is switched on by time, from half a frame before its first frame to half a frame after its last (`frameRangeEnable`), not by the frame counter `n`: for an overlay input that starts late, the FFmpeg 6.0 bundled on Apple silicon counts `n` differently from the Linux build, and the clip went black after its first frame.
+
 The nightly remake selects the graphics renderer's visually lossless H.264 setting (CRF 12, slow preset). Its reference trim uses the same encoder settings and passes through source frame timestamps. Both encode in the source stream's own time base, given as a ratio (`-enc_time_base:v 1:15360`): the bundled ffmpeg 6.0 rejects `demux`, and ffmpeg 9 rejects `-1`. Other graphics renders use CRF 23 and the medium preset.
 
 ## Generation memory

@@ -53,6 +53,12 @@ function secondsForFrames(sequence: Sequence, frames: number): number {
   return frames / rational(sequence.frameRate);
 }
 
+function frameRangeEnable(sequence: Sequence, firstFrame: number, lastFrame: number): string {
+  const from = secondsForFrames(sequence, firstFrame - 0.5);
+  const until = secondsForFrames(sequence, lastFrame + 0.5);
+  return `between(t,${from},${until})`;
+}
+
 function sourceSeconds(clip: SequenceClip): { start: number; duration: number } {
   if (clip.source.kind === "still") return { start: 0, duration: 0 };
   const timeBase = rational(clip.source.range.timeBase);
@@ -226,7 +232,7 @@ function videoFilter(
     const x = `(W-w)/2+${transform?.positionX ?? 0}`;
     const y = `(H-h)/2+${transform?.positionY ?? 0}`;
     filters.push(
-      `[${previous}][${clipLabel}]overlay=${x}:${y}:enable='between(n,${startFrame},${endFrame})'[${outputLabel}]`,
+      `[${previous}][${clipLabel}]overlay=${x}:${y}:enable='${frameRangeEnable(sequence, startFrame, endFrame)}'[${outputLabel}]`,
     );
     previous = outputLabel;
   });
