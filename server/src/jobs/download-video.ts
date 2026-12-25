@@ -76,6 +76,7 @@ const FAILURE_PATTERNS: ReadonlyArray<readonly [DownloadFailureClass, RegExp]> =
 const TRANSIENT_FAILURES: ReadonlySet<DownloadFailureClass> = new Set(["rate-limited", "forbidden", "server-error", "network"]);
 const TIKTOK_HOME_REGION_ONLY = /Video not available, status code 10231\b/u;
 const TIKTOK_HOME_REGION_ONLY_TEXT = "TikTok shows this post only in its home region (status code 10231, cross_border_violation)";
+const YTDLP_SIGN_IN_HELP = /(?<=\S)\s+Use --(?:cookies|username)\b[\s\S]*$/u;
 
 const tiktokTurns = new Map<string, number>();
 
@@ -112,6 +113,7 @@ function failureTail(message: string): string {
     .replace(/^[\s\S]*yt-dlp exited with code -?\d+:\s*/u, "")
     .replace(TIKTOK_HOME_REGION_ONLY, TIKTOK_HOME_REGION_ONLY_TEXT)
     .replace(/;?\s*please report this issue[\s\S]*$/iu, "")
+    .replace(YTDLP_SIGN_IN_HELP, "")
     .replace(/\s+/gu, " ")
     .trim();
   return text.length > FAILURE_TAIL_CHARS ? `…${text.slice(1 - FAILURE_TAIL_CHARS)}` : text;

@@ -335,6 +335,25 @@ describe("download failure reasons", () => {
     expect(long.reason).toHaveLength("rate-limited: ".length + 240);
   });
 
+  it("keeps the site's refusal instead of yt-dlp's cookie instructions", () => {
+    const botCheck = classifyDownloadFailure(
+      "Failed to fetch video info: yt-dlp exited with code 1: jb2hghEJ_TM: Sign in to confirm you’re not a bot. This helps protect our community. "
+      + "Use --cookies-from-browser or --cookies for the authentication. "
+      + "See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. "
+      + "Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies",
+    );
+    expect(botCheck.class).toBe("login-required");
+    expect(botCheck.reason).toBe("login-required: jb2hghEJ_TM: Sign in to confirm you’re not a bot. This helps protect our community.");
+
+    expect(classifyDownloadFailure(
+      "yt-dlp exited with code 1: 123456: This video is only available for registered users. "
+      + "Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials",
+    ).reason).toBe("login-required: 123456: This video is only available for registered users.");
+
+    expect(classifyDownloadFailure("Use --cookies-from-browser or --cookies for the authentication.").reason)
+      .toBe("login-required: Use --cookies-from-browser or --cookies for the authentication.");
+  });
+
   it("recognises TikTok hosts only", () => {
     expect([
       TIKTOK_URL,

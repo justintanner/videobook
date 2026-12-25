@@ -81,7 +81,8 @@ contents, next to the impersonation targets the yt-dlp build supports. TikTok
 downloads use `--impersonate chrome` when available, start at least 5 seconds
 apart within a book, and retry HTTP 403, 429, 5xx and network failures up to
 three times with backoff. A failed download keeps its reason, the failure class
-and the tail of yt-dlp's message, in the artifact's `download-failure` metadata.
+and the tail of yt-dlp's message without its cookie instructions, in the
+artifact's `download-failure` metadata.
 If TikTok requires sign-in, select the failed cell. **Open TikTok post** opens the
 original post, and **Choose video file** imports a saved copy into that cell.
 To use a dedicated Chrome sign-in, launch Chrome with its own `--user-data-dir`,
