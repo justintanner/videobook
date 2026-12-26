@@ -97,16 +97,16 @@ describe("apicity 0.33.12 lip-sync catalog", () => {
     expect(refused).toEqual({ ok: false, error: `${HEYGEN_AVATAR_4} requires at least 1 image ref` });
   });
 
-  it("adopts Kie Muse Video 2.0 on the I2V board (#3) across t2v, i2v, r2v, v2v and extend", async () => {
+  it("adopts Kie Muse Video 2.0 on the I2V board (#4) across t2v, i2v, r2v, v2v and extend", async () => {
     expect(frontier("i2v").filter((row) => row.provider === "kie" && row.modelId === "muse/video-2-0"))
-      .toEqual([expect.objectContaining({ model: "Muse Video 2 (720p)", rank: 3 })]);
+      .toEqual([expect.objectContaining({ model: "Muse Video 2 (720p)", rank: 4 })]);
     expect(MODEL_ENTRIES.some((entry) => entry.id === KIE_MUSE_2)).toBe(true);
     expect(FRONTIER_CATALOG_GAPS).not.toHaveProperty(KIE_MUSE_2);
 
     const model = resolveModel(KIE_MUSE_2);
     const listing = modelListing(model);
     expect(modelFamily(model)).toEqual({ family: { id: "video:muse-video-2", title: "Muse Video 2" } });
-    expect(modelFrontierRankings(KIE_MUSE_2)).toEqual([expect.objectContaining({ type: "i2v", rank: 3 })]);
+    expect(modelFrontierRankings(KIE_MUSE_2)).toEqual([expect.objectContaining({ type: "i2v", rank: 4 })]);
     expect(listing).toMatchObject({
       id: KIE_MUSE_2,
       title: "Muse Video 2",

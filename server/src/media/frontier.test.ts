@@ -27,17 +27,16 @@ describe("frontier catalog coverage", () => {
   });
 
   it("keeps independent ranks for multi-operation models and never ranks a different model version", () => {
-    expect(modelFrontierRankings("machgen:MiniMax-H3")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ type: "t2v", rank: 8 }),
-      expect.objectContaining({ type: "v2v", rank: 10 }),
-      expect.objectContaining({ type: "r2v", rank: 6 }),
-    ]));
+    expect(modelFrontierRankings("machgen:MiniMax-H3")).toEqual([
+      expect.objectContaining({ type: "t2v", rank: 9 }),
+      expect.objectContaining({ type: "r2v", rank: 7 }),
+    ]);
     expect(modelFrontierRankings("machgen:GPT-Image-2.5-Sunburst")).toEqual([
       expect.objectContaining({ type: "t2i", rank: 3 }),
       expect.objectContaining({ type: "i2i", rank: 4 }),
     ]);
     const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
-    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 9], ["v2v", 8], ["r2v", 8]]);
+    expect(boards("machgen:MiniMax-H3-Turbo/hyperflow")).toEqual([["t2v", 10], ["v2v", 9], ["r2v", 9]]);
     expect(boards("machgen:MiniMax-H3-Turbo/pika_h3_flex")).toEqual([]);
     expect(boards("machgen:MiniMax-H3-Turbo")).toEqual([]);
     expect(modelFrontierRankings("machgen:GPT-Image-2")).toEqual([expect.objectContaining({ type: "t2i", rank: 7 })]);

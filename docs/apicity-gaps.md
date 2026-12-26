@@ -7,7 +7,7 @@ schemas, removed obsolete shims). Where Apicity exposes a correct schema or
 registry entry, Videocity derives the corresponding enum, range, default, string
 length, slot count, model slug, or price instead of re-declaring it.
 
-Videobook now uses Apicity 0.33.14 (2026-12-23). Image, video and audio
+Videobook now uses Apicity 0.34.2 (2026-12-25). Image, video and audio
 generation run through the media catalog in `server/src/media/catalog.ts`: each
 entry names one provider endpoint, and its fields, enums, ranges, defaults and
 prices come from the installed `@apicity/*` zod schemas and `@apicity/cost`.
@@ -2592,7 +2592,8 @@ closed; the two new WaveSpeed HappyWan spicy variants are recorded in
   `nanoBanana3.textToVector`, `kie:nano-banana-3-layer-decomposition`,
   `kie:nano-banana-3-segment`).
 - Speech-to-text, voice enrollment, and realtime/live WebSocket endpoints
-  (`elevenlabs.scribeV2`/`scribeV3`, which WaveSpeed withdrew in 0.34.0, §77;
+  (`elevenlabs.scribeV2`, withdrawn by WaveSpeed in 0.34.0, §77;
+  `elevenlabs.scribeV3`, re-added by WaveSpeed in 0.34.2, §78;
   `alibaba:fun-asr-realtime`,
   `google:gemini-transcribe-live-1`, `xai:grok-voice-3.0`).
 
@@ -3029,3 +3030,57 @@ All three are new rows; no default, preset or recommended model changes.
   that route for Gemini Omni video, but reads only video from the answer, so
   music needs an audio reader and a catalog row. The picker has Lyria 3 Pro
   through fal.
+
+## 78. Api City 0.34.2: rate moves, 2026-12-24/25 boards and Scribe v3 return (2026-12-25)
+
+Every `@apicity/*` floor is raised from `^0.34.0` to `^0.34.2` in
+`package.json` and `server/package.json` (`vb-req4m`), taking in both `0.34.1`
+and `0.34.2`. No default model and no default request changes.
+
+### Inventory and behavior checks
+
+- **WaveSpeed `elevenlabs/scribe-v3`** (`api.v3.elevenlabs.scribeV3`) returned
+  in `0.34.2` (`scribe-v2` stays removed). Videobook transcribes with
+  ElevenLabs `scribe_v2` directly (`server/src/jobs/_transcribe.ts`), so
+  `api.v3.elevenlabs.scribeV3` is listed again in `NOT_OFFERED` in
+  `server/src/media/wavespeed.test.ts` as speech-to-text, not audio generation.
+- **WaveSpeed `elevenlabs/eleven-v4` and `eleven-v4-turbo`** keep the 5,000
+  code-point text limit in `0.34.2`.
+- **Flow2API `UNKNOWN_MODEL_KEY`**: Videobook does not match or pin that error
+  code anywhere under `server/src/`, `src/`, `tests/` or `docs/`; checked and
+  nothing to change.
+
+### Moved rates (`@apicity/cost`)
+
+- **fal `pixelcut/looping-video`**: halved to 0.04 (480p), 0.08 (768p) and 0.16
+  (1080p) USD per second (from 0.08, 0.16 and 0.32).
+- **KIE Seedance 2.6 Flash**: updated to 0.11 / 0.066 USD per second at 720p
+  (without / with video reference) and 0.226 / 0.136 at 1080p (from 0.1375 /
+  0.0825 and 0.2825 / 0.17). A 12 second 1080p text clip now estimates at 2.71
+  USD (`docs/model-notes.md`).
+- **KIE Seedance V1 Pro and V1 Pro Fast** (`bytedance/v1-pro-text-to-video`,
+  `bytedance/v1-pro-image-to-video`, `bytedance/v1-pro-fast-image-to-video`):
+  updated in `@apicity/cost` to KIE's live feed (not catalogued in Videobook;
+  usage rate displays read `@apicity/cost` dynamically via
+  `server/src/apicity-rates.ts`).
+
+### Frontier boards
+
+- Image and video boards (`t2i`, `t2v`, `i2v`, `v2v`, `r2v`) move to
+  `2026-12-24`; `i2i` stays `2026-12-23`. Dreamina Seedance 2.6 enters `t2v`
+  (#3), `i2v` (#2), `v2v` (#3) and `r2v` (#3), shifting lower entries down one
+  slot; Muse Image 2 moves to #8 on `t2i` and GPT Image 2 to Elo 1200. Because
+  Dreamina Seedance 2.5 leaves `t2v`, the hidden `fal:bytedance/seedance-2.5/us/text-to-video`
+  route returns to `hidden` in `docs/generation-models.md` while its `i2v` and
+  `r2v` siblings remain visible.
+- Speech boards (`stt`, `tts`, `tts-clone`) move to `2026-12-25`: Seed ASR 2.5
+  enters `stt` at #1 with no provider and Gemini Transcribe 1 leaves; on `tts`,
+  Eleven v4 Turbo moves to #4 and Gemini 3.8 Flash TTS leaves the top 10.
+- `fal:kling.v4p5Preview.textToVideo`, `fal:kling.v4p5Preview.imageToVideo` and
+  `wavespeed:api.v3.meta.museImage2.textToImage` are recorded as temporary
+  frontier gaps (and `wavespeed:api.v3.google.lyria4.music` plus
+  `wavespeed:api.v3.meta.museImage2.textToImage` in WaveSpeed `NOT_OFFERED`)
+  until the follow-up adoption commit adds them.
+
+Offline checks: `server/src/media/apicity-0342.test.ts` and the updated media,
+frontier, usage and generated-docs suites. No live provider was called.

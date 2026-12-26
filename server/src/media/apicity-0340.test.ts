@@ -40,7 +40,7 @@ interface NewModel {
 const NEW_MODELS: readonly NewModel[] = [
   { id: MACHGEN_KLING, title: "Kling 4.5 Preview (MachGen)", family: "video:kling-4-5-preview", operations: ["text_to_video", "image_to_video"], slots: { first_frame: 1, last_frame: 1 }, boards: [["t2v", 1], ["i2v", 1]] },
   { id: FAL_KLING, title: "Kling 4.5 Preview", family: "video:kling-4-5-preview", operations: ["reference_to_video"], slots: { image: 9 }, boards: [["r2v", 1]] },
-  { id: MACHGEN_MUSE, title: "Muse Image 2 (MachGen)", family: "image:muse-image-2", operations: ["text_to_image", "edit_image"], slots: { image: 10 }, boards: [["t2i", 9]] },
+  { id: MACHGEN_MUSE, title: "Muse Image 2 (MachGen)", family: "image:muse-image-2", operations: ["text_to_image", "edit_image"], slots: { image: 10 }, boards: [["t2i", 8]] },
 ];
 
 const WITHDRAWN_FAL_ENDPOINTS = [
@@ -284,8 +284,8 @@ describe("apicity 0.34.0 adoption", () => {
     });
   });
 
-  it("reads the 2026-12-23 image and video boards and the 2026-12-17 video-editing board", () => {
-    for (const type of ["t2i", "i2i", "t2v", "i2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-23");
-    expect(FRONTIER.v2v.capturedOn).toBe("2026-12-17");
+  it("reads the 2026-12-24 image and video boards and the 2026-12-23 image-editing board", () => {
+    for (const type of ["t2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-24");
+    expect(FRONTIER.i2i.capturedOn).toBe("2026-12-23");
   });
 });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ZodType } from "zod";
-import { FRONTIER, type CostHints } from "@apicity/cost";
+import type { CostHints } from "@apicity/cost";
 import { FAL_ENDPOINT_REQUEST_SCHEMAS } from "@apicity/fal/zod";
 import { MediaGenerationRequestSchema } from "@apicity/kie/zod";
 import { MachGenGenerateRequestSchema } from "@apicity/machgen/zod";
@@ -8,6 +8,7 @@ import { NunchuxBytedanceGenerationTasksRequestSchema, NunchuxBytedanceV2Generat
 import { MODEL_ENTRIES } from "./catalog.js";
 import { estimateGeneration, installFalDynamicEstimator } from "./cost.js";
 import { resolveModel } from "./descriptor.js";
+import { modelFrontierRankings } from "./frontier.js";
 import { listModels } from "./listing.js";
 import { fixedModeOptions } from "./mode-options.js";
 import { modelFamily } from "./model-family.js";
@@ -182,8 +183,13 @@ describe("apicity 0.33.14 Seedance 2.6 adoption", () => {
     expect(option("machgen:Seedance-2.5", "resolution")?.defaultValue).toBe("2160p");
   });
 
-  it("holds no board rank for Seedance 2.6 yet", () => {
-    expect(JSON.stringify(FRONTIER)).not.toMatch(/seedance-2[.-]6/iu);
+  it("ranks Seedance 2.6 on the 2026-12-24 video boards and keeps Seedance 2.6 Flash unranked", () => {
+    const boards = (id: string) => modelFrontierRankings(id).map(({ type, rank }) => [type, rank]);
+    expect(boards("kie:bytedance/seedance-2-6")).toEqual([["t2v", 3], ["i2v", 2], ["v2v", 3], ["r2v", 3]]);
+    expect(boards("machgen:Seedance-2.6")).toEqual([["t2v", 3], ["i2v", 2], ["v2v", 3], ["r2v", 3]]);
+    expect(boards("nunchux:dreamina-seedance-2-6-261215")).toEqual([["t2v", 3], ["i2v", 2], ["r2v", 3]]);
+    expect(boards("kie:bytedance/seedance-2-6-flash")).toEqual([]);
+    expect(boards("nunchux:dreamina-seedance-2-6-flash-261215")).toEqual([]);
   });
 
   describe("KIE", () => {
@@ -239,7 +245,7 @@ describe("apicity 0.33.14 Seedance 2.6 adoption", () => {
     it("prices output seconds, and input plus output seconds with a reference video", async () => {
       const rates = [
         [KIE_IDS[0], { "720p": [0.3325, 0.2025], "1080p": [0.8375, 0.5025], "4k": [1.335, 0.8275] }],
-        [KIE_IDS[1], { "720p": [0.1375, 0.0825], "1080p": [0.2825, 0.17] }],
+        [KIE_IDS[1], { "720p": [0.11, 0.066], "1080p": [0.226, 0.136] }],
       ] as const;
       for (const [id, byResolution] of rates) {
         for (const [resolution, [plain, withVideo]] of Object.entries(byResolution)) {

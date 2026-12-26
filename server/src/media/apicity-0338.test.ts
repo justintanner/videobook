@@ -72,10 +72,10 @@ describe("apicity 0.33.8 catalog adoption", () => {
     restoreFal();
   });
 
-  it("adopts Meta Muse Video 2 on fal and WaveSpeed at #2 on t2v/r2v, #1 on v2v and #3 on i2v, plus Meta Muse Image", async () => {
+  it("adopts Meta Muse Video 2 on fal and WaveSpeed at #2 on t2v/r2v, #1 on v2v and #4 on i2v, plus Meta Muse Image", async () => {
     const museVideoCases: ReadonlyArray<readonly [string, WireRequestInput, CostHints, Array<[string, number]>]> = [
       ["fal:meta/muse-video-2/text-to-video", { prompt: PROMPT }, {}, [["t2v", 2]]],
-      ["fal:meta/muse-video-2/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 3]]],
+      ["fal:meta/muse-video-2/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 4]]],
       ["fal:meta/muse-video-2/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], audio: [AUDIO] } }, {}, [["r2v", 2]]],
       ["fal:meta/muse-video-2/video-to-video", { prompt: PROMPT, refUrls: { video: [VIDEO], image: [IMAGE], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["v2v", 1]]],
       ["fal:meta/muse-video-2/continue-video", { prompt: PROMPT, refUrls: { video: [VIDEO], image: [IMAGE] } }, { inputDurationSeconds: 5 }, [["v2v", 1]]],
@@ -124,15 +124,15 @@ describe("apicity 0.33.8 catalog adoption", () => {
 
   it("adopts PixVerse V7 on Kie, fal and WaveSpeed with auto ref_name, pixverse dialect and 1080p defaults", async () => {
     const cases: ReadonlyArray<readonly [string, WireRequestInput, CostHints, Array<[string, number]>]> = [
-      ["kie:pixverse-v7/text-to-video", { prompt: PROMPT }, {}, [["t2v", 3]]],
-      ["kie:pixverse-v7/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 2]]],
-      ["kie:pixverse-v7/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], video: [VIDEO], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["r2v", 3]]],
-      ["fal:pixverse/v7/text-to-video", { prompt: PROMPT }, {}, [["t2v", 3]]],
-      ["fal:pixverse/v7/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 2]]],
-      ["fal:pixverse/v7/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], video: [VIDEO], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["r2v", 3]]],
-      ["wavespeed:pixverse/pixverse-v7/text-to-video", { prompt: PROMPT }, {}, [["t2v", 3]]],
-      ["wavespeed:pixverse/pixverse-v7/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 2]]],
-      ["wavespeed:pixverse/pixverse-v7/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], video: [VIDEO], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["r2v", 3]]],
+      ["kie:pixverse-v7/text-to-video", { prompt: PROMPT }, {}, [["t2v", 4]]],
+      ["kie:pixverse-v7/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 3]]],
+      ["kie:pixverse-v7/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], video: [VIDEO], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["r2v", 4]]],
+      ["fal:pixverse/v7/text-to-video", { prompt: PROMPT }, {}, [["t2v", 4]]],
+      ["fal:pixverse/v7/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 3]]],
+      ["fal:pixverse/v7/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], video: [VIDEO], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["r2v", 4]]],
+      ["wavespeed:pixverse/pixverse-v7/text-to-video", { prompt: PROMPT }, {}, [["t2v", 4]]],
+      ["wavespeed:pixverse/pixverse-v7/image-to-video", { prompt: PROMPT, refUrls: { first_frame: [IMAGE] } }, {}, [["i2v", 3]]],
+      ["wavespeed:pixverse/pixverse-v7/reference-to-video", { prompt: PROMPT, refUrls: { image: [IMAGE], video: [VIDEO], audio: [AUDIO] } }, { inputDurationSeconds: 5 }, [["r2v", 4]]],
     ];
 
     for (const [id, input, hints, expectedBoards] of cases) {
@@ -182,7 +182,7 @@ describe("apicity 0.33.8 catalog adoption", () => {
   it("adopts HappyWan and HappyWan Prime across Alibaba, fal and WaveSpeed with 1080p pinned defaults and extend/avatar rules", async () => {
     for (const id of ["alibaba:happywan", "alibaba:happywan-prime"]) {
       expect(optionDefault(id, "resolution"), id).toBe("1080P");
-      expect(boards(id), id).toEqual([["t2v", 4], ["i2v", 4], ["v2v", 2], ["r2v", 4]]);
+      expect(boards(id), id).toEqual([["t2v", 5], ["i2v", 5], ["v2v", 2], ["r2v", 5]]);
       const extend = wire(id, { prompt: PROMPT, refUrls: { video: [VIDEO] }, mode: "extend" }).request;
       expect(AlibabaVideoSynthesisRequestSchema.safeParse(extend).success, id).toBe(true);
       expect(extend).toMatchObject({
@@ -244,11 +244,11 @@ describe("apicity 0.33.8 catalog adoption", () => {
     const wsFluxImageEdit = resolveModel("wavespeed:black-forest-labs/flux-3.1-image/edit");
     expect(wsFluxImageEdit.fieldSlots).toEqual([]);
     expect(wsFluxImageEdit.options.map((option) => option.name)).not.toContain("mask_image");
-    expect(boards("wavespeed:black-forest-labs/flux-3.1-image/text-to-image")).toEqual([["t2i", 8]]);
+    expect(boards("wavespeed:black-forest-labs/flux-3.1-image/text-to-image")).toEqual([["t2i", 9]]);
     expect(boards("wavespeed:black-forest-labs/flux-3.1-image/edit")).toEqual([["i2i", 9]]);
 
-    expect(boards("fal:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 6]]);
-    expect(boards("fal:sand-ai/magi-2/reference-to-video")).toEqual([["r2v", 9]]);
+    expect(boards("fal:sand-ai/magi-2/image-to-video")).toEqual([["i2v", 7]]);
+    expect(boards("fal:sand-ai/magi-2/reference-to-video")).toEqual([["r2v", 10]]);
     expect((await priced("fal:sand-ai/magi-2/text-to-video", { prompt: PROMPT })).usd).toBeGreaterThan(0);
   });
 

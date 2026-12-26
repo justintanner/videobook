@@ -199,7 +199,7 @@ describe("WaveSpeed 0.28.1 catalog", () => {
     expect(boards("skywork-ai/skyreels-v4/text-to-video")).toEqual([]);
     expect(boards("pruna-ai/p-video-2-pro/image-to-video")).toEqual([]);
     expect(boards("heygen/video-1.0/image-to-video")).toEqual([]);
-    expect(boards("google/gemini-omni-1.2-flash/video-edit")).toEqual([["v2v", 5]]);
+    expect(boards("google/gemini-omni-1.2-flash/video-edit")).toEqual([["v2v", 6]]);
     expect(modelFrontierRankings("machgen:GPT-Image-2.6-Sunburst").map((ranking) => [ranking.type, ranking.rank])).toEqual([["t2i", 1], ["i2i", 2]]);
     expect(modelFrontierRankings("machgen:GPT-Image-2.6-Flare").map((ranking) => [ranking.type, ranking.rank])).toEqual([["t2i", 2], ["i2i", 3]]);
   });

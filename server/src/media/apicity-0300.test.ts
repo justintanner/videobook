@@ -154,7 +154,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       const t2v = build(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(AlibabaVideoSynthesisRequestSchema.safeParse(t2v).success).toBe(true);
       expect(refusal(id, { prompt: "x", refUrls: { first_frame: [IMAGE], image: [IMAGE_2] } })).toMatch(/can't be combined/u);
-      expect(boards(id)).toEqual([["t2v", 7], ["v2v", 3], ["r2v", 5]]);
+      expect(boards(id)).toEqual([["t2v", 8], ["v2v", 4], ["r2v", 6]]);
       const priced = await estimate(id, { prompt: "a drifting paper boat", options: { resolution: "1080P", duration: 5 } });
       expect(priced.warnings).toEqual([]);
       expect(priced.usd).toBeGreaterThan(0);
@@ -225,7 +225,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
     const omni12 = build("google:gemini-omni-1.2-flash", { prompt: "a fox leaps", options: { duration: 8 } });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12).success).toBe(true);
     expect(omni12).toMatchObject({ model: "gemini-omni-1.2-flash", store: false, response_format: [{ duration: "8s", resolution: "4k" }] });
-    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["v2v", 5]]);
+    expect(boards("google:gemini-omni-1.2-flash")).toEqual([["v2v", 6]]);
 
     const omni12Edit = build("google:gemini-omni-1.2-flash", { prompt: "add snow", refUrls: { video: [VIDEO] }, mode: "v2v" });
     expect(GoogleInteractionCreateRequestSchema.safeParse(omni12Edit).success).toBe(true);
@@ -241,7 +241,7 @@ describe("apicity 0.30.0 catalog additions and updates", () => {
       model: "gemini-omni-1.1-flash-preview",
       response_format: [{ aspect_ratio: "9:16", duration: "8s", resolution: "720p" }],
     });
-    expect(boards("google:gemini-omni-1.1-flash-preview")).toEqual([["v2v", 9]]);
+    expect(boards("google:gemini-omni-1.1-flash-preview")).toEqual([["v2v", 10]]);
 
     const savedApi = process.env.GOOGLE_API_KEY;
     const savedSa = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;

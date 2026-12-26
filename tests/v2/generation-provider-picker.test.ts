@@ -65,7 +65,7 @@ function selectMarkup(html: string, label: string): string {
 
 describe('generation provider picker', () => {
   it('parses the family and variant and falls back to the action itself', () => {
-    expect(catalog.find(action => action.model === 'fal:bytedance/seedance-2.5/us/text-to-video')).toMatchObject({
+    expect(catalog.find(action => action.model === 'fal:bytedance/seedance-2.5/us/image-to-video')).toMatchObject({
       family: { id: 'video:seedance-2-5', title: 'Seedance 2.5' },
       variant: 'US',
     })
@@ -139,7 +139,7 @@ describe('generation provider picker', () => {
     const fal = generationModelGroupsForProvider(videoActions, 'fal', { frontierType: 't2v', inputIssue: none }).flatMap(group => group.rows)
     const labels = (familyId: string) => fal.filter(row => row.family.id === familyId).map(row => row.label)
     expect(labels('video:seedance-2-5')).toEqual(['Seedance 2.5', 'Seedance 2.5 · US'])
-    expect(fal.find(row => row.label === 'Seedance 2.5 · US')).toMatchObject({ variant: 'US', action: { model: 'fal:bytedance/seedance-2.5/us/text-to-video' } })
+    expect(fal.find(row => row.label === 'Seedance 2.5 · US')).toMatchObject({ variant: 'US', action: { model: 'fal:bytedance/seedance-2.5/us/image-to-video' } })
     expect(labels('video:flux-3').sort()).toEqual(['FLUX 3', 'FLUX 3 · First/Last Frame', 'FLUX 3 · Keyframes'])
     expect(fal.find(row => row.label === 'FLUX 3 · Keyframes')).toMatchObject({ disabledReason: 'needs 1 image reference' })
     expect(fal.find(row => row.label === 'FLUX 3 · Keyframes')).not.toHaveProperty('ranking')
@@ -170,10 +170,12 @@ describe('generation provider picker', () => {
     expect(actionForProvider(imageActions, 'wavespeed', nano3)?.model).toBe('wavespeed:google/nano-banana-3/text-to-image')
     expect(actionForProvider(imageActions, 'google', { ...options, currentFamilyId: sunburst })?.model).toBe('google:gemini-nano-banana-3')
     expect(actionForProvider(imageActions, 'openai', nano3)?.model).toBe('openai:gpt-image-2.6-sunburst')
+    const frameVideo = { frontierType: 'i2v' as const, inputIssue: inputIssueFor([{ kind: 'image', target: 'first_frame' }]), currentFamilyId: 'video:seedance-2-5' }
+    expect(actionForProvider(videoActions, 'fal', { ...frameVideo, currentVariant: 'US' })?.model).toBe('fal:bytedance/seedance-2.5/us/image-to-video')
+    expect(actionForProvider(videoActions, 'fal', frameVideo)?.model).toBe('fal:bytedance/seedance-2.5/image-to-video')
+    expect(actionForProvider(videoActions, 'kie', { ...frameVideo, currentVariant: 'US' })?.model).toBe('kie:bytedance/seedance-2-5')
     const video = { frontierType: 't2v' as const, inputIssue: inputIssueFor([]), currentFamilyId: 'video:seedance-2-5' }
-    expect(actionForProvider(videoActions, 'fal', { ...video, currentVariant: 'US' })?.model).toBe('fal:bytedance/seedance-2.5/us/text-to-video')
     expect(actionForProvider(videoActions, 'fal', video)?.model).toBe('fal:bytedance/seedance-2.5/text-to-video')
-    expect(actionForProvider(videoActions, 'kie', { ...video, currentVariant: 'US' })?.model).toBe('kie:bytedance/seedance-2-5')
     expect(actionForProvider(videoActions, 'fal', { ...video, currentFamilyId: 'video:flux-3', currentVariant: 'Keyframes' })?.model)
       .toBe('fal:blackforestlabs/flux-3/text-to-video')
     expect(actionForProvider(imageActions, 'no-such-provider', options)).toBeNull()

@@ -51,7 +51,7 @@ MachGen, through the reference video operation of the References type). Seedance
 clips; Flash runs at 720p or 1080p with up to 10, 5 and 5. There is no 480p and
 no draft. All of them start at 1080p. A 12 second 1080p clip from text is
 estimated at 10.05 USD on Kie, 11.40 on WaveSpeed and 14.98 on fal, and Flash
-at 3.39, 3.84 and 4.92. fal image-to-video, edit and extend have no published
+at 2.71, 3.84 and 4.92. fal image-to-video, edit and extend have no published
 price that fits the request, so their estimate is $0 with a warning. The default
 video model is unchanged, and "Seedance" without a version in chat still means
 2.5.

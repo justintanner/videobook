@@ -33,7 +33,7 @@ describe('frontier model picker', () => {
     const videoActions = asNotebookGenerationActions({ actions: listNotebookActions() })
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
-    for (const [type, suffix, rank] of [['t2v', 'text-to-video', 2], ['i2v', 'image-to-video', 3], ['r2v', 'reference-to-video', 2]] as const) {
+    for (const [type, suffix, rank] of [['t2v', 'text-to-video', 2], ['i2v', 'image-to-video', 4], ['r2v', 'reference-to-video', 2]] as const) {
       const groups = frontierPickerGroups(videoActions, type)
       expect(groups[0]!.rows.find(row => row.action.model === `fal:meta/muse-video-2/${suffix}`)?.ranking, type).toMatchObject({ type, rank })
     }
@@ -47,9 +47,9 @@ describe('frontier model picker', () => {
       .filter(action => action.cellTypes.includes('generate_video'))
       .map(action => ({ ...action, available: true }))
     const [ranked, other] = frontierPickerGroups(videoActions, 'i2v')
-    expect(ranked!.rows.find(row => row.action.model === 'kie:happywan/video')?.ranking).toMatchObject({ type: 'i2v', rank: 4 })
-    expect(ranked!.rows.find(row => row.action.model === 'kie:pixverse-v7/image-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 2 })
-    expect(ranked!.rows.find(row => row.action.model === 'kie:muse/video-2-0')?.ranking).toMatchObject({ type: 'i2v', rank: 3 })
+    expect(ranked!.rows.find(row => row.action.model === 'kie:happywan/video')?.ranking).toMatchObject({ type: 'i2v', rank: 5 })
+    expect(ranked!.rows.find(row => row.action.model === 'kie:pixverse-v7/image-to-video')?.ranking).toMatchObject({ type: 'i2v', rank: 3 })
+    expect(ranked!.rows.find(row => row.action.model === 'kie:muse/video-2-0')?.ranking).toMatchObject({ type: 'i2v', rank: 4 })
     for (const model of ['grok-imagine-video-1-5-preview', 'kling-4.0/keyframe-to-video', 'kling-4.0/reference-to-video', 'pixverse-v6-max/text-to-video', 'pixverse-v6-max/image-to-video', 'omnihuman-2-0']) {
       expect(other!.rows.some(row => row.action.model === `kie:${model}`), model).toBe(true)
     }
@@ -57,7 +57,7 @@ describe('frontier model picker', () => {
     for (const refs of [{ loop: ['@a1'] }, { keyframe: ['@a1', '@a2'] }]) {
       const picked = generationModelChoices(choices, 'video', { refs })
       expect(picked.find(choice => choice.value === 'kie:happywan/video'))
-        .toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#4 · /u) })
+        .toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#5 · /u) })
       expect(picked.find(choice => choice.value === 'kie:grok-imagine-video-1-5-preview')).toMatchObject({ group: 'Other models' })
     }
   })
@@ -81,7 +81,7 @@ describe('frontier model picker', () => {
     const choices = actions.map(action => ({ value: action.model, label: action.title, available: action.model !== sunburst.model, frontier: action.frontier }))
     const text = generationModelChoices(choices, 'image', { operation: 'text_to_image' })
     const edit = generationModelChoices(choices, 'image', { operation: 'edit_image' })
-    expect(text.find(choice => choice.value === gptImage2.model)).toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#7 · /u), detail: expect.stringContaining('Elo 1199') })
+    expect(text.find(choice => choice.value === gptImage2.model)).toMatchObject({ group: 'Frontier models', label: expect.stringMatching(/^#7 · /u), detail: expect.stringContaining('Elo 1200') })
     expect(edit.find(choice => choice.value === gptImage2.model)).toMatchObject({ group: 'Other models', detail: expect.not.stringContaining('Elo') })
     const html = renderToStaticMarkup(createElement(WorkspaceActionField, {
       name: 'model', schema: { type: 'string' }, value: gptImage2.model,
