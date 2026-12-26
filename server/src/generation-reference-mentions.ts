@@ -190,6 +190,17 @@ export function rewriteKling4FrameMentions(
   ]);
 }
 
+export function rewriteKling45FrameMentions(
+  prompt: string,
+  first: readonly string[],
+  last: readonly string[],
+): string {
+  return replaceNotebookMentions(prompt, [
+    ...refMentionEntries(first.slice(0, 1)).map(({ ref }) => ({ reference: ref, replacement: "@image_1" })),
+    ...refMentionEntries(last.slice(0, 1)).map(({ ref }) => ({ reference: ref, replacement: "@image_2" })),
+  ]);
+}
+
 export function rewriteViduReferenceMentions(
   prompt: string,
   imageRefs: readonly string[],

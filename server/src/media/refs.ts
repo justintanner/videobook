@@ -188,9 +188,16 @@ async function knownDurationMs(engine: Engine, role: TimedRole, raw: string, mea
   return typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? Math.round(duration * 1000) : undefined;
 }
 
+function durationRangeLabel(window: RefDurationWindowMs): string {
+  return window.maximum === undefined
+    ? `at least ${seconds(window.minimum)} s`
+    : `${seconds(window.minimum)}-${seconds(window.maximum)} s`;
+}
+
 function clipError(modelId: string, role: TimedRole, raw: string, ms: number, window: RefDurationWindowMs): string | null {
-  if (ms >= window.minimum && ms <= window.maximum) return null;
-  return `${role} ref ${raw} is ${seconds(ms)} s; ${modelId} accepts ${seconds(window.minimum)}-${seconds(window.maximum)} s per ${role} reference`;
+  if (ms >= window.minimum && (window.maximum === undefined || ms <= window.maximum)) return null;
+  const verb = window.maximum === undefined ? "requires" : "accepts";
+  return `${role} ref ${raw} is ${seconds(ms)} s; ${modelId} ${verb} ${durationRangeLabel(window)} per ${role} reference`;
 }
 
 async function checkRoleDurations(engine: Engine, modelId: string, role: TimedRole, raws: readonly string[], window: RefDurationWindowMs): Promise<string | null> {
@@ -198,14 +205,14 @@ async function checkRoleDurations(engine: Engine, modelId: string, role: TimedRo
   for (const raw of raws) {
     const ms = await knownDurationMs(engine, role, raw, window.measured);
     if (ms === undefined) {
-      if (window.measured) return `Import the ${role} reference into this book so its ${seconds(window.minimum)}-${seconds(window.maximum)} s duration can be checked before submission.`;
+      if (window.measured) return `Import the ${role} reference into this book so its ${durationRangeLabel(window)} duration can be checked before submission.`;
       continue;
     }
     const error = clipError(modelId, role, raw, ms, window);
     if (error) return error;
     total += ms;
   }
-  return total > window.maximumTotal
+  return window.maximumTotal !== undefined && total > window.maximumTotal
     ? `${role} refs total ${seconds(total)} s; ${modelId} accepts at most ${seconds(window.maximumTotal)} s of ${role} references`
     : null;
 }

@@ -122,7 +122,7 @@ const FLUX_31_VIDEO_R2V_MODES: readonly ModeSpec[] = [
   { id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] },
 ];
 
-const FAL_HAPPYWAN_FRAME_MODES: readonly ModeSpec[] = [
+const FRAME_OR_LAST_MODES: readonly ModeSpec[] = [
   { id: "i2v", label: "Frames", roles: ["first_frame", "last_frame"], requireAny: ["first_frame", "last_frame"] },
 ];
 
@@ -133,7 +133,7 @@ const FAL_HAPPYWAN_R2V_MODES: readonly ModeSpec[] = [
 function falHappyWanEntries(prefix: string, family: string, extra: Partial<ModelEntry> = {}): ModelEntry[] {
   return [
     { id: `fal:${prefix}/text-to-video`, family, media: "video", operations: ["text_to_video"], ...extra },
-    { id: `fal:${prefix}/image-to-video`, family, media: "video", operations: ["image_to_video"], dialect: "strip_frames", modes: FAL_HAPPYWAN_FRAME_MODES, ...extra },
+    { id: `fal:${prefix}/image-to-video`, family, media: "video", operations: ["image_to_video"], dialect: "strip_frames", modes: FRAME_OR_LAST_MODES, ...extra },
     { id: `fal:${prefix}/reference-to-video`, family, media: "video", operations: ["reference_to_video"], dialect: "happywan", modes: FAL_HAPPYWAN_R2V_MODES, rules: HAPPYWAN_CLIPS, ...extra },
     { id: `fal:${prefix}/edit-video`, family, media: "video", operations: ["edit_video"], dialect: "happywan", refs: { video: ["video_url", "reference_video_urls"] }, rules: HAPPYWAN_CLIPS, outputLength: "video", ...extra },
     { id: `fal:${prefix}/extend-video`, family, media: "video", operations: ["extend_video"], dialect: "happywan", refs: { video: ["video_url", "reference_video_urls"] }, rules: HAPPYWAN_CLIPS, ...extra },
@@ -606,6 +606,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:kling/v4/flash/image-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["image_to_video"], dialect: "seedance" },
   { id: "fal:kling/v4/flash/reference-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["reference_to_video"], dialect: "seedance", rules: FAL_KLING_40_FLASH_CLIPS },
   { id: "fal:kling/v4/flash/video-to-video", family: "Kling 4.0 Flash", media: "video", operations: ["edit_video"], dialect: "seedance", refs: { video: ["video_url", "video_urls"] }, rules: FAL_KLING_40_FLASH_CLIPS },
+  { id: "fal:kling/v4.5-preview/text-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["text_to_video"], dialect: "seedance" },
+  { id: "fal:kling/v4.5-preview/image-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["image_to_video"], dialect: "kling45_frames", modes: FRAME_OR_LAST_MODES },
   { id: "fal:kling/v4.5-preview/reference-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["reference_to_video"], dialect: "seedance" },
   { id: "fal:heygen/heygen-video/text-to-video", media: "video", operations: ["text_to_video"], dialect: "natural" },
   { id: "fal:heygen/heygen-video/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames", refs: { first_frame: "image_url" } },

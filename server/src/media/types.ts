@@ -46,6 +46,7 @@ export type PromptDialect =
   | "vidu"
   | "kling4"
   | "kling4_keyframes"
+  | "kling45_frames"
   | "kling_omni"
   | "gemini_omni"
   | "grok"
@@ -86,8 +87,8 @@ export interface ModeSpec {
 
 export interface RefDurationWindowMs {
   minimum: number;
-  maximum: number;
-  maximumTotal: number;
+  maximum?: number;
+  maximumTotal?: number;
   measured?: boolean;
 }
 

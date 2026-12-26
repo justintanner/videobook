@@ -40,12 +40,9 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | wavespeed:api.v3.alibaba.happywanPrime.imageToVideoSpicy | Spicy variant is intentionally excluded from the catalog; HappyWan Prime is catalogued as wavespeed:alibaba/happywan-prime/image-to-video. |
 | googleflow:omni-flash-1.2 | Google Flow (useapi.net) is not a catalog provider. |
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
-| fal:kling.v4p5Preview.textToVideo | New in Api City 0.34.1 and not in the Videobook catalog yet. |
-| fal:kling.v4p5Preview.imageToVideo | New in Api City 0.34.1 and not in the Videobook catalog yet. |
-| wavespeed:api.v3.meta.museImage2.textToImage | New in Api City 0.34.2 and not in the Videobook catalog yet. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
 
-- Models: 652
+- Models: 656
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -241,6 +238,8 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:kling/v4/flash/image-to-video` | Kling 4.0 Flash | video | image_to_video | first_frame 1-1 |  | visible |
 | `fal:kling/v4/flash/reference-to-video` | Kling 4.0 Flash | video | reference_to_video | first_frame 0-1, image 0-10, video 0-5 |  | visible |
 | `fal:kling/v4/flash/video-to-video` | Kling 4.0 Flash | video | edit_video | image 0-10, video 1-5 |  | visible |
+| `fal:kling/v4.5-preview/text-to-video` | Kling 4.5 Preview | video | text_to_video | none |  | visible |
+| `fal:kling/v4.5-preview/image-to-video` | Kling 4.5 Preview | video | image_to_video | first_frame 0-1, last_frame 0-1 |  | visible |
 | `fal:kling/v4.5-preview/reference-to-video` | Kling 4.5 Preview | video | reference_to_video | image 1-9 |  | visible |
 | `fal:heygen/heygen-video/text-to-video` | HeyGen Video | video | text_to_video | none |  | visible |
 | `fal:heygen/heygen-video/image-to-video` | HeyGen Video | video | image_to_video | first_frame 1-1 |  | visible |
@@ -482,6 +481,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `wavespeed:bytedance/seedream-v5.5/edit` | Seedream 5.5 Edit (WaveSpeed) | image | edit_image | image 1-10 |  | visible |
 | `wavespeed:black-forest-labs/flux-3.1-image/text-to-image` | FLUX 3.1 Image (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:black-forest-labs/flux-3.1-image/edit` | FLUX 3.1 Image Edit (WaveSpeed) | image | edit_image | image 1-10 |  | visible |
+| `wavespeed:meta/muse-image-2/text-to-image` | Muse Image 2 (WaveSpeed) | image | text_to_image | none |  | visible |
 | `wavespeed:meta/muse-video-2/text-to-video` | Muse Video 2 (WaveSpeed) | video | text_to_video | none |  | visible |
 | `wavespeed:meta/muse-video-2/reference-to-video` | Muse Video 2 References (WaveSpeed) | video | reference_to_video | image 1-20, audio 0-5 |  | visible |
 | `wavespeed:meta/muse-video-2/video-edit` | Muse Video 2 Edit (WaveSpeed) | video | edit_video | image 0-20, video 1-1, audio 0-5 |  | visible |
@@ -602,6 +602,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `wavespeed:elevenlabs/music-v2` | Eleven Music v2 (WaveSpeed) | audio | music | none |  | visible |
 | `wavespeed:google/lyria-3-pro/music` | Lyria 3 Pro (WaveSpeed) | audio | music | image 0-1 |  | visible |
 | `wavespeed:google/lyria-3.5/music` | Google Lyria 3.5 (WaveSpeed) | audio | music | image 0-1 |  | visible |
+| `wavespeed:google/lyria-4/music` | Lyria 4 (WaveSpeed) | audio | music | audio 0-1 |  | visible |
 | `wavespeed:mureka-ai/mureka-v9/generate-bgm` | Mureka V9 Instrumental (WaveSpeed) | audio | music | none |  | visible |
 | `wavespeed:mureka-ai/mureka-v9/generate-song` | Mureka V9 Song (WaveSpeed) | audio | music | none |  | visible |
 | `wavespeed:mureka-ai/mureka-v9.5/generate-bgm` | Mureka V9.5 Instrumental (WaveSpeed) | audio | music | none |  | visible |

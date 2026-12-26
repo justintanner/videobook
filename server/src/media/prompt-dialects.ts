@@ -6,6 +6,7 @@ import {
   rewriteHappyWanAssetMentions,
   rewriteImageRefMentionsToBrackets,
   rewriteKling4FrameMentions,
+  rewriteKling45FrameMentions,
   rewriteKling4ReferenceMentions,
   rewriteKlingOmniReferenceMentions,
   rewriteMiniMaxPictureMentions,
@@ -118,6 +119,8 @@ function rewrite(dialect: PromptDialect, prompt: string, refs: MediaRefs, mode?:
         keyframes: refsFor(refs, "image"),
         last: refsFor(refs, "last_frame"),
       });
+    case "kling45_frames":
+      return rewriteKling45FrameMentions(prompt, refsFor(refs, "first_frame"), refsFor(refs, "last_frame"));
     case "kling_omni":
       return rewriteKlingOmniReferenceMentions(prompt, refsFor(refs, "image"), refsFor(refs, "video"));
     case "gemini_omni":

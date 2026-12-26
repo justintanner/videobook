@@ -3076,11 +3076,31 @@ and `0.34.2`. No default model and no default request changes.
 - Speech boards (`stt`, `tts`, `tts-clone`) move to `2026-12-25`: Seed ASR 2.5
   enters `stt` at #1 with no provider and Gemini Transcribe 1 leaves; on `tts`,
   Eleven v4 Turbo moves to #4 and Gemini 3.8 Flash TTS leaves the top 10.
-- `fal:kling.v4p5Preview.textToVideo`, `fal:kling.v4p5Preview.imageToVideo` and
-  `wavespeed:api.v3.meta.museImage2.textToImage` are recorded as temporary
-  frontier gaps (and `wavespeed:api.v3.google.lyria4.music` plus
-  `wavespeed:api.v3.meta.museImage2.textToImage` in WaveSpeed `NOT_OFFERED`)
-  until the follow-up adoption commit adds them.
 
-Offline checks: `server/src/media/apicity-0342.test.ts` and the updated media,
-frontier, usage and generated-docs suites. No live provider was called.
+### Models added
+
+All four are new rows; no default, preset or recommended model changes.
+
+- **fal `kling/v4.5-preview/text-to-video`**: text to video, 3 to 45 seconds
+  (default 12 s), 480p or 1080p (default 1080p), seven aspect ratios (`auto`,
+  `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `21:9`; default `9:16`), up to 52,000
+  characters, ranked #1 on `t2v`. 0.066 USD per second at 480p, 0.246 at 1080p.
+- **fal `kling/v4.5-preview/image-to-video`**: image to video from a first
+  frame (`start_image_url`), a last frame alone (`end_image_url`), or both;
+  output aspect ratio follows the frame so no ratio option is sent. Prompt is
+  optional with a start frame alone and required when `end_image_url` is set;
+  frame mentions rewrite to `@image_1` and `@image_2`. 3 to 45 seconds, 480p or
+  1080p (default 1080p), ranked #1 on `i2v`. 0.066 USD per second at 480p, 0.246
+  at 1080p.
+- **WaveSpeed `meta/muse-image-2/text-to-image`**: text to image across 11
+  aspect ratios (default `9:16`), `1k` or `2k` (default `2k`), `jpeg`, `png` or
+  `webp`, ranked #8 on `t2i`, in the `Muse Image 2` family alongside
+  `machgen:Muse-Image-2.0`. 0.01 USD per image at either size.
+- **WaveSpeed `google/lyria-4/music`**: music generation (songs with lyrics or
+  instrumental) with a 1 to 20,000 character prompt, an optional instrumental
+  reference audio clip (at least 3 seconds), and `mp3` or `wav` output. 0.125
+  USD per generation regardless of format or reference audio.
+
+Offline checks: `server/src/media/apicity-0342.test.ts`, updated
+generation-input goldens, regenerated command docs and the media, frontier,
+usage and provider-picker suites. No live provider was called.

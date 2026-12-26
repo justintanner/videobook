@@ -35,12 +35,16 @@ it ignores the request. Without that key they stay at $0 with a warning naming
 the billed unit. See [docs/apicity-gaps.md](apicity-gaps.md).
 
 **Kling 4.5 Preview** is in the picker through MachGen (text, and a first
-frame, a last frame alone, or both) and fal (1 to 9 reference images). It makes
-3–45 second clips at 480p or 1080p and starts at 1080p; 480p is a cheaper draft.
-Sound is always on. MachGen can also choose the length itself, and then the cost
-is unknown until the clip is made. **Muse Image 2** through MachGen makes and
-edits images at fixed 1K and 2K sizes, up to 10 source images per edit, at one
-price per image.
+frame, a last frame alone, or both) and fal (text, a first frame, a last frame
+alone or both, and 1 to 9 reference images). It makes 3–45 second clips at 480p
+or 1080p and starts at 1080p; 480p is a cheaper draft. Sound is always on.
+MachGen can also choose the length itself, and then the cost is unknown until
+the clip is made. **Muse Image 2** is in the picker through MachGen (text and
+edits of up to 10 images at fixed 1K and 2K sizes, $0.005 per image) and
+WaveSpeed (text to image across 11 aspect ratios at 1K or 2K, JPEG, PNG or
+WebP, $0.01 per image). **Lyria 4** is in the picker through WaveSpeed for
+music generation (1–20,000 character prompt, optional instrumental reference
+clip of at least 3 seconds, MP3 or WAV output, $0.125 per generation).
 
 **Seedance 2.6** and **Seedance 2.6 Flash** are in the picker through Kie, fal,
 WaveSpeed and Nunchux, and Seedance 2.6 also through MachGen. Both make 4–30

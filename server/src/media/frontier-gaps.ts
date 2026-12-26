@@ -11,8 +11,5 @@ export const FRONTIER_CATALOG_GAPS: Readonly<Record<string, string>> = {
   "wavespeed:api.v3.alibaba.happywanPrime.imageToVideoSpicy": "Spicy variant is intentionally excluded from the catalog; HappyWan Prime is catalogued as wavespeed:alibaba/happywan-prime/image-to-video.",
   "googleflow:omni-flash-1.2": "Google Flow (useapi.net) is not a catalog provider.",
   "googleflow:nano-banana-3": "Google Flow (useapi.net) is not a catalog provider.",
-  "fal:kling.v4p5Preview.textToVideo": "New in Api City 0.34.1 and not in the Videobook catalog yet.",
-  "fal:kling.v4p5Preview.imageToVideo": "New in Api City 0.34.1 and not in the Videobook catalog yet.",
-  "wavespeed:api.v3.meta.museImage2.textToImage": "New in Api City 0.34.2 and not in the Videobook catalog yet.",
   "agnes:agnes-video-3.0-preview": "Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it.",
 };

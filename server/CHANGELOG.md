@@ -6,6 +6,12 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Kling 4.5 Preview text-to-video (`fal:kling/v4.5-preview/text-to-video`) and frames-to-video (`fal:kling/v4.5-preview/image-to-video`) on fal, completing the Kling 4.5 Preview family alongside MachGen and fal reference-to-video. Both make 3 to 45 second clips at 480p ($0.066/s) or 1080p ($0.246/s, default 1080p); frames-to-video takes a first frame, a last frame alone (requiring a prompt) or both.
+- Muse Image 2 text-to-image on WaveSpeed (`wavespeed:meta/muse-image-2/text-to-image`), across 11 aspect ratios at 1k or 2k (default 2k) in JPEG, PNG or WebP for $0.01 per image.
+- Lyria 4 music generation on WaveSpeed (`wavespeed:google/lyria-4/music`), with a 1 to 20,000 character prompt, an optional instrumental reference audio clip (at least 3 seconds) and MP3 or WAV output for $0.125 per generation.
+
 ### Changed
 
 - Runs on Api City 0.34.2. Estimates and rate displays follow the updated `@apicity/cost` rates: fal Pixelcut Looping Video halves to $0.04 / $0.08 / $0.16 per second (480p / 768p / 1080p), and Kie Seedance 2.6 Flash drops to $0.11 / $0.066 per second at 720p and $0.226 / $0.136 at 1080p ($2.71 for a 12 s 1080p clip from text). The frontier rankings in the model pickers use the 2026-12-24 image and video boards (2026-12-23 for image editing), where Dreamina Seedance 2.6 enters at #3 on text, edits and references and #2 on frames, Muse Image 2 moves to #8 on text-to-image, and `fal:bytedance/seedance-2.5/us/text-to-video` returns to hidden now that Seedance 2.5 left the text-to-video top ten. Default models do not change.
