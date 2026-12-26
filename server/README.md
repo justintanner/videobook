@@ -147,6 +147,8 @@ The keys are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `KIE_API_KEY`, `XAI_API_KEY`
 `DROPBOX_CLIENT_SECRET`, and the `B2_*` storage settings. The server starts
 without any of them; tools that need one report which.
 
+For **Connect X**, register `http://127.0.0.1:8765/callback` in the X app for local use. The authenticated site at vb.superlzy.com uses `https://vb.superlzy.com/api/x/callback`. Set `VIDEOBOOK_X_CALLBACK_ORIGIN` to specify a different trusted HTTPS origin and register its `/api/x/callback` URL in the X app.
+
 Under **Settings → Chat & analysis** you can select the provider and model for each task separately. Chat applies to this browser. Analysis applies to future work in all projects on this server. For Gemini 4 Neon, Google AI Studio uses `GEMINI_API_KEY` and Vertex AI uses `GOOGLE_API_KEY`. Eligible subscriptions include monthly API credits for [OpenAI](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions), [Google AI Studio](https://aistudio.google.com/docs/google-ai-plans#claim-api-credits), and [Anthropic](https://support.anthropic.com/en/articles/11090124-monthly-api-credits-for-max-ultra-and-team-plans). Flow2API is a media generation service on a usage plan.
 
 **Settings → API credits** links to your OpenAI and Google AI Studio balances. To check the xAI team's prepaid balance on refresh, add a [management key](https://docs.grok.com/developers/management-api-guide) with billing read access under **xAI balance access**. This key is optional for chat and generation.

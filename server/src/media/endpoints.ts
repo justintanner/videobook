@@ -7,6 +7,7 @@ export interface ProviderEndpoints {
   machgenBaseURL?: string;
   wavespeedBaseURL?: string;
   nunchuxBaseURL?: string;
+  xBaseURL?: string;
   xaiBaseURL?: string;
   xaiManagementBaseURL?: string;
   openaiBaseURL?: string;

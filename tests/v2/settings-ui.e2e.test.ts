@@ -38,6 +38,7 @@ describe('Settings through the real application', () => {
       ...process.env,
       ...Object.fromEntries(MANAGED_ENV_KEYS.map(key => [key, ''])),
       XAI_API_KEY: 'fixture-managed-key',
+      VIDEOBOOK_X_CALLBACK_ORIGIN: '',
       PORT: String(mcpPort),
       VIDEOBOOK_ENV_PATH: join(rootDir, '.env'),
       VIDEOBOOK_LIBRARY_DIR: join(rootDir, 'books'),
@@ -345,21 +346,31 @@ describe('Settings through the real application', () => {
     await storage.getByText('Pending objects', { exact: true }).waitFor()
   })
 
-  it('keeps X authorization pending and rejected states usable without contacting X', async () => {
+  it.each(['local', 'hosted'])('keeps %s X authorization pending and rejected states usable without contacting X', async (site) => {
     await call('set_env_secret', { key: 'X_CLIENT_ID', value: 'test-x-client' })
     await call('set_env_secret', { key: 'X_CLIENT_SECRET', value: 'test-x-client-secret' })
+    const hosted = 'https://vb.superlzy.com'
+    if (site === 'hosted') {
+      await page.context().route(`${hosted}/**`, async route => {
+        const url = route.request().url().replace(hosted, appUrl)
+        const headers = { ...route.request().headers(), origin: appUrl, 'sec-fetch-site': 'same-origin' }
+        const response = await route.fetch({ url, headers })
+        await route.fulfill({ response })
+      })
+      await page.goto(`${hosted}/settings`)
+    }
     await page.getByRole('button', { name: 'Refresh', exact: true }).click()
     await page.getByText('Up to date', { exact: true }).waitFor()
     await page.context().route('https://x.com/**', route => route.abort())
     const popupPromise = page.waitForEvent('popup')
     await page.locator('.x-connection-card button').click()
     const popup = await popupPromise
-    await popup.close()
     const fallback = page.getByRole('link', { name: 'Open the X authorization page', exact: true })
     await fallback.waitFor()
     expect(await page.getByRole('button', { name: 'Waiting…', exact: true }).isDisabled()).toBe(true)
     const authorize = new URL(await fallback.getAttribute('href') ?? '')
     const callback = new URL(authorize.searchParams.get('redirect_uri') ?? '')
+    expect(callback.href).toBe(site === 'hosted' ? `${hosted}/api/x/callback` : 'http://127.0.0.1:8765/callback')
     callback.searchParams.set('state', authorize.searchParams.get('state') ?? '')
     callback.searchParams.set('error', 'access_denied')
     for (const viewport of [{ width: 390, height: 844 }, { width: 667, height: 375 }]) {
@@ -370,8 +381,9 @@ describe('Settings through the real application', () => {
       expect(bounds!.x).toBeGreaterThanOrEqual(0)
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width)
     }
-    expect((await fetch(callback)).status).toBe(400)
-    await page.locator('.x-connection-error').filter({ hasText: 'invalid state or missing code' }).waitFor()
+    expect((await popup.goto(callback.href))?.status()).toBe(400)
+    await popup.close()
+    await page.locator('.x-connection-error').filter({ hasText: 'X authorization was declined.' }).waitFor()
     await expect.poll(() => page.locator('.x-connection-card button').isEnabled(), { timeout: MCP_ROUNDTRIP_MS }).toBe(true)
     expect(await page.locator('.settings-screen').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   })

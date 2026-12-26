@@ -16,6 +16,7 @@ import { precompressedAssets } from "./precompressed-assets.js";
 import { SERVER_VERSION, createHttpHandler } from "./server.js";
 import { VoiceSessions } from "./voice-session.js";
 import { voiceRouter } from "./voice-http.js";
+import { handleXCallback, X_CALLBACK_PATH } from "./x/oauth-flow.js";
 
 export type UiStatus = "served" | "missing" | "disabled";
 
@@ -172,6 +173,7 @@ function registerMediaRoutes(app: Express, mediaFiles: MediaFileServer): void {
 }
 
 function registerApiRoutes(app: Express, voiceSessions: VoiceSessions): void {
+  app.get(X_CALLBACK_PATH, handleXCallback);
   app.post("/api/books/:bookId/upload", receiveUpload);
   app.use("/api/voice", voiceRouter(voiceSessions));
   app.use(express.json({ limit: "500mb" }));

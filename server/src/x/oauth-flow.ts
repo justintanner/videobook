@@ -1,8 +1,9 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import { createXOAuth } from "../usage-providers.js";
-import { type XOAuthTokenResponse } from "@apicity/x";
+import { once } from "node:events";
 import { appState } from "../app-state.js";
+import { localOrigin } from "../http-access.js";
+import { createXOAuth } from "../usage-providers.js";
 import { readTokens, writeTokens, type XTokenStore } from "./x-tokens.js";
 import {
   clearXAccount,
@@ -12,8 +13,8 @@ import {
   type XSubscriptionType,
 } from "./account.js";
 
-const REDIRECT = "http://127.0.0.1:8765/callback";
-const PORT = 8765;
+export const X_CALLBACK_PATH = "/api/x/callback";
+const LOCAL_CALLBACK = new URL("http://127.0.0.1:8765/callback");
 const SCOPES = [
   "tweet.read",
   "tweet.write",
@@ -23,28 +24,31 @@ const SCOPES = [
 ].join(" ");
 const FLOW_TIMEOUT_MS = 5 * 60_000;
 
-type FlowStatus = "pending" | "succeeded" | "failed";
-
-interface FlowState {
-  verifier: string;
+interface PendingFlow {
+  status: "pending";
   stateParam: string;
-  authorizeUrl: string;
-  startedAt: number;
-  status: FlowStatus;
-  error?: string;
-  server: http.Server;
+  redirect: URL;
+  exchange: (code: string) => Promise<void>;
+  server?: http.Server;
   timeoutHandle: NodeJS.Timeout;
 }
 
+type FlowState = PendingFlow | { status: "exchanging" } | { status: "failed"; error: string };
+
 let activeFlow: FlowState | null = null;
 
-function disposeFlow(flow: FlowState): void {
-  clearTimeout(flow.timeoutHandle);
-  try {
-    flow.server.close();
-  } catch {
-    /* ignore */
+function callbackUrl(origin?: string): URL {
+  if (origin === undefined || localOrigin(origin)) return LOCAL_CALLBACK;
+  const allowed = process.env.VIDEOBOOK_X_CALLBACK_ORIGIN?.trim() || "https://vb.superlzy.com";
+  if (origin !== allowed || !origin.startsWith("https://") || URL.parse(origin)?.origin !== origin) {
+    throw new Error("This site is not configured for X. Set VIDEOBOOK_X_CALLBACK_ORIGIN to the site's HTTPS origin.");
   }
+  return new URL(X_CALLBACK_PATH, origin);
+}
+
+function stopWaiting(flow: PendingFlow): void {
+  clearTimeout(flow.timeoutHandle);
+  flow.server?.close();
 }
 
 const SUCCESS_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>X connected</title>
@@ -60,19 +64,32 @@ function buildErrorHtml(message: string): string {
 </head><body><div><h1>X connect failed</h1><p>${safe}</p></div></body></html>`;
 }
 
-async function exchangeCodeForTokens(
-  clientId: string,
-  clientSecret: string,
-  code: string,
-  verifier: string,
-): Promise<XOAuthTokenResponse> {
+interface Authorization {
+  clientId: string;
+  clientSecret: string;
+  verifier: string;
+  redirect: URL;
+  store: XTokenStore;
+}
+
+async function exchangeCodeForTokens(auth: Authorization, code: string): Promise<void> {
+  const { clientId, clientSecret, verifier, redirect, store } = auth;
   const oauth = createXOAuth({ clientId, clientSecret });
-  return oauth.post.v2.oauth2.token({
+  const tok = await oauth.post.v2.oauth2.token({
     grant_type: "authorization_code",
     code,
-    redirect_uri: REDIRECT,
+    redirect_uri: redirect.href,
     code_verifier: verifier,
   });
+  if (!tok.refresh_token) {
+    throw new Error("X did not return a refresh token. Check that the offline.access scope is granted.");
+  }
+  await writeTokens({
+    access_token: tok.access_token,
+    refresh_token: tok.refresh_token,
+    expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
+  }, store);
+  await rememberConnectedAccount(store);
 }
 
 /**
@@ -88,7 +105,58 @@ async function rememberConnectedAccount(store: XTokenStore): Promise<void> {
   }
 }
 
+export async function handleXCallback(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  const flow = activeFlow;
+  const url = URL.parse(req.url ?? "", LOCAL_CALLBACK);
+  if (req.method !== "GET" || !url || (url.pathname !== X_CALLBACK_PATH && url.pathname !== LOCAL_CALLBACK.pathname)) {
+    res.writeHead(404).end();
+    return;
+  }
+  if (flow?.status !== "pending" || url.pathname !== flow.redirect.pathname
+    || url.searchParams.get("state") !== flow.stateParam) {
+    res.writeHead(400).end(buildErrorHtml("Invalid or expired X authorization. Start a new connection in Videobook."));
+    return;
+  }
+
+  stopWaiting(flow);
+  const code = url.searchParams.get("code");
+  if (!code || url.searchParams.has("error")) {
+    const error = url.searchParams.get("error") === "access_denied"
+      ? "X authorization was declined."
+      : "X did not return an authorization code.";
+    activeFlow = { status: "failed", error };
+    res.writeHead(400).end(buildErrorHtml(error));
+    return;
+  }
+
+  activeFlow = { status: "exchanging" };
+  try {
+    await flow.exchange(code);
+    activeFlow = null;
+    res.writeHead(200).end(SUCCESS_HTML);
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    activeFlow = { status: "failed", error };
+    res.writeHead(500).end(buildErrorHtml(error));
+  }
+}
+
+async function listenLocally(server: http.Server): Promise<void> {
+  const { hostname, port } = LOCAL_CALLBACK;
+  try {
+    server.listen(Number(port), hostname);
+    await once(server, "listening");
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Could not start local listener on ${hostname}:${port}: ${reason}. Close any other process using that port and try again.`);
+  }
+}
+
 export async function startOAuthFlow(
+  origin?: string,
   store: XTokenStore = appState,
 ): Promise<{ authorize_url: string }> {
   const clientId = process.env.X_CLIENT_ID;
@@ -100,10 +168,9 @@ export async function startOAuthFlow(
     );
   }
 
-  if (activeFlow) {
-    disposeFlow(activeFlow);
-    activeFlow = null;
-  }
+  const redirect = callbackUrl(origin);
+  if (activeFlow?.status === "exchanging") throw new Error("X authorization is already finishing.");
+  if (activeFlow?.status === "pending") stopWaiting(activeFlow);
 
   const verifier = crypto.randomBytes(32).toString("base64url");
   const challenge = crypto
@@ -115,109 +182,36 @@ export async function startOAuthFlow(
   const authURL = new URL("https://x.com/i/oauth2/authorize");
   authURL.searchParams.set("response_type", "code");
   authURL.searchParams.set("client_id", clientId);
-  authURL.searchParams.set("redirect_uri", REDIRECT);
+  authURL.searchParams.set("redirect_uri", redirect.href);
   authURL.searchParams.set("scope", SCOPES);
   authURL.searchParams.set("state", stateParam);
   authURL.searchParams.set("code_challenge", challenge);
   authURL.searchParams.set("code_challenge_method", "S256");
 
-  const server = http.createServer();
-  const flow: FlowState = {
-    verifier,
-    stateParam,
-    authorizeUrl: authURL.toString(),
-    startedAt: Date.now(),
+  const server = redirect === LOCAL_CALLBACK ? http.createServer(handleXCallback) : undefined;
+  const flow: PendingFlow = {
     status: "pending",
+    stateParam,
+    redirect,
+    exchange: (code) => exchangeCodeForTokens({ clientId, clientSecret, verifier, redirect, store }, code),
     server,
     timeoutHandle: setTimeout(() => {
-      if (flow.status === "pending") {
-        flow.status = "failed";
-        flow.error = "OAuth flow timed out after 5 minutes";
-        try {
-          server.close();
-        } catch {
-          /* ignore */
-        }
-      }
-    }, FLOW_TIMEOUT_MS),
+      if (activeFlow !== flow) return;
+      stopWaiting(flow);
+      activeFlow = { status: "failed", error: "OAuth flow timed out after 5 minutes" };
+    }, FLOW_TIMEOUT_MS).unref(),
   };
-
-  server.on("request", async (req, res) => {
-    if (!req.url) {
-      res.writeHead(400).end();
-      return;
-    }
-    const url = new URL(req.url, REDIRECT);
-    if (!url.pathname.startsWith("/callback")) {
-      res.writeHead(404).end();
-      return;
-    }
-    const code = url.searchParams.get("code");
-    const returnedState = url.searchParams.get("state");
-    if (!code || returnedState !== flow.stateParam) {
-      flow.status = "failed";
-      flow.error = "OAuth callback rejected: invalid state or missing code";
-      res
-        .writeHead(400, { "Content-Type": "text/html; charset=utf-8" })
-        .end(buildErrorHtml(flow.error));
-      disposeFlow(flow);
-      return;
-    }
-    try {
-      const tok = await exchangeCodeForTokens(
-        clientId,
-        clientSecret,
-        code,
-        flow.verifier,
-      );
-      if (!tok.refresh_token) {
-        throw new Error(
-          "X did not return a refresh token — check that the offline.access scope is granted.",
-        );
-      }
-      await writeTokens(
-        {
-          access_token: tok.access_token,
-          refresh_token: tok.refresh_token,
-          expires_at: new Date(Date.now() + tok.expires_in * 1000).toISOString(),
-        },
-        store,
-      );
-      await rememberConnectedAccount(store);
-      flow.status = "succeeded";
-      res
-        .writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
-        .end(SUCCESS_HTML);
-    } catch (err) {
-      flow.status = "failed";
-      flow.error = err instanceof Error ? err.message : String(err);
-      res
-        .writeHead(500, { "Content-Type": "text/html; charset=utf-8" })
-        .end(buildErrorHtml(flow.error));
-    } finally {
-      disposeFlow(flow);
-    }
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    const onErr = (err: Error) => {
-      clearTimeout(flow.timeoutHandle);
-      reject(
-        new Error(
-          `Could not start local listener on 127.0.0.1:${PORT}: ${err.message}. `
-            + "Close any other process using that port and try again.",
-        ),
-      );
-    };
-    server.once("error", onErr);
-    server.listen(PORT, "127.0.0.1", () => {
-      server.off("error", onErr);
-      resolve();
-    });
-  });
-
   activeFlow = flow;
-  return { authorize_url: flow.authorizeUrl };
+  if (server) {
+    try {
+      await listenLocally(server);
+    } catch (err) {
+      stopWaiting(flow);
+      if (activeFlow === flow) activeFlow = null;
+      throw err;
+    }
+  }
+  return { authorize_url: authURL.href };
 }
 
 interface OAuthFlowAccount {
@@ -247,9 +241,8 @@ export async function getOAuthFlowStatus(
 ): Promise<OAuthFlowStatus> {
   const tokens = await readTokens(store);
   const connected = tokens !== null;
-  const pending = activeFlow?.status === "pending";
-  const error
-    = !pending && activeFlow?.status === "failed" ? activeFlow.error : undefined;
+  const pending = activeFlow?.status === "pending" || activeFlow?.status === "exchanging";
+  const error = activeFlow?.status === "failed" ? activeFlow.error : undefined;
   const has_credentials = Boolean(
     process.env.X_CLIENT_ID && process.env.X_CLIENT_SECRET,
   );

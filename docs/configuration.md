@@ -17,6 +17,27 @@ Outside `op run`, values that are `op://` references and the vault named by
 `VIDEOBOOK_OP_SERVICE_TOKEN` names the service-account token, for example
 `env:OP_SERVICE_ACCOUNT_TOKEN`.
 
+## Connect X
+
+Set `X_CLIENT_ID` and `X_CLIENT_SECRET` on the Videobook server. In the
+[X Developer Console](https://console.x.com/), open the app's user
+authentication settings and register the callback URLs you use.
+
+| Where you start the connection | Callback URL |
+| --- | --- |
+| **Connect X** on vb.superlzy.com | `https://vb.superlzy.com/api/x/callback` |
+| Local Videobook, the default `connect_service` call or `npm run mint:x-token` | `http://127.0.0.1:8765/callback` |
+
+Keep both entries if you use the same X app locally and on the hosted site.
+For another authenticated HTTPS proxy, set `VIDEOBOOK_X_CALLBACK_ORIGIN` to
+its exact origin, such as `https://video.example`, and register that origin
+with `/api/x/callback` appended. This replaces the default hosted origin.
+The proxy must route the callback to the same Videobook process as `/mcp`
+and preserve the query string. Keep the proxy's login check on both routes.
+
+Choose **Connect X** in Settings and approve the request in the new tab.
+If the link expires or you change a callback URL, start a fresh connection.
+
 ## Chat and analysis providers
 
 In **Settings → Chat & analysis**, select a provider and model for each task. Add any missing credentials under **API keys**. The selectors disable providers without a configured key.

@@ -18,6 +18,7 @@ import { createNunchux as nunchux } from "@apicity/nunchux";
 import { createGoogle as google } from "@apicity/google";
 import { capturedProvider, withHarCapture, withProviderCall } from "./har-capture.js";
 import { providerUsageFetch } from "./provider-usage.js";
+import { providerEndpoints } from "./media/endpoints.js";
 import { flow2apiTransport } from "./media/flow2api-transport.js";
 import { withFalStorageErrors } from "./jobs/_fal-shared.js";
 
@@ -88,11 +89,11 @@ export function createGoogle(options: Parameters<typeof google>[0]): ReturnType<
 }
 
 export function createX(options: Parameters<typeof x>[0]): ReturnType<typeof x> {
-  return capturedProvider("x", (fetch) => x({ ...options, fetch }), options?.fetch);
+  return capturedProvider("x", (fetch) => x({ baseURL: providerEndpoints().xBaseURL, ...options, fetch }), options?.fetch);
 }
 
 export function createXOAuth(options: Parameters<typeof xoauth>[0]): ReturnType<typeof xoauth> {
-  return capturedProvider("x", (fetch) => xoauth({ ...options, fetch }), options?.fetch);
+  return capturedProvider("x", (fetch) => xoauth({ baseURL: providerEndpoints().xBaseURL, ...options, fetch }), options?.fetch);
 }
 
 export function createFreeMediaUpload(options: Parameters<typeof freemediaupload>[0] = {}): ReturnType<typeof freemediaupload> {

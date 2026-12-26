@@ -122,8 +122,12 @@ export async function fetchXConnectionStatus(
 
 export async function startXConnection(
   callTool: XConnectionCallTool,
+  origin: string | undefined = globalThis.location?.origin,
 ): Promise<string> {
-  const payload = recordValue(await callTool('connect_service', { service: 'x' }))
+  const payload = recordValue(await callTool('connect_service', {
+    service: 'x',
+    ...(origin ? { app_origin: origin } : {}),
+  }))
   const authorizeUrl = nonEmptyStringValue(payload?.authorize_url)
   if (!authorizeUrl) throw new Error('X did not return an authorization URL.')
   return authorizeUrl

@@ -14,6 +14,8 @@ The usage recorder loads media pricing when it quotes a fal endpoint or reconcil
 
 Book roots live under `VIDEOBOOK_LIBRARY_DIR`. Per-book schedules use engine runtime settings. Application credentials such as X OAuth tokens and the shared analysis model choice live at `VIDEOBOOK_APP_STATE_PATH`. The other environment variables are in [configuration.md](configuration.md) and [storage.md](storage.md#object-storage).
 
+**Connect X** sends the page origin to `connect_service` because the authenticated proxy rewrites HTTP headers to loopback. The server checks the origin against the [configured HTTPS site](configuration.md#connect-x) and receives hosted callbacks at `GET /api/x/callback` behind the same access policy as the app. Loopback pages and calls without an origin use the temporary listener on `127.0.0.1:8765`. Both paths check the pending flow's state once and reuse the original redirect URI for the PKCE token exchange.
+
 The client compiles with `tsconfig.app.json`, the Vite config with `tsconfig.node.json`, and the server with `server/tsconfig.json`. Library versions are in `package.json` and `server/package.json`.
 
 ## App-only tools

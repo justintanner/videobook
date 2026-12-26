@@ -27,9 +27,13 @@ export function connectServiceDef(): ToolDef {
     name: "connect_service",
     description: "Start connecting an X account and return the authorize_url to open; poll service_status until connected. Credentials stay in application state, outside books.",
     scope: "global",
-    schema: { service: z.enum(["x"]) },
-    handler: async () => {
-      try { return textResult({ authorize_url: (await startOAuthFlow()).authorize_url }); }
+    schema: {
+      service: z.enum(["x"]),
+      app_origin: z.string().optional().describe("Origin of the Videobook page starting the connection. Omit for a local callback."),
+    },
+    handler: async (args) => {
+      const origin = typeof args.app_origin === "string" ? args.app_origin : undefined;
+      try { return textResult(await startOAuthFlow(origin)); }
       catch (error) { return toolError(error); }
     },
   };

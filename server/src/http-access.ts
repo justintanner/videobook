@@ -7,7 +7,7 @@ function localHost(host: string): boolean {
   return match !== null && (match[2] === undefined || Number(match[2]) <= 65535);
 }
 
-function localOrigin(origin: string): boolean {
+export function localOrigin(origin: string): boolean {
   if (origin === EXTENSION_ORIGIN) return true;
   const match = /^https?:\/\/(.+)$/.exec(origin);
   return match !== null && localHost(match[1]);
