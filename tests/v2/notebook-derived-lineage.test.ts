@@ -99,6 +99,7 @@ function renderCanvasTile(id: string, data: CanvasCellData): string {
         retryDownload: noop,
         setPostSource: noop,
         retryPost: noop,
+        downloadPost: noop,
       },
     }, createElement(MediaSlotContext.Provider, {
       value: {

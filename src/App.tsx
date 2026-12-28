@@ -8,24 +8,22 @@ import type { PostView } from '../server/src/posts/post-contract'
 import type { GraphicsBlockText } from '../server/src/graphics/starters'
 import { PostDeliveryBody } from '@/components/videobook/confirm/bodies/PostDeliveryBody'
 import { PostDeliveryProgress } from '@/components/videobook/confirm/bodies/PostDeliveryProgress'
-import { useIcloudSyncPoll } from '@/videobook/use-icloud-sync-poll'
 import { notebookFlowPointerProps, useCoarsePointer } from '@/videobook/use-coarse-pointer'
 import {
   copyWithCaption,
   deliveredPostFromTool,
   deliveryCaptionLocked,
-  fetchIcloudStatus,
   latestPostForSource,
   postDeliveryArgs,
   postDeliveryReceipt,
   postDeliveryTitle,
   postDeliveryValidation,
+  postDownloadBlocking,
+  postDownloadFor,
   postFrozen,
   postReviewDraftArgs,
   resolveDeliveryPost,
   resolveDeliverySource,
-  reviewWithIcloudStatus,
-  type DeliveryDestination,
   type PostDeliveryReview,
 } from '@/videobook/post-delivery-review'
 import { saveDownload } from '@/videobook/browser-download'
@@ -1163,7 +1161,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   const voiceTypedTurnRef = useRef<((input: string, message: string) => void) | null>(null)
   const voiceActiveRef = useRef(false)
   const [busy, setBusy] = useState(false)
-  const [postClipDownloading, setPostClipDownloading] = useState(false)
   const { turns: chatTurns, begin: beginChatTurn, observe: observeChat, cancelReview: cancelChatReview, claimVoice: claimVoiceTurn } = useChatTurns(bookId, notebook?.id ?? null)
   const voiceChatRef = useRef<ChatExecution | undefined>(undefined)
   const [previewTurnId, setPreviewTurnId] = useState<number | null>(null)
@@ -1532,17 +1529,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       else mcpSettleTimersRef.current.set(sequence, window.setTimeout(settle, held))
     }
   }, [mcp])
-
-  const deliveryPoll = pendingChatAction?.kind === 'post-delivery' ? pendingChatAction.review : null
-  useIcloudSyncPoll(
-    Boolean(deliveryPoll?.receipt && deliveryPoll.destination === 'icloud'),
-    mcp.state === 'ready' ? call : undefined,
-    deliveryPoll?.bookId ?? '',
-    deliveryPoll?.postId ?? '',
-    sync => setPendingChatAction(current => current?.kind === 'post-delivery'
-      ? { ...current, review: { ...current.review, sync } }
-      : current),
-  )
 
   const {
     mediaLibraryPicker,
@@ -7059,23 +7045,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
 
   const notebookPosts = (notebook as NotebookSnapshot | null)?.posts ?? []
 
-  const deliveryStatusCall = (tool: string, args: Record<string, unknown>) => call(tool, args, { background: true })
-
   const updatePendingDelivery = (patch: Partial<PostDeliveryReview>) => setPendingChatAction(current =>
     current?.kind === 'post-delivery' ? { ...current, review: { ...current.review, ...patch } } : current)
 
-  const checkPostIcloudStatus = async () => {
-    try {
-      const status = await fetchIcloudStatus(deliveryStatusCall)
-      setPendingChatAction(current => current?.kind === 'post-delivery'
-        ? { ...current, review: reviewWithIcloudStatus(current.review, status) }
-        : current)
-    } catch (error) {
-      updatePendingDelivery({ icloud: { available: false, root: '', shared: null, role: null, reason: error instanceof Error ? error.message : String(error) } })
-    }
-  }
-
-  const openPostDeliveryReview = (reference: string | undefined, entry: DeliveryDestination, chat?: ChatExecution, caption?: string): ComposerOutcome => {
+  const openPostDeliveryReview = (reference: string | undefined, chat?: ChatExecution, caption?: string): ComposerOutcome => {
     if (mcp.state !== 'ready' || !bookId || !notebook) return { ok: false, message: 'Open a connected notebook before posting.' }
     const post = resolveDeliveryPost(notebookPosts, notebook.cells, reference, selectedNotebookCell?.id ?? null)
     if (!post) {
@@ -7083,23 +7056,23 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         ? `${reference.trim()} is not a Post or a clip. Select one or use /post @a1.`
         : 'Select a clip or a Post cell, or use /post @a1.' }
     }
-    return openDeliveryReviewForPost(post, entry, chat, caption)
+    return openDeliveryReviewForPost(post, chat, caption)
   }
 
-  const openSourceDeliveryReview = async (reference: string | undefined, entry: DeliveryDestination, chat?: ChatExecution, caption?: string): Promise<ComposerOutcome> => {
+  const openSourceDeliveryReview = async (reference: string | undefined, chat?: ChatExecution, caption?: string): Promise<ComposerOutcome> => {
     const trimmed = reference?.trim()
     const sourceReference = trimmed || selectedNotebookCell?.id
     const source = sourceReference && mcp.state === 'ready' && bookId && notebook
       && !resolveDeliveryPost(notebookPosts, notebook.cells, sourceReference, null)
       ? resolveDeliverySource(notebook.cells, sourceReference)
       : null
-    if (!source || !bookId || !notebook) return openPostDeliveryReview(trimmed, entry, chat, caption)
+    if (!source || !bookId || !notebook) return openPostDeliveryReview(trimmed, chat, caption)
     const existing = latestPostForSource(notebookPosts.filter(post => !post.runtime.url), source.id)
-    if (existing) return openDeliveryReviewForPost(existing, entry, chat, caption)
+    if (existing) return openDeliveryReviewForPost(existing, chat, caption)
     try {
       const { post } = deliveredPostFromTool(await call('post', { book_id: bookId, to: 'draft', notebook_id: notebook.id, source_cell_id: source.id }))
       await refreshBookData(bookId, notebook.id)
-      return openDeliveryReviewForPost(post, entry, chat, caption)
+      return openDeliveryReviewForPost(post, chat, caption)
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
     }
@@ -7140,34 +7113,25 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     void draftPostCopyFor(review.bookId, post.id, review.copy, review.copy.language, review.copy.prompt.trim() || null)
   }
 
-  const openDeliveryReviewForPost = (post: PostView, entry: DeliveryDestination, chat?: ChatExecution, caption?: string): ComposerOutcome => {
+  const openDeliveryReviewForPost = (post: PostView, chat?: ChatExecution, caption?: string): ComposerOutcome => {
     if (!bookId || !notebook) return { ok: false, message: 'Open a connected notebook before posting.' }
     const copy = copyWithCaption(post, caption)
+    const existingDownload = post.runtime.download ? postDownloadFor(post, { bookId, name: activeBook?.name ?? 'book' }) : null
     reviewChat(chat, true, () => setPendingChatAction({
       kind: 'post-delivery',
       review: {
         bookId,
         notebookId: notebook.id,
         postId: post.id,
-        entry,
-        destination: entry,
-        pinnedDestination: false,
         copy,
-        icloud: null,
         receipt: null,
-        sync: null,
-        download: null,
+        download: existingDownload,
       },
     }))
     setComposerDockOpen(true)
-    void checkPostIcloudStatus()
     void refreshChatModels(true).catch(() => undefined)
     if (copyNeedsDraft(copy, copy.language, deliveryCaptionLocked(post))) void draftPostCopyFor(bookId, post.id, copy, copy.language, null)
-    return applyReadyOutcome(entry === 'download' ? 'Download review opened' : 'Save to iPhone review opened')
-  }
-
-  const chooseDeliveryDestination = (destination: DeliveryDestination) => {
-    updatePendingDelivery({ destination, pinnedDestination: true, receipt: null, sync: null, download: null })
+    return applyReadyOutcome('Download review opened')
   }
 
   const postDeliveryToX = (post: PostView, review: PostDeliveryReview) => {
@@ -7185,26 +7149,63 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     }
   }
 
-  const postClipDownloadReview = (review: PostDeliveryReview): PostDeliveryReview => ({ ...review, destination: 'download' })
-
-  const downloadPostClip = async (post: PostView, review: PostDeliveryReview) => {
-    const downloadReview = postClipDownloadReview(review)
-    const blocking = postDeliveryValidation(post, downloadReview, activeAnalysisModelLabel).blocking
-    if (blocking) {
-      setNotice(blocking, 'error')
-      return
+  const downloadPostFromReview = async (post: PostView, review: PostDeliveryReview, chat?: ChatExecution): Promise<ComposerOutcome> => {
+    const validation = postDeliveryValidation(post, review, activeAnalysisModelLabel)
+    if (validation.blocking) return { ok: false, message: validation.blocking }
+    const current = () => watchScopeRef.current.bookId === review.bookId
+      && watchScopeRef.current.notebookId === review.notebookId && (chat?.isCurrent() ?? true)
+    const delivered = deliveredPostFromTool(await call('post', postDeliveryArgs(post, review), { chat }))
+    if (delivered.download) saveDownload(delivered.download.clip_url, delivered.download.filename)
+    await refreshBookData(review.bookId, review.notebookId, current, chat)
+    const message = postDeliveryReceipt(delivered)
+    if (current()) {
+      reviewChat(chat, true, () => setPendingChatAction(latest => latest?.kind === 'post-delivery'
+        && latest.review.postId === review.postId
+        ? {
+            kind: 'post-delivery',
+            review: {
+              ...latest.review,
+              receipt: message,
+              download: delivered.download,
+            },
+          }
+        : latest))
     }
+    return { ok: true, message }
+  }
+
+  const triggerReviewDownload = async (post: PostView, review: PostDeliveryReview) => {
     setBusy(true)
-    setPostClipDownloading(true)
     try {
-      const delivered = deliveredPostFromTool(await call('post', postDeliveryArgs(post, downloadReview)))
-      if (delivered.download) saveDownload(delivered.download.clip_url, delivered.download.filename)
-      await refreshBookData(review.bookId, review.notebookId)
-      setNotice(postDeliveryReceipt(delivered, 'download'))
+      const result = await downloadPostFromReview(post, review)
+      setNotice(result.message, result.ok ? 'info' : 'error')
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error), 'error')
     } finally {
-      setPostClipDownloading(false)
+      setBusy(false)
+    }
+  }
+
+  const downloadPostNow = async (postCellId: string) => {
+    if (mcp.state !== 'ready' || !bookId || !notebook) {
+      setNotice('Open a connected notebook before downloading.', 'error')
+      return
+    }
+    const post = notebookPosts.find(item => item.id === postCellId) ?? null
+    const blocking = postDownloadBlocking(post)
+    if (blocking || !post) {
+      setNotice(blocking ?? 'This Post is no longer on the canvas.', 'error')
+      return
+    }
+    setBusy(true)
+    try {
+      const delivered = deliveredPostFromTool(await call('post', { book_id: bookId, to: 'download', post_cell_id: post.id }))
+      if (delivered.download) saveDownload(delivered.download.clip_url, delivered.download.filename)
+      await refreshBookData(bookId, notebook.id)
+      setNotice(postDeliveryReceipt(delivered))
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error), 'error')
+    } finally {
       setBusy(false)
     }
   }
@@ -7228,9 +7229,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       const cell = cellId ? notebook?.cells.find((candidate) => candidate.id === cellId) : undefined
       return cell ? normalizeNotebookReference(notebookGridTag(cell.slot)) : routedAssetReference(plan.params.asset_id)
     }
-    if (plan.tool === 'post' && ['icloud', 'download', 'draft'].includes(String(plan.params.to))) {
+    if (plan.tool === 'post' && ['download', 'draft'].includes(String(plan.params.to))) {
       const reference = asString(plan.params.post_cell_id) ?? asString(plan.params.source_cell_id) ?? asString(plan.params.asset_id) ?? undefined
-      return openSourceDeliveryReview(reference, plan.params.to === 'download' ? 'download' : 'icloud', chat, asString(plan.params.text) ?? undefined)
+      return openSourceDeliveryReview(reference, chat, asString(plan.params.text) ?? undefined)
     }
     if (plan.tool === 'show_subtitles' || plan.tool === 'show_graphics') {
       const assetId = asString(plan.params.asset_id)
@@ -7814,29 +7815,8 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (pendingChatAction.kind === 'post-delivery') {
       const review = pendingChatAction.review
       const post = notebookPosts.find(item => item.id === review.postId) ?? null
-      const validation = postDeliveryValidation(post, review, activeAnalysisModelLabel)
-      if (!post || validation.blocking) return { ok: false, message: validation.blocking ?? 'This Post is no longer on the canvas.' }
-      const current = () => watchScopeRef.current.bookId === review.bookId
-        && watchScopeRef.current.notebookId === review.notebookId && (chat?.isCurrent() ?? true)
-      const delivered = deliveredPostFromTool(await call('post', postDeliveryArgs(post, review), { chat }))
-      if (delivered.download) saveDownload(delivered.download.clip_url, delivered.download.filename)
-      await refreshBookData(review.bookId, review.notebookId, current, chat)
-      const message = postDeliveryReceipt(delivered, review.destination)
-      if (current()) {
-        reviewChat(chat, true, () => setPendingChatAction(latest => latest?.kind === 'post-delivery'
-          && latest.review.postId === review.postId && latest.review.destination === review.destination
-          ? {
-              kind: 'post-delivery',
-              review: {
-                ...latest.review,
-                receipt: message,
-                sync: null,
-                download: delivered.download,
-              },
-            }
-          : latest))
-      }
-      return { ok: true, message }
+      if (!post) return { ok: false, message: 'This Post is no longer on the canvas.' }
+      return downloadPostFromReview(post, review, chat)
     }
     if (pendingChatAction.kind === 'transcribe') {
       if (promptOverride) {
@@ -8579,7 +8559,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       }
       if (command.uiAction === 'open_post_composer') {
         const target = postCommandTarget(rest)
-        return openSourceDeliveryReview(target.reference, 'icloud', chat, target.text)
+        return openSourceDeliveryReview(target.reference, chat, target.text)
       }
       if (command.uiAction === 'open_watermark') {
         const parsed = parseCommandArgs(resolvedRest, command.params)
@@ -8740,7 +8720,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       if (action.handler.kind === 'ui' && action.handler.action === 'open_post_composer') {
         const target = postCommandTarget(input.trim().slice(action.command.length))
         const reference = target.reference ?? asString(context.action.values?.asset_ref) ?? undefined
-        return openSourceDeliveryReview(reference, 'icloud', chat, target.text ?? asString(context.action.values?.text) ?? undefined)
+        return openSourceDeliveryReview(reference, chat, target.text ?? asString(context.action.values?.text) ?? undefined)
       }
       if (action.handler.kind === 'tool' && action.handler.tool === 'transcribe') {
         const command = workspaceActionCommands([action], []).find((entry) => entry.command === action.command)
@@ -9267,8 +9247,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     if (contextMenuCell.type === 'post') {
       const deliveryDisabled = busy || mcp.state !== 'ready'
       contextMenuActions.push(
-        { id: 'save-iphone', label: 'Save to iPhone', icon: 'upload', disabled: deliveryDisabled },
-        { id: 'download-post', label: 'Download', icon: 'upload', disabled: deliveryDisabled },
+        { id: 'download-post', label: 'Download', icon: 'download', disabled: deliveryDisabled },
       )
     }
     contextMenuActions.push({
@@ -9482,13 +9461,12 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
   }
   const handleCellContextAction = (actionId: string) => {
     if (!contextMenuCell) return
-    if (actionId === 'save-iphone' || actionId === 'download-post') {
-      const result = openPostDeliveryReview(contextMenuCell.id, actionId === 'download-post' ? 'download' : 'icloud')
-      if (!result.ok) setNotice(result.message, 'error')
+    if (actionId === 'download-post') {
+      void downloadPostNow(contextMenuCell.id)
       return
     }
     if (actionId === 'create-post') {
-      void openSourceDeliveryReview(contextMenuCell.id, 'icloud').then(result => { if (!result.ok) setNotice(result.message, 'error') })
+      void openSourceDeliveryReview(contextMenuCell.id).then(result => { if (!result.ok) setNotice(result.message, 'error') })
       return
     }
     if (actionId === 'inspect') {
@@ -9620,6 +9598,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
     retryDownload: retryJob,
     setPostSource,
     retryPost,
+    downloadPost: downloadPostNow,
   }
   const withGenerationPlan = (planId: string, task: (plan: GenerationPlanRecord) => Promise<void>) => {
     const plan = generationPlans.find((candidate) => candidate.planId === planId)
@@ -9922,7 +9901,7 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
       const post = notebookPosts.find(item => item.id === review.postId) ?? null
       const postCell = notebook?.cells.find(cell => cell.id === review.postId)
       const postAsset = postCell?.outputArtifactId ? assetById.get(postCell.outputArtifactId) ?? null : null
-      const icloud = review.destination === 'icloud'
+      const validation = postDeliveryValidation(post, review, activeAnalysisModelLabel)
       return (
         <ConfirmSheet
           kind="post-delivery"
@@ -9931,10 +9910,10 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
           title={postDeliveryTitle(post, review)}
           address={post?.address ?? null}
           headerActions={post ? <PostDeliveryProgress post={post} /> : null}
-          validation={postDeliveryValidation(post, review, activeAnalysisModelLabel)}
+          validation={validation}
           busy={busy}
-          busyLabel={icloud && !postClipDownloading ? 'Saving to iPhone…' : 'Preparing download…'}
-          applyLabel={icloud ? 'Save to iPhone' : 'Download'}
+          busyLabel="Preparing download…"
+          applyLabel="Download"
           applyFormId={COMMAND_COMPOSER_FORM_ID}
           onCancel={dismissPendingChatAction}
         >
@@ -9946,15 +9925,13 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               copyModelLabel={activeAnalysisModelLabel}
               copyModelProvider={activeAnalysisModelProvider}
               busy={busy}
-              downloadingClip={postClipDownloading}
-              downloadBlocked={postDeliveryValidation(post, postClipDownloadReview(review), activeAnalysisModelLabel).blocking}
+              downloadBlocked={validation.blocking}
               onCopyChange={copy => updatePendingDelivery({ copy })}
               onLanguage={language => choosePostCopyLanguage(post, review, language)}
               onRegen={() => regenPostCopy(post, review)}
-              onDestination={chooseDeliveryDestination}
+              onDownload={() => void triggerReviewDownload(post, review)}
               onPostToX={() => postDeliveryToX(post, review)}
               onCopyCaption={copyPostCaption}
-              onDownloadClip={() => void downloadPostClip(post, review)}
               onOpenPost={() => openCellInspector(post.id)}
               onLink={async args => {
                 await call('update_post', { book_id: review.bookId, post_cell_id: post.id, ...postReviewDraftArgs(post, review), ...args })
@@ -10063,9 +10040,9 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
               connection={xConnection}
               onChange={updatePendingXPostDraft}
               onConnect={() => void connectX()}
-              onDestination={destination => {
+              onDownload={() => {
                 const reference = asString(plan.params.post_cell_id) ?? asString(plan.params.asset_id) ?? undefined
-                void openSourceDeliveryReview(reference, destination, undefined, xPostDraftFromParams(plan.params).postText || undefined)
+                void openSourceDeliveryReview(reference, undefined, xPostDraftFromParams(plan.params).postText || undefined)
                   .then(result => { if (!result.ok) setNotice(result.message, 'error') })
               }}
               onThreadOptionsChange={updatePendingXPostThreadOptions}
@@ -10517,10 +10494,6 @@ function App({ initialWorkspace: initialPayload }: AppProps) {
         <PostInspector key={selectedPost.id} post={selectedPost} cells={notebook?.cells ?? []} headerActionHost={inspectorActionHost}
           asset={selectedCell.data.asset} bookId={bookId} bookName={activeBook?.name ?? 'book'} call={mcp.state === 'ready' ? call : undefined}
           onRefresh={() => refreshBookData(bookId, notebook?.id)} onSelectCell={openCellInspector}
-          onDeliver={destination => {
-            const result = openPostDeliveryReview(selectedPost.id, destination)
-            if (!result.ok) setNotice(result.message, 'error')
-          }}
           onReviewX={reviewPublicationOnX} onDelete={() => void deleteNotebookCells([selectedNotebookCell])} />
       ) : (
         <NotebookCellInspector

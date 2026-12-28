@@ -7,7 +7,7 @@ import { nextHorizontalSlotFrom, notebookGridTag, notebookOccupiedSlots } from "
 import { mutateNotebook, withNotebookMutation } from "../notebook-mutations.js";
 import { slotRight } from "../notebook-placement.js";
 import { placeLooseCell, placePostCell } from "../notebook-rounds-placement.js";
-import type { PostDefinition, PostDelivery, PostPlatform, PostRuntime, PostView } from "./post-contract.js";
+import type { PostDefinition, PostPlatform, PostRuntime, PostView } from "./post-contract.js";
 
 const key = (id: string) => `application.post.v1.${id}`;
 
@@ -111,7 +111,7 @@ async function freezeSource(engine: Engine, source: NotebookCell): Promise<NonNu
 
 export async function createPost(engine: Engine, args: {
   requestId?: string;
-  notebookId: string; sourceCellId?: string; platform?: PostPlatform; delivery?: PostDelivery; caption?: string; credits?: string; account?: string; notes?: string;
+  notebookId: string; sourceCellId?: string; platform?: PostPlatform; caption?: string; credits?: string; account?: string; notes?: string;
 }): Promise<PostView> {
   let createdId = "";
   await withNotebookMutation(args.notebookId, async () => {
@@ -126,7 +126,6 @@ export async function createPost(engine: Engine, args: {
     const platform = args.platform ?? "tiktok";
     const definition: PostDefinition = {
       version: 1, platform, caption: args.caption ?? "", credits: args.credits ?? "", account: args.account ?? "", notes: args.notes ?? "",
-      ...(platform === "tiktok" ? { delivery: args.delivery ?? "icloud" } : {}),
       createdAt: new Date().toISOString(), source: frozen, lineage: source ? captureLineage(notebook, source) : [],
     };
     const placed = source ? placePostCell(notebook, source.id) : { cells: notebook.cells, slot: placeLooseCell(notebook) };

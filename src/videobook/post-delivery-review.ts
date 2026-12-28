@@ -6,34 +6,12 @@ import type { ConfirmValidation } from './confirm-validation'
 import { captionLanguage, copyCaption, copyLimitNotice, editCopyVersion, initialCopyState, type PostCopyState } from './post-copy-review'
 import { PLATFORM_NAMES } from '../../server/src/posts/post-copy-format'
 
-export type DeliveryDestination = 'icloud' | 'download'
-
-export type ICloudStatus = {
-  available: boolean
-  root: string
-  shared: boolean | null
-  role: 'owner' | 'participant' | null
-  reason: string | null
-}
-
-export type ICloudSyncPhase = 'uploaded' | 'uploading' | 'error' | 'not-icloud'
-
-export type ICloudSyncView = {
-  phase: ICloudSyncPhase
-  error: string | null
-}
-
 export type PostDeliveryReview = {
   bookId: string
   notebookId: string
   postId: string
-  entry: DeliveryDestination
-  destination: DeliveryDestination
-  pinnedDestination: boolean
   copy: PostCopyState
-  icloud: ICloudStatus | null
   receipt: string | null
-  sync: ICloudSyncView | null
   download: PostDownload | null
 }
 
@@ -42,11 +20,8 @@ export type DeliveredPost = {
   download: PostDownload | null
 }
 
-type DeliveryCall = (tool: string, args: Record<string, unknown>) => Promise<unknown>
-
 const BLOCKING_STATUSES: ReadonlySet<PostView['runtime']['status']> = new Set(['posting', 'needs_reconciliation', 'scheduled'])
 export const POST_CAPTION_LIMIT = 25_000
-const ICLOUD_UNAVAILABLE = "iCloud Drive isn't available on this Mac."
 
 function matchesPost(post: PostView, cells: readonly NotebookCell[], reference: string): boolean {
   const normalized = reference.replace(/^@/u, '').toLowerCase()
@@ -88,20 +63,6 @@ export function postDownloadFor(post: PostView, book: { bookId: string; name: st
   return post.runtime.outbound ? postDownloadLinks(book, post, post.runtime.outbound) : null
 }
 
-export function deliveryDestinationForEntry(entry: DeliveryDestination, status: ICloudStatus | null): DeliveryDestination {
-  if (entry === 'download') return 'download'
-  if (status && !status.available) return 'download'
-  return 'icloud'
-}
-
-export function reviewWithIcloudStatus(review: PostDeliveryReview, status: ICloudStatus): PostDeliveryReview {
-  return {
-    ...review,
-    icloud: status,
-    destination: review.pinnedDestination ? review.destination : deliveryDestinationForEntry(review.entry, status),
-  }
-}
-
 export function deliveryCaptionLocked(post: PostView): boolean {
   return Boolean(post.runtime.outbound)
 }
@@ -117,18 +78,11 @@ export function copyWithCaption(post: PostView, caption: string | undefined): Po
   return editCopyVersion({ ...copy, language: captionLanguage(text) }, { body: text })
 }
 
-function postBlocking(post: PostView | null, caption: string): string | null {
+export function postDownloadBlocking(post: PostView | null, caption?: string): string | null {
   if (!post) return 'This Post is no longer on the canvas.'
   if (!post.definition.source?.snapshotArtifactId) return `${post.address} has no saved source clip. Choose one in the Post panel.`
   if (BLOCKING_STATUSES.has(post.runtime.status)) return `Resolve or cancel ${post.address}'s current publication first.`
-  if (caption.length > POST_CAPTION_LIMIT) return `Shorten the caption to ${POST_CAPTION_LIMIT.toLocaleString()} characters.`
-  return null
-}
-
-export function icloudShareHint(status: ICloudStatus | null): string | null {
-  if (!status?.available) return null
-  if (status.shared === true) return 'Shared with your iPhones'
-  if (status.shared === false) return 'Share iCloud Drive › Videobook with your phones first'
+  if ((caption ?? post.definition.caption).length > POST_CAPTION_LIMIT) return `Shorten the caption to ${POST_CAPTION_LIMIT.toLocaleString()} characters.`
   return null
 }
 
@@ -146,12 +100,7 @@ function copyNotice(post: PostView | null, review: PostDeliveryReview, modelLabe
 }
 
 export function postDeliveryValidation(post: PostView | null, review: PostDeliveryReview, modelLabel?: string | null): ConfirmValidation {
-  const common = postBlocking(post, copyCaption(review.copy)) ?? copyBlocking(post, review, modelLabel)
-  if (review.destination === 'download') return { blocking: common, notice: common ? null : copyNotice(post, review, modelLabel) }
-  const availability = !review.icloud
-    ? 'Checking iCloud Drive…'
-    : review.icloud.available ? null : (review.icloud.reason ?? ICLOUD_UNAVAILABLE)
-  const blocking = common ?? availability
+  const blocking = postDownloadBlocking(post, copyCaption(review.copy)) ?? copyBlocking(post, review, modelLabel)
   return { blocking, notice: blocking ? null : copyNotice(post, review, modelLabel) }
 }
 
@@ -168,9 +117,8 @@ export function postDeliveryArgs(post: PostView, review: PostDeliveryReview): Re
   const { caption, ...draft } = postReviewDraftArgs(post, review)
   return {
     book_id: review.bookId,
-    to: review.destination,
+    to: 'download',
     post_cell_id: post.id,
-    ...(review.destination === 'icloud' ? { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
     ...draft,
     ...(caption === undefined ? {} : { text: caption }),
   }
@@ -178,6 +126,10 @@ export function postDeliveryArgs(post: PostView, review: PostDeliveryReview): Re
 
 function stringField(value: Record<string, unknown>, name: string): string | null {
   return typeof value[name] === 'string' ? value[name] : null
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
 function downloadFromTool(value: unknown): PostDownload | null {
@@ -194,11 +146,8 @@ export function deliveredPostFromTool(value: unknown): DeliveredPost {
   return { post: result.post as PostView, download: downloadFromTool(result.download) }
 }
 
-export function postDeliveryBadges(post: PostView): Array<'iPhone' | 'Downloaded'> {
-  const badges: Array<'iPhone' | 'Downloaded'> = []
-  if (post.runtime.icloud?.completedAt) badges.push('iPhone')
-  if (post.runtime.download?.completedAt) badges.push('Downloaded')
-  return badges
+export function postDeliveryBadges(post: PostView): Array<'Downloaded'> {
+  return post.runtime.download?.completedAt ? ['Downloaded'] : []
 }
 
 export function postAwaitingLink(post: PostView): boolean {
@@ -217,7 +166,7 @@ export function postDeliveryStages(post: PostView): PostStage[] {
   return [
     { id: 'platform', label: 'Platform', state: 'done' },
     { id: 'caption', label: 'Caption', state: delivered || linked ? 'done' : 'current' },
-    { id: 'deliver', label: 'Deliver', state: delivered ? 'done' : 'todo' },
+    { id: 'deliver', label: 'Download', state: delivered ? 'done' : 'todo' },
     { id: 'link', label: 'Link', state: linked ? 'done' : delivered ? 'current' : 'todo' },
   ]
 }
@@ -228,11 +177,9 @@ export function postLinkPrompt(post: PostView): string {
 }
 
 export function postDeliveryTitle(post: PostView | null, review: PostDeliveryReview): string {
-  const icloud = review.destination === 'icloud'
-  if (!post) return icloud ? 'Save to iPhone' : 'Download for manual upload'
+  if (!post) return 'Download for manual upload'
   const platform = deliveryCaptionLocked(post) ? post.definition.platform : review.copy.platform
   const name = platform === 'other' ? null : PLATFORM_NAMES[platform]
-  if (icloud) return `Get ${post.address} onto your phone${name ? ` for ${name}` : ''}`
   return `Download ${post.address} to upload${name ? ` to ${name}` : ' by hand'}`
 }
 
@@ -249,7 +196,7 @@ export function postTileStatus(post: PostView): string {
 export function postTileNextStep(post: PostView): string | null {
   if (post.runtime.postedAt || post.runtime.url) return null
   if (postAwaitingLink(post)) return post.definition.platform === 'other' ? 'Paste the published link' : `Paste ${postPlatformName(post)} link`
-  return post.definition.platform === 'other' ? 'Save, download or paste link' : `Save, download or paste ${postPlatformName(post)} link`
+  return post.definition.platform === 'other' ? 'Download or paste link' : `Download or paste ${postPlatformName(post)} link`
 }
 
 export function postTilePostedOn(post: PostView): string | null {
@@ -270,116 +217,7 @@ function compactCount(value: number): string {
   return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 }
 
-export function icloudFileName(post: PostView): string | null {
-  return post.runtime.icloud?.video?.path ?? null
-}
-
-export function icloudPhoneReceipt(fileName: string): string {
-  return `On iPhone · iCloud Drive › Videobook › ${fileName}`
-}
-
-export function postDeliveryReceipt(delivered: DeliveredPost, destination: DeliveryDestination): string {
+export function postDeliveryReceipt(delivered: DeliveredPost): string {
   const { post, download } = delivered
-  if (destination === 'download') return download ? `Downloaded ${post.address} as ${download.filename}` : `${post.address} is ready to download`
-  const fileName = icloudFileName(post)
-  return fileName ? `Saved ${post.address} to iCloud · Videobook/${fileName}` : `Saved ${post.address} to iCloud`
-}
-
-export function icloudProgressLabel(phase: ICloudSyncPhase | null, error?: string | null): string | null {
-  if (phase === 'uploading') return 'Uploading to iCloud…'
-  if (phase === 'uploaded') return 'On iCloud'
-  if (phase === 'error') return error?.trim() || 'iCloud upload failed'
-  return null
-}
-
-export function icloudSyncShouldPoll(phase: ICloudSyncPhase | null): boolean {
-  return phase === null || phase === 'uploading'
-}
-
-export function icloudSyncFromTool(value: unknown): ICloudSyncView {
-  const record = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-  const phase = record.phase
-  const known = phase === 'uploaded' || phase === 'uploading' || phase === 'error' || phase === 'not-icloud'
-  return { phase: known ? phase : 'not-icloud', error: typeof record.error === 'string' && record.error ? record.error : null }
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-}
-
-export async function fetchIcloudStatus(call: DeliveryCall): Promise<ICloudStatus> {
-  const status = record(await call('service_status', { service: 'icloud' }))
-  const role = status.role === 'owner' || status.role === 'participant' ? status.role : null
-  return {
-    available: status.available === true,
-    root: typeof status.root === 'string' ? status.root : '',
-    shared: typeof status.shared === 'boolean' ? status.shared : null,
-    role,
-    reason: typeof status.reason === 'string' && status.reason ? status.reason : null,
-  }
-}
-
-export type DeliveryStatusPhase = 'idle' | 'saved-before' | 'copying' | 'uploading' | 'on-phone' | 'error'
-
-export type DeliveryStepState = 'done' | 'active' | 'pending' | 'failed'
-
-export type DeliveryStep = { label: string; state: DeliveryStepState }
-
-export type DeliveryStatusView = {
-  phase: DeliveryStatusPhase
-  headline: string
-  detail: string | null
-  steps: DeliveryStep[]
-}
-
-const DELIVERY_STEP_LABELS = ['Copy to iCloud Drive', 'Upload to iCloud', 'Ready on iPhone'] as const
-
-const DELIVERY_STEP_INDEX: Readonly<Record<DeliveryStatusPhase, number>> = {
-  'idle': -1,
-  'saved-before': DELIVERY_STEP_LABELS.length,
-  'copying': 0,
-  'uploading': 1,
-  'on-phone': DELIVERY_STEP_LABELS.length,
-  'error': 1,
-}
-
-function deliveryStatusPhase(review: PostDeliveryReview, busy: boolean, savedBefore: boolean): DeliveryStatusPhase {
-  if (busy) return 'copying'
-  if (!review.receipt) return savedBefore ? 'saved-before' : 'idle'
-  const phase = review.sync?.phase ?? null
-  if (phase === 'error') return 'error'
-  if (phase === 'uploaded' || phase === 'not-icloud') return 'on-phone'
-  return 'uploading'
-}
-
-function deliveryStepState(index: number, at: number, failed: boolean): DeliveryStepState {
-  if (index < at) return 'done'
-  if (index > at) return 'pending'
-  return failed ? 'failed' : 'active'
-}
-
-function deliveryHeadline(phase: DeliveryStatusPhase, error: string | null): string {
-  if (phase === 'idle') return 'Not on iPhone yet'
-  if (phase === 'saved-before') return 'Already on iPhone'
-  if (phase === 'copying') return 'Copying to iCloud Drive…'
-  if (phase === 'uploading') return 'Uploading to iCloud…'
-  if (phase === 'on-phone') return 'On your iPhone'
-  return error?.trim() || 'iCloud upload failed'
-}
-
-function deliveryDetail(phase: DeliveryStatusPhase, review: PostDeliveryReview): string | null {
-  if (phase === 'saved-before') return 'Saving again checks the files'
-  if (phase === 'idle' || phase === 'copying') return null
-  return review.receipt
-}
-
-export function deliveryStatusView(review: PostDeliveryReview, busy: boolean, savedBefore: boolean): DeliveryStatusView {
-  const phase = deliveryStatusPhase(review, busy, savedBefore)
-  const at = DELIVERY_STEP_INDEX[phase]
-  return {
-    phase,
-    headline: deliveryHeadline(phase, review.sync?.error ?? null),
-    detail: deliveryDetail(phase, review),
-    steps: DELIVERY_STEP_LABELS.map((label, index) => ({ label, state: deliveryStepState(index, at, phase === 'error') })),
-  }
+  return download ? `Downloaded ${post.address} as ${download.filename}` : `${post.address} is ready to download`
 }

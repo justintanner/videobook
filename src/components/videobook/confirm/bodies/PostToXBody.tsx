@@ -26,7 +26,6 @@ import {
   xPostMaxCharacters,
   type XConnectionState,
 } from '@/videobook/x-connection'
-import type { DeliveryDestination } from '@/videobook/post-delivery-review'
 import { formatMediaTime } from '@/videobook/notebook-cell-presentation'
 import { useConfirmSheetCompact } from '../useConfirmSheetChrome'
 import { PromptEcho } from './RoutedSettings'
@@ -48,7 +47,7 @@ type PostToXBodyProps = {
   draft: XPostDraft
   onChange: (patch: XPostDraftPatch) => void
   onConnect?: () => void
-  onDestination?: (destination: DeliveryDestination) => void
+  onDownload?: () => void
   onThreadCreditsChange?: (text: string) => void
   onThreadOptionsChange?: (patch: Partial<XPostThreadOptions>) => void
   onThreadPromptChange?: (stepId: string, text: string) => void
@@ -167,11 +166,11 @@ function OptionGroup({
 function DestinationSwitch({
   busy,
   handle,
-  onDestination,
+  onDownload,
 }: {
   busy: boolean
   handle: string | null
-  onDestination: (destination: DeliveryDestination) => void
+  onDownload: () => void
 }) {
   return (
     <div className="confirm-post-destinations">
@@ -182,11 +181,7 @@ function DestinationSwitch({
           X
           {handle && <small aria-hidden="true">@{handle}</small>}
         </button>
-        <button type="button" aria-pressed={false} disabled={busy} onClick={() => onDestination('icloud')}>
-          iCloud · iPhone
-          <ChevronRight size={14} aria-hidden="true" />
-        </button>
-        <button type="button" aria-pressed={false} disabled={busy} onClick={() => onDestination('download')}>
+        <button type="button" aria-pressed={false} disabled={busy} onClick={onDownload}>
           Download
           <ChevronRight size={14} aria-hidden="true" />
         </button>
@@ -672,7 +667,7 @@ export function PostToXBody({
   draft,
   onChange,
   onConnect,
-  onDestination,
+  onDownload,
   onThreadCreditsChange,
   onThreadOptionsChange,
   onThreadPromptChange,
@@ -688,11 +683,11 @@ export function PostToXBody({
     <div className={`confirm-post${compact ? ' confirm-post-compact' : ''}`}>
       <div className={`confirm-post-layout${thread ? '' : ' confirm-post-layout-solo'}`}>
         <PromptEcho prompt={prompt} />
-        {onDestination && (
+        {onDownload && (
           <DestinationSwitch
             busy={busy}
             handle={connection?.status?.account?.username ?? null}
-            onDestination={onDestination}
+            onDownload={onDownload}
           />
         )}
         <PostOptions asset={asset} busy={busy} compact={compact} draft={draft} onChange={onChange} />

@@ -56,7 +56,6 @@ function postView(runtime: Partial<PostView['runtime']> = {}): PostView {
     definition: {
       version: 1,
       platform: 'x',
-      delivery: 'icloud',
       account: '@nightdrive',
       caption: 'The final cut is ready.',
       credits: '',
@@ -79,7 +78,6 @@ function renderPost(post: PostView): string {
     call: async () => ({}),
     onRefresh: async () => undefined,
     onSelectCell: () => undefined,
-    onDeliver: () => undefined,
     onReviewX: async () => undefined,
     onDelete: () => undefined,
   }))
@@ -105,7 +103,9 @@ describe('Post cell dock panel', () => {
     expect(html).toContain('<span class="post-source-address">@b5</span>')
     expect(html).toContain('aria-label="Open @b5"')
     expect(html).toContain('<b>23</b> / 280')
-    expect(html).toContain('class="dock-button" aria-pressed="true"><svg')
+    expect(html).toContain('Download</button>')
+    expect(html).toContain('Post to X…</button>')
+    expect(html).not.toContain('Save to iPhone')
     expect(html).toContain('class="dock-button dock-button-danger post-delete"')
     expect(html).toContain('Delete cell')
     expect(html).not.toContain('Remove Post cell')

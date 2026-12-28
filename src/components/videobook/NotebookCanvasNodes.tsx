@@ -742,6 +742,11 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
     if (data.pending) return
     contextMenu.open(id, { x, y }, returnFocus)
   }
+  const postDownloadable = Boolean(
+    data.kind === 'post'
+    && data.post?.definition.source?.snapshotArtifactId
+    && !['posting', 'uploading', 'scheduled', 'needs_reconciliation'].includes(data.post.runtime.status)
+  )
   const headerAction = action && !generationCell
     ? (
       <button
@@ -756,7 +761,23 @@ export function CellNode({ id, data, selected }: NodeProps<CanvasNode>) {
         {action.label}
       </button>
     )
-    : null
+    : postDownloadable
+      ? (
+        <button
+          type="button"
+          className="cell-run-button nodrag"
+          aria-label={`Download ${address}`}
+          disabled={!cellActions.ready}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            void cellActions.downloadPost(id)
+          }}
+        >
+          Download
+        </button>
+      )
+      : null
 
   return (
     <article

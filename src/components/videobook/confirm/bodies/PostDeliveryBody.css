@@ -512,7 +512,7 @@
 
 .post-delivery-destinations {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -533,24 +533,29 @@
   cursor: pointer;
 }
 
-.post-delivery-destinations > button[aria-pressed='true'] {
+.post-delivery-destinations > .post-delivery-download-button {
   border-color: var(--green);
-  color: #e1ffed;
-  background: var(--control-bg-active);
+  color: #b5f5d2;
+  background: rgba(50, 147, 91, 0.16);
 }
 
-.post-delivery-destinations > button:hover:not(:disabled):not([aria-pressed='true']),
-.post-delivery-destinations > button:focus-visible:not(:disabled):not([aria-pressed='true']) {
-  border-color: var(--control-border-hover);
-  color: var(--control-fg-hover);
+.post-delivery-destinations > .post-delivery-download-button:hover:not(:disabled),
+.post-delivery-destinations > .post-delivery-download-button:focus-visible:not(:disabled) {
+  color: #e1ffed;
   background: var(--control-bg-hover);
 }
 
 .post-delivery-destinations > .post-delivery-destination-x {
-  grid-column: 1 / -1;
   justify-content: space-between;
   border-color: var(--line);
   color: var(--ink);
+}
+
+.post-delivery-destinations > .post-delivery-destination-x:hover:not(:disabled),
+.post-delivery-destinations > .post-delivery-destination-x:focus-visible:not(:disabled) {
+  border-color: var(--control-border-hover);
+  color: var(--control-fg-hover);
+  background: var(--control-bg-hover);
 }
 
 .post-delivery-destination-x > svg {
@@ -585,160 +590,6 @@
   border-color: var(--control-border-hover);
   color: var(--control-fg-hover);
   background: var(--control-bg-hover);
-}
-
-.delivery-status {
-  display: grid;
-  min-width: 0;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--dock-card-radius);
-  background: var(--dock-card-bg);
-}
-
-.delivery-status-on-phone,
-.delivery-status-saved-before {
-  border-color: var(--control-border);
-}
-
-.delivery-status-error {
-  border-color: rgba(240, 126, 126, 0.45);
-}
-
-.delivery-status-head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-.delivery-status-head > strong {
-  min-width: 0;
-  flex: 1 1 auto;
-  color: #e1ffed;
-  font-size: 13px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.delivery-status-count {
-  flex: 0 0 auto;
-  color: #7fa992;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.delivery-status-dot {
-  width: 8px;
-  height: 8px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: #385847;
-}
-
-.delivery-status-dot-busy {
-  background: #f4b740;
-  animation: delivery-status-pulse 1.1s ease-in-out infinite;
-}
-
-.delivery-status-mark-done {
-  display: grid;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--surface-deep);
-  background: var(--green);
-}
-
-.delivery-status-mark-error {
-  flex: 0 0 auto;
-  color: var(--danger);
-}
-
-.delivery-status-track {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 4px;
-}
-
-.delivery-status-segment {
-  height: 4px;
-  border-radius: 2px;
-  background: #1d3a2b;
-  transition: background-color 0.4s ease;
-}
-
-.delivery-status-segment-done {
-  background: var(--green);
-}
-
-.delivery-status-segment-active {
-  background: #f4b740;
-}
-
-.delivery-status-segment-failed {
-  background: var(--danger);
-}
-
-.delivery-status-steps {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.delivery-status-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #7fa992;
-  font-size: 13px;
-}
-
-.delivery-status-step > svg {
-  flex: 0 0 auto;
-}
-
-.delivery-status-step-done {
-  color: #b5f5d2;
-}
-
-.delivery-status-step-done > svg {
-  color: var(--green);
-}
-
-.delivery-status-step-active {
-  color: #f7cb6e;
-}
-
-.delivery-status-step-failed {
-  color: #f5a3a3;
-}
-
-.delivery-status-step-dot {
-  box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  border: 2px solid #385847;
-  border-radius: 50%;
-  transform: scale(0.7);
-}
-
-.delivery-status-spin {
-  animation: delivery-status-spin 0.9s linear infinite;
-}
-
-.delivery-status-detail {
-  color: #7fa992;
-  font-size: 12px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 
 /* ---- 04 link ---- */
@@ -942,8 +793,7 @@
   .post-delivery-done,
   .post-delivery-clip-facts,
   .post-delivery-tags > small,
-  .post-delivery-regen > small,
-  .delivery-status-detail {
+  .post-delivery-regen > small {
     font-size: 13px;
   }
 
@@ -979,11 +829,6 @@
   .post-delivery-downloads > a,
   .post-delivery-link > button {
     padding: 0 16px;
-  }
-
-  .delivery-status-head > strong,
-  .delivery-status-step {
-    font-size: 14px;
   }
 }
 
@@ -1034,20 +879,8 @@
   to { background-position: 250% 0; }
 }
 
-@keyframes delivery-status-spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes delivery-status-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .post-delivery-drafting,
-  .delivery-status-dot-busy,
-  .delivery-status-spin,
-  .delivery-status-segment,
   .post-delivery-link-details > summary > svg {
     animation: none;
     transition: none;

@@ -27,11 +27,8 @@ describe("service connection tools", () => {
     return JSON.parse((result.content as TextContent)[0]!.text) as Record<string, unknown>;
   }
 
-  it("reports X and iCloud status through one tool", async () => {
+  it("reports X status through service_status", async () => {
     expect(await status({ service: "x", refresh_account: true })).toMatchObject({ connected: false, has_credentials: false });
-    expect(Object.keys(await status({ service: "icloud" }))).toEqual(
-      expect.arrayContaining(["available", "root", "shared", "role", "reason"]),
-    );
   });
 
   it("explains a missing X app before starting an authorization", async () => {
@@ -40,11 +37,13 @@ describe("service connection tools", () => {
     expect((result.content as TextContent)[0]!.text).toMatch(/X_CLIENT_ID and X_CLIENT_SECRET must be set/u);
   });
 
-  it("rejects services it cannot connect", async () => {
+  it("rejects unsupported services", async () => {
     for (const service of ["icloud", "dropbox"]) {
-      const result = await client.callTool({ name: "connect_service", arguments: { service } });
-      expect(result.isError).toBe(true);
-      expect((result.content as TextContent)[0]!.text).toMatch(/Input validation error/u);
+      for (const name of ["connect_service", "service_status"]) {
+        const result = await client.callTool({ name, arguments: { service } });
+        expect(result.isError).toBe(true);
+        expect((result.content as TextContent)[0]!.text).toMatch(/Input validation error/u);
+      }
     }
   });
 });

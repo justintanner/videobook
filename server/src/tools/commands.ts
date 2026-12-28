@@ -29,7 +29,7 @@ const CANONICAL_COMMANDS: Command[] = [
   },
   {
     command: "/post",
-    description: "Post a clip in one step: save it to iPhone through iCloud, download it for a manual upload, or publish it to X now or scheduled",
+    description: "Post a clip in one step: download it with its caption for a manual upload, or publish it to X now or scheduled",
     example: "/post @a1 Check this out!",
     category: "action",
     icon: "Share2",

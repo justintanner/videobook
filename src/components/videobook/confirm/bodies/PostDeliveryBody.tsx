@@ -1,16 +1,13 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Cloud, Copy, Download, Film, Lock, Pause, Play, Sparkles, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Film, Lock, Pause, Play, Sparkles, TriangleAlert, X } from 'lucide-react'
 import type { PostView } from '../../../../../server/src/posts/post-contract'
 import type { AssetRecord } from '@/videobook/workspace-responses'
 import { formatMediaTime } from '@/videobook/notebook-cell-presentation'
 import {
   deliveryCaptionLocked,
-  deliveryStatusView,
-  icloudShareHint,
   postAwaitingLink,
   postLinkPrompt,
   POST_CAPTION_LIMIT,
-  type DeliveryDestination,
   type PostDeliveryReview,
 } from '@/videobook/post-delivery-review'
 import type { PostDownload } from '../../../../../server/src/posts/post-file-names'
@@ -35,7 +32,6 @@ import {
   type PostCopyState,
 } from '@/videobook/post-copy-review'
 import { PostLinkField, type PostLinkArgs } from '../../PostLinkField'
-import { DeliveryStatus } from './DeliveryStatus'
 import './PostDeliveryBody.css'
 
 const LANGUAGE_LABELS: Readonly<Record<PostCopyLanguage, string>> = { en: 'EN', th: 'TH · ไทย' }
@@ -48,15 +44,13 @@ type PostDeliveryBodyProps = {
   copyModelLabel?: string | null
   copyModelProvider?: string | null
   busy: boolean
-  downloadingClip: boolean
   downloadBlocked: string | null
   onCopyChange: (copy: PostCopyState) => void
   onLanguage: (language: PostCopyLanguage) => void
   onRegen: () => void
-  onDestination: (destination: DeliveryDestination) => void
+  onDownload: () => void
   onPostToX: () => void
   onCopyCaption: (caption: string) => Promise<boolean>
-  onDownloadClip: () => void
   onOpenPost: () => void
   onLink: (args: PostLinkArgs) => Promise<unknown>
 }
@@ -121,7 +115,7 @@ function ClipMedia({ post, asset }: Pick<PostDeliveryBodyProps, 'post' | 'asset'
   )
 }
 
-function ClipSection({ post, asset, busy, downloadingClip, downloadBlocked, onDownloadClip, onOpenPost }: Pick<PostDeliveryBodyProps, 'post' | 'asset' | 'busy' | 'downloadingClip' | 'downloadBlocked' | 'onDownloadClip' | 'onOpenPost'>) {
+function ClipSection({ post, asset, onOpenPost }: Pick<PostDeliveryBodyProps, 'post' | 'asset' | 'onOpenPost'>) {
   const frozen = Boolean(post.definition.source?.snapshotArtifactId)
   return (
     <section className={`post-delivery-section post-delivery-clip${frozen ? '' : ' post-delivery-clip-blocked'}`} aria-label={`Clip ${post.address}`}>
@@ -138,18 +132,11 @@ function ClipSection({ post, asset, busy, downloadingClip, downloadBlocked, onDo
           ? <p className="post-delivery-note">Saved {new Date(post.definition.createdAt).toLocaleString()}</p>
           : <p className="post-delivery-warning"><TriangleAlert size={14} aria-hidden="true" />No saved source clip</p>}
         {post.runtime.download?.completedAt && <p className="post-delivery-done"><Check size={14} aria-hidden="true" />Downloaded before; downloading again gives the same files</p>}
-        <div className="dock-actions-row">
-          {!frozen && <button type="button" onClick={onOpenPost}>Choose a clip in the Post panel</button>}
-          <button
-            type="button"
-            disabled={busy || Boolean(downloadBlocked)}
-            title={downloadBlocked ?? 'Download the clip and caption.txt'}
-            onClick={onDownloadClip}
-          >
-            <Download size={15} aria-hidden="true" />
-            {downloadingClip ? 'Preparing…' : 'Download clip'}
-          </button>
-        </div>
+        {!frozen && (
+          <div className="dock-actions-row">
+            <button type="button" onClick={onOpenPost}>Choose a clip in the Post panel</button>
+          </div>
+        )}
       </div>
     </section>
   )
@@ -384,27 +371,6 @@ function DownloadLinks({ download }: { download: PostDownload }) {
   )
 }
 
-function IcloudDestination({ review }: Pick<PostDeliveryBodyProps, 'review'>) {
-  const share = icloudShareHint(review.icloud)
-  const unshared = review.icloud?.shared === false
-  return (
-    <>
-      {share && <p className={unshared ? 'post-delivery-warning' : 'post-delivery-done'}>{unshared ? <TriangleAlert size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}{share}</p>}
-      <p className="post-delivery-note">Appears on iPhone in Files › Shared › Videobook, named by date and time so the newest sorts last.</p>
-    </>
-  )
-}
-
-function DestinationSwitch({ icloud, busy, onDestination, onPostToX }: { icloud: boolean; busy: boolean; onDestination: (destination: DeliveryDestination) => void; onPostToX: () => void }) {
-  return (
-    <div className="post-delivery-destinations" role="group" aria-label="Destination">
-      <button type="button" aria-pressed={icloud} disabled={busy} onClick={() => onDestination('icloud')}><Cloud size={16} aria-hidden="true" />iCloud · iPhone</button>
-      <button type="button" aria-pressed={!icloud} disabled={busy} onClick={() => onDestination('download')}><Download size={16} aria-hidden="true" />Download</button>
-      <button type="button" className="post-delivery-destination-x" aria-pressed={false} disabled={busy} onClick={onPostToX}>Post to X<ChevronRight size={16} aria-hidden="true" /></button>
-    </div>
-  )
-}
-
 function LinkPanel({ post, review, busy, onLink }: Pick<PostDeliveryBodyProps, 'post' | 'review' | 'busy' | 'onLink'>) {
   return (
     <section className="post-delivery-link-panel" aria-label="Published link">
@@ -424,22 +390,30 @@ function LinkDisclosure({ post, review, busy, onLink }: Pick<PostDeliveryBodyPro
 }
 
 function DeliverSection(props: PostDeliveryBodyProps) {
-  const icloud = props.review.destination === 'icloud'
-  const status = icloud ? deliveryStatusView(props.review, props.busy, Boolean(props.post.runtime.icloud?.completedAt)) : null
-  const unavailable = icloud && props.review.icloud && !props.review.icloud.available ? (props.review.icloud.reason ?? "iCloud Drive isn't available on this Mac.") : null
   const awaitingLink = postAwaitingLink(props.post)
   const linkPending = !props.post.runtime.url && !awaitingLink
   return (
     <section className="post-delivery-section post-delivery-deliver" aria-label="Delivery">
-      <SectionHeading label="03 · Deliver" meta={icloud ? 'iCloud · shared folder' : 'This computer · Downloads'} />
-      <DestinationSwitch icloud={icloud} busy={props.busy} onDestination={props.onDestination} onPostToX={props.onPostToX} />
-      {unavailable && <p className="post-delivery-warning"><TriangleAlert size={14} aria-hidden="true" />{unavailable}</p>}
-      {icloud
-        ? <IcloudDestination review={props.review} />
-        : <p className="post-delivery-note">Downloads the clip and caption.txt to this computer for a manual upload.</p>}
-      {status && <DeliveryStatus view={status} />}
-      {!icloud && props.review.receipt && <p className="post-delivery-done">{props.review.receipt}</p>}
-      {!icloud && props.review.download && <DownloadLinks download={props.review.download} />}
+      <SectionHeading label="03 · Download" meta="This computer · Downloads" />
+      <div className="post-delivery-destinations">
+        <button
+          type="button"
+          className="post-delivery-download-button"
+          disabled={props.busy || Boolean(props.downloadBlocked)}
+          title={props.downloadBlocked ?? 'Download the clip and caption.txt'}
+          onClick={props.onDownload}
+        >
+          <Download size={16} aria-hidden="true" />
+          {props.busy ? 'Preparing download…' : 'Download'}
+        </button>
+        <button type="button" className="post-delivery-destination-x" disabled={props.busy} onClick={props.onPostToX}>
+          Post to X
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="post-delivery-note">Downloads the clip and caption.txt to this computer for a manual upload.</p>
+      {props.review.receipt && <p className="post-delivery-done">{props.review.receipt}</p>}
+      {props.review.download && <DownloadLinks download={props.review.download} />}
       {linkPending && <LinkDisclosure post={props.post} review={props.review} busy={props.busy} onLink={props.onLink} />}
       {awaitingLink && <LinkPanel post={props.post} review={props.review} busy={props.busy} onLink={props.onLink} />}
     </section>
@@ -453,10 +427,6 @@ export function PostDeliveryBody(props: PostDeliveryBodyProps) {
         <ClipSection
           post={props.post}
           asset={props.asset}
-          busy={props.busy}
-          downloadingClip={props.downloadingClip}
-          downloadBlocked={props.downloadBlocked}
-          onDownloadClip={props.onDownloadClip}
           onOpenPost={props.onOpenPost}
         />
         <CaptionSection

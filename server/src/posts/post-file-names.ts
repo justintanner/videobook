@@ -2,21 +2,6 @@ function nameSegment(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "") || "book";
 }
 
-export function isTimeZone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function icloudFileStem(bookName: string, savedAt: Date, timeZone?: string): string {
-  const format = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const part = Object.fromEntries(format.formatToParts(savedAt).map(({ type, value }) => [type, value]));
-  return `${part.year}-${part.month}-${part.day} ${part.hour}.${part.minute} ${nameSegment(bookName)}`;
-}
-
 export interface PostDownload {
   clip_url: string;
   caption_url: string;

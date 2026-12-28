@@ -142,6 +142,7 @@ function renderTile(
     retryDownload: idle,
     setPostSource: idle,
     retryPost: idle,
+    downloadPost: idle,
   }
   const slots = {
     ready: true,
@@ -503,13 +504,23 @@ describe('the post tile', () => {
     expect(html).toContain('Sunday at the pool, one take. Which frame wins?')
   })
 
-  it('turns the next step amber once the clip is on the phone, with no delivery chips', () => {
-    const html = renderTile(post(postView({ icloud: { completedAt: '2026-11-21T08:00:00.000Z' } })))
+  it('turns the next step amber once the clip is downloaded, with no delivery chips', () => {
+    const html = renderTile(post(postView({ download: { completedAt: '2026-11-21T08:00:00.000Z' } })))
 
     expect(html).toContain('post-tile-hint post-tile-next post-tile-hint-attention')
     expect(html).not.toContain('cell-node-attention')
     expect(html).not.toContain('post-badge')
     expect(html).not.toContain('iPhone')
+  })
+
+  it('offers one-click Download in the post header when sourced', () => {
+    const ready = renderTile(post(postView()), new Map(), { ready: true })
+    const unready = renderTile(post(postView()))
+    const unsourced = renderTile(post(postView({}, false)), new Map(), { ready: true })
+
+    expect(headerOf(ready)).toContain('aria-label="Download @d6">Download</button>')
+    expect(headerOf(unready)).toContain('aria-label="Download @d6" disabled="">Download</button>')
+    expect(headerOf(unsourced)).not.toContain('Download</button>')
   })
 
   it('shows the latest numbers on a posted tile', () => {

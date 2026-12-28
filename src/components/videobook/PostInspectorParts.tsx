@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Download, Smartphone, Send } from 'lucide-react'
+import { Check, Download, Send } from 'lucide-react'
 import { POST_PLATFORMS } from '../../../server/src/posts/post-contract'
 import type { PostPlatform, PostView } from '../../../server/src/posts/post-contract'
 import { PLATFORM_NAMES } from '../../../server/src/posts/post-copy-format'
@@ -72,8 +72,7 @@ export function PlatformPicker({ value, disabled, onChange }: { value: PostPlatf
   </fieldset>
 }
 
-export function DeliveryIcon({ to }: { to: 'icloud' | 'download' | 'x' }) {
-  if (to === 'icloud') return <Smartphone aria-hidden="true" />
+export function DeliveryIcon({ to }: { to: 'download' | 'x' }) {
   if (to === 'download') return <Download aria-hidden="true" />
   return <Send aria-hidden="true" />
 }

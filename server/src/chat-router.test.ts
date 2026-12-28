@@ -286,8 +286,8 @@ describe("chat routing catalog", () => {
     expect(prompt).toContain("Recent conversation:");
     expect(prompt).toContain("remaining/rest/remainder");
     expect(prompt).toContain('"remove the last 2s" is tail_seconds 2');
-    expect(prompt).toContain("use post with to icloud");
-    expect(prompt).toContain("Use to download for a download link or a manual upload");
+    expect(prompt).toContain("use post with to download");
+    expect(prompt).toContain("Use to x only when the user names X or Twitter");
     expect(prompt).toContain("the user picks in place or a new cell in the review");
     expect(prompt).toContain("use suggest_cuts and preserve the editing goal in instructions");
     expect(prompt).toContain("For splice_video:");

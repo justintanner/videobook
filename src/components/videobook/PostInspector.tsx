@@ -5,10 +5,9 @@ import type { NotebookCell } from 'videobook-engine'
 import { notebookGridTag } from 'videobook-engine/notebook-grid'
 import { PLATFORM_CAPTION_LIMITS } from '../../../server/src/posts/post-copy-format'
 import type { PostDefinition, PostView } from '../../../server/src/posts/post-contract'
-import { icloudProgressLabel, postDownloadFor } from '@/videobook/post-delivery-review'
-import type { DeliveryDestination, ICloudSyncView } from '@/videobook/post-delivery-review'
+import { deliveredPostFromTool, postDownloadFor } from '@/videobook/post-delivery-review'
+import { saveDownload } from '@/videobook/browser-download'
 import { postClipDuration, postClipShape } from '@/videobook/post-progress'
-import { useIcloudSyncPoll } from '@/videobook/use-icloud-sync-poll'
 import { usePostActions } from '@/videobook/use-post-actions'
 import type { PostToolCall } from '@/videobook/use-post-actions'
 import type { AssetRecord } from '@/videobook/workspace-responses'
@@ -124,7 +123,7 @@ function PostLineage({ post, cells, onSelectCell }: { post: PostView; cells: rea
   </details>
 }
 
-export function PostInspector({ post, cells, asset, bookId, bookName, call, headerActionHost = null, onRefresh, onSelectCell, onDeliver, onReviewX, onDelete }: {
+export function PostInspector({ post, cells, asset, bookId, bookName, call, headerActionHost = null, onRefresh, onSelectCell, onReviewX, onDelete }: {
   post: PostView
   cells: readonly NotebookCell[]
   asset?: AssetRecord
@@ -134,7 +133,6 @@ export function PostInspector({ post, cells, asset, bookId, bookName, call, head
   headerActionHost?: HTMLElement | null
   onRefresh: () => Promise<unknown>
   onSelectCell: (id: string) => void
-  onDeliver: (destination: DeliveryDestination) => void
   onReviewX: (post: PostView) => Promise<unknown>
   onDelete: () => void
 }) {
@@ -145,8 +143,6 @@ export function PostInspector({ post, cells, asset, bookId, bookName, call, head
   const credits = draft.credits ?? post.definition.credits
   const account = draft.account ?? post.definition.account
   const notes = draft.notes ?? post.definition.notes
-  const [sync, setSync] = useState<ICloudSyncView | null>(null)
-  useIcloudSyncPoll(Boolean(post.runtime.icloud?.completedAt), call, bookId, post.id, setSync)
   const compact = useConfirmSheetCompact()
   const locked = Boolean(post.runtime.outbound || post.runtime.url || post.runtime.status === 'scheduled')
   const source = cells.find(cell => cell.id === post.definition.source?.cellId)
@@ -173,6 +169,12 @@ export function PostInspector({ post, cells, asset, bookId, bookName, call, head
     if (!call) return
     await call('update_post', { book_id: bookId, post_cell_id: post.id, ...args })
     await onRefresh()
+  }
+  const downloadPost = async () => {
+    const result = await actions.invoke('post', { to: 'download', post_cell_id: post.id })
+    if (!result.ok) return
+    const delivered = deliveredPostFromTool(result.value)
+    if (delivered.download) saveDownload(delivered.download.clip_url, delivered.download.filename)
   }
   return <section className="post-inspector" aria-label="Post details">
     {headerSave && headerActionHost && createPortal(<PostSaveButton formId={formId} label={saveLabel} busy={actions.busy} disabled={saveDisabled} wide={false} />, headerActionHost)}
@@ -202,8 +204,7 @@ export function PostInspector({ post, cells, asset, bookId, bookName, call, head
         </div>
       </div>
       <PostRail post={post} busy={actions.busy} canCall={Boolean(call)} dirty={dirty} download={download}
-        icloudProgress={icloudProgressLabel(sync?.phase ?? null, sync?.error)}
-        onDeliver={onDeliver} onReviewX={onReviewX} onRun={run} onLink={link} />
+        onDownload={downloadPost} onReviewX={onReviewX} onRun={run} onLink={link} />
       <div className="post-side">
         <PostPreview post={post} asset={asset} caption={caption} credits={credits} account={account} eyebrow={post.runtime.url ? 'Published' : 'As it will appear'} />
         <button type="button" className="dock-button dock-button-danger post-delete" onClick={onDelete}><Trash2 aria-hidden="true" />Delete cell</button>

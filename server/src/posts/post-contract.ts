@@ -4,12 +4,9 @@ export const POST_METRIC_NAMES = ["views", "impressions", "likes", "replies", "r
 export type PostMetricName = typeof POST_METRIC_NAMES[number];
 export type PostMetrics = Partial<Record<PostMetricName, number | null>>;
 
-export type PostDelivery = "icloud" | "download";
-
 export interface PostDefinition {
   version: 1;
   platform: PostPlatform;
-  delivery?: PostDelivery;
   account: string;
   caption: string;
   credits: string;
@@ -36,12 +33,6 @@ export interface PostMetricSnapshot {
   note?: string;
 }
 
-export interface PostICloudFile {
-  path: string;
-  sha256: string;
-  size: number;
-}
-
 export const POST_STATUSES = ["draft", "uploading", "ready", "scheduled", "posting", "posted", "partially_posted", "failed", "needs_reconciliation"] as const;
 export type PostStatus = typeof POST_STATUSES[number];
 
@@ -63,7 +54,6 @@ export interface PostRuntime {
   };
   x?: { tweetId: string; mediaId: string; replies: Array<{ tweet_id: string; tweet_url: string; media_ids: string[]; text: string | null; posted_at: string }>; followupError?: { reply_number: number; message: string } | null };
   download?: { completedAt: string };
-  icloud?: { video?: PostICloudFile; caption?: PostICloudFile; completedAt?: string };
   metrics: PostMetricSnapshot[];
   nextMetricAt?: string | null;
   metricsError?: string | null;

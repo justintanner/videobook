@@ -106,7 +106,7 @@ describe("draft_post_copy with the selected analysis model", () => {
 
   it("reports a clip that still needs analysis", async () => {
     const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, platform: "tiktok" });
-    expect(post.definition).toMatchObject({ platform: "tiktok", delivery: "icloud" });
+    expect(post.definition).toMatchObject({ platform: "tiktok" });
     expect(await postAnalysisTarget(engine, post)).toEqual({ assetId: artifactId, analyzable: true, analyzed: false });
   });
 
@@ -164,7 +164,6 @@ describe("draft_post_copy with the selected analysis model", () => {
 
   it("rewrites the current draft and rejects an empty caption", async () => {
     const post = await createPost(engine, { notebookId: notebook.id, sourceCellId: source.id, platform: "x" });
-    expect(post.definition.delivery).toBeUndefined();
     const captured: CapturedRequest[] = [];
     const baseURL = await responsesServer(JSON.stringify({ caption: "  ", tags: [] }), captured);
     const context = await readPostCopyContext(engine, post);

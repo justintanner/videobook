@@ -4,7 +4,7 @@ export type PostProgressStep = { key: 'clip' | 'caption' | 'deliver' | 'link' | 
 
 export function postProgressSteps(post: PostView): PostProgressStep[] {
   const { definition, runtime } = post
-  const delivered = Boolean(runtime.icloud?.completedAt || runtime.download?.completedAt || runtime.url)
+  const delivered = Boolean(runtime.download?.completedAt || runtime.url)
   return [
     { key: 'clip', label: 'Clip', done: Boolean(definition.source) },
     { key: 'caption', label: 'Caption', done: definition.caption.trim().length > 0 },

@@ -2,8 +2,6 @@ import { useId, useState, type FormEvent } from 'react'
 import { POST_METRIC_NAMES } from '../../../server/src/posts/post-contract'
 import type { PostMetricSnapshot, PostMetrics, PostView } from '../../../server/src/posts/post-contract'
 import type { PostDownload } from '../../../server/src/posts/post-file-names'
-import { icloudFileName, icloudPhoneReceipt } from '@/videobook/post-delivery-review'
-import type { DeliveryDestination } from '@/videobook/post-delivery-review'
 import { BusyIndicator } from './BusyIndicator'
 import { DeliveryIcon } from './PostInspectorParts'
 import { PostLinkField } from './PostLinkField'
@@ -19,12 +17,12 @@ function localObservationTime() {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 23)
 }
 
-function PostDelivery({ post, busy, canCall, dirty, onDeliver, onReviewX, onRun }: {
+function PostDelivery({ post, busy, canCall, dirty, onDownload, onReviewX, onRun }: {
   post: PostView
   busy: boolean
   canCall: boolean
   dirty: boolean
-  onDeliver: (destination: DeliveryDestination) => void
+  onDownload: () => Promise<void>
   onReviewX: (post: PostView) => Promise<unknown>
   onRun: PostRun
 }) {
@@ -35,8 +33,10 @@ function PostDelivery({ post, busy, canCall, dirty, onDeliver, onReviewX, onRun 
   return <section className="post-delivery" aria-labelledby={headingId}>
     <h3 id={headingId} className="post-label">Deliver</h3>
     <div className="post-delivery-actions">
-      <button type="button" className="dock-button" aria-pressed={post.definition.delivery === 'icloud'} onClick={() => onDeliver('icloud')}><DeliveryIcon to="icloud" />Save to iPhone</button>
-      <button type="button" className="dock-button" aria-pressed={post.definition.delivery === 'download'} onClick={() => onDeliver('download')}><DeliveryIcon to="download" />Download</button>
+      <button type="button" className="dock-button" aria-busy={busy || undefined} disabled={busy || !canCall || !post.definition.source?.snapshotArtifactId || dirty || xBusy} onClick={() => void onDownload()}>
+        {busy ? <BusyIndicator size={13} /> : <DeliveryIcon to="download" />}
+        Download
+      </button>
       {!post.runtime.xRequest && !xBusy && <button type="button" className="dock-button" disabled={busy || !post.definition.source?.snapshotArtifactId || dirty} onClick={() => void onReviewX(post)}><DeliveryIcon to="x" />Post to X…</button>}
       {retryX && <button type="button" className="dock-button" disabled={busy} onClick={() => void onRun('post', { to: 'x' })}><DeliveryIcon to="x" />{post.runtime.status === 'failed' ? 'Retry saved X post' : 'Post to X now'}</button>}
     </div>
@@ -48,19 +48,14 @@ function PostDelivery({ post, busy, canCall, dirty, onDeliver, onReviewX, onRun 
   </section>
 }
 
-function PostReceipts({ post, download, icloudProgress }: { post: PostView; download: PostDownload | null; icloudProgress: string | null }) {
-  const fileName = post.runtime.icloud?.completedAt ? icloudFileName(post) : null
-  if (!fileName && !download) return null
+function PostReceipts({ download }: { download: PostDownload | null }) {
+  if (!download) return null
   return <div className="post-receipts">
-    {fileName && <p className="post-receipt post-receipt-icloud">
-      <strong title={icloudPhoneReceipt(fileName)}>{icloudPhoneReceipt(fileName)}</strong>
-      {icloudProgress && <small>{icloudProgress}</small>}
-    </p>}
-    {download && <p className="post-receipt">
+    <p className="post-receipt">
       <strong>Downloaded for manual upload</strong>
       <a href={download.clip_url} download={download.filename}>{download.filename}</a>
       <a href={download.caption_url} download>caption.txt</a>
-    </p>}
+    </p>
   </div>
 }
 
@@ -142,22 +137,21 @@ function PostResults({ post, busy, onRun }: { post: PostView; busy: boolean; onR
   </section>
 }
 
-export function PostRail({ post, busy, canCall, dirty, download, icloudProgress, onDeliver, onReviewX, onRun, onLink }: {
+export function PostRail({ post, busy, canCall, dirty, download, onDownload, onReviewX, onRun, onLink }: {
   post: PostView
   busy: boolean
   canCall: boolean
   dirty: boolean
   download: PostDownload | null
-  icloudProgress: string | null
-  onDeliver: (destination: DeliveryDestination) => void
+  onDownload: () => Promise<void>
   onReviewX: (post: PostView) => Promise<unknown>
   onRun: PostRun
   onLink: (args: PostLinkArgs) => Promise<unknown>
 }) {
   const live = Boolean(post.runtime.url)
   return <aside className="post-rail" aria-label="Deliver">
-    {!live && <PostDelivery post={post} busy={busy} canCall={canCall} dirty={dirty} onDeliver={onDeliver} onReviewX={onReviewX} onRun={onRun} />}
-    <PostReceipts post={post} download={download} icloudProgress={icloudProgress} />
+    {!live && <PostDelivery post={post} busy={busy} canCall={canCall} dirty={dirty} onDownload={onDownload} onReviewX={onReviewX} onRun={onRun} />}
+    <PostReceipts download={download} />
     {live
       ? <PostLiveReceipt post={post} />
       : <PostLinkField post={post} disabled={busy || !canCall || dirty} className="post-link-field" onLink={onLink} />}

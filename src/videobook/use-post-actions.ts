@@ -5,20 +5,21 @@ export type PostToolCall = (tool: string, args: Record<string, unknown>, options
 export function usePostActions(call: PostToolCall | undefined, bookId: string, refresh: () => Promise<unknown>) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const run = async (tool: string, args: Record<string, unknown> = {}) => {
-    if (!call || busy) return false
+  const invoke = async (tool: string, args: Record<string, unknown> = {}): Promise<{ ok: true; value: unknown } | { ok: false }> => {
+    if (!call || busy) return { ok: false }
     setBusy(true)
     setError(null)
     try {
-      await call(tool, { book_id: bookId, ...args })
+      const value = await call(tool, { book_id: bookId, ...args })
       await refresh()
-      return true
+      return { ok: true, value }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
-      return false
+      return { ok: false }
     } finally {
       setBusy(false)
     }
   }
-  return { busy, error, run }
+  const run = async (tool: string, args: Record<string, unknown> = {}) => (await invoke(tool, args)).ok
+  return { busy, error, run, invoke }
 }

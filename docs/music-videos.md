@@ -710,8 +710,8 @@ videobook run post book_id=$BOOK to=draft asset_id=$VIDEO text="Night Market, a 
 ```
 
 `apply_watermark` changes the video in place. `post` with `to=draft` saves a
-Post beside the video; `to=x` publishes it, `to=icloud` saves it for the
-phones and `to=download` returns links ([posts and results](posts.md)).
+Post beside the video; `to=x` publishes it and `to=download` returns links
+([posts and results](posts.md)).
 
 ## Rules the tools enforce
 

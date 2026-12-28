@@ -81,9 +81,6 @@ const review: PostDeliveryReview = {
   bookId: 'book-1',
   notebookId: 'notebook-1',
   postId: post.id,
-  entry: 'icloud',
-  destination: 'icloud',
-  pinnedDestination: false,
   copy: {
     language: 'en',
     platform: 'tiktok',
@@ -92,9 +89,7 @@ const review: PostDeliveryReview = {
     drafting: null,
     error: null,
   },
-  icloud: { available: true, root: '/tmp/Videobook', shared: true, role: 'owner', reason: null },
   receipt: null,
-  sync: null,
   download: null,
 }
 
@@ -110,15 +105,13 @@ function deliveryBody(
     copyModelLabel: copyModel.label,
     copyModelProvider: copyModel.provider,
     busy: false,
-    downloadingClip: false,
     downloadBlocked: null,
     onCopyChange: ignore,
     onLanguage: ignore,
     onRegen: ignore,
-    onDestination: ignore,
+    onDownload: ignore,
     onPostToX: ignore,
     onCopyCaption: async () => true,
-    onDownloadClip: ignore,
     onOpenPost: ignore,
     onLink: async () => undefined,
   }))
@@ -161,19 +154,19 @@ describe('Post to X sheet layout', () => {
     connection,
     draft: { postText: 'The final cut is ready.', scheduledFor: null, orientation: 'portrait', followups: [] },
     onChange: ignore,
-    onDestination: ignore,
+    onDownload: ignore,
     prompt: 'post @b5 to X',
     sourceLabel: '@b5',
     threadReview: thread,
   }))
 
-  it('sends to X first and offers the other destinations as rows that leave the sheet', () => {
+  it('sends to X first and offers Download as the other destination', () => {
     inOrder(html, [
       'aria-label="Destination"',
       '<button type="button" aria-pressed="true"><b class="confirm-post-destination-mark" aria-hidden="true">X</b>X<small aria-hidden="true">@longposter</small></button>',
-      'aria-pressed="false">iCloud · iPhone<svg',
       'aria-pressed="false">Download<svg',
     ])
+    expect(html).not.toContain('iCloud')
     expect(html).not.toContain('confirm-routed')
     expect(html).not.toContain('aria-label="Action settings"')
   })
@@ -217,14 +210,14 @@ describe('Post delivery sheet layout', () => {
       '2 of 5 recommended',
       '<label class="sr-only" for="post-delivery-rewrite">Regen with Neon 4</label>',
       'aria-label="Delivery"',
-      '03 · Deliver',
+      '03 · Download',
     ])
     expect(html).toContain('Tell Neon 4 how to rewrite')
     expect(html).toContain('Google AI Studio · video analysis + your note')
     expect(html).toContain('Drafted by Neon 4 from the video analysis · English')
     expect(html).not.toContain('Astra')
-    expect(html).toContain('Download clip')
-    expect(html).toContain('Appears on iPhone in Files › Shared › Videobook, named by date and time so the newest sorts last.')
+    expect(html).toContain('Downloads the clip and caption.txt to this computer for a manual upload.')
+    expect(html).not.toContain('iCloud')
     expect(html).not.toContain('post-delivery-folder')
     expect(html).toContain('04 · Posted on TikTok? Paste the link')
   })
@@ -232,11 +225,11 @@ describe('Post delivery sheet layout', () => {
   it('names the X destination so it is not confused with the X caption platform', () => {
     const html = deliveryBody()
     expect(html.match(/>X<\/button>/gu)).toHaveLength(1)
-    expect(html).toContain('class="post-delivery-destination-x" aria-pressed="false">Post to X<svg')
+    expect(html).toContain('class="post-delivery-destination-x">Post to X<svg')
   })
 
-  it('asks for the published link once the clip has been delivered', () => {
-    const delivered = { ...post, runtime: { ...post.runtime, icloud: { completedAt: '2026-12-04T10:00:00.000Z' } } }
+  it('asks for the published link once the clip has been downloaded', () => {
+    const delivered = { ...post, runtime: { ...post.runtime, download: { completedAt: '2026-12-04T10:00:00.000Z' } } }
     const html = deliveryBody({}, delivered)
     expect(html).toContain('aria-label="Published link"')
     expect(html).toContain('04 · Link')

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -16,13 +16,12 @@ import type { StartedProcess } from './e2e-harness.js'
 import { browserPreviewArgs } from './browser-preview.js'
 
 const exec = promisify(execFile)
-type PostWire = { id: string; address: string; definition: { caption: string }; runtime: { icloud?: { video?: { path: string }; caption?: { path: string } } } }
+type PostWire = { id: string; address: string; definition: { caption: string }; runtime: { download?: { completedAt: string } } }
 type ObservedCall = { name: string; to?: string; postCellId?: string }
 const CAPTION = 'It only rains when you forget the umbrella.'
 
 describe('Post delivery review in the chat composer', () => {
   let root = ''
-  let icloudRoot = ''
   let fixture = ''
   let server: StartedProcess | undefined
   let vite: StartedProcess | undefined
@@ -45,15 +44,11 @@ describe('Post delivery review in the chat composer', () => {
     await page.getByRole('button', { name: 'Send command', exact: true }).click()
   }
   const count = (name: string, to?: string) => calls.filter(item => item.name === name && (to === undefined || item.to === to)).length
-  const syncChecks = () => calls.filter(item => item.name === 'service_status' && item.postCellId === post.id).length
   const idle = () => expect.poll(() => page.locator('.command-send .busy-indicator').count(), { timeout: testBudget(20_000) }).toBe(0)
 
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), 'videobook-post-delivery-ui-'))
     fixture = join(root, 'source.mp4')
-    const icloudParent = join(root, 'icloud')
-    icloudRoot = join(icloudParent, 'Videobook')
-    await mkdir(icloudParent)
     await exec(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=96x160:rate=24:duration=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', fixture])
     const manager = new BookManager({ libraryDir: join(root, 'books') })
     const created = await manager.create('delivery-ui')
@@ -87,7 +82,6 @@ describe('Post delivery review in the chat composer', () => {
       PORT: String(port),
       VIDEOBOOK_LIBRARY_DIR: join(root, 'books'),
       VIDEOBOOK_APP_STATE_PATH: join(root, 'app-state.json'),
-      VIDEOBOOK_ICLOUD_DIR: icloudRoot,
     }
     server = startProcess(['--import', 'tsx', 'server/src/index.ts'], env)
     await waitForHttp(`${origin}/healthz`, server, 200)
@@ -121,73 +115,32 @@ describe('Post delivery review in the chat composer', () => {
     if (root) await rm(root, { recursive: true, force: true, maxRetries: 3 })
   }, testBudget(30_000))
 
-  it('posts in one step to iPhone or a download from /post, switches to X and back, and reuses the clip Post', async () => {
+  it('downloads posts on click from /post, the tile, context menu and inspector, and switches to X and back', async () => {
     await command(`/post ${post.address}`)
     await review().waitFor({ state: 'visible' })
     expect(await review().evaluate(element => Boolean(element.closest('.command-composer')))).toBe(true)
     await expect.poll(() => page.getByRole('dialog', { name: 'Actions', exact: true }).count()).toBe(0)
-    await expect.poll(() => review().getByRole('heading', { name: `Get ${post.address} onto your phone for TikTok`, exact: true }).count()).toBe(1)
-    expect(await review().getByRole('button', { name: 'iCloud · iPhone', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(await review().getByRole('button', { name: 'Download', exact: true }).getAttribute('aria-pressed')).toBe('false')
+    await expect.poll(() => review().getByRole('heading', { name: `Download ${post.address} to upload to TikTok`, exact: true }).count()).toBe(1)
+    expect(await review().getByRole('button', { name: 'Download', exact: true }).count()).toBe(1)
     expect(await review().getByRole('button', { name: 'X', exact: true }).count()).toBe(1)
     expect(await review().getByRole('button', { name: 'Post to X', exact: true }).count()).toBe(1)
+    expect(await review().textContent()).not.toContain('iCloud')
+    expect(await review().textContent()).not.toContain('iPhone')
     expect(await review().getByText(post.address, { exact: true }).first().isVisible()).toBe(true)
 
     const caption = review().getByLabel('Caption', { exact: true })
     expect(await caption.inputValue()).toBe('Draft caption')
     await caption.fill(CAPTION)
     expect(await review().getByLabel('Folder', { exact: true }).count()).toBe(0)
-    expect(await review().textContent()).toContain('named by date and time so the newest sorts last')
     const apply = () => review().locator('.dock-primary')
     await expect.poll(() => apply().isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
-    expect(await apply().textContent()).toContain('Save to iPhone')
-    expect(count('service_status')).toBeGreaterThan(0)
-    expect(count('post', 'icloud')).toBe(0)
-    expect(await review().textContent()).not.toContain('Uploading to iCloud')
+    expect(await apply().textContent()).toContain('Download')
+    expect(count('service_status')).toBe(0)
+    expect(count('post', 'download')).toBe(0)
 
-    await apply().click()
-    await expect.poll(() => review().getByText(/Saved .+ to iCloud/).count(), { timeout: testBudget(20_000) }).toBeGreaterThan(0)
-    await idle()
-    expect(count('post', 'icloud')).toBe(1)
-    expect(count('update_post')).toBe(0)
-    await expect.poll(syncChecks, { timeout: testBudget(15_000) }).toBeGreaterThan(0)
-    const saved = (await call<{ posts: PostWire[] }>('list_posts', { post_cell_id: post.id })).posts[0]?.runtime.icloud
-    expect(saved?.video?.path).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}\.\d{2} delivery-ui\.mp4$/u)
-    expect((await readdir(icloudRoot)).sort()).toEqual([saved?.video?.path, saved?.caption?.path].sort())
-    const clipPath = join(icloudRoot, saved?.video?.path ?? '')
-    const captionPath = join(icloudRoot, saved?.caption?.path ?? '')
-    expect(await readFile(clipPath)).toEqual(await readFile(fixture))
-    expect(await readFile(captionPath, 'utf8')).toBe(CAPTION)
-    expect((await call<{ posts: PostWire[] }>('list_posts', { post_cell_id: post.id })).posts[0]?.definition.caption).toBe(CAPTION)
-    const writtenAt = (await stat(clipPath)).mtimeMs
-
-    await expect.poll(() => apply().isEnabled()).toBe(true)
-    await apply().click()
-    await expect.poll(() => count('post', 'icloud'), { timeout: testBudget(20_000) }).toBe(2)
-    await idle()
-    await expect.poll(() => apply().isEnabled()).toBe(true)
-    expect((await stat(clipPath)).mtimeMs).toBe(writtenAt)
-
-    expect(await review().getByRole('list', { name: 'Post progress', exact: true }).locator('[aria-current="step"]').textContent()).toBe('Link')
-    expect(await review().getByRole('region', { name: 'Published link', exact: true }).getByRole('heading', { name: 'Posted on TikTok? Paste the link', exact: true }).count()).toBe(1)
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-    await review().getByRole('button', { name: 'Copy caption', exact: true }).click()
-    await expect.poll(() => review().getByRole('button', { name: 'Copied', exact: true }).count()).toBe(1)
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CAPTION)
-    const [clipDownload] = await Promise.all([page.waitForEvent('download', { timeout: testBudget(20_000) }), review().getByRole('button', { name: 'Download clip', exact: true }).click()])
-    expect(clipDownload.suggestedFilename()).toMatch(/^delivery-ui-post-.+\.mp4$/u)
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: testBudget(20_000) }), review().getByRole('button', { name: 'Download', exact: true }).click()])
     expect(count('post', 'download')).toBe(1)
-    await expect.poll(() => apply().isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
-    expect(await review().getByRole('button', { name: 'iCloud · iPhone', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(await review().getByRole('heading', { name: `Get ${post.address} onto your phone for TikTok`, exact: true }).count()).toBe(1)
-
-    await review().getByRole('button', { name: 'Download', exact: true }).click()
-    await expect.poll(() => review().getByRole('heading', { name: `Download ${post.address} to upload to TikTok`, exact: true }).count()).toBe(1)
-    expect(await review().getByRole('button', { name: 'Download', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(await review().getByLabel('Folder', { exact: true }).count()).toBe(0)
-    await expect.poll(() => apply().isEnabled(), { timeout: testBudget(15_000) }).toBe(true)
-    const [download] = await Promise.all([page.waitForEvent('download', { timeout: testBudget(20_000) }), apply().click()])
-    expect(count('post', 'download')).toBe(2)
+    expect(count('update_post')).toBe(0)
     await expect.poll(() => review().getByText(/Downloaded .+ as /u).count(), { timeout: testBudget(20_000) }).toBeGreaterThan(0)
     await idle()
     const clipLink = review().locator('.post-delivery-downloads a').first()
@@ -203,16 +156,24 @@ describe('Post delivery review in the chat composer', () => {
     const captionFile = await fetch(`${serverOrigin}${await review().getByRole('link', { name: 'caption.txt' }).getAttribute('href')}`)
     expect(captionFile.headers.get('content-disposition')).toMatch(/^attachment; filename="delivery-ui-post-.+\.txt"$/u)
     expect(await captionFile.text()).toBe(CAPTION)
+    expect((await call<{ posts: PostWire[] }>('list_posts', { post_cell_id: post.id })).posts[0]?.definition.caption).toBe(CAPTION)
+
+    expect(await review().getByRole('list', { name: 'Post progress', exact: true }).locator('[aria-current="step"]').textContent()).toBe('Link')
+    expect(await review().getByRole('region', { name: 'Published link', exact: true }).getByRole('heading', { name: 'Posted on TikTok? Paste the link', exact: true }).count()).toBe(1)
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await review().getByRole('button', { name: 'Copy caption', exact: true }).click()
+    await expect.poll(() => review().getByRole('button', { name: 'Copied', exact: true }).count()).toBe(1)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(CAPTION)
 
     await review().getByRole('button', { name: 'Post to X', exact: true }).click()
     const xReview = page.getByRole('dialog', { name: 'Chat action review', exact: true })
     await xReview.waitFor({ state: 'visible', timeout: testBudget(15_000) })
     expect(await review().count()).toBe(0)
     expect(await xReview.getByRole('button', { name: 'X', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(await xReview.textContent()).not.toContain('iCloud')
     expect(await xReview.getByLabel('Title', { exact: true }).inputValue()).toBe(CAPTION)
     await xReview.getByRole('button', { name: 'Download', exact: true }).click()
     await review().waitFor({ state: 'visible' })
-    expect(await review().getByRole('button', { name: 'Download', exact: true }).getAttribute('aria-pressed')).toBe('true')
     expect(await review().getByText(post.address, { exact: true }).first().isVisible()).toBe(true)
     expect(count('post', 'x')).toBe(0)
 
@@ -224,50 +185,52 @@ describe('Post delivery review in the chat composer', () => {
 
     const postNode = () => page.locator(`.react-flow__node[data-id="${post.id}"]`)
     await expect.poll(() => postNode().locator('.post-tile-hint-attention').count(), { timeout: testBudget(15_000) }).toBe(1)
-    expect(await postNode().getByText('iPhone', { exact: true }).count()).toBe(0)
     expect(await postNode().getByText('Downloaded', { exact: true }).count()).toBe(0)
     await page.reload()
     await expect.poll(() => postNode().locator('.post-tile-hint-attention').count(), { timeout: testBudget(30_000) }).toBe(1)
 
     const collapse = page.locator('[data-composer-dock-hide]')
     if (await collapse.isVisible()) await collapse.click()
+    const beforeTile = count('post', 'download')
+    const [tileDownload] = await Promise.all([
+      page.waitForEvent('download', { timeout: testBudget(20_000) }),
+      postNode().getByRole('button', { name: `Download ${post.address}`, exact: true }).click(),
+    ])
+    expect(tileDownload.suggestedFilename()).toBe(filename)
+    expect(count('post', 'download')).toBe(beforeTile + 1)
+    expect(await review().count()).toBe(0)
+
     await page.getByLabel('Videobook command input', { exact: true }).click()
     await expect.poll(() => page.getByRole('region', { name: 'Post details' }).count()).toBe(0)
     const cell = postNode().locator('.cell-node')
-    const beforeSelect = syncChecks()
     await cell.click({ button: 'right', timeout: testBudget(15_000) })
     const menuNames = await page.getByRole('menuitem').allTextContents()
-    const iphoneIndex = menuNames.findIndex(name => name.includes('Save to iPhone'))
-    const downloadIndex = menuNames.findIndex(name => name.trim() === 'Download')
-    expect(iphoneIndex).toBeGreaterThanOrEqual(0)
-    expect(downloadIndex).toBeGreaterThan(iphoneIndex)
+    expect(menuNames.some(name => name.includes('iPhone'))).toBe(false)
+    expect(menuNames.some(name => name.trim() === 'Download')).toBe(true)
+    const [menuDownload] = await Promise.all([
+      page.waitForEvent('download', { timeout: testBudget(20_000) }),
+      page.getByRole('menuitem', { name: 'Download', exact: true }).click(),
+    ])
+    expect(menuDownload.suggestedFilename()).toBe(filename)
+    expect(await review().count()).toBe(0)
+
+    if (await collapse.isVisible()) await collapse.click()
+    await cell.click({ button: 'right', timeout: testBudget(15_000) })
     await page.getByRole('menuitem', { name: 'Inspect cell', exact: true }).click()
     const inspector = page.getByRole('region', { name: 'Post details' })
     await inspector.waitFor({ state: 'visible' })
     expect(await inspector.evaluate(root => [root, ...root.querySelectorAll('.post-main, .post-rail')].filter(box => box.scrollHeight > box.clientHeight).map(box => box.className))).toEqual([])
-    expect(await inspector.evaluate(root => [...root.querySelectorAll('.post-delivery:not(.post-link-field) button')].map(button => button.textContent?.trim()))).toEqual(['Save to iPhone', 'Download', 'Post to X…'])
-    expect(await inspector.getByRole('button', { name: 'Save to iPhone', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(await inspector.getByRole('button', { name: 'Download', exact: true }).getAttribute('aria-pressed')).toBe('false')
-    expect(await inspector.getByText('On iPhone · iCloud Drive › Videobook ›', { exact: false }).count()).toBe(1)
+    expect(await inspector.evaluate(root => [...root.querySelectorAll('.post-delivery:not(.post-link-field) button')].map(button => button.textContent?.trim()))).toEqual(['Download', 'Post to X…'])
     expect(await inspector.getByText('Downloaded for manual upload', { exact: true }).count()).toBe(1)
     expect(await inspector.getByRole('link', { name: filename, exact: true }).getAttribute('href')).toBe(clipHref)
-    await expect.poll(syncChecks, { timeout: testBudget(15_000) }).toBeGreaterThan(beforeSelect)
-    const beforeInspector = count('post')
-    await inspector.getByRole('button', { name: 'Download', exact: true }).click()
-    await review().waitFor({ state: 'visible' })
-    expect(await review().getByRole('button', { name: 'Download', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(count('post')).toBe(beforeInspector)
-    await review().getByRole('button', { name: /Cancel/ }).click()
-    await review().waitFor({ state: 'hidden' })
-
-    if (await collapse.isVisible()) await collapse.click()
-    await cell.click({ button: 'right', timeout: testBudget(15_000) })
-    await page.getByRole('menuitem', { name: 'Save to iPhone', exact: true }).click()
-    await review().waitFor({ state: 'visible' })
-    expect(await review().getByRole('button', { name: 'iCloud · iPhone', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    expect(count('post')).toBe(beforeInspector)
-    await review().getByRole('button', { name: /Cancel/ }).click()
-    await review().waitFor({ state: 'hidden' })
+    const beforeInspector = count('post', 'download')
+    const [inspectorDownload] = await Promise.all([
+      page.waitForEvent('download', { timeout: testBudget(20_000) }),
+      inspector.getByRole('button', { name: 'Download', exact: true }).click(),
+    ])
+    expect(inspectorDownload.suggestedFilename()).toBe(filename)
+    expect(count('post', 'download')).toBe(beforeInspector + 1)
+    expect(await review().count()).toBe(0)
 
     const beforeDrafts = count('post', 'draft')
     await command('/post @a1')

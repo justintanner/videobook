@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,7 +9,6 @@ import type { PostView } from "../posts/post-contract.js";
 import type { PostDownload } from "../posts/post-file-names.js";
 import { queue, setEngineRoot } from "../queue.js";
 import { SCHEDULED_POST_SETTINGS_KEY, schedulePost, stopScheduler } from "../scheduled-posts.js";
-import { serviceStatusDef } from "./connect-service.js";
 import { postDef } from "./post.js";
 import { postRecordDefs } from "./post-record.js";
 import type { ToolDef } from "./tool-def.js";
@@ -30,8 +29,6 @@ async function invoke<T>(def: ToolDef, args: Record<string, unknown>): Promise<T
 
 describe("one-step posting tools", () => {
   let root: string;
-  let icloud: string;
-  let previousIcloud: string | undefined;
   let engine: Engine;
   let bookId: string;
   let notebook: NotebookDocument;
@@ -46,9 +43,6 @@ describe("one-step posting tools", () => {
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "post-flow-"));
-    icloud = await mkdtemp(join(tmpdir(), "post-flow-icloud-"));
-    previousIcloud = process.env.VIDEOBOOK_ICLOUD_DIR;
-    process.env.VIDEOBOOK_ICLOUD_DIR = join(icloud, "Videobook");
     engine = createEngineForTest(root);
     await setEngineRoot(root, engine);
     bookId = engine.book.get().bookId;
@@ -66,10 +60,7 @@ describe("one-step posting tools", () => {
     stopScheduler();
     await queue.stop();
     closeEngineForTest(root, engine);
-    if (previousIcloud === undefined) delete process.env.VIDEOBOOK_ICLOUD_DIR;
-    else process.env.VIDEOBOOK_ICLOUD_DIR = previousIcloud;
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
-    await rm(icloud, { recursive: true, force: true });
   });
 
   it("downloads a clip for a manual upload in one step and keeps the frozen files", async () => {
@@ -93,19 +84,6 @@ describe("one-step posting tools", () => {
     const repeated = await invoke<DeliveredPost>(post, { book_id: bookId, to: "download", post_cell_id: delivered.post.id, text: "Rain or shine" });
     expect(repeated.download).toEqual(delivered.download);
     await expect(invoke(post, { book_id: bookId, to: "download", post_cell_id: delivered.post.id, text: "Another caption" })).rejects.toThrow("frozen at its first delivery");
-  });
-
-  it("saves a clip to iCloud in one step and reports that Post's upload through service_status", async () => {
-    const saved = await invoke<DeliveredPost>(post, { book_id: bookId, to: "icloud", asset_id: source.outputArtifactId, text: "Caption", time_zone: "Asia/Bangkok" });
-    const clip = saved.post.runtime.icloud?.video?.path ?? "";
-    expect(clip).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2} ${engine.book.get().name}\\.mp4$`, "u"));
-    expect(saved.message).toBe(`Saved ${saved.post.address} to iCloud · Videobook/${clip}`);
-    expect(saved.post.runtime.icloud?.completedAt).toEqual(expect.any(String));
-    expect(await readFile(join(icloud, "Videobook", clip), "utf8")).toBe("original clip");
-    expect(await readFile(join(icloud, "Videobook", clip.replace(/\.mp4$/u, ".txt")), "utf8")).toBe("Caption");
-    await expect(invoke(post, { book_id: bookId, to: "icloud", asset_id: source.outputArtifactId, time_zone: "Mars/Base" })).rejects.toThrow("Unknown time zone: Mars/Base");
-    expect(await invoke(serviceStatusDef(), { service: "icloud", book_id: bookId, post_cell_id: saved.post.id })).toEqual({ phase: "not-icloud", error: null });
-    await expect(invoke(serviceStatusDef(), { service: "icloud", post_cell_id: saved.post.id })).rejects.toThrow("book_id is required with post_cell_id");
   });
 
   it("drafts a Post without a clip, then links and records it by hand", async () => {

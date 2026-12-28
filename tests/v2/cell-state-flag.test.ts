@@ -74,8 +74,8 @@ describe('cellStateFlag', () => {
     })).toEqual({ label: 'Posted', tone: 'done' })
   })
 
-  it('asks for the live link once a post is on the phone but not yet linked', () => {
-    const delivered = postView({ icloud: { completedAt: '2026-11-21T08:00:00.000Z' } })
+  it('asks for the live link once a post is downloaded but not yet linked', () => {
+    const delivered = postView({ download: { completedAt: '2026-11-21T08:00:00.000Z' } })
     expect(cellStateFlag({ kind: 'post', status: 'draft', post: delivered }))
       .toEqual({ label: 'Needs link', tone: 'attention' })
   })

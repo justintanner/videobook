@@ -51,6 +51,7 @@ export type CellActionsContextValue = {
   retryDownload: (jobId: number, useChromeProfile?: boolean) => Promise<void>
   setPostSource: (postCellId: string, sourceCellId: string) => Promise<void>
   retryPost: (postCellId: string) => Promise<void>
+  downloadPost: (postCellId: string) => Promise<void>
 }
 
 export const CellActionsContext = createContext<CellActionsContextValue>({
@@ -61,6 +62,7 @@ export const CellActionsContext = createContext<CellActionsContextValue>({
   retryDownload: async () => undefined,
   setPostSource: async () => undefined,
   retryPost: async () => undefined,
+  downloadPost: async () => undefined,
 })
 
 export const PrimaryCellContext = createContext<string | null>(null)

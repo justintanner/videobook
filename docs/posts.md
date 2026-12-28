@@ -2,19 +2,12 @@
 
 Post a finished image or video in one step: type `/post @a1` (optionally
 followed by a caption), or choose **Post…** from the clip's menu. The sheet
-offers three destinations:
+offers two destinations:
 
-- **iCloud · iPhone** saves the clip and its caption straight into iCloud
-  Drive › Videobook, so they appear in Files on your phones. There are no
-  subfolders: each save is named by the date and time it was saved, then the
-  book, such as `2026-12-21 14.32 komodo-dance.mp4` with
-  `2026-12-21 14.32 komodo-dance.txt` beside it, so the newest clip sorts last
-  by name. The time is the browser's local time. Saving again keeps the same
-  files while they are still there, and writes them again if they were
-  deleted. A name already in use gets a number (`… komodo-dance 2.mp4`)
-  instead of replacing that file.
-- **Download** downloads the clip to this computer, with links to the clip and
-  `caption.txt`, for a manual upload.
+- **Download** freezes the clip and its caption (`caption.txt`) and downloads
+  the clip to this computer, with direct links to both files for a manual
+  upload. Existing Posts can also be downloaded in one click from the Post tile
+  header, context menu, or inspector.
 - **X** opens the X review to publish now or on a schedule, with optional
   thread replies.
 
@@ -25,18 +18,8 @@ clip and caption, so post the clip again for a different caption or a repost.
 After posting by hand, paste the actual post URL and publication time into the
 Post. **Add cell → Post** makes an empty Post to fill in later.
 
-Saving to iPhone is the only thing that puts anything in iCloud Drive ›
-Videobook. On a Mac the folder is iCloud Drive itself. A server without iCloud
-Drive writes the files to its outbox (`VIDEOBOOK_ICLOUD_DIR`), and a sync relay
-moves each one to iCloud once and then removes it from the outbox, so a file
-you delete on the phone stays deleted. The relay marks itself with
-`.videobook-icloud-uploaded` beside the outbox and reports a failure in
-`.videobook-icloud-error`. A save counts as uploaded once its files have left
-the outbox.
-
-Over MCP the whole flow is one `post` call with `to` set to `icloud`,
-`download`, `x` or `draft`; `icloud` takes an optional `time_zone` for the
-date and time in the file names (the server's by default), and `download` returns links served with
+Over MCP the whole flow is one `post` call with `to` set to `download`, `x` or
+`draft`; `download` returns links served with
 `Content-Disposition: attachment`. `list_posts` with `status: "scheduled"` lists
 the X posts waiting to publish, and `update_post` with `cancel_schedule: true`
 cancels one and returns the Post to a draft.
@@ -51,5 +34,6 @@ on ownership/access and expire after 30 days.
 
 Publication receipts and metric history survive notebook undo. If an X request
 has an uncertain outcome, check X and attach the existing post link. Create a
-new Post only after verifying that nothing was published. Legacy X tiles migrate in place, with historical media versions marked
-unknown when they cannot be established.
+new Post only after verifying that nothing was published. Legacy X tiles migrate
+in place, with historical media versions marked unknown when they cannot be
+established.
