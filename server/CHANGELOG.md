@@ -6,6 +6,20 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Kling 4.5 Preview on Kie: text-to-video (`kie:kling-4.5-preview/text-to-video`, #1 on text-to-video), frames-to-video (`kie:kling-4.5-preview/image-to-video`, #1 on frames-to-video, required first frame and optional last frame) and reference-to-video (`kie:kling-4.5-preview/reference-to-video`, #1 on references, 1 to 9 images named `@image_1` to `@image_9` across six fixed aspect ratios without `auto`). All three make 3 to 45 second clips at 480p ($0.059/s, including optional `draft` clips) or 1080p ($0.221/s), and always send explicit resolution (`1080p`) and duration (`12` s) defaults so Kie never falls back to an unpinned 30 second 1080p bill.
+- MAGI-2 frames-to-video on Kie (`kie:magi-2/image-to-video`, #7 on frames-to-video), taking a required first frame and optional last frame for 4 to 30 second clips at 1080p ($0.088/s) with optional sound and seed.
+- Optional `duration` (120 to 300 seconds, not combined with `instrumental_id`) on fal Mureka Instrumental (`fal:mureka/api/generate/instrumental`), and optional `dynamic_range` (`sdr` or `hdr`, with `hdr` at 4K for $0.59/s) on WaveSpeed HappyWan Prime text-, frames- and reference-to-video.
+
+### Changed
+
+- Runs on Api City 0.34.4. WaveSpeed Eleven v4 and Eleven v4 Turbo return to a 10,000 character text limit (up from 5,000). Kie Muse Video 2 (`kie:muse/video-2-0`) now ranks #2 on text-to-video and reference-to-video in addition to #4 on frames-to-video, and the voice-cloning board refreshes to 2026-12-26. Default models do not change.
+
+### Fixed
+
+- Signing in to X from a hosted Videobook (such as `vb.superlzy.com`, or another authenticated HTTPS site configured with `VIDEOBOOK_X_CALLBACK_ORIGIN`) now returns to Videobook on `/api/x/callback` to finish the connection, while local runs keep using the loopback callback on `127.0.0.1:8765`; duplicate or superseded callbacks no longer cancel the current sign-in.
+
 ## [0.11.7] - 2026-12-26
 
 ### Added

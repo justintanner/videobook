@@ -12,4 +12,6 @@ export const FRONTIER_CATALOG_GAPS: Readonly<Record<string, string>> = {
   "googleflow:omni-flash-1.2": "Google Flow (useapi.net) is not a catalog provider.",
   "googleflow:nano-banana-3": "Google Flow (useapi.net) is not a catalog provider.",
   "agnes:agnes-video-3.0-preview": "Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it.",
+  "bach:Bach-1.0-Pro": "Bach is a new Api City 0.34.4 provider and not a catalog provider; the operator decides about adopting it.",
+  "alibaba:happywan-prime-us": "Alibaba HappyWan Prime US runs only in US (Virginia) and needs a US workspace API key and base URL; International HappyWan Prime is catalogued as alibaba:happywan-prime.",
 };

@@ -159,13 +159,13 @@ describe("apicity 0.34.0 adoption", () => {
     it.each([
       ["wavespeed:elevenlabs/eleven-v4", 0.12],
       ["wavespeed:elevenlabs/eleven-v4-turbo", 0.06],
-    ] as const)("%s takes 5,000 characters, counted as code points, and names the limit when it refuses more", async (id, perThousand) => {
-      expect(wire(id, { prompt: "x".repeat(5_000) })).toMatchObject({ text: "x".repeat(5_000) });
-      expect(refusal(id, { prompt: "🎬".repeat(5_000) })).toBe("");
-      expect(refusal(id, { prompt: "x".repeat(5_001) })).toMatch(/^Text: .*5000 characters/u);
-      expect(refusal(id, { prompt: "🎬".repeat(5_001) })).toMatch(/^Text: .*5000 characters/u);
-      const estimate = await quote(id, { prompt: "x".repeat(5_000) });
-      expect(estimate.usd).toBeCloseTo(5 * perThousand, 9);
+    ] as const)("%s takes 10,000 characters, counted as code points, and names the limit when it refuses more", async (id, perThousand) => {
+      expect(wire(id, { prompt: "x".repeat(10_000) })).toMatchObject({ text: "x".repeat(10_000) });
+      expect(refusal(id, { prompt: "🎬".repeat(10_000) })).toBe("");
+      expect(refusal(id, { prompt: "x".repeat(10_001) })).toMatch(/^Text: .*10000 characters/u);
+      expect(refusal(id, { prompt: "🎬".repeat(10_001) })).toMatch(/^Text: .*10000 characters/u);
+      const estimate = await quote(id, { prompt: "x".repeat(10_000) });
+      expect(estimate.usd).toBeCloseTo(10 * perThousand, 9);
       expect(estimate.warnings).toEqual([]);
     });
 

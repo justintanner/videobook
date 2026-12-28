@@ -165,6 +165,7 @@ const GEMINI_OMNI_QUOTA: InputLimit = {
 
 const KEEP_1080P_DEFAULT = { defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"] } as const;
 const KEEP_1080P_UPPER_DEFAULT = { defaults: { resolution: "1080P" }, pinnedDefaults: ["resolution"] } as const;
+const KIE_KLING_45_DEFAULTS = { defaults: { resolution: "1080p", duration: 12 }, pinnedDefaults: ["resolution", "duration"] } as const;
 
 const KIE_VEO_RETIRED: RetiredModel = { by: "Kie", on: "2026-12-09", replacement: "kie:veo3_lite" };
 
@@ -518,6 +519,9 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:kling-4.0/keyframe-to-video", media: "video", operations: ["image_to_video"], dialect: "kling4_keyframes", refs: { image: "keyframe_urls" }, defaults: { resolution: "1080p" }, pinnedDefaults: ["resolution"], inputLimits: [{ kind: "max", roles: [{ role: "first_frame" }, { role: "image" }, { role: "last_frame" }], max: { option: "duration", offset: 1, cap: 10 }, message: "Frames and keyframes together can't exceed the duration plus one, 10 at most" }] },
   { id: "kie:kling-4.0/flash-reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "kling4", rules: KLING_40_FLASH_REFERENCE_CLIPS },
   { id: "kie:kling-4.0/flash-keyframe-to-video", media: "video", operations: ["image_to_video"], dialect: "kling4_keyframes" },
+  { id: "kie:kling-4.5-preview/text-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["text_to_video"], ...KIE_KLING_45_DEFAULTS },
+  { id: "kie:kling-4.5-preview/image-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["image_to_video"], dialect: "strip_frames", modes: FRAME_MODES, ...KIE_KLING_45_DEFAULTS },
+  { id: "kie:kling-4.5-preview/reference-to-video", family: "Kling 4.5 Preview", media: "video", operations: ["reference_to_video"], dialect: "kling4", ...KIE_KLING_45_DEFAULTS },
   { id: "kie:gemini-omni-video", media: "video", operations: ["image_to_video", "edit_video"], dialect: "natural_source_video", defaults: { duration: "8" }, modes: [{ id: "i2v", label: "Image to video", roles: ["image"] }, { id: "v2v", label: "Edit video", roles: ["video", "image"], requireAny: ["video"] }], refItem: { video: { start: 0, ends: 8 } }, inputLimits: [GEMINI_OMNI_QUOTA], aliases: { clip_start: "video_list.0.start", clip_end: "video_list.0.ends" } },
   { id: "kie:google/gemini-omni-flash-1-2", media: "video", operations: ["text_to_video", "image_to_video", "reference_to_video", "edit_video"], dialect: "gemini_omni", modes: GEMINI_OMNI_12_MODES, ...KEEP_1080P_DEFAULT, inputLimits: [GEMINI_OMNI_QUOTA] },
   {
@@ -558,6 +562,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     modes: KIE_MUSE_2_MODES,
     rules: KIE_MUSE_2_CLIPS,
   },
+  { id: "kie:magi-2/image-to-video", family: "MAGI-2", media: "video", operations: ["image_to_video"], dialect: "strip_frames", modes: FRAME_MODES },
   { id: "kie:happyhorse-1-1/text-to-video", media: "video", operations: ["text_to_video"] },
   { id: "kie:happyhorse-1-1/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
   { id: "kie:happyhorse-1-1/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "brackets" },

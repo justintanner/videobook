@@ -2948,9 +2948,10 @@ which was already in the tree. No default model and no default request changes.
 
 ### Narrowed limits
 
-- **WaveSpeed Eleven v4 and Eleven v4 Turbo** take 5,000 characters (10,000
-  before), counted as Unicode code points. Longer text is refused before the
-  request, with the limit in the message.
+- **WaveSpeed Eleven v4 and Eleven v4 Turbo** took 5,000 characters in `0.34.0`
+  (down from 10,000 before, then restored to 10,000 in `0.34.4`; see section 79),
+  counted as Unicode code points. Longer text is refused before the request,
+  with the limit in the message.
 - **MachGen** takes at most 3 source videos on an image task. Videobook's
   MachGen image models take images only and never send a source video.
 
@@ -3044,8 +3045,9 @@ and `0.34.2`. No default model and no default request changes.
   ElevenLabs `scribe_v2` directly (`server/src/jobs/_transcribe.ts`), so
   `api.v3.elevenlabs.scribeV3` is listed again in `NOT_OFFERED` in
   `server/src/media/wavespeed.test.ts` as speech-to-text, not audio generation.
-- **WaveSpeed `elevenlabs/eleven-v4` and `eleven-v4-turbo`** keep the 5,000
-  code-point text limit in `0.34.2`.
+- **WaveSpeed `elevenlabs/eleven-v4` and `eleven-v4-turbo`** kept the 5,000
+  code-point text limit in `0.34.2` (restored to 10,000 in `0.34.4`; see
+  section 79).
 - **Flow2API `UNKNOWN_MODEL_KEY`**: Videobook does not match or pin that error
   code anywhere under `server/src/`, `src/`, `tests/` or `docs/`; checked and
   nothing to change.
@@ -3104,3 +3106,82 @@ All four are new rows; no default, preset or recommended model changes.
 Offline checks: `server/src/media/apicity-0342.test.ts`, updated
 generation-input goldens, regenerated command docs and the media, frontier,
 usage and provider-picker suites. No live provider was called.
+
+## 79. Api City 0.34.4: restored Eleven v4 limit, Mureka duration, HappyWan Prime HDR, board updates and four KIE video models (2026-12-28)
+
+Every `@apicity/*` floor is raised from `^0.34.2` to `^0.34.4` in
+`package.json` and `server/package.json` (`vb-l2yx5`), taking in both `0.34.3`
+and `0.34.4`. `@apicity/bach` is not added. No default model changes.
+
+### Changes under existing catalog models
+
+- **WaveSpeed `elevenlabs/eleven-v4` and `eleven-v4-turbo`**: the text limit
+  returns from 5,000 back to 10,000 Unicode code points (0.12 and 0.06 USD per
+  1,000 characters unchanged). Tests in `apicity-0340.test.ts`,
+  `apicity-0342.test.ts` and `apicity-0344.test.ts` verify 10,000 passes and
+  10,001 is refused.
+- **fal `mureka/api/generate/instrumental`**: offers the new optional integer
+  `duration` option (120 to 300 seconds, matching `fal:mureka/api/generate/song`),
+  automatically derived from `@apicity/fal/zod`; combining `duration` with
+  `instrumental_id` is refused before submission.
+- **WaveSpeed HappyWan Prime** (`text-to-video`, `image-to-video` and
+  `reference-to-video`): offer the new optional `dynamic_range` option (`"sdr"`
+  or `"hdr"`). Default requests stay at `1080p` and omit `dynamic_range` (billed
+  as SDR at 0.28 USD/s); `"hdr"` requires `resolution: "4k"` (refused below 4K)
+  and bills 0.59 USD/s (vs 0.51 USD/s for 4K SDR). The other four WaveSpeed
+  HappyWan Prime routes (`video-edit`, `video-extend`, `motion-control`,
+  `talking-avatar`) do not have `dynamic_range`. Confirmed no `.pick`, `.omit`
+  or `.partial` call exists against `WaveSpeedAlibabaHappywanPrimeTextToVideoRequestSchema`
+  anywhere in the repository.
+
+### Frontier boards
+
+- `tts-clone` moves to `2026-12-26`; all other boards keep their dates.
+- `kie:muse/video-2-0` is now mapped on `t2v` (#2) and `r2v` (#2) in addition
+  to `i2v` (#4) at 0.03 USD/s.
+- New non-catalog frontier rows recorded in `FRONTIER_CATALOG_GAPS`
+  (`server/src/media/frontier-gaps.ts`):
+  - `bach:Bach-1.0-Pro` (`api.vdr.video.v2`, `i2v` #8): Bach is a new Api City
+    0.34.4 provider and not a catalog provider; the operator decides about
+    adopting it.
+  - `alibaba:happywan-prime-us` (`t2v` #5, `i2v` #5, `v2v` #2, `r2v` #5): runs
+    only in US (Virginia) and needs a US workspace API key and base URL;
+    International HappyWan Prime stays catalogued as `alibaba:happywan-prime`.
+
+### Models added
+
+All four run on KIE `api.v1.jobs.createTask`; no default, preset or recommended
+model changes.
+
+- **KIE `kling-4.5-preview/text-to-video`**: text to video in the `Kling 4.5
+  Preview` family, 3 to 45 seconds, `480p` (0.059 USD/s) or `1080p` (0.221
+  USD/s), seven aspect ratios (`auto`, `16:9`, `9:16`, `1:1`, `21:9`, `4:3`,
+  `3:4`; default `9:16`), optional `draft` boolean (480p only; refused with
+  `1080p`), prompt limit 52,000 ASCII or 20,000 non-ASCII characters shared in
+  proportion, ranked #1 on `t2v`. Pins defaults `resolution: "1080p"` and
+  `duration: 12` (`pinnedDefaults: ["resolution", "duration"]`) so calls with no
+  options always send both and never trigger KIE's unpinned 30 s / 1080p
+  fallback (6.63 USD).
+- **KIE `kling-4.5-preview/image-to-video`**: frames to video in the `Kling 4.5
+  Preview` family, required `first_frame_url` and optional `last_frame_url`,
+  optional prompt (same proportional limit), no `aspect_ratio` option, 3 to 45
+  seconds, `480p` (0.059 USD/s) or `1080p` (0.221 USD/s), optional `draft`
+  (480p only), ranked #1 on `i2v`, with the same pinned `resolution: "1080p"`
+  and `duration: 12` defaults.
+- **KIE `kling-4.5-preview/reference-to-video`**: reference to video in the
+  `Kling 4.5 Preview` family, 1 to 9 `image_urls` referenced as `@image_1` to
+  `@image_9` (`dialect: "kling4"`), required prompt (1 to 20,000 characters),
+  six fixed aspect ratios (`16:9`, `9:16`, `1:1`, `21:9`, `4:3`, `3:4`; no
+  `auto`; default `9:16`), 3 to 45 seconds, `480p` (0.059 USD/s) or `1080p`
+  (0.221 USD/s), optional `draft` (480p only; requires every image mentioned in
+  the prompt), ranked #1 on `r2v`, with the same pinned `resolution: "1080p"`
+  and `duration: 12` defaults.
+- **KIE `magi-2/image-to-video`**: frames to video in the `MAGI-2` family,
+  required `first_frame_url` and optional `last_frame_url`, required prompt (1
+  to 15,000 characters), 4 to 30 seconds (default 12 s), `1080p` only at 0.088
+  USD/s, `generate_audio` (default `true`), optional `seed`, no `aspect_ratio`
+  option, ranked #7 on `i2v`.
+
+Offline checks: `server/src/media/apicity-0344.test.ts`, updated
+generation-input goldens, regenerated command docs and the full CI test suite.
+No live provider was called.

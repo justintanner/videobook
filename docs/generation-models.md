@@ -41,8 +41,10 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | googleflow:omni-flash-1.2 | Google Flow (useapi.net) is not a catalog provider. |
 | googleflow:nano-banana-3 | Google Flow (useapi.net) is not a catalog provider. |
 | agnes:agnes-video-3.0-preview | Agnes is a new Api City 0.33.0 provider and not a catalog provider; the operator decides about adopting it. |
+| bach:Bach-1.0-Pro | Bach is a new Api City 0.34.4 provider and not a catalog provider; the operator decides about adopting it. |
+| alibaba:happywan-prime-us | Alibaba HappyWan Prime US runs only in US (Virginia) and needs a US workspace API key and base URL; International HappyWan Prime is catalogued as alibaba:happywan-prime. |
 
-- Models: 656
+- Models: 660
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -174,6 +176,9 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `kie:kling-4.0/keyframe-to-video` | Kling 4.0 Keyframe-to-Video | video | image_to_video | first_frame 0-1, last_frame 0-1, image 0-8 |  | visible |
 | `kie:kling-4.0/flash-reference-to-video` | Kling 4.0 Flash Reference-to-Video | video | reference_to_video | image 0-10, video 0-5 |  | visible |
 | `kie:kling-4.0/flash-keyframe-to-video` | Kling 4.0 Flash Keyframe-to-Video | video | image_to_video | first_frame 0-1 |  | visible |
+| `kie:kling-4.5-preview/text-to-video` | Kling 4.5 Preview | video | text_to_video | none |  | visible |
+| `kie:kling-4.5-preview/image-to-video` | Kling 4.5 Preview | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
+| `kie:kling-4.5-preview/reference-to-video` | Kling 4.5 Preview | video | reference_to_video | image 1-9 |  | visible |
 | `kie:gemini-omni-video` | Gemini Omni | video | image_to_video, edit_video | image 0-7, video 0-1 | i2v, v2v | visible |
 | `kie:google/gemini-omni-flash-1-2` | Gemini Omni 1.2 Flash | video | text_to_video, image_to_video, reference_to_video, edit_video | first_frame 0-1, last_frame 0-1, image 0-6, video 0-1 | t2v, i2v, r2v, v2v | visible |
 | `kie:google/gemini-omni-flash-1-2-extend` | Gemini Omni 1.2 Flash Extend | video | extend_video | image 0-3 |  | visible |
@@ -190,6 +195,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `kie:happywan/video` | HappyWan | video | text_to_video, image_to_video, reference_to_video, edit_video, extend_video | first_frame 0-1, last_frame 0-1, image 0-50, video 0-10, audio 0-10 | t2v, i2v, r2v, v2v, extend | visible |
 | `kie:happywan/video-prime` | HappyWan Prime | video | text_to_video, image_to_video, reference_to_video, edit_video, extend_video | first_frame 0-1, last_frame 0-1, image 0-50, video 0-10, audio 0-10 | t2v, i2v, r2v, v2v, extend | visible |
 | `kie:muse/video-2-0` | Muse Video 2 | video | text_to_video, image_to_video, reference_to_video, edit_video, extend_video | first_frame 0-1, image 0-20, video 0-5, audio 0-5 | t2v, i2v, r2v, v2v, extend | visible |
+| `kie:magi-2/image-to-video` | MAGI-2 | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
 | `kie:happyhorse-1-1/text-to-video` | HappyHorse 1.1 | video | text_to_video | none |  | visible |
 | `kie:happyhorse-1-1/image-to-video` | HappyHorse 1.1 | video | image_to_video | image 1-1 |  | visible |
 | `kie:happyhorse-1-1/reference-to-video` | HappyHorse 1.1 | video | reference_to_video | image 1-9 |  | visible |

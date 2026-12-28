@@ -35,11 +35,17 @@ it ignores the request. Without that key they stay at $0 with a warning naming
 the billed unit. See [docs/apicity-gaps.md](apicity-gaps.md).
 
 **Kling 4.5 Preview** is in the picker through MachGen (text, and a first
-frame, a last frame alone, or both) and fal (text, a first frame, a last frame
-alone or both, and 1 to 9 reference images). It makes 3–45 second clips at 480p
-or 1080p and starts at 1080p; 480p is a cheaper draft. Sound is always on.
-MachGen can also choose the length itself, and then the cost is unknown until
-the clip is made. **Muse Image 2** is in the picker through MachGen (text and
+frame, a last frame alone, or both), fal (text, a first frame, a last frame
+alone or both, and 1 to 9 reference images) and Kie (text, a first frame with
+an optional last frame, and 1 to 9 reference images named `@image_1` to
+`@image_9`). It makes 3–45 second clips at 480p or 1080p and starts at 1080p;
+480p is a cheaper draft (on Kie, $0.059/s at 480p and $0.221/s at 1080p, with
+resolution and duration always sent so Kie does not fall back to a 30 second
+1080p bill). Sound is always on. MachGen can also choose the length itself, and
+then the cost is unknown until the clip is made. **MAGI-2** is also in the
+picker through Kie for frames-to-video (`kie:magi-2/image-to-video`, 4–30
+seconds at 1080p for $0.088/s) alongside fal and WaveSpeed. **Muse Image 2** is
+in the picker through MachGen (text and
 edits of up to 10 images at fixed 1K and 2K sizes, $0.005 per image) and
 WaveSpeed (text to image across 11 aspect ratios at 1K or 2K, JPEG, PNG or
 WebP, $0.01 per image). **Lyria 4** is in the picker through WaveSpeed for

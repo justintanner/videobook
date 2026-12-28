@@ -103,10 +103,10 @@ describe("apicity 0.34.2 adoption", () => {
     it.each([
       ["wavespeed:elevenlabs/eleven-v4", 0.12],
       ["wavespeed:elevenlabs/eleven-v4-turbo", 0.06],
-    ] as const)("%s still enforces the 5,000 code-point text limit in 0.34.2", async (id, perThousand) => {
-      expect(wire(id, { prompt: "x".repeat(5_000) })).toMatchObject({ text: "x".repeat(5_000) });
-      expect(refusal(id, { prompt: "x".repeat(5_001) })).toMatch(/^Text: .*5000 characters/u);
-      expect((await quote(id, { prompt: "x".repeat(5_000) })).usd).toBeCloseTo(5 * perThousand, 9);
+    ] as const)("%s enforces the 10,000 code-point text limit", async (id, perThousand) => {
+      expect(wire(id, { prompt: "x".repeat(10_000) })).toMatchObject({ text: "x".repeat(10_000) });
+      expect(refusal(id, { prompt: "x".repeat(10_001) })).toMatch(/^Text: .*10000 characters/u);
+      expect((await quote(id, { prompt: "x".repeat(10_000) })).usd).toBeCloseTo(10 * perThousand, 9);
     });
   });
 
@@ -152,14 +152,15 @@ describe("apicity 0.34.2 adoption", () => {
   });
 
   describe("frontier boards", () => {
-    it("reads the 2026-12-24 image/video boards and 2026-12-25 speech boards", () => {
+    it("reads the 2026-12-24 image/video boards and 2026-12-25/26 speech boards", () => {
       for (const type of ["t2i", "t2v", "i2v", "v2v", "r2v", "s2s", "music-instrumental"] as const) {
         expect(FRONTIER[type].capturedOn, type).toBe("2026-12-24");
       }
       expect(FRONTIER.i2i.capturedOn).toBe("2026-12-23");
-      for (const type of ["stt", "tts", "tts-clone"] as const) {
+      for (const type of ["stt", "tts"] as const) {
         expect(FRONTIER[type].capturedOn, type).toBe("2026-12-25");
       }
+      expect(FRONTIER["tts-clone"].capturedOn).toBe("2026-12-26");
       expect(FRONTIER.stt.entries[0]).toMatchObject({ rank: 1, model: "Seed ASR 2.5" });
       expect(frontier("stt").some((row) => row.rank === 1)).toBe(false);
       expect(FRONTIER.stt.entries.some((entry) => entry.model === "Gemini Transcribe 1")).toBe(false);
