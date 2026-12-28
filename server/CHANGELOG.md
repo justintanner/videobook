@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.8] - 2026-12-28
+
 ### Added
 
 - Kling 4.5 Preview on Kie: text-to-video (`kie:kling-4.5-preview/text-to-video`, #1 on text-to-video), frames-to-video (`kie:kling-4.5-preview/image-to-video`, #1 on frames-to-video, required first frame and optional last frame) and reference-to-video (`kie:kling-4.5-preview/reference-to-video`, #1 on references, 1 to 9 images named `@image_1` to `@image_9` across six fixed aspect ratios without `auto`). All three make 3 to 45 second clips at 480p ($0.059/s, including optional `draft` clips) or 1080p ($0.221/s), and always send explicit resolution (`1080p`) and duration (`12` s) defaults so Kie never falls back to an unpinned 30 second 1080p bill.
