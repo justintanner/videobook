@@ -4,7 +4,7 @@ import { isPublishedPostCell } from './notebook-published-post.js'
 import { nonBlankStringValue, recordValue } from './value-decoders.js'
 
 interface RoutedMediaCellInput {
-  type: 'audio' | 'video'
+  type: 'video'
   slot: { row: number; column: number }
   inputs: Record<string, unknown>
   output_artifact_id: string
@@ -23,7 +23,7 @@ interface RoutedNotebook {
 interface RoutedMediaOutput {
   artifactId: string
   inputs: Record<string, unknown>
-  type: 'audio' | 'video'
+  type: 'video'
 }
 
 function selectedValues(
@@ -43,26 +43,6 @@ function requiredString(
   const result = nonBlankStringValue(value[key])
   if (!result) throw new Error(message)
   return result
-}
-
-function coverSongOutput(value: Record<string, unknown>): RoutedMediaOutput {
-  return {
-    type: 'audio',
-    artifactId: requiredString(
-      value,
-      'audio_asset_id',
-      'The cover song did not return an audio artifact for the notebook',
-    ),
-    inputs: {
-      sourceOperation: 'make_cover_song',
-      ...selectedValues(value, [
-        'source_asset_id',
-        'source_kind',
-        'duration_seconds',
-        'job_id',
-      ]),
-    },
-  }
 }
 
 function additionalSourceIds(value: Record<string, unknown>): string[] {
@@ -109,7 +89,7 @@ function spliceOutput(
 }
 
 function routedSourceArtifactId(output: RoutedMediaOutput): string | null {
-  return nonBlankStringValue(output.inputs.source_asset_id) ?? nonBlankStringValue(output.inputs.first_asset_id)
+  return nonBlankStringValue(output.inputs.first_asset_id)
 }
 
 function movedAny(before: readonly NotebookCell[], after: readonly NotebookCell[]): boolean {
@@ -153,15 +133,12 @@ export function routedMediaCellInputs(
   document: RoutedNotebook,
 ): RoutedMediaCellPlacement[] {
   if (
-    tool !== 'make_cover_song'
-    && tool !== 'splice_video'
+    tool !== 'splice_video'
     && tool !== 'smooth_scene_concat'
   ) return []
   const value = recordValue(result)
   if (!value) throw new Error(`${tool} returned an invalid result`)
-  const outputs = tool === 'make_cover_song'
-    ? [coverSongOutput(value)]
-    : [spliceOutput(tool, value)]
+  const outputs = [spliceOutput(tool, value)]
   const unplaced = outputs.filter((output) => !document.cells.some((cell) =>
     !isPublishedPostCell(cell) && cell.outputArtifactId === output.artifactId))
   return placeRoutedOutputs(unplaced, document)

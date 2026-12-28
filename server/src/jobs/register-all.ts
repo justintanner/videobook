@@ -75,7 +75,6 @@ import { registerProcessImageJob } from "./process-image.js";
 import { registerIsolateVocalsJob } from "./isolate-vocals.js";
 import { registerCleanVideoAudioJob } from "./clean-video-audio.js";
 import { registerPostToXJob } from "./post-to-x.js";
-import { registerAcestepCoverJob } from "./generate-acestep-cover.js";
 import { registerExtendAudioJob } from "./extend-audio.js";
 import { registerRemoveSoundJob } from "./remove-sound.js";
 import { registerRunNotebookJob } from "./run-notebook.js";
@@ -164,7 +163,6 @@ export function registerAllJobHandlers(
   registerIsolateVocalsJob(engine);
   registerCleanVideoAudioJob(engine);
   registerGenerateMediaJob(engine);
-  registerAcestepCoverJob(engine);
   registerExtendAudioJob(engine);
   registerRemoveSoundJob(engine);
   registerPostToXJob(engine);

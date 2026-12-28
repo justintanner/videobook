@@ -12,9 +12,8 @@ availability, reason, warning count, and validated correlation fields.
 The shared boundary is [server/src/diagnostics.ts](../server/src/diagnostics.ts).
 Runtime callers use `logger` for console events and `appendDiagnostic` for
 persistent events. Register diagnostic operation names only from trusted tool
-and job definitions, never from request values. ACE-Step stdout/stderr and
-unused FFmpeg waveform stderr are drained without being copied into diagnostics.
-To inspect ACE-Step output directly, run the configured server explicitly.
+and job definitions, never from request values. Unused FFmpeg waveform stderr
+is drained without being copied into diagnostics.
 
 Detailed errors remain in MCP/CLI responses and job/artifact failure state.
 Explicit chat history retains the messages the user asked to save. This policy

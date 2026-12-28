@@ -4,7 +4,7 @@ import { ENGINE_ERROR_CODES, type Engine } from "videobook-engine";
 const EVENTS = [
   "mcp", "server-listening", "shutdown-complete", "shutdown-failed", "startup-failed",
   "book-open", "book-open-slow", "book-open-failed", "book-cleanup-failed", "book-catalog-gc", "provider-poll-failed", "machgen-billing-failed",
-  "ace-server-exited", "scheduled-post-failed", "scheduled-post-rearm-failed",
+  "scheduled-post-failed", "scheduled-post-rearm-failed",
   "generation-record-failed", "generation-update-failed", "generation-list-failed",
   "provider-task-record-failed", "har-capture-failed",
   "prompt-record-failed",
@@ -124,7 +124,7 @@ const ENUM_FIELDS = {
   status: ["ok", "error"],
   modality: ["visual", "audio", "metadata"],
   reason: ["unbounded", "zero", "missing-adapter", "missing-rates", "missing-selector", "estimator-threw", "estimate-error"],
-  provider: ["kie", "fal", "alibaba", "elevenlabs", "openai", "anthropic", "xai", "acestep", "machgen", "wavespeed", "nunchux", "google", "flow2api"],
+  provider: ["kie", "fal", "alibaba", "elevenlabs", "openai", "anthropic", "xai", "machgen", "wavespeed", "nunchux", "google", "flow2api"],
   stage: ["submit-kie", "submit-queued-kie", "submit-veo", "index-progressive"],
   signal: ["SIGTERM", "SIGKILL", "SIGINT", "SIGABRT", "SIGSEGV", "SIGBUS", "SIGILL", "SIGFPE", "SIGHUP"],
 } as const;

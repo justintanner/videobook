@@ -192,36 +192,6 @@ describe("slash command parse/normalize/dispatch", () => {
     });
   });
 
-  describe("/make-cover-song", () => {
-    it("parses a media asset without optional direction", () => {
-      expect(simulateParse(
-        "/make-cover-song",
-        "@a1",
-      )).toEqual({
-        asset_id: "a1",
-      });
-    });
-
-    it("preserves a multi-word musical direction", () => {
-      expect(simulateParse(
-        "/make-cover-song",
-        "@a1 punchier drums and sweeping strings",
-      )).toEqual({
-        asset_id: "a1",
-        direction: "punchier drums and sweeping strings",
-      });
-    });
-
-    it("accepts the legacy slash-command alias", () => {
-      expect(simulateParse(
-        "/replicate-song",
-        "@a1",
-      )).toEqual({
-        asset_id: "a1",
-      });
-    });
-  });
-
   describe("/splice", () => {
     it("parses two videos and a zero overlap", () => {
       expect(simulateParse(
@@ -750,12 +720,6 @@ describe("slash command parse/normalize/dispatch", () => {
       });
       const cmd = findCommand("/extend-audio");
       expect(cmd.mcpTool?.tool).toBe("extend_audio_asset");
-      expect(cmd.mcpTool?.autoInject).toContain("book_id");
-    });
-
-    it("maps /make-cover-song to make_cover_song", () => {
-      const cmd = findCommand("/make-cover-song");
-      expect(cmd.mcpTool?.tool).toBe("make_cover_song");
       expect(cmd.mcpTool?.autoInject).toContain("book_id");
     });
 

@@ -105,7 +105,6 @@ const JOB_TITLES: Record<string, string> = {
   cut_video_ranges: 'Cut clips',
   smooth_scene_concat: 'Join scenes',
   splice_video: 'Splice videos',
-  generate_acestep_cover: 'Make cover song',
   render_qr_outro: 'Render QR outro',
   remake_link: 'Remake video',
   process_video: 'Prepare video',

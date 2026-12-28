@@ -3,7 +3,6 @@ import { flushHarCaptures } from "./har-capture.js";
 import { once } from "node:events";
 import type { Server } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
-import { stopAceServer } from "./acestep/process.js";
 import { createApp, type UiStatus, type VideobookApp } from "./app.js";
 import { bookManager, scopedEngine } from "./engine.js";
 import { getDefaultSecretStore } from "./env-secrets.js";
@@ -52,7 +51,6 @@ async function shutdownServices(services: VideobookApp): Promise<void> {
   await services.mcpHandler.close();
   await stopTrendingSchedulerAndQueue();
   await flushHarCaptures();
-  await stopAceServer();
   await bookManager.close();
 }
 

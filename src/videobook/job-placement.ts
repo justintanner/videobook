@@ -22,7 +22,6 @@ const RESULT_CELL_TYPES: Readonly<Record<string, NotebookCellType>> = {
   extend_audio: 'audio',
   extract_audio: 'audio',
   extract_frame: 'image',
-  generate_acestep_cover: 'audio',
   generate_media: 'video',
   process_upload: 'video',
   remake_link: 'video',

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { routedMediaCellInputs } from '../../src/videobook/notebook-routed-action'
 
 const SOURCE_ARTIFACT_ID = '019fabcd-1234-7000-8000-000000000101'
-const COVER_ARTIFACT_ID = '019fabcd-1234-7000-8000-000000000105'
 const SECOND_VIDEO_ARTIFACT_ID = '019fabcd-1234-7000-8000-000000000106'
 const SPLICE_ARTIFACT_ID = '019fabcd-1234-7000-8000-000000000107'
 
@@ -29,41 +28,14 @@ describe('routedMediaCellInputs', () => {
     expect(routed('trim_video', {}, existingCells)).toEqual([])
   })
 
-  it('places a cover-song audio result beside its source with job provenance', () => {
-    expect(routed('make_cover_song', {
-      audio_asset_id: COVER_ARTIFACT_ID,
-      source_asset_id: SOURCE_ARTIFACT_ID,
-      source_kind: 'video',
-      duration_seconds: 22.01,
-      job_id: 'make-cover-song-1',
-      status: 'enqueued',
-    }, [{
-      ...existingCells[0]!,
-      outputArtifactId: SOURCE_ARTIFACT_ID,
-    }])).toEqual([{
-      cell: {
-        type: 'audio',
-        slot: { row: 0, column: 1 },
-        inputs: {
-          sourceOperation: 'make_cover_song',
-          source_asset_id: SOURCE_ARTIFACT_ID,
-          source_kind: 'video',
-          duration_seconds: 22.01,
-          job_id: 'make-cover-song-1',
-        },
-        output_artifact_id: COVER_ARTIFACT_ID,
-      },
-      makeRoom: false,
-    }])
-  })
-
   it('does not place a routed artifact that is already on the grid', () => {
-    expect(routed('make_cover_song', {
-      audio_asset_id: COVER_ARTIFACT_ID,
-      source_asset_id: SOURCE_ARTIFACT_ID,
+    expect(routed('splice_video', {
+      asset_id: SPLICE_ARTIFACT_ID,
+      first: SOURCE_ARTIFACT_ID,
+      second: SECOND_VIDEO_ARTIFACT_ID,
     }, [{
       ...existingCells[0]!,
-      outputArtifactId: COVER_ARTIFACT_ID,
+      outputArtifactId: SPLICE_ARTIFACT_ID,
     }])).toEqual([])
   })
 

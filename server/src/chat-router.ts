@@ -553,7 +553,7 @@ function planBackgroundAudioFromQuery(
   if (/\b(?:replace|remove|delete|trim|crop|speed|reverse|narration|voiceover|using|model)\b|\b(?:at|after|from|until)\s+\d/iu.test(input.query)) return null;
   if (BUILTIN_SOUND_IDS.some((id) => new RegExp(`\\b${id.replace(/_/gu, "[\\s_-]+")}\\b`, "iu").test(input.query))) return null;
   const soundRequest = input.query.replace(/\b(?:no|without)\s+(?:any\s+)?(?:music|speech)\b/giu, "");
-  if (/\b(?:music|speech|score|fal|kie|acestep)\b/iu.test(soundRequest)) return null;
+  if (/\b(?:music|speech|score|fal|kie)\b/iu.test(soundRequest)) return null;
   const mentions = uniqueMentions(queryMentions(input.query));
   if (mentions.length === 0 || mentions.some((mention) => mediaTypeForMention(mention, input.assetContext) !== "video")) return null;
   const targets = uniqueAssetIds(mentions.flatMap((mention) => {

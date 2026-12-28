@@ -53,7 +53,6 @@ import { reverseVideoDef } from "./reverse-video.js";
 import { injectFirstFrameDef } from "./inject-first-frame.js";
 import { extractFrameDef } from "./extract-frame.js";
 import { extractAudioDef } from "./extract-audio.js";
-import { makeCoverSongDef } from "./make-cover-song.js";
 import { extendAudioDef } from "./extend-audio.js";
 import { removeSoundDef } from "./remove-sound.js";
 import { verifyXMentionsDef } from "./verify-x-mentions.js";
@@ -148,7 +147,6 @@ export function getVideoEditingToolDefs(engine: Engine, books?: BookManager): To
     injectFirstFrameDef(engine),
     extractFrameDef(engine),
     extractAudioDef(engine),
-    makeCoverSongDef(engine),
     extendAudioDef(engine),
     removeSoundDef(engine),
     replaceVideoAudioDef(engine),

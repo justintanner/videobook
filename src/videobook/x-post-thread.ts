@@ -155,7 +155,7 @@ const GENERATION_CELL_TYPES = new Set<NotebookCell['type']>([
 
 /**
  * Input keys under which duplicates and routed edits (extract, split,
- * splice, cover song) record their sources. Those cells are placed without
+ * splice) record their sources. Those cells are placed without
  * graph edges, so provenance has to be read from here.
  */
 const IMPLICIT_SOURCE_ARTIFACT_KEYS = [

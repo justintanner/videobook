@@ -717,22 +717,6 @@ const CANONICAL_COMMANDS: Command[] = [
     mcpTool: { tool: "extract_audio", autoInject: ["book_id"] },
   },
   {
-    command: "/make-cover-song",
-    description: "Generate a rhythm-and-style-guided drums-and-strings cover with the source media's exact duration",
-    example: "/make-cover-song @a1 punchier drums and sweeping strings",
-    category: "context_menu",
-    icon: "AudioLines",
-    size: "default",
-    variant: "emerald",
-    chevron: "right",
-    params: [
-      { name: "asset_id", type: "string", required: true, description: "Video or audio asset whose song rhythm and duration to follow" },
-      { name: "direction", type: "string", required: false, description: "Optional musical direction; defaults to instrumental drums and strings" },
-    ],
-    mcpTool: { tool: "make_cover_song", autoInject: ["book_id"] },
-    aliases: ["/replicate-song"],
-  },
-  {
     command: "/archive",
     description: "Archive a full video or audio asset to the global clip archive and transcribe it",
     example: "/archive @a1 ai interview",

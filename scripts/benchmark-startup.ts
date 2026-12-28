@@ -86,9 +86,6 @@ await timed("import", "load-env", () => import("../server/src/load-env.ts"));
 const engineMod = await timed("import", "videobook-engine (barrel)", () =>
   import("videobook-engine"),
 );
-await timed("import", "acestep/process", () =>
-  import("../server/src/acestep/process.ts"),
-);
 await timed("import", "archive-store", () =>
   import("../server/src/archive-store.ts"),
 );

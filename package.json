@@ -32,7 +32,6 @@
     "test:goldens:update": "tsx scripts/generate-generation-input-goldens.ts",
     "seed:dancing": "tsx scripts/seed-dancing.ts",
     "benchmark:startup": "tsx scripts/benchmark-startup.ts",
-    "install:acestep": "tsx scripts/install-acestep.ts",
     "mint:x-token": "op run --no-masking --env-file=.env.tpl -- node scripts/mint-x-token.mjs",
     "test": "vitest run",
     "ci:install": "node scripts/ci-install.mjs",

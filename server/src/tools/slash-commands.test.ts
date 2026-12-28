@@ -80,7 +80,6 @@ describe("slash_commands tool", () => {
     expect(commandNames).toContain("/copy");
     expect(commandNames).toContain("/folder");
     expect(commandNames).toContain("/archive");
-    expect(commandNames).toContain("/make-cover-song");
     expect(commandNames).toContain("/duplicate");
     expect(commandNames).toContain("/group-images");
     expect(commandNames).toContain("/history");
@@ -251,15 +250,6 @@ describe("slash_commands tool", () => {
       "asset_id",
       "target_duration_seconds",
       "continuation_prompt",
-    ]);
-
-    const makeCoverSong = commands.find((c) => c.command === "/make-cover-song")!;
-    expect(makeCoverSong.mcpTool?.tool).toBe("make_cover_song");
-    expect(makeCoverSong.mcpTool?.autoInject).toContain("book_id");
-    expect(makeCoverSong.aliases).toContain("/replicate-song");
-    expect(makeCoverSong.params).toMatchObject([
-      { name: "asset_id", type: "string", required: true },
-      { name: "direction", type: "string", required: false },
     ]);
 
     const removeSound = commands.find((c) => c.command === "/remove-sound")!;

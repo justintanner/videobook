@@ -51,7 +51,6 @@ const stepByOperation: Readonly<Record<string, string>> = {
   crop_video: 'Crop',
   reverse_video: 'Reverse',
   change_speed: 'Speed',
-  make_cover_song: 'Cover',
 }
 
 const sourceKinds: ReadonlySet<NotebookCellType> = new Set(['video', 'image', 'audio'])

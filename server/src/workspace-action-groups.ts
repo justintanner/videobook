@@ -38,7 +38,7 @@ export const WORKSPACE_TOOL_GROUPS: Readonly<Record<ActionGroup, readonly string
   ],
   Audio: [
     "trim_audio", "suggest_sfx", "apply_sfx", "apply_builtin_sfx", "sync_video_to_audio", "audio_boost", "audio_levels",
-    "audio_mix", "extract_audio", "make_cover_song",
+    "audio_mix", "extract_audio",
     "extend_audio_asset", "remove_sound", "replace_video_audio", "transcribe",
     "read_transcript", "translate_subtitles", "isolate_vocals", "clean_video_audio",
     "export_transcript_srt", "analyze_song",
