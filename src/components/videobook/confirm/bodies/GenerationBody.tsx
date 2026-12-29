@@ -26,6 +26,7 @@ import { SkeletonCodeLines } from '@/components/videobook/LoadingSkeleton'
 import { InsertVideoEditor } from '@/components/videobook/InsertVideoEditor'
 import { isInsertVideoModel } from '../../../../../server/src/media/insert-video-timing'
 import { H3_REFRAME_DESCRIPTION, isH3ReframeModel } from '../../../../../server/src/media/reframe-video'
+import { SEED_AUDIO_15_DESCRIPTION, isSeedAudio15Model } from '../../../../../server/src/media/seed-audio'
 import { PromptHistoryControls } from '@/components/videobook/PromptHistoryControls'
 import type { PromptHistoryControl } from '@/videobook/use-prompt-history'
 import type { ArtifactThumbAsset } from '@/components/videobook/ArtifactThumb'
@@ -534,6 +535,7 @@ export function GenerationBody({
           {draft.action.prompt === null && <p className="muted">This model uses the connected media and settings. No prompt is needed.</p>}
           {seedanceNote && <p className="muted">{seedanceNote}</p>}
           {isH3ReframeModel(draft.action.model) && <p className="muted">{H3_REFRAME_DESCRIPTION}</p>}
+          {isSeedAudio15Model(draft.action.model) && <p className="muted">{SEED_AUDIO_15_DESCRIPTION}</p>}
           {frameAspectRatio && <p className="muted">{FRAME_ASPECT_DESCRIPTION}</p>}
           <div className="generation-review-settings">
             {fieldControls.map((control) => (

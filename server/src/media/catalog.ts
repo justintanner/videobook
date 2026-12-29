@@ -7,6 +7,7 @@ import { OPENAI_IMAGE_MODEL_ENTRIES } from "./openai.js";
 import { WAVESPEED_MODEL_ENTRIES } from "./wavespeed.js";
 import { NUNCHUX_MODEL_ENTRIES } from "./nunchux.js";
 import { H3_REFRAME_DESCRIPTION } from "./reframe-video.js";
+import { SEED_AUDIO_15_DESCRIPTION } from "./seed-audio.js";
 import type { InputLimit, InputRules, ItemParamSpec, ModeSpec, ModelEntry, Operation, PromptGuide, RefRole, RetiredModel } from "./types.js";
 
 const SEEDANCE_MODES: readonly ModeSpec[] = [
@@ -27,6 +28,18 @@ const KIE_SEEDANCE_26_CLIPS: InputRules = {
   refDurationMs: {
     video: { minimum: 2_000, maximum: 30_000, maximumTotal: 30_000 },
     audio: { minimum: 2_000, maximum: 30_000, maximumTotal: 30_000 },
+  },
+};
+
+const SEED_AUDIO_15_MODES: readonly ModeSpec[] = [
+  { id: "t2a", label: "Text to audio", roles: [] },
+  { id: "reference-voices", label: "Reference voices", roles: ["audio"], requireAny: ["audio"] },
+  { id: "scene-image", label: "Scene image", roles: ["image"], requireAny: ["image"] },
+];
+
+const SEED_AUDIO_15_CLIPS: InputRules = {
+  refDurationMs: {
+    audio: { minimum: 2_000, maximum: 30_000, maximumTotal: 180_000 },
   },
 };
 
@@ -409,6 +422,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "kie:seedream/5-5-layer-decomposition", media: "image", operations: ["layer_image"], hidden: true },
   { id: "kie:minimax-h3/text-to-image", media: "image", operations: ["text_to_image"] },
   { id: "kie:minimax-h3/image-edit", media: "image", operations: ["edit_image"], dialect: "minimax_picture" },
+  { id: "kie:muse/image-2-0", family: "Muse Image 2", media: "image", operations: ["text_to_image", "edit_image"], dialect: "muse_kie" },
   { id: "kie:kie/image-upscale", media: "image", operations: ["edit_image"] },
   { id: "kie:nano-banana-3-upscale", family: "Nano Banana 3 Upscale", media: "image", operations: ["edit_image"], title: "Nano Banana 3 Upscale (Kie)", defaults: { resolution: "2K" }, pinnedDefaults: ["resolution"] },
   { id: "alibaba:qwen-image-2.0-pro", media: "image", operations: ["text_to_image"], title: "Qwen Image 2.0 Pro (Alibaba)" },
@@ -563,6 +577,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     rules: KIE_MUSE_2_CLIPS,
   },
   { id: "kie:magi-2/image-to-video", family: "MAGI-2", media: "video", operations: ["image_to_video"], dialect: "strip_frames", modes: FRAME_MODES },
+  { id: "kie:magi-2/reference-to-video", family: "MAGI-2", media: "video", operations: ["reference_to_video"], dialect: "natural", modes: [{ id: "r2v", label: "References", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }], rules: KIE_SEEDANCE_26_CLIPS },
   { id: "kie:happyhorse-1-1/text-to-video", media: "video", operations: ["text_to_video"] },
   { id: "kie:happyhorse-1-1/image-to-video", media: "video", operations: ["image_to_video"], dialect: "strip_frames" },
   { id: "kie:happyhorse-1-1/reference-to-video", media: "video", operations: ["reference_to_video"], dialect: "brackets" },
@@ -881,6 +896,15 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
     aliases: { voice: "dialogue.0.voice" },
     defaults: { dialogue: [{ voice: "Rachel" }] },
   },
+  {
+    id: "kie:bytedance/seed-audio-1-5-text-to-audio",
+    media: "audio",
+    operations: ["dialogue"],
+    dialect: "natural",
+    description: SEED_AUDIO_15_DESCRIPTION,
+    modes: SEED_AUDIO_15_MODES,
+    rules: SEED_AUDIO_15_CLIPS,
+  },
   ...machgenSpeech("Eleven-v4", "Eleven v4"),
   ...machgenSpeech("Fish-S3-Pro", "Fish Audio S3 Pro"),
   ...machgenSpeech("Fish-Drama-3", "Fish Audio Drama 3"),
@@ -889,6 +913,7 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   kieGemini38Tts("kie:google/gemini-3-8-flash-tts", "Gemini 3.8 Flash TTS (Kie)"),
   kieGemini38Tts("kie:google/gemini-3-8-flash-lite-tts", "Gemini 3.8 Flash Lite TTS (Kie)"),
   { id: "kie:ai-music-api/generate", media: "audio", operations: ["music"], title: "Suno V6 (Kie)", family: "Suno V6", dialect: "plain", defaults: { custom_mode: false, instrumental: true, model: "V6" } },
+  { id: "kie:ai-music-api/speech", media: "audio", operations: ["speech"], prompt: "script" },
   { id: "kie:suno/generate", media: "audio", operations: ["music"], title: "Suno (Kie)", defaults: { model: "V5_5", instrumental: true, customMode: false } },
   { id: "kie:suno/sounds-generate", media: "audio", operations: ["sfx"], title: "Suno Sounds (Kie)", defaults: { model: "V5_5" } },
   { id: "fal:elevenlabs/music/v2.5", media: "audio", operations: ["music"], defaults: { force_instrumental: true, output_format: "mp3_48000_192" } },
@@ -900,6 +925,8 @@ export const MODEL_ENTRIES: readonly ModelEntry[] = [
   { id: "fal:fal-ai/lyria3/pro", media: "audio", operations: ["music"] },
   { id: "fal:mureka/api/generate/song", media: "audio", operations: ["music"], defaults: { model: "mureka-9.5", output_format: "mp3" } },
   { id: "fal:mureka/api/generate/instrumental", media: "audio", operations: ["music"], defaults: { model: "mureka-9.5", output_format: "mp3" } },
+  { id: "fal:mureka/v9.6/generate/song", media: "audio", operations: ["music"], defaults: { num_outputs: 1, output_format: "mp3" } },
+  { id: "fal:mureka/v9.6/generate/instrumental", media: "audio", operations: ["music"], defaults: { num_outputs: 1, output_format: "mp3" } },
   { id: "fal:elevenlabs/tts/eleven-v4", media: "audio", operations: ["speech"], defaults: { voice: "Rachel", output_format: "mp3_44100_128" } },
   { id: "fal:elevenlabs/tts/eleven-v4-turbo", media: "audio", operations: ["speech"], defaults: { voice: "Rachel", output_format: "mp3_44100_128" } },
   { id: "fal:google/gemini-3.8-flash-tts", media: "audio", operations: ["speech"], defaults: { voice: "Kore" } },

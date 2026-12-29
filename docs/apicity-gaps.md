@@ -3185,3 +3185,105 @@ model changes.
 Offline checks: `server/src/media/apicity-0344.test.ts`, updated
 generation-input goldens, regenerated command docs and the full CI test suite.
 No live provider was called.
+
+## 80. Api City 0.34.6: seven new catalog models, Suno v6.1, MachGen Kling 4.5 pricing and 2026-12-28 boards (2026-12-29)
+
+Every `@apicity/*` floor is raised from `^0.34.4` to `^0.34.6` in
+`package.json` and `server/package.json` (`vb-84ohr`), taking in both `0.34.5`
+and `0.34.6`. `@apicity/bach` is not added. No default model changes.
+
+### Changes under existing catalog models
+
+- **MachGen `Kling-v4.5-preview`**: rates rise from 0.049 / 0.197 USD/s to
+  0.066 USD/s at 480p and 0.246 USD/s at 1080p, before the 15% Generation
+  Credit of its rows (Section 77 remains untouched as the dated 0.34.0 record).
+  Updated assertions in `apicity-0340.test.ts` and added explicit assertions in
+  `apicity-0346.test.ts`.
+- **KIE `ai-music-api/generate` (Suno V6)**: `model` now includes `V6_1` and
+  `V6_1_WILD` alongside `V6`, `V6_MINI` and `V6_WILD`. The default stays `V6`,
+  and pricing stays 0.06 USD per request (0.12 USD with `max_mode: true`).
+- **Path escaping and traversal guards**: `@apicity/fal`, `@apicity/xai` and
+  `@apicity/free-media-upload` escape IDs and filenames themselves and refuse
+  `.` / `..` segments; confirmed no `encodeURIComponent` in `server/src/` feeds
+  an Api City call, including all newly added and touched call sites.
+- **AbortSignal cleanup and stream teardown**: finished, failed or aborted calls
+  release caller `AbortSignal` listeners and close abandoned streams; HAR
+  capture and job cancellation tests stay green without loosened assertions.
+- **API key validation**: keys containing line breaks are refused before any
+  request is sent, and errors name only the header without quoting the key.
+- **Unused Api City changes**: no action needed for the fal payload-erase route,
+  the xAI `imageToVideo` helper, the xAI realtime fix (`connectXaiRealtime`
+  was unchanged), S3, Telegram or Bach.
+
+### Frontier boards
+
+- `i2i`, `tts`, `music-vocal` and `music-instrumental` move to `2026-12-28`;
+  other boards keep their dates. On `i2i`, ranks are unchanged with 1-point Elo
+  shifts on six rows. On `music-vocal`, `fal:elevenlabs/music/v2.5` leaves the
+  top ten while `fal:mureka/v9.6/generate/song` enters at #1 and
+  `wavespeed:ace-music/ace-music-v1` enters at #2; on `music-instrumental`,
+  `fal:mureka/v9.6/generate/instrumental` enters at #3.
+- Two image and video rows add KIE endpoints: `kie:muse/image-2-0` on `t2i`
+  (#8) and `kie:magi-2/reference-to-video` on `r2v` (#10).
+- `bach:Bach-1.0-Pro` stays in `FRONTIER_CATALOG_GAPS` (`server/src/media/frontier-gaps.ts`).
+
+### Models added
+
+No default, preset or recommended model changes.
+
+- **KIE `muse/image-2-0`**: text to image and image editing/combining in the
+  `Muse Image 2` family, accepting up to 10 images named `@Image1` to
+  `@Image10` (`dialect: "muse_kie"`), 1–32,000 character prompt, 13 aspect
+  ratios (default `9:16`), `1K` or `2K` resolution (default `2K`), optional
+  exact pixel `image_size`, and `webp` (default), `png` or `jpeg` output, one
+  image per call at 0.005 USD, ranked #8 on `t2i`.
+- **KIE `magi-2/reference-to-video`**: reference to video in the `MAGI-2`
+  family (`modes: [{ id: "r2v", roles: ["image", "video", "audio"], requireAny: ["image", "video", "audio"] }]`),
+  up to 10 images, 5 videos (2–30 s each, 30 s total) and 5 audio clips (2–30 s
+  each, 30 s total), at least one reference required, 1–15,000 character prompt
+  (`dialect: "natural"`), 4–30 seconds (default 12 s), `1080p` only at 0.088
+  USD/s (reference media not billed), six aspect ratios (default `9:16`),
+  optional `generate_audio` (default `true`) and `seed`, ranked #10 on `r2v`.
+- **KIE `ai-music-api/speech` (Suno Speech)**: text-to-speech under `speech` at
+  a flat 0.06 USD per request regardless of length. Fixes `customMode: true`
+  (Advanced mode) and maps the prompt to `script` (1–5,000 trimmed characters)
+  so the user's text is always spoken verbatim (whereas `customMode: false`
+  takes a scene prompt and lets the model invent its own script), with optional
+  `model` (`V6_MINI` default, `V6`, `V6_WILD`, `V6_1`, `V6_1_WILD`), `tone`
+  (0–1,000 trimmed characters), `variety` (0–4), `vocalGender` (`f`/`m`,
+  case-insensitive) and `backgroundMusic`. Handles the two-track `resultJson` /
+  `response` track envelope (`data[].audio_url`) in KIE task completion and
+  keeps the first audio track like `kie:ai-music-api/generate`.
+- **KIE `bytedance/seed-audio-1-5-text-to-audio`**: spoken scenes with sound
+  effects and music under `dialogue` (not `speech`), 0.00225 USD/s. The prompt
+  (1–10,000 characters) must enclose the exact spoken words in quotes or
+  `@apicity/kie` refuses the request; that rule is shown in plain words in
+  `description` (model listing, composer, docs) and in `GenerationBody` before
+  anything is sent. Supports three mutually exclusive modes: text only (`t2a`),
+  up to 6 reference voice clips (`reference-voices`, 2–30 s each, 180 s total),
+  or 1 scene image (`scene-image`); reference voices and a scene image cannot be
+  combined. Output format `mp3` (default) or `wav`.
+- **fal `mureka/v9.6/generate/song` and `mureka/v9.6/generate/instrumental`**:
+  vocal music (#1 on `music-vocal`) and instrumental music (#3 on
+  `music-instrumental`), following `fal:mureka/api/generate/*` with no `model`
+  field. Both always send `num_outputs: 1` by default (counts above 1 are
+  refused by `output-count.ts`), `output_format: "mp3"`, and optional
+  `duration` (120–300 s). Song generation costs 0.15 USD with `lyrics` and 0.50
+  USD from a prompt alone; instrumental generation costs 0.15 USD.
+- **WaveSpeed `ace-music/ace-music-v1`**: hosted vocal and instrumental music
+  (#2 on `music-vocal`), 0.15 USD per song, 1–2,000 character prompt, optional
+  `lyrics` (up to 5,000 characters; omitting lyrics makes an instrumental),
+  optional `duration` (30–360 s), and `mp3`, `wav` or `flac` output. Unrelated
+  to the removed local ACE-Step runtime (`a05bb523`).
+
+### Not built
+
+- **`kie:nvidia/nemotron-3-5-transcribe`**: not catalogued; the generation
+  catalog has no speech-to-text operation and Videobook transcribes with
+  ElevenLabs Scribe.
+- **No new provider**: `@apicity/bach` is not added; `bach:Bach-1.0-Pro` stays
+  in `server/src/media/frontier-gaps.ts`.
+
+Offline checks: `server/src/media/apicity-0346.test.ts`, updated
+generation-input goldens, regenerated command docs and the full CI test suite.
+No live provider was called.

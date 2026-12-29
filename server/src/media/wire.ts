@@ -7,6 +7,8 @@ import {
   MuseVideo20RequestSchema,
   SunoGenerateRequestSchema,
   SunoSoundsRequestSchema,
+  SunoSpeechInputSchema,
+  SunoSpeechRequestSchema,
   VeoGenerateRequestSchema,
 } from "@apicity/kie/zod";
 import { FAL_ENDPOINT_REQUEST_SCHEMAS } from "@apicity/fal/zod";
@@ -268,6 +270,26 @@ function kieMuseVideo20Wire(apiId: string): WireSpec | null {
   return { input: kieMuseVideo20Input(), fixed: {}, wrap: kieMuseVideo20Request, request: MuseVideo20RequestSchema };
 }
 
+const KIE_SUNO_SPEECH = "ai-music-api/speech";
+
+function kieSunoSpeechInput(): AnyObject {
+  const base = SunoSpeechInputSchema as unknown as AnyObject;
+  const scriptDescription = (base.shape.script as ZodType | undefined)?.description ?? "";
+  return omitShape(base, ["customMode", "prompt"]).extend({
+    script: z.string().min(1).max(5000).describe(scriptDescription),
+  });
+}
+
+function kieSunoSpeechWire(apiId: string): WireSpec | null {
+  if (apiId !== KIE_SUNO_SPEECH) return null;
+  return {
+    input: kieSunoSpeechInput(),
+    fixed: { customMode: true },
+    wrap: (value) => ({ model: KIE_SUNO_SPEECH, input: { ...value, customMode: true } }),
+    request: SunoSpeechRequestSchema,
+  };
+}
+
 export function isKieVeoModel(apiId: string): boolean {
   return KIE_VEO_MODELS.has(apiId);
 }
@@ -519,7 +541,7 @@ function elevenLabsWire(apiId: string): WireSpec | null {
 export function wireSpec(parsed: ParsedModelId): WireSpec | null {
   switch (parsed.provider) {
     case "kie":
-      return kieGrokPreviewWire(parsed.apiId) ?? kieMuseVideo20Wire(parsed.apiId) ?? kieCreateTaskWire(parsed.apiId) ?? kieVeoWire(parsed.apiId) ?? kieSunoWire(parsed.apiId);
+      return kieGrokPreviewWire(parsed.apiId) ?? kieMuseVideo20Wire(parsed.apiId) ?? kieSunoSpeechWire(parsed.apiId) ?? kieCreateTaskWire(parsed.apiId) ?? kieVeoWire(parsed.apiId) ?? kieSunoWire(parsed.apiId);
     case "fal":
       return falWire(parsed.apiId);
     case "xai":

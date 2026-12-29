@@ -39,6 +39,10 @@ const SAMPLE_REF_PARAMS: Record<string, RefParams> = {
   "wavespeed:runwayml/aleph-2": { keyframe: [{ timestamp_s: 2 }] },
 };
 
+const SAMPLE_PROMPTS: Record<string, string> = {
+  "kie:bytedance/seed-audio-1-5-text-to-audio": 'A narrator says: "A red fox in snow."',
+};
+
 function sampleRefs(model: ResolvedModel, mode: ModeSpec): MediaRefs {
   const preset = SAMPLE_REFS[model.id];
   if (preset) return preset;
@@ -101,9 +105,10 @@ describe("media catalog contract", () => {
 
   it.each(RUNNABLE_ENTRIES.map((entry) => [entry.id]))("%s builds a valid request for every mode", (id) => {
     const model = resolveModel(id);
+    const prompt = SAMPLE_PROMPTS[id] ?? "a red fox in snow";
     for (const mode of model.modes) {
       const built = buildWireRequest(model, {
-        prompt: model.promptField ? "a red fox in snow" : undefined,
+        prompt: model.promptField ? prompt : undefined,
         refUrls: sampleRefs(model, mode),
         refParams: SAMPLE_REF_PARAMS[id],
         options: requiredOptions(model),
@@ -116,8 +121,9 @@ describe("media catalog contract", () => {
   it.each(RUNNABLE_ENTRIES.map((entry) => [entry.id]))("%s has a cost estimate path", async (id) => {
     const model = resolveModel(id);
     const mode = model.modes[0]!;
+    const prompt = SAMPLE_PROMPTS[id] ?? "a red fox in snow";
     const result = await estimateGeneration(model, {
-      prompt: model.promptField ? "a red fox in snow" : undefined,
+      prompt: model.promptField ? prompt : undefined,
       refUrls: sampleRefs(model, mode),
       refParams: SAMPLE_REF_PARAMS[id],
       options: requiredOptions(model),

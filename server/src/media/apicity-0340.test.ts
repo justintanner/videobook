@@ -257,7 +257,7 @@ describe("apicity 0.34.0 adoption", () => {
 
     it("prices Kling 4.5 by the second and says why a length the model chooses has no price", async () => {
       const refUrls = { image: [IMAGE] };
-      for (const [resolution, machgen, fal] of [["480p", 0.049, 0.066], ["1080p", 0.197, 0.246]] as const) {
+      for (const [resolution, machgen, fal] of [["480p", 0.066, 0.066], ["1080p", 0.246, 0.246]] as const) {
         const options = { resolution, duration: 10 };
         expect((await quote(MACHGEN_KLING, { options })).usd, resolution).toBeCloseTo(10 * machgen, 9);
         expect((await quote(FAL_KLING, { options, refUrls })).usd, resolution).toBeCloseTo(10 * fal, 9);
@@ -284,8 +284,8 @@ describe("apicity 0.34.0 adoption", () => {
     });
   });
 
-  it("reads the 2026-12-24 image and video boards and the 2026-12-23 image-editing board", () => {
+  it("reads the 2026-12-24 image and video boards and the 2026-12-28 image-editing board", () => {
     for (const type of ["t2i", "t2v", "i2v", "v2v", "r2v"] as const) expect(FRONTIER[type].capturedOn, type).toBe("2026-12-24");
-    expect(FRONTIER.i2i.capturedOn).toBe("2026-12-23");
+    expect(FRONTIER.i2i.capturedOn).toBe("2026-12-28");
   });
 });

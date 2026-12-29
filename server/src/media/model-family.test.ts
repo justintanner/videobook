@@ -47,6 +47,7 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "image:grok-imagine-image-2-0": ["xai:grok-imagine-image-2.0", "wavespeed:x-ai/grok-imagine-image-v2.0/text-to-image"],
   "image:seedream-5-5": ["kie:seedream/5-5-image-to-image", "fal:bytedance/seedream/v5.5/edit", "wavespeed:bytedance/seedream-v5.5/edit"],
   "image:minimax-h3-image": ["kie:minimax-h3/text-to-image", "kie:minimax-h3/image-edit"],
+  "image:muse-image-2": ["kie:muse/image-2-0", "machgen:Muse-Image-2.0", "wavespeed:meta/muse-image-2/text-to-image"],
   "video:minimax-h3": [
     "kie:minimax-h3/text-to-video",
     "fal:minimax/h3/image-to-video",
@@ -115,7 +116,7 @@ const FAMILY_MEMBERS: Readonly<Record<string, readonly string[]>> = {
   "video:happywan": ["kie:happywan/video", "alibaba:happywan", "fal:alibaba/happy-wan/text-to-video", "wavespeed:alibaba/happywan/motion-control"],
   "video:happywan-prime": ["kie:happywan/video-prime", "alibaba:happywan-prime", "fal:alibaba/happy-wan/prime/text-to-video", "wavespeed:alibaba/happywan-prime/talking-avatar"],
   "video:flux-3-1-video": ["fal:blackforestlabs/flux-3.1/text-to-video", "wavespeed:black-forest-labs/flux-3.1-video/video-edit"],
-  "video:magi-2": ["kie:magi-2/image-to-video", "fal:sand-ai/magi-2/text-to-video", "wavespeed:sand-ai/magi-2/image-to-video"],
+  "video:magi-2": ["kie:magi-2/image-to-video", "kie:magi-2/reference-to-video", "fal:sand-ai/magi-2/text-to-video", "wavespeed:sand-ai/magi-2/image-to-video"],
   "video:kling-4-5-preview": [
     "kie:kling-4.5-preview/text-to-video",
     "kie:kling-4.5-preview/image-to-video",

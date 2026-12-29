@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Client } from "@modelcontextprotocol/client";
-import { MuseVideo20RequestSchema, Wan22A14bSpeechToVideoTurboRequestSchema } from "@apicity/kie/zod";
+import { MuseVideo20RequestSchema, SunoMusicGenerateRequestSchema, SunoSpeechRequestSchema, Wan22A14bSpeechToVideoTurboRequestSchema } from "@apicity/kie/zod";
 import type { Engine } from "videobook-engine";
 import { createTestClient } from "../test-client.js";
 import { createEngineForTest } from "../engine.js";
@@ -69,6 +69,7 @@ describe("generic media generation", () => {
   let baseURL: string;
   let requests: RecordedRequest[];
   let veoRecord: Record<string, unknown> = {};
+  let kieRecordResultJson: string | null = null;
   let root: string;
   let engine: Engine;
   let client: Client;
@@ -82,7 +83,11 @@ describe("generic media generation", () => {
       return sendJson(response, {
         code: 200,
         msg: "success",
-        data: { taskId: "kie-task-1", state: "success", resultJson: JSON.stringify({ resultUrls: [`${baseURL}/files/out.png`] }) },
+        data: {
+          taskId: "kie-task-1",
+          state: "success",
+          resultJson: kieRecordResultJson ?? JSON.stringify({ resultUrls: [`${baseURL}/files/out.png`] }),
+        },
       });
     }
     if (path === "/api/v1/veo/generate") return sendJson(response, { code: 200, msg: "success", data: { taskId: "veo-task-1" } });
@@ -136,6 +141,7 @@ describe("generic media generation", () => {
 
   beforeEach(async () => {
     requests = [];
+    kieRecordResultJson = null;
     root = await mkdtemp(join(tmpdir(), "videobook-generate-media-"));
     engine = createEngineForTest(root);
     client = await createTestClient(root);
@@ -1002,5 +1008,92 @@ describe("generic media generation", () => {
     });
     expect(extendSubmitted.input).not.toHaveProperty("reference_videos");
     expect(MuseVideo20RequestSchema.safeParse(extendSubmitted).success).toBe(true);
+  });
+
+  it.each([
+    {
+      model: "kie:ai-music-api/generate",
+      apiModel: "ai-music-api/generate",
+      prompt: "Warm acoustic folk over twilight harbor waves",
+      options: { model: "V6" },
+      expectedInput: {
+        custom_mode: false,
+        instrumental: true,
+        model: "V6",
+        prompt: "Warm acoustic folk over twilight harbor waves",
+      },
+      schema: SunoMusicGenerateRequestSchema,
+    },
+    {
+      model: "kie:ai-music-api/speech",
+      apiModel: "ai-music-api/speech",
+      prompt: "Welcome to the twilight harbor.",
+      options: { model: "V6_1", vocalGender: "f", variety: 1, backgroundMusic: false },
+      expectedInput: {
+        customMode: true,
+        model: "V6_1",
+        script: "Welcome to the twilight harbor.",
+        variety: 1,
+        vocalGender: "f",
+        backgroundMusic: false,
+      },
+      schema: SunoSpeechRequestSchema,
+    },
+  ])("reconciles $model through processKieTaskResult and complete_kie_task saving the first track audio_url", async ({
+    model,
+    apiModel,
+    prompt,
+    options,
+    expectedInput,
+    schema,
+  }) => {
+    const bookId = engine.book.get().bookId;
+    kieRecordResultJson = JSON.stringify({
+      code: 200,
+      msg: "success",
+      task_id: "kie-task-1",
+      data: [
+        {
+          id: "track-1",
+          audio_url: `${baseURL}/files/out.mp3`,
+          stream_audio_url: `${baseURL}/files/stream-1.mp3`,
+          image_url: `${baseURL}/files/out.png`,
+          duration: 14.4,
+        },
+        {
+          id: "track-2",
+          audio_url: `${baseURL}/files/track-2.mp3`,
+          stream_audio_url: `${baseURL}/files/stream-2.mp3`,
+          image_url: `${baseURL}/files/out.png`,
+          duration: 19.16,
+        },
+      ],
+    });
+    const enqueued = toolJson(await client.callTool({
+      name: "generate_audio",
+      arguments: { book_id: bookId, model, prompt, options },
+    }));
+    const assetId = String(enqueued.asset_id);
+    expect(await runGenerateMedia(engine, queuedJob(assetId), await ownerContext(assetId))).toMatchObject({ status: "pending", taskId: "kie-task-1" });
+    const submitted = JSON.parse(requests.find((entry) => entry.path === "/api/v1/jobs/createTask")!.body.toString()) as { model: string; input: Record<string, unknown> };
+    expect(submitted).toEqual({ model: apiModel, input: expectedInput });
+    expect(schema.safeParse(submitted).success).toBe(true);
+
+    resumeBookQueueForTests(bookId);
+    const polled = await pollPendingProviderTasks(engine, bookId);
+    expect(polled.completed).toHaveLength(1);
+    await waitForJob(polled.completed[0]!.jobId, testBudget(15_000));
+    const original = await engine.files.read(assetId, "original.mp3");
+    expect(original.ok).toBe(true);
+    if (original.ok) expect(Buffer.from(original.value).equals(mp3)).toBe(true);
+    const meta = await engine.metadata.artifacts.read<Record<string, unknown>>(assetId, "original");
+    expect(meta.ok && meta.value).toMatchObject({
+      model,
+      download_url: `${baseURL}/files/out.mp3`,
+    });
+    expect(engine.jobs.pending.read(assetId)).toMatchObject({ ok: true, value: null });
+    const usage = engine.usage.recent(10).find((entry) => entry.artifactId === assetId);
+    expect(usage).toMatchObject({ provider: "kie", model: apiModel, activity: "audio", basis: "estimated", warnings: [] });
+    expect(usage?.costUsd).toBeCloseTo(0.06, 9);
   });
 });

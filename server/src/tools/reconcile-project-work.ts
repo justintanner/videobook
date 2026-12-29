@@ -1759,10 +1759,18 @@ async function processKieTaskResult(
 
     const jobId = `complete-${task.taskType}-${task.artifactId}-${Date.now()}`;
 
-    const parsed = JSON.parse(data.resultJson ?? "{}") as {
-      resultUrls?: string[];
-      resultObject?: Record<string, unknown>;
-    };
+    const parsed = JSON.parse(data.resultJson || "{}") as Record<string, unknown>;
+    const resultUrls = Array.isArray(parsed.resultUrls)
+      ? parsed.resultUrls.filter((value): value is string => typeof value === "string")
+      : [];
+    const responseObject = (data as Record<string, unknown>).response;
+    const resultObject = parsed.resultObject && typeof parsed.resultObject === "object"
+      ? parsed.resultObject as Record<string, unknown>
+      : Object.keys(parsed).length > 0
+        ? parsed
+        : responseObject && typeof responseObject === "object"
+          ? responseObject as Record<string, unknown>
+          : undefined;
 
     // Mark the pending task as completing BEFORE enqueueing so any
     // overlapping reconciliation poll skips it instead of enqueueing a duplicate.
@@ -1776,8 +1784,8 @@ async function processKieTaskResult(
       assetDir: assetDirResult.value,
       bookId,
       meta: task.meta,
-      resultUrls: parsed.resultUrls ?? [],
-      resultObject: parsed.resultObject,
+      resultUrls,
+      resultObject,
     } as unknown as Record<string, unknown>);
 
     result.completed.push({ assetId: task.artifactId, taskType: task.taskType, jobId });

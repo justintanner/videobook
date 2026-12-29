@@ -105,7 +105,7 @@ describe("WaveSpeed catalog", () => {
     for (const entry of wavespeed) {
       const model = resolveModel(entry.id);
       expect(model.title).toMatch(/\(WaveSpeed\)$/u);
-      const expectedMedia = /^(elevenlabs\/|heygen\/voice|mureka-ai\/)|\/(text-to-speech|music)$/u.test(model.apiId)
+      const expectedMedia = /^(ace-music\/|elevenlabs\/|heygen\/voice|mureka-ai\/)|\/(text-to-speech|music)$/u.test(model.apiId)
         ? "audio"
         : /(\/(text-to-image|edit|long-image|upscale)|^bytedance\/seedream-v5\.5)$/u.test(model.apiId)
           ? "image"

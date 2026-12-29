@@ -6,6 +6,30 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Muse Image 2 on Kie (`kie:muse/image-2-0`, #8 on text-to-image): generates, edits and combines up to 10 images referenced as `@Image1` to `@Image10`, at 1K, 2K or explicit pixel dimensions in WebP, PNG or JPEG for $0.005 per image.
+- MAGI-2 reference-to-video on Kie (`kie:magi-2/reference-to-video`, #10 on reference-to-video): 4 to 30 second 1080p clips from up to 10 images, 5 videos and 5 audio clips (at least one reference; reference length is not billed) for $0.088 per second.
+- Suno `V6_1` and `V6_1_WILD` model choices on Kie Suno V6 (`kie:ai-music-api/generate`, default stays `V6`, $0.06 per request or $0.12 with Max Mode).
+- Suno Speech on Kie (`kie:ai-music-api/speech`, under `speech`): speaks an explicit 1 to 5,000 character script (`customMode: true`) with optional Suno version (`V6_MINI`, `V6`, `V6_WILD`, `V6_1`, `V6_1_WILD`), tone, variety, vocal gender and background music controls for a flat $0.06 per request.
+- Seed Audio 1.5 Text to Audio on Kie (`kie:bytedance/seed-audio-1-5-text-to-audio`, under `dialogue`): generates spoken scenes with sound effects and music ($0.00225 per second). Spoken words must be placed inside quotes (shown in plain words in the picker and review before sending), with either up to 6 reference voice clips or 1 scene image, never both.
+- Mureka V9.6 song (`fal:mureka/v9.6/generate/song`, #1 on vocal music, $0.15 with lyrics or $0.50 from a prompt alone) and instrumental (`fal:mureka/v9.6/generate/instrumental`, #3 on instrumental music, $0.15) on fal, always sending `num_outputs: 1` by default and refusing counts above 1.
+- ACE Music v1 on WaveSpeed (`wavespeed:ace-music/ace-music-v1`, #2 on vocal music): hosted 30 to 360 second vocal or instrumental (when lyrics are omitted) songs in MP3, WAV or FLAC for $0.15 per song.
+
+### Changed
+
+- Runs on Api City 0.34.6. Estimates and rate displays follow the updated MachGen `Kling-v4.5-preview` prices ($0.066/s at 480p and $0.246/s at 1080p, up from $0.049 and $0.197, before the 15% Generation Credit). The image-editing, text-to-speech, vocal music and instrumental music boards refresh to 2026-12-28 (`fal:elevenlabs/music/v2.5` leaves the vocal music top ten). Default models do not change.
+- Downloading a Post is now one click from the Post tile header, context menu or inspector, saving the frozen clip alongside direct links to the clip and `caption.txt` for manual upload.
+
+### Removed
+
+- Local ACE-Step cover-song generation is gone: the `make_cover_song` tool, the `/make-cover-song` and `/replicate-song` slash commands, `npm run install:acestep` and the `VIDEOBOOK_ACESTEP_*` settings have been removed.
+- iCloud Drive delivery of Posts is gone: **Save to iPhone** (`iCloud · iPhone`), `post to=icloud` (and its `time_zone` argument), `service_status service=icloud` and the `VIDEOBOOK_ICLOUD_DIR` outbox/sync relay have been removed; Posts now deliver via one-click **Download** or **X**.
+
+### Fixed
+
+- Suno V6 on Kie (`kie:ai-music-api/generate`, offered since 0.11.4) now saves its finished song. Kie returns completed tracks in a `data` list with `audio_url` entries rather than `resultUrls`, which Videobook did not read, so a finished, paid song ended with `Provider returned no audio`.
+
 ## [0.11.8] - 2026-12-28
 
 ### Added

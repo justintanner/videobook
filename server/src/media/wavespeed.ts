@@ -1,5 +1,6 @@
 import type { WaveSpeedPredictionResponse } from "@apicity/wavespeed";
 import {
+  WaveSpeedAceMusicAceMusicV1RequestSchema,
   WaveSpeedAlibabaHappyhorse1p0VideoEditRequestSchema,
   WaveSpeedAlibabaHappyhorse1p1ImageToVideoRequestSchema,
   WaveSpeedAlibabaHappyhorse1p1ReferenceToVideoRequestSchema,
@@ -585,6 +586,7 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "google/lyria-3-pro/music": endpoint("Lyria 3 Pro", "google.lyria3Pro.music", WaveSpeedGoogleLyria3ProMusicRequestSchema, { operation: "music" }),
   "google/lyria-3.5/music": endpoint("Google Lyria 3.5", "google.lyria3p5.music", WaveSpeedGoogleLyria3p5MusicRequestSchema, { operation: "music" }),
   "google/lyria-4/music": endpoint("Lyria 4", "google.lyria4.music", WaveSpeedGoogleLyria4MusicRequestSchema, { operation: "music", entry: { rules: { refDurationMs: { audio: { minimum: 3_000 } } } } }),
+  "ace-music/ace-music-v1": endpoint("ACE Music v1", "aceMusic.aceMusicV1", WaveSpeedAceMusicAceMusicV1RequestSchema, { operation: "music" }),
   "mureka-ai/mureka-v9/generate-bgm": endpoint("Mureka V9 Instrumental", "murekaAi.murekaV9.generateBgm", WaveSpeedMurekaAiMurekaV9GenerateBgmRequestSchema, { operation: "music" }),
   "mureka-ai/mureka-v9/generate-song": endpoint("Mureka V9 Song", "murekaAi.murekaV9.generateSong", WaveSpeedMurekaAiMurekaV9GenerateSongRequestSchema, { operation: "music", entry: { prompt: "lyrics" } }),
   "mureka-ai/mureka-v9.5/generate-bgm": endpoint("Mureka V9.5 Instrumental", "murekaAi.murekaV9p5.generateBgm", WaveSpeedMurekaAiMurekaV9p5GenerateBgmRequestSchema, { operation: "music" }),

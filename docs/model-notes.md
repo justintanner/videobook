@@ -43,14 +43,37 @@ an optional last frame, and 1 to 9 reference images named `@image_1` to
 resolution and duration always sent so Kie does not fall back to a 30 second
 1080p bill). Sound is always on. MachGen can also choose the length itself, and
 then the cost is unknown until the clip is made. **MAGI-2** is also in the
-picker through Kie for frames-to-video (`kie:magi-2/image-to-video`, 4–30
-seconds at 1080p for $0.088/s) alongside fal and WaveSpeed. **Muse Image 2** is
-in the picker through MachGen (text and
+picker through Kie for frames-to-video (`kie:magi-2/image-to-video`) and
+references-to-video (`kie:magi-2/reference-to-video`, up to 10 images, 5 videos
+and 5 audio clips, references not billed; both 4–30 seconds at 1080p for
+$0.088/s) alongside fal and WaveSpeed. **Muse Image 2** is in the picker
+through Kie (`kie:muse/image-2-0`, text, edits and combining up to 10 images
+named `@Image1` to `@Image10` at 1K, 2K or explicit pixel sizes in WebP, PNG or
+JPEG, $0.005 per image), MachGen (text and
 edits of up to 10 images at fixed 1K and 2K sizes, $0.005 per image) and
 WaveSpeed (text to image across 11 aspect ratios at 1K or 2K, JPEG, PNG or
 WebP, $0.01 per image). **Lyria 4** is in the picker through WaveSpeed for
 music generation (1–20,000 character prompt, optional instrumental reference
 clip of at least 3 seconds, MP3 or WAV output, $0.125 per generation).
+
+For audio generation, **Suno V6** (`kie:ai-music-api/generate`) offers
+`V6_1` and `V6_1_WILD` alongside `V6`, `V6_MINI` and `V6_WILD` (default stays
+`V6`, $0.06 per request or $0.12 with Max Mode). **Suno Speech**
+(`kie:ai-music-api/speech`, under `speech`) speaks the user's text directly as
+an explicit script (`customMode: true`, 1–5,000 characters) with optional
+`model`, `tone`, `variety` (0–4), `vocalGender` (`f`/`m`) and
+`backgroundMusic` controls at a flat $0.06 per request, returning two tracks
+whose first audio track is kept like `kie:ai-music-api/generate`. **Seed Audio 1.5 Text to
+Audio** (`kie:bytedance/seed-audio-1-5-text-to-audio`, under `dialogue`) makes
+spoken scenes with sound effects and music at $0.00225/s: spoken words must be
+inside quotes (shown in the picker and review before anything is sent), with
+either up to 6 reference voice clips or 1 scene image, never both. **Mureka
+V9.6** on fal (`fal:mureka/v9.6/generate/song` and
+`fal:mureka/v9.6/generate/instrumental`) always defaults to `num_outputs: 1`
+(songs cost $0.15 with lyrics and $0.50 from a prompt alone; instrumentals cost
+$0.15). **ACE Music v1** on WaveSpeed (`wavespeed:ace-music/ace-music-v1`) is a
+hosted 30–360 second vocal or instrumental (without lyrics) music generator at
+$0.15 per song.
 
 **Seedance 2.6** and **Seedance 2.6 Flash** are in the picker through Kie, fal,
 WaveSpeed and Nunchux, and Seedance 2.6 also through MachGen. Both make 4–30

@@ -212,6 +212,9 @@ function urlsIn(value: unknown): string[] {
   const object = record(value);
   if (!object) return [];
   if (typeof object.url === "string") return [object.url];
+  for (const key of ["audio_url", "audioUrl", "stream_audio_url"]) {
+    if (typeof object[key] === "string" && /^https?:\/\//u.test(object[key])) return [object[key]];
+  }
   return URL_KEYS.flatMap((key) => urlsIn(object[key]));
 }
 
@@ -221,7 +224,7 @@ export function providerResultUrls(resultUrls: readonly string[], resultObject: 
   if (!object) return [];
   const direct = URL_KEYS.flatMap((key) => urlsIn(object[key]));
   if (direct.length > 0) return direct;
-  for (const key of ["video_url", "image_url", "audio_url", "resultUrls"]) {
+  for (const key of ["video_url", "image_url", "audio_url", "resultUrls", "data"]) {
     const found = urlsIn(object[key]);
     if (found.length > 0) return found;
   }

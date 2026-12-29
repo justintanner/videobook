@@ -230,6 +230,45 @@ describe('generation sheet layout', () => {
     expect(html).not.toContain('class="insert-video-summary"')
   })
 
+  it('shows the Seed Audio 1.5 spoken-words-in-quotes rule in plain words before sending', () => {
+    const seedAudio = asNotebookGenerationActions({ actions: listNotebookActions() })
+      .find((action) => action.model === 'kie:bytedance/seed-audio-1-5-text-to-audio')!
+    const html = renderToStaticMarkup(createElement(GenerationBody, {
+      actions: [seedAudio],
+      busy: false,
+      draft: {
+        action: seedAudio,
+        cell: {
+          id: '01900000-0000-7000-8000-0000000000d1',
+          type: 'generate_audio',
+          slot: { row: 1, column: 0 },
+          prompt: '',
+          inputs: { generationMode: 't2a', generationSettings: {} },
+        },
+        connections: [],
+        sourceCellIds: [],
+        sourceAddresses: [],
+      },
+      modes: seedAudio.inputContract.modes,
+      preview: null,
+      previewError: null,
+      previewLoading: false,
+      previewStale: false,
+      sources: [],
+      sourceOptions: [],
+      estimateInPayload: false,
+      onActionChange: () => undefined,
+      onAddSource: () => undefined,
+      onModeChange: () => undefined,
+      onPromptChange: () => undefined,
+      onRefreshPreview: () => undefined,
+      onRemoveSource: () => undefined,
+      onSelectSource: () => undefined,
+      onSettingChange: () => undefined,
+    }))
+    expect(html).toContain('Put every spoken word inside quotes')
+  })
+
   it('lays an action cell out as inputs and Delete, the kept range, then the last run above a status footer', () => {
     const html = splitInspector(6, 'ffmpeg exited with code 1\nEnd time exceeds the source duration')
     inOrder(html, [

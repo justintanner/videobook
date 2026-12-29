@@ -56,7 +56,7 @@ describe("apicity 0.33.0", () => {
     for (const [type, id, rank] of [
       ["tts", "fal:elevenlabs/tts/eleven-v4-turbo", 4],
       ["tts", "kie:elevenlabs/text-to-speech-v4", 5],
-      ["music-vocal", "fal:elevenlabs/music/v2.5", 10],
+      ["music-vocal", "fal:mureka/v9.6/generate/song", 1],
     ] as const) {
       expect(frontier(type).some((row) => row.rank === rank && frontierCatalogId(row) === id), id).toBe(true);
       expect(modelFrontierRankings(id), id).toEqual([]);

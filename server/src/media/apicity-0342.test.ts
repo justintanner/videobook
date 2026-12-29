@@ -152,14 +152,14 @@ describe("apicity 0.34.2 adoption", () => {
   });
 
   describe("frontier boards", () => {
-    it("reads the 2026-12-24 image/video boards and 2026-12-25/26 speech boards", () => {
-      for (const type of ["t2i", "t2v", "i2v", "v2v", "r2v", "s2s", "music-instrumental"] as const) {
+    it("reads the 2026-12-24 image/video boards, 2026-12-25/26 speech boards and 2026-12-28 refreshes", () => {
+      for (const type of ["t2i", "t2v", "i2v", "v2v", "r2v", "s2s"] as const) {
         expect(FRONTIER[type].capturedOn, type).toBe("2026-12-24");
       }
-      expect(FRONTIER.i2i.capturedOn).toBe("2026-12-23");
-      for (const type of ["stt", "tts"] as const) {
-        expect(FRONTIER[type].capturedOn, type).toBe("2026-12-25");
+      for (const type of ["i2i", "tts", "music-vocal", "music-instrumental"] as const) {
+        expect(FRONTIER[type].capturedOn, type).toBe("2026-12-28");
       }
+      expect(FRONTIER.stt.capturedOn).toBe("2026-12-25");
       expect(FRONTIER["tts-clone"].capturedOn).toBe("2026-12-26");
       expect(FRONTIER.stt.entries[0]).toMatchObject({ rank: 1, model: "Seed ASR 2.5" });
       expect(frontier("stt").some((row) => row.rank === 1)).toBe(false);
