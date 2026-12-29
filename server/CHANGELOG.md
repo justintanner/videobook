@@ -6,6 +6,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-12-29
+
 ### Added
 
 - Muse Image 2 on Kie (`kie:muse/image-2-0`, #8 on text-to-image): generates, edits and combines up to 10 images referenced as `@Image1` to `@Image10`, at 1K, 2K or explicit pixel dimensions in WebP, PNG or JPEG for $0.005 per image.
