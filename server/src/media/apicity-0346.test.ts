@@ -168,9 +168,10 @@ describe("apicity 0.34.6 adoption", () => {
 
   describe("frontier boards", () => {
     it("reads the 2026-12-28 boards, ranks new KIE image/video rows and keeps non-catalog gaps intact", () => {
-      for (const type of ["i2i", "tts", "music-vocal", "music-instrumental"] as const) {
+      for (const type of ["i2i", "music-vocal", "music-instrumental"] as const) {
         expect(FRONTIER[type].capturedOn, type).toBe("2026-12-28");
       }
+      expect(FRONTIER.tts.capturedOn).toBe("2026-12-29");
       expect(modelFrontierRankings(KIE_MUSE_IMAGE).map(({ type, rank }) => [type, rank])).toEqual([["t2i", 8]]);
       expect(modelFrontierRankings(KIE_MAGI_R2V).map(({ type, rank }) => [type, rank])).toEqual([["r2v", 10]]);
       expect(frontier("music-vocal").some((row) => row.rank === 1 && frontierCatalogId(row) === FAL_MUREKA_SONG)).toBe(true);

@@ -315,10 +315,10 @@ function geminiOmniFramesInput(request: AnyObject): AnyObject {
 }
 
 const GPT_IMAGE_26 = "openai/gpt-image-2.6/";
-const GPT_IMAGE_26_ANIMATION_FIELDS = ["frame_count", "frame_duration_ms", "svg_model"];
+const GPT_IMAGE_26_WITHHELD_FIELDS = ["frame_count", "frame_duration_ms", "svg_model", "return_edit_state", "encrypted_edit_state"];
 
 function gptImage26Request(request: AnyObject): AnyObject {
-  return storedImageFormats(omitShape(request, GPT_IMAGE_26_ANIMATION_FIELDS));
+  return storedImageFormats(omitShape(request, GPT_IMAGE_26_WITHHELD_FIELDS));
 }
 
 function markupWithoutMask(request: AnyObject): AnyObject {

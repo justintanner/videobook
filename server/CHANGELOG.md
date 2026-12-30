@@ -6,6 +6,20 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Mureka V9.6 Song on WaveSpeed (`wavespeed:mureka-ai/mureka-v9.6/generate-song`, #1 on vocal music): sings the lyrics you write in a style you describe, for $0.225 per song at any length.
+- Mureka V9.6 Instrumental on WaveSpeed (`wavespeed:mureka-ai/mureka-v9.6/generate-bgm`, #3 on instrumental music): background music from a prompt for $0.225 per track at any length.
+- A length option (120 to 300 seconds) on the three Mureka V9.5 models on WaveSpeed. The price does not change. The two song models refuse a length together with a reference, vocal or melody file id before anything is sent.
+
+### Changed
+
+- Runs on Api City 0.34.7. The text-to-speech and voice-cloning boards refresh to 2026-12-29. Default models do not change.
+
+### Fixed
+
+- OpenAI image edits with two or more pictures (all five `openai:` image models) now send the pictures the way OpenAI accepts them. OpenAI refused such an edit with `duplicate_parameter`.
+
 ### Removed
 
 - fal withdrew Luma Ray 3.2, so Videobook no longer offers its text-to-video, image-to-video, video-to-video or reframe models.

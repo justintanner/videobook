@@ -176,8 +176,8 @@ describe("apicity 0.34.4 adoption", () => {
   });
 
   describe("frontier boards", () => {
-    it("reads the 2026-12-26 tts-clone board, maps kie:muse/video-2-0 on t2v/i2v/r2v and records Bach and Alibaba US gaps", () => {
-      expect(FRONTIER["tts-clone"].capturedOn).toBe("2026-12-26");
+    it("reads the 2026-12-29 tts-clone board, maps kie:muse/video-2-0 on t2v/i2v/r2v and records Bach and Alibaba US gaps", () => {
+      expect(FRONTIER["tts-clone"].capturedOn).toBe("2026-12-29");
       expect(modelFrontierRankings("kie:muse/video-2-0").map(({ type, rank }) => [type, rank])).toEqual([
         ["t2v", 2],
         ["i2v", 4],

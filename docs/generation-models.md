@@ -44,7 +44,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | bach:Bach-1.0-Pro | Bach is a new Api City 0.34.4 provider and not a catalog provider; the operator decides about adopting it. |
 | alibaba:happywan-prime-us | Alibaba HappyWan Prime US runs only in US (Virginia) and needs a US workspace API key and base URL; International HappyWan Prime is catalogued as alibaba:happywan-prime. |
 
-- Models: 663
+- Models: 665
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -613,6 +613,8 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `wavespeed:mureka-ai/mureka-v9.5/generate-bgm` | Mureka V9.5 Instrumental (WaveSpeed) | audio | music | none |  | visible |
 | `wavespeed:mureka-ai/mureka-v9.5/generate-song` | Mureka V9.5 Song (WaveSpeed) | audio | music | none |  | visible |
 | `wavespeed:mureka-ai/mureka-v9.5/prompt-to-song` | Mureka V9.5 Prompt to Song (WaveSpeed) | audio | music | none |  | visible |
+| `wavespeed:mureka-ai/mureka-v9.6/generate-bgm` | Mureka V9.6 Instrumental (WaveSpeed) | audio | music | none |  | visible |
+| `wavespeed:mureka-ai/mureka-v9.6/generate-song` | Mureka V9.6 Song (WaveSpeed) | audio | music | none |  | visible |
 | `nunchux:gpt-image-2.6-sunburst` | GPT Image 2.6 Sunburst (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
 | `nunchux:gpt-image-2.6-flare` | GPT Image 2.6 Flare (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |
 | `nunchux:gpt-image-2.5-sunburst` | GPT Image 2.5 Sunburst (Nunchux) | image | text_to_image, edit_image | image 0-16 |  | visible |

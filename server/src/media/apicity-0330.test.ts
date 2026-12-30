@@ -54,8 +54,8 @@ describe("apicity 0.33.0", () => {
       expect(frontier(type).every((row) => row.elo === undefined), type).toBe(true);
     }
     for (const [type, id, rank] of [
-      ["tts", "fal:elevenlabs/tts/eleven-v4-turbo", 4],
-      ["tts", "kie:elevenlabs/text-to-speech-v4", 5],
+      ["tts", "fal:elevenlabs/tts/eleven-v4-turbo", 5],
+      ["tts", "kie:elevenlabs/text-to-speech-v4", 6],
       ["music-vocal", "fal:mureka/v9.6/generate/song", 1],
     ] as const) {
       expect(frontier(type).some((row) => row.rank === rank && frontierCatalogId(row) === id), id).toBe(true);

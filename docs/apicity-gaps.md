@@ -3287,3 +3287,67 @@ No default, preset or recommended model changes.
 Offline checks: `server/src/media/apicity-0346.test.ts`, updated
 generation-input goldens, regenerated command docs and the full CI test suite.
 No live provider was called.
+
+## 81. Api City 0.34.7: OpenAI edits with several pictures, Mureka V9.6 on WaveSpeed, Mureka V9.5 duration and 2026-12-29 speech boards (2026-12-30)
+
+Every `@apicity/*` floor is raised from `^0.34.6` to `^0.34.7` in
+`package.json` and `server/package.json` (`vb-3o8tl`). No default model changes,
+and no estimate, rank or visibility of an existing model moves.
+
+### Changes under existing catalog models
+
+- **OpenAI picture edits with two or more pictures** (all five `openai:` image
+  models): 0.34.6 sent every picture as a form field with the same name,
+  `image`, and OpenAI refuses that with HTTP 400 `duplicate_parameter`. 0.34.7
+  sends a list as `image[]`, in order. `server/src/media/adapters/openai.ts`
+  always hands over a list, so the bump alone repairs them;
+  `apicity-0347.test.ts` reads the multipart form that `runOpenAiImage` sends.
+  No live call: the OpenAI account has no credits, so nobody has seen this
+  answer from OpenAI itself yet.
+- **fal GPT Image 2.6 edit** (`openai/gpt-image-2.6/sunburst/edit` and
+  `openai/gpt-image-2.6/flare/edit`): the two new request fields,
+  `return_edit_state` and `encrypted_edit_state`, are withheld in
+  `server/src/media/wire.ts`. They are neither options nor sent. OpenAI's own
+  edit request gains `encrypted_edit_state` too; Videobook's OpenAI form is
+  written by hand and does not offer it.
+- **WaveSpeed Mureka V9.5** (`generate-bgm`, `generate-song`, `prompt-to-song`):
+  a new optional `duration`, whole seconds from 120 to 300. The price stays
+  0.225, 0.225 and 0.75 USD. The song routes cannot combine it with a file id
+  (`reference_id`, `vocal_id`, and `melody_id` on `generate-song`). The package
+  says so only in the field description, so `server/src/media/wavespeed.ts`
+  refuses the combination before anything is sent.
+
+### Frontier boards
+
+- `tts` and `tts-clone` move to `2026-12-29`; other boards keep their dates.
+  Qwen-Audio-4-TTS is #1 on both and no provider in Api City serves it, so there
+  is nothing to map. On `tts` the other models move down one place (Eleven v4
+  Turbo is #5, Eleven v4 #6) and Lightning V3.1 Pro leaves the top ten.
+- The Mureka V9.6 rows of `music-vocal` (#1) and `music-instrumental` (#3) add
+  the two WaveSpeed endpoints below.
+
+### Models added
+
+- **WaveSpeed `mureka-ai/mureka-v9.6/generate-song`** ("Mureka V9.6 Song"):
+  0.225 USD a song, whatever the length. The text of the cell is the lyrics
+  (1–5,000 characters); the style is the option `prompt` (up to 1,024
+  characters), beside `duration` (120–300 s), `gender`, `output_format` (`mp3`,
+  `wav`, `flac`) and the three file ids. The package itself refuses `duration`
+  together with a file id, and that refusal is shown as it is. The rule makes
+  `.omit`, `.pick` and `.partial` throw on this schema.
+- **WaveSpeed `mureka-ai/mureka-v9.6/generate-bgm`** ("Mureka V9.6
+  Instrumental"): 0.225 USD a track, 1–1,024 character prompt, `duration`
+  (120–300 s) and the same three formats.
+- **Families**: the instrumental shares its family with
+  `fal:mureka/v9.6/generate/instrumental`, because the text means the same on
+  both. The song does not share the family of `fal:mureka/v9.6/generate/song`:
+  there the text is the style, here it would be sung. fal sells the same two
+  models for 0.15 USD (a song from a prompt alone costs 0.50 USD there).
+
+### Not built
+
+- **Multi-turn image edits** (`return_edit_state` / `encrypted_edit_state`): the state, a text of up to 33 million characters, has to be kept next to the picture and every further turn bills more input tokens; the operator decides.
+
+Offline checks: `server/src/media/apicity-0347.test.ts`, updated
+generation-input goldens, regenerated command docs and the full CI test suite.
+No live provider was called.

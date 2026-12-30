@@ -71,7 +71,15 @@ either up to 6 reference voice clips or 1 scene image, never both. **Mureka
 V9.6** on fal (`fal:mureka/v9.6/generate/song` and
 `fal:mureka/v9.6/generate/instrumental`) always defaults to `num_outputs: 1`
 (songs cost $0.15 with lyrics and $0.50 from a prompt alone; instrumentals cost
-$0.15). **ACE Music v1** on WaveSpeed (`wavespeed:ace-music/ace-music-v1`) is a
+$0.15). WaveSpeed sells the same two models at $0.225 each, whatever the length:
+**Mureka V9.6 Song** (`wavespeed:mureka-ai/mureka-v9.6/generate-song`) sings the
+text of the cell as lyrics and takes the style as an option, so it is a family
+of its own, and **Mureka V9.6 Instrumental**
+(`wavespeed:mureka-ai/mureka-v9.6/generate-bgm`) shares fal's family. Both, and
+the three **Mureka V9.5** models on WaveSpeed ($0.225 per song from lyrics or
+instrumental, $0.75 per song from a prompt), take an optional length of 120–300
+seconds, which a song cannot combine with a reference, vocal or melody file id.
+**ACE Music v1** on WaveSpeed (`wavespeed:ace-music/ace-music-v1`) is a
 hosted 30–360 second vocal or instrumental (without lyrics) music generator at
 $0.15 per song.
 

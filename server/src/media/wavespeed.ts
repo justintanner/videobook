@@ -121,6 +121,8 @@ import {
   WaveSpeedMurekaAiMurekaV9p5GenerateBgmRequestSchema,
   WaveSpeedMurekaAiMurekaV9p5GenerateSongRequestSchema,
   WaveSpeedMurekaAiMurekaV9p5PromptToSongRequestSchema,
+  WaveSpeedMurekaAiMurekaV9p6GenerateBgmRequestSchema,
+  WaveSpeedMurekaAiMurekaV9p6GenerateSongRequestSchema,
   WaveSpeedOpenaiGptImage2p5FlareEditRequestSchema,
   WaveSpeedOpenaiGptImage2p5FlareTextToImageRequestSchema,
   WaveSpeedOpenaiGptImage2p5SunburstEditRequestSchema,
@@ -274,6 +276,29 @@ function flashVideoInput(schema: typeof WaveSpeedBytedanceSeedance2p5FlashImageT
     }
   }) as unknown as AnyObject;
 }
+
+const MUREKA_FILE_IDS = ["reference_id", "vocal_id", "melody_id"] as const;
+
+function durationWithoutFileIds(schema: AnyObject): AnyObject {
+  const fileIds = MUREKA_FILE_IDS.filter((fileId) => fileId in schema.shape);
+  const message = `Duration cannot be combined with ${fileIds.slice(0, -1).join(", ")} or ${fileIds.at(-1)}.`;
+  return schema.superRefine((value, ctx) => {
+    const record = value as Record<string, unknown>;
+    if (record.duration !== undefined && fileIds.some((fileId) => record[fileId])) {
+      ctx.addIssue({ code: "custom", path: ["duration"], message });
+    }
+  }) as unknown as AnyObject;
+}
+
+const MUREKA_SONG: EndpointExtras = { operation: "music", entry: { prompt: "lyrics" } };
+const MUREKA_95_SONG: EndpointExtras = {
+  ...MUREKA_SONG,
+  input: durationWithoutFileIds(WaveSpeedMurekaAiMurekaV9p5GenerateSongRequestSchema as unknown as AnyObject),
+};
+const MUREKA_95_PROMPT_TO_SONG: EndpointExtras = {
+  operation: "music",
+  input: durationWithoutFileIds(WaveSpeedMurekaAiMurekaV9p5PromptToSongRequestSchema as unknown as AnyObject),
+};
 
 const SEEDANCE_REFERENCE_WINDOW = { minimum: 0, maximum: 30_000, maximumTotal: 30_000 };
 const SEEDANCE_REFERENCE_CLIPS: InputRules = { refDurationMs: { video: SEEDANCE_REFERENCE_WINDOW, audio: SEEDANCE_REFERENCE_WINDOW } };
@@ -588,10 +613,12 @@ const WAVESPEED_ENDPOINTS: Readonly<Record<string, WaveSpeedEndpoint>> = {
   "google/lyria-4/music": endpoint("Lyria 4", "google.lyria4.music", WaveSpeedGoogleLyria4MusicRequestSchema, { operation: "music", entry: { rules: { refDurationMs: { audio: { minimum: 3_000 } } } } }),
   "ace-music/ace-music-v1": endpoint("ACE Music v1", "aceMusic.aceMusicV1", WaveSpeedAceMusicAceMusicV1RequestSchema, { operation: "music" }),
   "mureka-ai/mureka-v9/generate-bgm": endpoint("Mureka V9 Instrumental", "murekaAi.murekaV9.generateBgm", WaveSpeedMurekaAiMurekaV9GenerateBgmRequestSchema, { operation: "music" }),
-  "mureka-ai/mureka-v9/generate-song": endpoint("Mureka V9 Song", "murekaAi.murekaV9.generateSong", WaveSpeedMurekaAiMurekaV9GenerateSongRequestSchema, { operation: "music", entry: { prompt: "lyrics" } }),
+  "mureka-ai/mureka-v9/generate-song": endpoint("Mureka V9 Song", "murekaAi.murekaV9.generateSong", WaveSpeedMurekaAiMurekaV9GenerateSongRequestSchema, MUREKA_SONG),
   "mureka-ai/mureka-v9.5/generate-bgm": endpoint("Mureka V9.5 Instrumental", "murekaAi.murekaV9p5.generateBgm", WaveSpeedMurekaAiMurekaV9p5GenerateBgmRequestSchema, { operation: "music" }),
-  "mureka-ai/mureka-v9.5/generate-song": endpoint("Mureka V9.5 Song", "murekaAi.murekaV9p5.generateSong", WaveSpeedMurekaAiMurekaV9p5GenerateSongRequestSchema, { operation: "music", entry: { prompt: "lyrics" } }),
-  "mureka-ai/mureka-v9.5/prompt-to-song": endpoint("Mureka V9.5 Prompt to Song", "murekaAi.murekaV9p5.promptToSong", WaveSpeedMurekaAiMurekaV9p5PromptToSongRequestSchema, { operation: "music" }),
+  "mureka-ai/mureka-v9.5/generate-song": endpoint("Mureka V9.5 Song", "murekaAi.murekaV9p5.generateSong", WaveSpeedMurekaAiMurekaV9p5GenerateSongRequestSchema, MUREKA_95_SONG),
+  "mureka-ai/mureka-v9.5/prompt-to-song": endpoint("Mureka V9.5 Prompt to Song", "murekaAi.murekaV9p5.promptToSong", WaveSpeedMurekaAiMurekaV9p5PromptToSongRequestSchema, MUREKA_95_PROMPT_TO_SONG),
+  "mureka-ai/mureka-v9.6/generate-bgm": endpoint("Mureka V9.6 Instrumental", "murekaAi.murekaV9p6.generateBgm", WaveSpeedMurekaAiMurekaV9p6GenerateBgmRequestSchema, { operation: "music" }),
+  "mureka-ai/mureka-v9.6/generate-song": endpoint("Mureka V9.6 Song", "murekaAi.murekaV9p6.generateSong", WaveSpeedMurekaAiMurekaV9p6GenerateSongRequestSchema, MUREKA_SONG),
 };
 
 const OPERATION_BY_TASK: Readonly<Record<string, Operation>> = {
