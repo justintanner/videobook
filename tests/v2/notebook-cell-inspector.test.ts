@@ -1067,7 +1067,10 @@ describe('NotebookCellInspector', () => {
     expect(previewCalls).toBe(0)
   })
 
-  it('names a saved model that left the catalog instead of substituting another one', () => {
+  it.each([
+    'fal:creatify/boreal',
+    'fal:luma/agent/ray/v3.2/text-to-video',
+  ])('keeps the saved model %s selected after it leaves the catalog', (model) => {
     const catalog = asNotebookGenerationActions({ actions: listNotebookActions() })
     const removedCell: NotebookCell = {
       ...cell,
@@ -1075,7 +1078,7 @@ describe('NotebookCellInspector', () => {
       label: 'generate-video-01',
       prompt: 'A slow pan across the harbor',
       provider: 'fal',
-      model: 'fal:creatify/boreal',
+      model,
       operation: 'text_to_video',
       tool: 'generate_video',
       outputArtifactId: undefined,
@@ -1106,8 +1109,8 @@ describe('NotebookCellInspector', () => {
       },
     }))
 
-    expect(html).toContain('<option value="fal:creatify/boreal" disabled="" selected="">fal:creatify/boreal · no longer available</option>')
-    expect(html).toContain('fal:creatify/boreal is no longer available. Choose a replacement model.')
+    expect(html).toContain(`<option value="${model}" disabled="" selected="">${model} · no longer available</option>`)
+    expect(html).toContain(`${model} is no longer available. Choose a replacement model.`)
     expect(html).toMatch(/class="inspector-run-action"[^>]*disabled=""/)
     expect(previewCalls).toBe(0)
   })

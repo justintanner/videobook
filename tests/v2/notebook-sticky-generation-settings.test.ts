@@ -55,7 +55,7 @@ describe("preferred generation defaults", () => {
     }
     expect(defaultsOf("wavespeed:bytedance/seedance-2.0/text-to-video").aspect_ratio).toBe("9:16");
     expect(defaultsOf("fal:minimax/h3-max/reframe-video").aspect_ratio).toBe("9:16");
-    expect(defaultsOf("fal:luma/agent/ray/v3.2/reframe").aspect_ratio).toBe("9:16");
+    expect(defaultsOf("fal:minimax/h3/reference-to-video").aspect_ratio).toBe("9:16");
     expect(defaultsOf("kie:nano-banana-pro").aspect_ratio).toBe("9:16");
   });
 

@@ -44,7 +44,7 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | bach:Bach-1.0-Pro | Bach is a new Api City 0.34.4 provider and not a catalog provider; the operator decides about adopting it. |
 | alibaba:happywan-prime-us | Alibaba HappyWan Prime US runs only in US (Virginia) and needs a US workspace API key and base URL; International HappyWan Prime is catalogued as alibaba:happywan-prime. |
 
-- Models: 667
+- Models: 663
 
 | Model | Title | Media | Operations | Refs | Modes | Picker |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -361,10 +361,6 @@ Top-10 coverage policy: every registry endpoint must map exactly to a catalog en
 | `fal:lightricks/ltx-2.5/image-to-video/pro` | LTX 2.5 Pro | video | image_to_video | first_frame 1-1, last_frame 0-1 |  | visible |
 | `fal:lightricks/ltx-2.5/audio-to-video/fast` | LTX 2.5 Fast | video | lip_sync | image 0-1, audio 1-1 |  | visible |
 | `fal:lightricks/ltx-2.5/audio-to-video/pro` | LTX 2.5 Pro | video | lip_sync | image 0-1, audio 1-1 |  | visible |
-| `fal:luma/agent/ray/v3.2/text-to-video` | Ray 3.2 Text | video | text_to_video | none |  | visible |
-| `fal:luma/agent/ray/v3.2/image-to-video` | Ray 3.2 Image | video | image_to_video | first_frame 0-1, last_frame 0-1 |  | visible |
-| `fal:luma/agent/ray/v3.2/video-to-video` | Ray 3.2 Video | video | edit_video | first_frame 0-1, video 1-1 |  | visible |
-| `fal:luma/agent/ray/v3.2/reframe` | Ray 3.2 Reframe | video | edit_video | video 1-1 |  | visible |
 | `fal:minimax/h3/text-to-video` | MiniMax H3 | video | text_to_video | none |  | visible |
 | `fal:minimax/h3/image-to-video` | MiniMax H3 | video | image_to_video | first_frame 0-1, last_frame 0-1 |  | visible |
 | `fal:minimax/h3/reference-to-video` | MiniMax H3 | video | reference_to_video | image 0-9, video 0-3, audio 0-3 |  | visible |

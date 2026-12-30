@@ -6,6 +6,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- fal withdrew Luma Ray 3.2, so Videobook no longer offers its text-to-video, image-to-video, video-to-video or reframe models.
+
 ## [0.11.9] - 2026-12-29
 
 ### Added
