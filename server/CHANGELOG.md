@@ -24,6 +24,10 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 - fal withdrew Luma Ray 3.2, so Videobook no longer offers its text-to-video, image-to-video, video-to-video or reframe models.
 
+### Security
+
+- Raises the `ws` dependency to `^8.23.2` and locks `ws` 8.23.4 to address GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr.
+
 ## [0.11.9] - 2026-12-29
 
 ### Added
