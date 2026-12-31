@@ -26,7 +26,8 @@ and the package uses [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- Raises the `ws` dependency to `^8.23.2` and locks `ws` 8.23.4 to address GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr.
+- Updates `videobook-engine` to 6.0.1 (`tar` 8.2.3), fixing eight `tar` advisories; cancelling a book import during the restore no longer stops the server or the command.
+- Raises the `ws` dependency to `^8.23.4` and locks `ws` 8.23.4 to address GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
 
 ## [0.11.9] - 2026-12-29
 
